@@ -1,15 +1,11 @@
 import { useState } from "react";
 import type { ArmoryUnit } from "../../core/game-data/armory";
-import { mechReference } from "../board/mechReference";
+import { UnitIcon } from "../icons";
 
-export function UnitMark({
-  unit,
-}: {
-  unit: Pick<ArmoryUnit, "id" | "isAir" | "name">;
-}) {
+export function UnitMark({ unit }: { unit: Pick<ArmoryUnit, "id" | "isAir"> }) {
   return (
     <span className="armory-mark" data-air={unit.isAir} aria-hidden="true">
-      {mechReference(unit.id)?.code ?? unit.name.slice(0, 2).toUpperCase()}
+      <UnitIcon unitId={unit.id} size={26} />
     </span>
   );
 }

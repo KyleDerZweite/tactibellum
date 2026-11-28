@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useWorkspace } from "../workspace/store";
-import { MechGlyph } from "./MechGlyph";
+import { UnitIcon } from "../icons";
 import { mechReference } from "./mechReference";
 import type { DisplayUnit } from "./boardUnits";
 
@@ -20,14 +20,7 @@ export function MechReferenceCard({ data }: { data: DisplayUnit }) {
           data-player={data.index}
           aria-hidden="true"
         >
-          <svg
-            viewBox="-11 -11 22 22"
-            width="21"
-            height="21"
-            aria-hidden="true"
-          >
-            <MechGlyph data={data} />
-          </svg>
+          <UnitIcon unitId={unit.unitId} size={21} />
           {reference?.code ?? "?"}
         </span>
         <div>

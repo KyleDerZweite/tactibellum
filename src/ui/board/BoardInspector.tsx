@@ -3,6 +3,7 @@ import type {
   MatchSnapshotV1,
   RoundSnapshot,
 } from "../../core/contracts/match";
+import { TechnologyIcon } from "../icons";
 import { knownPosition, unitLabel, diffLabels } from "./boardUnits";
 import type { DisplayUnit } from "./boardUnits";
 import { MechReferenceCard } from "./MechReferenceCard";
@@ -157,7 +158,24 @@ export function UnitInspector({
             {!children && (
               <>
                 <dt>Techs</dt>
-                <dd>{techs.map(({ name }) => name).join(", ") || "None"}</dd>
+                <dd>
+                  {techs.length
+                    ? techs.map(({ id, name }, index) => (
+                        <span key={id}>
+                          {index > 0 && ", "}
+                          <TechnologyIcon
+                            name={name}
+                            size="1em"
+                            style={{
+                              display: "inline-block",
+                              verticalAlign: "text-bottom",
+                            }}
+                          />{" "}
+                          {name}
+                        </span>
+                      ))
+                    : "None"}
+                </dd>
                 <dt>Item</dt>
                 <dd>{selected.item?.name ?? "None"}</dd>
               </>
