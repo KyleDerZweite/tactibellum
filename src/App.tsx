@@ -2,11 +2,18 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeMatch } from "./core/analytics";
 import type { BoardHighlight } from "./core/contracts/board";
 import { scenarioPrefix, type Scenario } from "./core/contracts/scenario";
+import type { PatchData } from "./core/contracts/patch";
+import {
+  countSquads,
+  countersPrefix,
+  maxSquads,
+  type Composition,
+} from "./core/counters/composition";
 import { hasStandardBoard } from "./core/geometry";
 import { MAX_REPLAY_BYTES, parseRawReplay } from "./core/parser";
 import { scenarioFromReplay } from "./core/scenario/fromReplay";
 import { reconstructMatch } from "./core/state";
-import { TacticalBoard } from "./ui/board/TacticalBoard";
+import type { CounterSession } from "./ui/armory/CounterAnalysis";
 import { RuleFindings } from "./ui/findings/RuleFindings";
 import { Layout } from "./ui/layout/Layout";
 import { ReplayUpload } from "./ui/upload/ReplayUpload";
@@ -14,6 +21,12 @@ import { ActionLog, MatchOverview, RawJson } from "./ui/workspace/ReplayViews";
 import { WinnerControl } from "./ui/workspace/WinnerControl";
 import { patchFor } from "./ui/workspace/patches";
 import { useWorkspace, type ReplayView } from "./ui/workspace/store";
+
+const TacticalBoard = lazy(() =>
+  import("./ui/board/TacticalBoard").then(({ TacticalBoard }) => ({
+    default: TacticalBoard,
+  })),
+);
 
 const AnalysisCharts = lazy(() =>
   import("./ui/charts/AnalysisCharts").then(({ AnalysisCharts }) => ({
@@ -27,9 +40,23 @@ const PlannerWorkspace = lazy(() =>
   })),
 );
 
+const UnitReference = lazy(() =>
+  import("./ui/armory/UnitReference").then(({ UnitReference }) => ({
+    default: UnitReference,
+  })),
+);
+const CounterAnalysis = lazy(() =>
+  import("./ui/armory/CounterAnalysis").then(({ CounterAnalysis }) => ({
+    default: CounterAnalysis,
+  })),
+);
+
 export function App() {
   const match = useWorkspace((state) => state.match);
   const patch = useWorkspace((state) => state.patch);
+  const unitId = useWorkspace((state) => state.referenceUnitId);
+  const referencePatch = useWorkspace((state) => state.referencePatch);
+  const openUnitReference = useWorkspace((state) => state.openUnitReference);
   const view = useWorkspace((state) => state.view);
   const selectedRound = useWorkspace((state) => state.selectedRound);
   const boardHighlight = useWorkspace((state) => state.boardHighlight);
@@ -42,6 +69,10 @@ export function App() {
   const latestRequest = useRef(0);
   const replayName = match?.meta.fileName;
   const [defaultPatch] = useState(() => patchFor());
+  const [counterSession, setCounterSession] = useState<
+    CounterSession | undefined
+  >(() => defaultPatch && { patch: defaultPatch, army: {} });
+  const unitPatch = referencePatch ?? defaultPatch;
   const [scenario, setScenario] = useState<Scenario | undefined>(
     () =>
       defaultPatch && {
@@ -63,8 +94,40 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    async function receiveBoard() {
+    async function receiveLink() {
       const fragment = location.hash;
+      if (fragment.startsWith(countersPrefix)) {
+        if (!defaultPatch) return;
+        try {
+          const version = fragment
+            .slice(countersPrefix.length)
+            .split(";", 1)[0];
+          const linkedPatch =
+            version === defaultPatch.version ? defaultPatch : patchFor(version);
+          if (!linkedPatch || linkedPatch.version !== version)
+            throw new Error(
+              "This counter link requires a catalog that is unavailable.",
+            );
+          const { decodeCounters } = await import("./core/counters");
+          if (!active || location.hash !== fragment) return;
+          setCounterSession({
+            patch: linkedPatch,
+            army: decodeCounters(fragment, linkedPatch),
+          });
+        } catch (error) {
+          if (!active || location.hash !== fragment) return;
+          setCounterSession({
+            patch: defaultPatch,
+            army: {},
+            notice:
+              error instanceof Error
+                ? error.message
+                : "Could not open the counter link.",
+          });
+        }
+        setView("counters");
+        return;
+      }
       if (!fragment.startsWith(scenarioPrefix)) return;
       try {
         const { decodeScenario } = await import("./core/scenario/share");
@@ -80,18 +143,44 @@ export function App() {
       }
       setView("planner");
     }
-    void receiveBoard();
-    window.addEventListener("hashchange", receiveBoard);
+    void receiveLink();
+    window.addEventListener("hashchange", receiveLink);
     return () => {
       active = false;
-      window.removeEventListener("hashchange", receiveBoard);
+      window.removeEventListener("hashchange", receiveLink);
     };
-  }, [setView]);
+  }, [defaultPatch, setView]);
   const analysisView = view === "charts" || view === "findings";
   const report = useMemo(
     () =>
       analysisView && match && patch ? analyzeMatch(match, patch) : undefined,
     [analysisView, match, patch],
+  );
+
+  function showCounters(
+    nextPatch: PatchData,
+    army: Composition,
+    notice?: string,
+  ) {
+    setCounterSession({ patch: nextPatch, army, notice });
+    setView("counters");
+    document.getElementById("main")?.focus();
+  }
+
+  function analyzeUnits(
+    nextPatch: PatchData,
+    units: readonly { unitId: string }[],
+    source: string,
+  ) {
+    const { army, skipped } = countSquads(units, nextPatch);
+    const note = skipped
+      ? ` ${skipped} squads with unknown IDs or quantities over ${maxSquads} were skipped.`
+      : "";
+    showCounters(nextPatch, army, `Loaded ${source}.${note}`);
+  }
+
+  const replayRound = match?.rounds.find(
+    ({ roundNumber }) => roundNumber === selectedRound,
   );
 
   function goToRound(roundNumber: number, highlight?: BoardHighlight) {
@@ -149,7 +238,27 @@ export function App() {
 
   return (
     <Layout replayName={replayName} patch={match?.meta.gameVersion}>
-      {view === "planner" ? (
+      {view === "units" && unitPatch ? (
+        <Suspense fallback={<p role="status">Loading the unit reference…</p>}>
+          <UnitReference
+            patch={unitPatch}
+            selectedId={unitId ?? ""}
+            onSelect={(id) => openUnitReference(id, unitPatch)}
+            onAnalyze={(id) => showCounters(unitPatch, { [id]: 1 })}
+          />
+        </Suspense>
+      ) : view === "counters" && counterSession ? (
+        <Suspense fallback={<p role="status">Loading counter analysis…</p>}>
+          <CounterAnalysis
+            session={counterSession}
+            onChange={(army) => setCounterSession({ ...counterSession, army })}
+            onInspect={(id, nextPatch) => {
+              openUnitReference(id, nextPatch);
+              document.getElementById("main")?.focus();
+            }}
+          />
+        </Suspense>
+      ) : view === "planner" ? (
         scenario && scenarioPatch ? (
           <Suspense fallback={<p role="status">Loading the analysis board…</p>}>
             <PlannerWorkspace
@@ -158,6 +267,13 @@ export function App() {
               patch={scenarioPatch}
               onChange={setScenario}
               notice={plannerNotice}
+              onAnalyze={(units) =>
+                analyzeUnits(
+                  scenarioPatch,
+                  units,
+                  `the ${units[0].side} side of the board`,
+                )
+              }
             />
           </Suspense>
         ) : (
@@ -189,7 +305,39 @@ export function App() {
         )
       ) : view === "board" && match ? (
         <>
-          <TacticalBoard highlight={boardHighlight} />
+          <Suspense fallback={<p role="status">Loading the tactical board…</p>}>
+            <TacticalBoard highlight={boardHighlight} />
+          </Suspense>
+          {patch && replayRound && (
+            <div
+              className="mt-4 flex flex-wrap gap-3"
+              role="group"
+              aria-label="Analyze a replay army"
+            >
+              {match.meta.players.map(({ id, name }) => {
+                const units = replayRound.players[id]?.units;
+                return (
+                  units &&
+                  units.length > 0 && (
+                    <button
+                      key={id}
+                      className="wiki-button"
+                      type="button"
+                      onClick={() =>
+                        analyzeUnits(
+                          patch,
+                          units,
+                          `round ${replayRound.roundNumber}, ${name}`,
+                        )
+                      }
+                    >
+                      Find counters for {name}
+                    </button>
+                  )
+                );
+              })}
+            </div>
+          )}
           {patch && selectedRound !== undefined && hasStandardBoard(match) && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button
@@ -239,8 +387,8 @@ export function App() {
             <header className="replay-hero">
               <h1>Mechabellum analysis board</h1>
               <p>
-                Arrange mechs, compare arrival times and damage breakpoints, or
-                open a local replay to review a round.
+                Arrange mechs, compare units and counters, or open a local
+                replay to review a round.
               </p>
               <button
                 type="button"

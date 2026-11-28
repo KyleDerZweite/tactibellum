@@ -1,0 +1,305 @@
+{
+  "sources": [
+    "https://github.com/qbisi/mechcore/blob/c6326dae74da9542e03c34da0c0b8066be193ae6/config/unit_experience.yaml",
+    "https://github.com/qbisi/mechcore/blob/c6326dae74da9542e03c34da0c0b8066be193ae6/config/unit_prices.yaml"
+  ],
+  "units": {
+    "1": {
+      "members": 1,
+      "rotationSpeed": 50,
+      "damage": 6524,
+      "intervalSeconds": 1.8,
+      "splashRadius": 5,
+      "upgradeXp": [1600, 3605, 5699, 7184, 8337, 9278, 10074, 10764],
+      "upgradeCost": 200
+    },
+    "2": {
+      "members": 1,
+      "rotationSpeed": 70,
+      "damage": 2329,
+      "intervalSeconds": 3.1,
+      "splashRadius": 0,
+      "upgradeXp": [650, 1465, 2315, 2919, 3387, 3769, 4093, 4373],
+      "upgradeCost": 50
+    },
+    "3": {
+      "members": 1,
+      "rotationSpeed": 70,
+      "damage": 75,
+      "intervalSeconds": 0.1,
+      "splashRadius": 15,
+      "upgradeXp": [2200, 5453, 8620, 10866, 12609, 14033, 15237, 16280],
+      "upgradeCost": 200
+    },
+    "4": {
+      "members": 1,
+      "rotationSpeed": 60,
+      "damage": 168,
+      "intervalSeconds": 0.2,
+      "splashRadius": 3,
+      "upgradeXp": [1400, 3154, 4987, 6286, 7295, 8118, 8815, 9418],
+      "upgradeCost": 200
+    },
+    "5": {
+      "members": 1,
+      "rotationSpeed": 100,
+      "damage": 3560,
+      "intervalSeconds": 0.9,
+      "splashRadius": 6,
+      "upgradeXp": [1150, 2591, 4096, 5164, 5992, 6669, 7241, 7736],
+      "upgradeCost": 100
+    },
+    "6": {
+      "members": 12,
+      "rotationSpeed": 120,
+      "damage": 202,
+      "intervalSeconds": 1.4,
+      "splashRadius": 0,
+      "upgradeXp": [900, 2028, 3206, 4041, 4689, 5219, 5667, 6055],
+      "upgradeCost": 100
+    },
+    "7": {
+      "members": 12,
+      "rotationSpeed": 120,
+      "damage": 36,
+      "intervalSeconds": 0.4,
+      "splashRadius": 0,
+      "upgradeXp": [1200, 2704, 4274, 5388, 6253, 6959, 7556, 8073],
+      "upgradeCost": 100
+    },
+    "8": {
+      "members": 4,
+      "rotationSpeed": 120,
+      "damage": 55,
+      "intervalSeconds": 0.2,
+      "splashRadius": 0,
+      "upgradeXp": [1000, 2253, 3562, 4490, 5210, 5799, 6296, 6727],
+      "upgradeCost": 100
+    },
+    "9": {
+      "members": 18,
+      "rotationSpeed": 120,
+      "damage": 63,
+      "intervalSeconds": 1.5,
+      "splashRadius": 0,
+      "upgradeXp": [600, 1352, 2137, 2694, 3126, 3479, 3778, 4036],
+      "upgradeCost": 50
+    },
+    "10": {
+      "members": 24,
+      "rotationSpeed": 120,
+      "damage": 79,
+      "intervalSeconds": 0.6,
+      "splashRadius": 0,
+      "upgradeXp": [450, 1014, 1603, 2021, 2345, 2609, 2833, 3027],
+      "upgradeCost": 50
+    },
+    "11": {
+      "members": 1,
+      "rotationSpeed": 20,
+      "damage": 4742,
+      "intervalSeconds": 4.6,
+      "splashRadius": 7,
+      "upgradeXp": [1750, 3943, 6233, 7858, 9118, 10148, 11019, 11773],
+      "upgradeCost": 250
+    },
+    "12": {
+      "members": 4,
+      "rotationSpeed": 50,
+      "damage": 772,
+      "intervalSeconds": 6.6,
+      "splashRadius": 5.5,
+      "upgradeXp": [1100, 2479, 3918, 4939, 5732, 6379, 6926, 7400],
+      "upgradeCost": 100
+    },
+    "13": {
+      "members": 5,
+      "rotationSpeed": 50,
+      "damage": 608,
+      "intervalSeconds": 4.5,
+      "splashRadius": 5,
+      "upgradeXp": [1300, 2929, 4630, 5837, 6774, 7539, 8185, 8746],
+      "upgradeCost": 100
+    },
+    "14": {
+      "members": 1,
+      "rotationSpeed": 50,
+      "damage": 600,
+      "intervalSeconds": 0.3,
+      "splashRadius": 0,
+      "upgradeXp": [560, 1262, 1995, 2515, 2918, 3247, 3526, 3767],
+      "upgradeCost": 100
+    },
+    "15": {
+      "members": 1,
+      "rotationSpeed": 80,
+      "damage": 365,
+      "intervalSeconds": 0.9,
+      "splashRadius": 7,
+      "upgradeXp": [750, 1690, 2671, 3368, 3908, 4349, 4722, 5046],
+      "upgradeCost": 50
+    },
+    "16": {
+      "members": 2,
+      "rotationSpeed": 80,
+      "damage": 2814,
+      "intervalSeconds": 3.4,
+      "splashRadius": 0,
+      "upgradeXp": [1300, 2929, 4630, 5837, 6774, 7539, 8185, 8746],
+      "upgradeCost": 100
+    },
+    "17": {
+      "members": 1,
+      "rotationSpeed": 30,
+      "damage": 7520,
+      "intervalSeconds": 1.8,
+      "splashRadius": 4.5,
+      "upgradeXp": [3200, 7210, 11398, 14369, 16673, 18556, 20148, 21528],
+      "upgradeCost": 400
+    },
+    "18": {
+      "members": 1,
+      "rotationSpeed": 120,
+      "damage": 381,
+      "intervalSeconds": 1.6,
+      "splashRadius": 8,
+      "upgradeXp": [2250, 5070, 8014, 10103, 11724, 13047, 14167, 15137],
+      "upgradeCost": 150
+    },
+    "19": {
+      "members": 1,
+      "rotationSpeed": 80,
+      "damage": 10650,
+      "intervalSeconds": 4.5,
+      "splashRadius": 15,
+      "upgradeXp": [1500, 3380, 5343, 6735, 7816, 8698, 9445, 10091],
+      "upgradeCost": 150
+    },
+    "20": {
+      "members": 3,
+      "rotationSpeed": 80,
+      "damage": 27,
+      "intervalSeconds": 0.1,
+      "splashRadius": 7,
+      "upgradeXp": [1400, 3154, 4987, 6286, 7295, 8118, 8815, 9418],
+      "upgradeCost": 100
+    },
+    "21": {
+      "members": 1,
+      "rotationSpeed": 60,
+      "damage": 6537,
+      "intervalSeconds": 3.2,
+      "splashRadius": 5,
+      "upgradeXp": [1300, 2929, 4630, 5837, 6774, 7539, 8185, 8746],
+      "upgradeCost": 100
+    },
+    "22": {
+      "members": 2,
+      "rotationSpeed": 120,
+      "damage": 88,
+      "intervalSeconds": 0.2,
+      "splashRadius": 5,
+      "upgradeXp": [1950, 4394, 6946, 8756, 10160, 11308, 12278, 13118],
+      "upgradeCost": 150
+    },
+    "23": {
+      "members": 1,
+      "rotationSpeed": 90,
+      "damage": 9726,
+      "intervalSeconds": 2.5,
+      "splashRadius": 12,
+      "upgradeXp": [2000, 4506, 7124, 8981, 10421, 11598, 12593, 13455],
+      "upgradeCost": 200
+    },
+    "24": {
+      "members": 1,
+      "rotationSpeed": 80,
+      "damage": 496,
+      "intervalSeconds": 0.6,
+      "splashRadius": 5,
+      "upgradeXp": [1500, 3380, 5343, 6735, 7816, 8698, 9445, 10091],
+      "upgradeCost": 100
+    },
+    "25": {
+      "members": 3,
+      "rotationSpeed": 100,
+      "damage": 1087,
+      "intervalSeconds": 3,
+      "splashRadius": 3,
+      "upgradeXp": [1000, 2253, 3562, 4490, 5210, 5799, 6296, 6727],
+      "upgradeCost": 100
+    },
+    "26": {
+      "members": 1,
+      "rotationSpeed": 60,
+      "damage": 1348,
+      "intervalSeconds": 2,
+      "splashRadius": 8,
+      "upgradeXp": [1800, 4056, 6411, 8083, 9379, 10438, 11334, 12109],
+      "upgradeCost": 150
+    },
+    "27": {
+      "members": 1,
+      "rotationSpeed": 60,
+      "damage": 5027,
+      "intervalSeconds": 4.6,
+      "splashRadius": 0,
+      "upgradeXp": [2400, 5408, 8548, 10777, 12505, 13917, 15111, 16146],
+      "upgradeCost": 200
+    },
+    "28": {
+      "members": 5,
+      "rotationSpeed": 120,
+      "damage": 246,
+      "intervalSeconds": 2.4,
+      "splashRadius": 6,
+      "upgradeXp": [750, 1690, 2671, 3368, 3908, 4349, 4722, 5046],
+      "upgradeCost": 50
+    },
+    "29": {
+      "members": 1,
+      "rotationSpeed": 60,
+      "damage": 3859,
+      "intervalSeconds": 4,
+      "splashRadius": 0,
+      "upgradeXp": [4800, 10815, 17097, 21553, 25010, 27835, 30223, 32291],
+      "upgradeCost": 400
+    },
+    "30": {
+      "members": 3,
+      "rotationSpeed": 120,
+      "damage": 1144,
+      "intervalSeconds": 3.3,
+      "splashRadius": 0,
+      "upgradeXp": [650, 1465, 2315, 2919, 3387, 3769, 4093, 4373],
+      "upgradeCost": 50
+    },
+    "31": {
+      "members": 1,
+      "rotationSpeed": 80,
+      "damage": 1633,
+      "intervalSeconds": 1.8,
+      "splashRadius": 0,
+      "upgradeXp": [750, 1690, 2671, 3368, 3908, 4349, 4722, 5046],
+      "upgradeCost": 50
+    },
+    "32": {
+      "members": 1,
+      "rotationSpeed": 150,
+      "damage": 1569,
+      "intervalSeconds": 0.9,
+      "splashRadius": 0,
+      "upgradeXp": [2250, 5070, 8014, 10103, 11724, 13047, 14167, 15137],
+      "upgradeCost": 150
+    },
+    "2002": {
+      "members": 1,
+      "rotationSpeed": 50,
+      "damage": 5899,
+      "intervalSeconds": 2,
+      "splashRadius": 5,
+      "upgradeXp": [3200, 7210, 11398, 14369, 16673, 18556, 20148, 21528],
+      "upgradeCost": 400
+    }
+  }
+}

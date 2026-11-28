@@ -1,9 +1,11 @@
 import { useId, useRef, useState } from "react";
+import { useWorkspace } from "../workspace/store";
 import { MechGlyph } from "./MechGlyph";
 import { mechReference } from "./mechReference";
 import type { DisplayUnit } from "./boardUnits";
 
 export function MechReferenceCard({ data }: { data: DisplayUnit }) {
+  const openUnitReference = useWorkspace((state) => state.openUnitReference);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [wikiOpen, setWikiOpen] = useState(false);
@@ -38,6 +40,18 @@ export function MechReferenceCard({ data }: { data: DisplayUnit }) {
           )}
         </div>
       </div>
+      {!entry.isUnknown && (
+        <button
+          className="wiki-button"
+          type="button"
+          onClick={() => {
+            openUnitReference(unit.unitId);
+            document.getElementById("main")?.focus();
+          }}
+        >
+          Unit reference
+        </button>
+      )}
       {reference && (
         <>
           <button

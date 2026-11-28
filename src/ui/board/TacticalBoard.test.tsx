@@ -33,9 +33,10 @@ function choose(name: string, value: string) {
   });
 }
 
-it("navigates all demo rounds by arrow key and shares round jumps with other views", () => {
+it("navigates all demo rounds by arrow key and shares round jumps with other views", async () => {
   open();
   render(<App />);
+  await screen.findByRole("heading", { name: "Tactical Board" });
   for (let round = 2; round <= 9; round++) {
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     expect(
