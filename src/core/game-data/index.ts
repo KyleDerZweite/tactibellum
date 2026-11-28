@@ -76,6 +76,17 @@ export function createGameCatalog(patch?: PatchData) {
     entry<PatchUnit>("unit", id, patchUnit(patch, id));
   const tech = (unitId: string, id: string) =>
     entry<PatchTech>("tech", id, patchTech(patch, unitId, id));
+  const reinforcementSources = {
+    item: patch?.items,
+    spell: patch?.spells,
+    specialist: patch?.specialists,
+  };
+  function reinforcementKind(id: string) {
+    if (id === "0") return undefined;
+    return (["item", "spell", "specialist"] as const).find((kind) =>
+      Object.hasOwn(reinforcementSources[kind] ?? {}, id),
+    );
+  }
   function lookup(kind: CatalogKind, id: string, unitId?: string) {
     switch (kind) {
       case "unit":
@@ -94,17 +105,17 @@ export function createGameCatalog(patch?: PatchData) {
         return entry(kind, id, own(patch?.towers, id));
       case "blueprint":
         return entry(kind, id, own(patch?.blueprints, id));
-      case "reinforcement":
+      case "reinforcement": {
+        const source = reinforcementKind(id);
         return entry(
           kind,
           id,
           id === "0"
             ? { name: "Skip", cost: null }
-            : (own(patch?.items, id) ??
-                own(patch?.spells, id) ??
-                own(patch?.specialists, id)),
+            : source && own(reinforcementSources[source], id),
         );
+      }
     }
   }
-  return { version: patch?.version, unit, tech, lookup };
+  return { version: patch?.version, unit, tech, lookup, reinforcementKind };
 }

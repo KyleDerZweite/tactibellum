@@ -6,6 +6,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import referenceReplay from "../fixtures/replays/reference-2340.grbr?raw";
+import { itemPaths, specialistPath, spellPaths } from "./ui/icons/catalogPaths";
 import validReplay from "../fixtures/replays/unknown-and-empty.grbr?raw";
 import { App } from "./App";
 import { useWorkspace } from "./ui/workspace/store";
@@ -26,6 +28,45 @@ function replayFile(name: string, contents = validReplay) {
 }
 
 describe("replay workspace", () => {
+  it("shows the catalog effect for Field Recovery and non-unit reinforcements", async () => {
+    const extraDrops = ["1305001", "100002", "10002"]
+      .map(
+        (id) =>
+          `<MatchActionData xsi:type="PAD_ChooseReinforceItem"><ID>${id}</ID></MatchActionData>`,
+      )
+      .join("");
+    const replay = referenceReplay.replace(
+      /<MatchActionData xsi:type="PAD_ReleaseCommanderSkill">[\s\S]*?<\/MatchActionData>/,
+      (release) => release + extraDrops,
+    );
+    render(<App />);
+    fireEvent.change(
+      screen.getByLabelText("Replay file", { selector: "input" }),
+      {
+        target: { files: [replayFile("reference.grbr", replay)] },
+      },
+    );
+    await screen.findByRole("link", { name: "Action Log" });
+    fireEvent.click(screen.getByRole("link", { name: "Action Log" }));
+    const deployed = screen
+      .getAllByText("Field Recovery", { exact: true })
+      .find((label) =>
+        within(label.closest("li")!).queryByText("sell", { exact: true }),
+      );
+    const path = (label: HTMLElement | undefined) =>
+      label?.querySelector("svg path")?.getAttribute("d");
+    expect(path(deployed)).toBe(spellPaths.get("900001"));
+    expect(path(screen.getByText("Charged Ammo", { exact: true }))).toBe(
+      itemPaths.get("1305001"),
+    );
+    expect(path(screen.getByText("Incendiary Bomb", { exact: true }))).toBe(
+      spellPaths.get("100002"),
+    );
+    expect(path(screen.getByText("Supply Specialist", { exact: true }))).toBe(
+      specialistPath("Supply Specialist"),
+    );
+  });
+
   it("parses a local replay and shares the round across enabled views", async () => {
     render(<App />);
     const chooser = screen.getByLabelText<HTMLInputElement>("Replay file", {
