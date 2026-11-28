@@ -19,6 +19,8 @@ Open **Analysis Board** to place units on the standard 1v1 map. Drag a unit or s
 
 ## Unit reference and counter analysis
 
+Use **Search** or press **Ctrl+K** or **Command+K** to open a view, look up a unit, or jump to a technology. Include a unit name to narrow technologies that several units share.
+
 **Unit reference** filters the roster by name, role, unit domain, and recruit cost. It shows base stats, level scaling, tech prices, strategy notes, matchups, and units that fill missing roles. Read the linked wiki article for full tech effects and community guides. The [reference values](data/unit-reference/2.0.0.5.2340.json) use the pinned game build. Death Knell uses community wiki values and can be added to a counter analysis by hand.
 
 **Counter analysis** ranks responses to an enemy army. Add squads directly or use **Find counters for** below a replay board or on the Analysis Board. The report explains which enemies each recommendation addresses, which picks are risky, where a cheap screen helps, and how much supply a response could cost. It uses level 1 stats and base targeting at neutral positioning. **Copy counter link** shares the catalog version and squad counts in the URL fragment. Ratings stay on the current device.

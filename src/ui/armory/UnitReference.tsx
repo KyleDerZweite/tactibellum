@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   maxUnitLevel,
   type PatchData,
@@ -11,6 +11,7 @@ import {
   type ArmoryUnit,
 } from "../../core/game-data/armory";
 import { unitStrategy } from "../../core/game-data/unit-strategy";
+import { TechnologyIcon, UnitIcon } from "../icons";
 import { mechReference } from "../board/mechReference";
 import { UnitMark, UnitPicker } from "./UnitPicker";
 import "./armory.css";
@@ -33,15 +34,25 @@ function techEffects(tech: PatchTech) {
 function UnitDetails({
   unit,
   catalog,
+  target,
   onSelect,
   onAnalyze,
 }: {
   unit: ArmoryUnit;
+  target?: { techId?: string };
   catalog: ArmoryUnit[];
   onSelect: (id: string) => void;
   onAnalyze: (id: string) => void;
 }) {
   const [level, setLevel] = useState(1);
+  const selectedTechId = target?.techId;
+  const requestedTech = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (target && requestedTech.current) {
+      requestedTech.current.focus({ preventScroll: true });
+      requestedTech.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [target]);
   const source = unit.wikiOnly
     ? unit.combat?.source
     : mechReference(unit.id)?.url;
@@ -190,27 +201,28 @@ function UnitDetails({
 
       <h3>Technologies</h3>
       <ul className="armory-techs">
-        {Object.entries(unit.techs)
-          .filter(([, tech]) => tech.cost != null)
-          .map(([id, tech]) => (
-            <li key={id}>
+        {Object.entries(unit.techs).map(([id, tech]) => {
+          const effect = unit.techNotes?.[id] || techEffects(tech);
+          return (
+            <li
+              key={id}
+              ref={selectedTechId === id ? requestedTech : undefined}
+              tabIndex={selectedTechId === id ? -1 : undefined}
+              data-selected={selectedTechId === id}
+            >
+              <TechnologyIcon
+                className="catalog-icon"
+                name={tech.name}
+                size={20}
+              />
               <strong>{tech.name}</strong>
-              <span className="numeric">{tech.cost}</span>
-              <small>
-                {unit.techNotes?.[id] ||
-                  techEffects(tech) ||
-                  (source && (
-                    <a
-                      href={`${source}#technologies`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Read effect on Wiki ↗
-                    </a>
-                  ))}
-              </small>
+              <span className={tech.cost == null ? "armory-muted" : "numeric"}>
+                {tech.cost ?? "Cost unverified"}
+              </span>
+              {effect && <small>{effect}</small>}
             </li>
-          ))}
+          );
+        })}
       </ul>
       <p className="armory-muted">
         Research prices are base supply before the surcharge for previous techs.
@@ -240,6 +252,11 @@ function UnitDetails({
                       className="armory-link"
                       onClick={() => onSelect(other.id)}
                     >
+                      <UnitIcon
+                        unitId={other.id}
+                        size="1.05em"
+                        className="catalog-icon"
+                      />{" "}
                       {other.name}
                     </button>
                     <small>{reason}</small>
@@ -264,6 +281,11 @@ function UnitDetails({
                   className="armory-link"
                   onClick={() => onSelect(partner.id)}
                 >
+                  <UnitIcon
+                    unitId={partner.id}
+                    size="1.05em"
+                    className="catalog-icon"
+                  />{" "}
                   {partner.name}
                 </button>
                 <small>{label}</small>
@@ -310,55 +332,62 @@ function UnitDetails({
   );
 }
 
+function focusDetails(panel: HTMLElement | null) {
+  panel?.focus({ preventScroll: true });
+  if (window.matchMedia?.("(max-width: 1050px)").matches)
+    panel?.scrollIntoView({ block: "start" });
+  else panel?.scrollIntoView({ block: "nearest" });
+}
+
 export function UnitReference({
   patch,
   selectedId,
+  target,
   onSelect,
   onAnalyze,
 }: {
   patch: PatchData;
   selectedId: string;
+  target?: { techId?: string };
   onSelect: (id: string) => void;
   onAnalyze: (id: string) => void;
 }) {
   const details = useRef<HTMLElement>(null);
+  const roster = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (target && !target.techId) focusDetails(details.current);
+  }, [target]);
   const catalog = armoryUnits(patch);
   const units = Object.values(catalog);
   const selected = Object.hasOwn(catalog, selectedId)
     ? catalog[selectedId]
-    : units[0];
+    : [...units].sort(
+        (a, b) => a.cost - b.cost || a.name.localeCompare(b.name),
+      )[0];
 
   function select(id: string) {
     onSelect(id);
-    details.current?.focus();
-    if (window.matchMedia?.("(max-width: 1050px)").matches)
-      details.current?.scrollIntoView({ block: "start" });
+    focusDetails(details.current);
   }
 
   return (
     <div className="armory">
       <header className="armory-header">
-        <div>
-          <h1>Unit reference</h1>
-          <p>Browse stats, technologies and matchups.</p>
-        </div>
-        <span className="armory-patch numeric">Catalog {patch.version}</span>
+        <h1>Unit reference</h1>
       </header>
       <div className="armory-layout">
-        <section className="armory-panel">
+        <section
+          className="armory-panel"
+          ref={roster}
+          tabIndex={-1}
+          aria-label="Roster"
+        >
           <h2>Roster</h2>
           <UnitPicker
             units={units}
             selected={selected?.id ?? selectedId}
             onSelect={select}
           />
-          <a
-            href="https://wiki.mbxmas.com/units/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Mechabellum Wiki ↗
-          </a>
         </section>
         <section
           className="armory-panel armory-detail"
@@ -366,9 +395,17 @@ export function UnitReference({
           tabIndex={-1}
           aria-label="Unit details"
         >
+          <button
+            type="button"
+            className="armory-secondary armory-jump armory-back"
+            onClick={() => roster.current?.focus()}
+          >
+            Back to roster
+          </button>
           {selected ? (
             <UnitDetails
               key={selected.id}
+              target={target}
               unit={selected}
               catalog={units}
               onSelect={select}

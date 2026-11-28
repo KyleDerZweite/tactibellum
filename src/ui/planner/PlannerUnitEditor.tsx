@@ -1,3 +1,5 @@
+import { TechnologyIcon } from "../icons";
+import { CatalogIcon } from "../icons/CatalogIcon";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { maxUnitLevel, type PatchData } from "../../core/contracts/patch";
@@ -115,7 +117,19 @@ export function PlannerUnitEditor({
         onChange={(orientation) => onChange({ orientation })}
       />
       <label className="board-unit-picker">
-        Item
+        <span>
+          {unit.itemId && (
+            <CatalogIcon
+              kind="item"
+              entry={{
+                id: unit.itemId,
+                name: patch.items[unit.itemId]?.name ?? "",
+                isUnknown: !Object.hasOwn(patch.items, unit.itemId),
+              }}
+            />
+          )}{" "}
+          Item
+        </span>
         <select
           value={unit.itemId ?? ""}
           onChange={(event) =>
@@ -166,7 +180,12 @@ export function PlannerUnitEditor({
                   })
                 }
               />
-              {name}
+              <TechnologyIcon
+                name={patch.units[unit.unitId]?.techs[id]?.name ?? name}
+                size="1.1em"
+                className="catalog-icon"
+              />
+              <span>{name}</span>
             </label>
           ))}
         </fieldset>

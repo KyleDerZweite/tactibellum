@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { armoryUnits } from "../../core/game-data/armory";
 import { patchFor } from "../workspace/patches";
+import { CatalogIcon } from "./CatalogIcon";
 import { TechnologyIcon, UnitIcon } from "./index";
 
 function pathFrom(markup: string) {
@@ -41,5 +42,30 @@ it("maps every bundled armory technology and normalizes catalog whitespace", () 
       expect(path, name).toBeTruthy();
       expect(path, name).not.toBe(fallback);
     }
+  }
+});
+
+it("gives each item, spell, device, tower upgrade and blueprint an effect icon", () => {
+  const patch = patchFor();
+  if (!patch) throw new Error("Bundled patch required");
+  const groups = [
+    ["item", patch.items],
+    ["spell", patch.spells],
+    ["device", patch.devices],
+    ["tower", patch.towers],
+    ["blueprint", patch.blueprints],
+  ] as const;
+  for (const [kind, entries] of groups) {
+    const generic = pathFrom(renderToStaticMarkup(<CatalogIcon kind={kind} />));
+    const paths = Object.entries(entries).map(([id, entry]) =>
+      pathFrom(
+        renderToStaticMarkup(
+          <CatalogIcon kind={kind} entry={{ id, name: entry.name }} />,
+        ),
+      ),
+    );
+    expect(paths).not.toContain(undefined);
+    expect(paths).not.toContain(generic);
+    expect(new Set(paths).size).toBe(Object.keys(entries).length);
   }
 });

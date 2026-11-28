@@ -55,6 +55,7 @@ export function App() {
   const match = useWorkspace((state) => state.match);
   const patch = useWorkspace((state) => state.patch);
   const unitId = useWorkspace((state) => state.referenceUnitId);
+  const referenceTarget = useWorkspace((state) => state.referenceTarget);
   const referencePatch = useWorkspace((state) => state.referencePatch);
   const openUnitReference = useWorkspace((state) => state.openUnitReference);
   const view = useWorkspace((state) => state.view);
@@ -237,12 +238,17 @@ export function App() {
   }
 
   return (
-    <Layout replayName={replayName} patch={match?.meta.gameVersion}>
+    <Layout
+      replayName={replayName}
+      patch={match?.meta.gameVersion}
+      searchPatch={defaultPatch}
+    >
       {view === "units" && unitPatch ? (
         <Suspense fallback={<p role="status">Loading the unit reference…</p>}>
           <UnitReference
             patch={unitPatch}
             selectedId={unitId ?? ""}
+            target={referenceTarget}
             onSelect={(id) => openUnitReference(id, unitPatch)}
             onAnalyze={(id) => showCounters(unitPatch, { [id]: 1 })}
           />
@@ -253,7 +259,7 @@ export function App() {
             session={counterSession}
             onChange={(army) => setCounterSession({ ...counterSession, army })}
             onInspect={(id, nextPatch) => {
-              openUnitReference(id, nextPatch);
+              openUnitReference(id, nextPatch, {});
               document.getElementById("main")?.focus();
             }}
           />

@@ -38,7 +38,7 @@ export function MechReferenceCard({ data }: { data: DisplayUnit }) {
           className="wiki-button"
           type="button"
           onClick={() => {
-            openUnitReference(unit.unitId);
+            openUnitReference(unit.unitId, undefined, {});
             document.getElementById("main")?.focus();
           }}
         >

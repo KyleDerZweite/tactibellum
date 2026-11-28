@@ -129,10 +129,10 @@ export const unitPaths = new Map<string, string>([
     "30",
     "M-9 0q9-13 18 0-9 13-18 0Z M3 0a3 3 0 1 0-6 0 3 3 0 1 0 6 0Z M-5-6l-2-2m12 2 2-2 M-5 6l-2 2m12-2 2 2",
   ],
-  // Vortex: asymmetric, rotating conductor arms.
+  // Vortex: three curved vanes around a central reactor.
   [
     "31",
-    "M-2 -2h4v4h-4Z M0 -2v-5l4-2 4 3 M2 0h5l2 4-3 4 M0 2v5l-4 2-4-3 M-2 0h-5l-2-4 3-4",
+    "M2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z M0-4C0-8 5-10 8-6C5-7 3-5 3-3 M4 1C8 3 8 8 3 9C5 6 3 4 1 4 M-4 2C-8 4-10 0-8-5C-8-2-6 0-4-1",
   ],
   // Centurion: tall armored body with two side blades.
   [

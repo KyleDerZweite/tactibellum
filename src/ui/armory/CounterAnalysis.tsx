@@ -3,6 +3,7 @@ import type { PatchData } from "../../core/contracts/patch";
 import { counterReport, encodeCounters } from "../../core/counters";
 import { maxSquads, type Composition } from "../../core/counters/composition";
 import { armoryUnits, type ArmoryUnit } from "../../core/game-data/armory";
+import { UnitIcon } from "../icons";
 import { UnitMark, UnitPicker } from "./UnitPicker";
 import "./armory.css";
 
@@ -13,7 +14,6 @@ export interface CounterSession {
 }
 
 const number = (value: number) => value.toLocaleString("en-US");
-const sizeKey = "tactibellum.counter.text";
 
 function readPreference(key: string) {
   try {
@@ -71,9 +71,6 @@ export function CounterAnalysis({
   onChange: (army: Composition) => void;
   onInspect: (id: string, patch: PatchData) => void;
 }) {
-  const [largeText, setLargeText] = useState(
-    () => readPreference(sizeKey) === "large",
-  );
   const [clearArmed, setClearArmed] = useState(false);
   const [shared, setShared] = useState<{ signature: string; status: string }>();
   const results = useRef<HTMLElement>(null);
@@ -114,58 +111,9 @@ export function CounterAnalysis({
   }
 
   return (
-    <div
-      className="armory counter-desk"
-      data-text-size={largeText ? "large" : "standard"}
-    >
+    <div className="armory counter-desk">
       <header className="armory-header">
-        <div>
-          <h1>Counter analysis</h1>
-          <p>Build an enemy army and check which units cover its threats.</p>
-        </div>
-        <div className="armory-header-tools">
-          <details className="armory-patch">
-            <summary className="numeric">Catalog {patch.version}</summary>
-            <div>
-              <p>
-                Stats come from the bundled game build. Matchups use
-                Tactibellum's base-stat rules.
-              </p>
-              <a
-                href="https://store.steampowered.com/news/app/669330"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Official patch notes ↗
-              </a>
-              <a
-                href="https://wiki.mbxmas.com/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Community wiki ↗
-              </a>
-              <a
-                href="https://mechabellum-companion.netlify.app/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Companion patch history ↗
-              </a>
-            </div>
-          </details>
-          <button
-            type="button"
-            className="armory-secondary"
-            aria-pressed={largeText}
-            onClick={() => {
-              setLargeText(!largeText);
-              savePreference(sizeKey, largeText ? "standard" : "large");
-            }}
-          >
-            Large text
-          </button>
-        </div>
+        <h1>Counter analysis</h1>
       </header>
 
       {notice && (
@@ -208,6 +156,11 @@ export function CounterAnalysis({
               {selected.map((unit) => (
                 <li key={unit.id}>
                   <span>
+                    <UnitIcon
+                      unitId={unit.id}
+                      size="1.15em"
+                      className="catalog-icon"
+                    />{" "}
                     <span className="numeric">×{army[unit.id]}</span>{" "}
                     {unit.name}
                   </span>
@@ -321,8 +274,7 @@ export function CounterAnalysis({
           </div>
           {selected.some((unit) => unit.wikiOnly) && (
             <p className="armory-muted">
-              Death Knell uses community wiki stats. The rest of the army uses
-              catalog {patch.version}.
+              Death Knell uses community wiki stats.
             </p>
           )}
           <details className="armory-method">
@@ -362,6 +314,11 @@ export function CounterAnalysis({
                           className="armory-link"
                           onClick={() => onInspect(unit.id, patch)}
                         >
+                          <UnitIcon
+                            unitId={unit.id}
+                            size="1.1em"
+                            className="catalog-icon"
+                          />{" "}
                           {unit.name}
                         </button>
                         {" · "}
@@ -385,6 +342,11 @@ export function CounterAnalysis({
                         className="armory-secondary"
                         onClick={() => onInspect(unit.id, patch)}
                       >
+                        <UnitIcon
+                          unitId={unit.id}
+                          size="1.1em"
+                          className="catalog-icon"
+                        />{" "}
                         {unit.name}
                       </button>
                     ))}
@@ -487,14 +449,28 @@ export function CounterAnalysis({
                         <ul>
                           {answers.map((answer) => (
                             <li key={answer.unit.id}>
-                              <strong>{answer.unit.name}</strong> ·{" "}
-                              {answer.reason}
+                              <strong>
+                                <UnitIcon
+                                  className="catalog-icon"
+                                  unitId={answer.unit.id}
+                                  size="1.05em"
+                                />{" "}
+                                {answer.unit.name}
+                              </strong>{" "}
+                              · {answer.reason}
                             </li>
                           ))}
                           {concerns.map((answer) => (
                             <li key={answer.unit.id}>
-                              <strong>{answer.unit.name}</strong> ·{" "}
-                              {answer.reason}
+                              <strong>
+                                <UnitIcon
+                                  className="catalog-icon"
+                                  unitId={answer.unit.id}
+                                  size="1.05em"
+                                />{" "}
+                                {answer.unit.name}
+                              </strong>{" "}
+                              · {answer.reason}
                             </li>
                           ))}
                         </ul>

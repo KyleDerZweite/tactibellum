@@ -3,6 +3,7 @@ import type {
   MatchSnapshotV1,
   RoundSnapshot,
 } from "../../core/contracts/match";
+import { CatalogIcon } from "../icons/CatalogIcon";
 import { TechnologyIcon } from "../icons";
 import { knownPosition, unitLabel, diffLabels } from "./boardUnits";
 import type { DisplayUnit } from "./boardUnits";
@@ -166,10 +167,7 @@ export function UnitInspector({
                           <TechnologyIcon
                             name={name}
                             size="1em"
-                            style={{
-                              display: "inline-block",
-                              verticalAlign: "text-bottom",
-                            }}
+                            className="catalog-icon"
                           />{" "}
                           {name}
                         </span>
@@ -177,7 +175,16 @@ export function UnitInspector({
                     : "None"}
                 </dd>
                 <dt>Item</dt>
-                <dd>{selected.item?.name ?? "None"}</dd>
+                <dd>
+                  {selected.item ? (
+                    <>
+                      <CatalogIcon kind="item" entry={selected.item} />{" "}
+                      {selected.item.name}
+                    </>
+                  ) : (
+                    "None"
+                  )}
+                </dd>
               </>
             )}
             {showRoundStatus && (

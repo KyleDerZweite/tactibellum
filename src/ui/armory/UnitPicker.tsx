@@ -76,70 +76,72 @@ export function UnitPicker({
           </select>
         </label>
       </div>
-      {matches.length === 0 && (
-        <p role="status">No units match these filters.</p>
-      )}
-      {costs.map((cost) => {
-        const group = matches
-          .filter((unit) => unit.cost === cost)
-          .sort((a, b) => a.name.localeCompare(b.name));
-        if (!group.length) return null;
-        return (
-          <section key={cost} className="armory-tier">
-            <h3>
-              <span className="numeric">{cost}</span> Supply
-            </h3>
-            <ul className="armory-unit-grid">
-              {group.map((unit) => {
-                const count = quantity?.(unit.id) ?? 0;
-                return (
-                  <li key={unit.id}>
-                    <button
-                      type="button"
-                      className="armory-unit"
-                      aria-pressed={
-                        selected === undefined
-                          ? undefined
-                          : unit.id === selected
-                      }
-                      aria-label={quantity ? `Add ${unit.name}` : undefined}
-                      data-active={selected === unit.id || count > 0}
-                      onClick={() => onSelect(unit.id)}
-                      onContextMenu={
-                        onSubtract
-                          ? (event) => {
-                              event.preventDefault();
-                              onSubtract(unit.id);
-                            }
-                          : undefined
-                      }
-                    >
-                      <UnitMark unit={unit} />
-                      <span className="armory-unit-label">
-                        <strong>{unit.name}</strong>
-                        <small>
-                          {unit.isAir ? "Air" : "Ground"}
-                          {unit.reference && ` · ×${unit.reference.members}`}
-                          {unit.wikiOnly && " · Wiki"}
-                          {unit.rare && " · Rare"}
-                        </small>
-                      </span>
-                      {count > 0 && (
-                        <span
-                          className="armory-quantity numeric"
-                          aria-hidden="true"
-                        >
-                          {count}
+      <div className="armory-unit-scroll">
+        {matches.length === 0 && (
+          <p role="status">No units match these filters.</p>
+        )}
+        {costs.map((cost) => {
+          const group = matches
+            .filter((unit) => unit.cost === cost)
+            .sort((a, b) => a.name.localeCompare(b.name));
+          if (!group.length) return null;
+          return (
+            <section key={cost} className="armory-tier">
+              <h3>
+                <span className="numeric">{cost}</span> Supply
+              </h3>
+              <ul className="armory-unit-grid">
+                {group.map((unit) => {
+                  const count = quantity?.(unit.id) ?? 0;
+                  return (
+                    <li key={unit.id}>
+                      <button
+                        type="button"
+                        className="armory-unit"
+                        aria-pressed={
+                          selected === undefined
+                            ? undefined
+                            : unit.id === selected
+                        }
+                        aria-label={quantity ? `Add ${unit.name}` : undefined}
+                        data-active={selected === unit.id || count > 0}
+                        onClick={() => onSelect(unit.id)}
+                        onContextMenu={
+                          onSubtract
+                            ? (event) => {
+                                event.preventDefault();
+                                onSubtract(unit.id);
+                              }
+                            : undefined
+                        }
+                      >
+                        <UnitMark unit={unit} />
+                        <span className="armory-unit-label">
+                          <strong>{unit.name}</strong>
+                          <small>
+                            {unit.isAir ? "Air" : "Ground"}
+                            {unit.reference && ` · ×${unit.reference.members}`}
+                            {unit.wikiOnly && " · Wiki"}
+                            {unit.rare && " · Rare"}
+                          </small>
                         </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
+                        {count > 0 && (
+                          <span
+                            className="armory-quantity numeric"
+                            aria-hidden="true"
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
