@@ -4,6 +4,7 @@ import type { CatalogKind } from "../../core/game-data";
 import { TechnologyIcon, UnitIcon } from "../icons";
 import { CatalogIcon } from "../icons/CatalogIcon";
 import { createGameCatalog } from "../../core/game-data";
+import { replayActionType } from "../../core/parser";
 import { useWorkspace } from "./store";
 
 export function MatchOverview({ match }: { match: MatchSnapshotV1 }) {
@@ -82,9 +83,10 @@ function ActionIcon({
       <TechnologyIcon name={ref.name} size="1em" className="catalog-icon" />
     );
   if (ref) {
-    if (sourceType === "PAD_ActiveBlueprint")
+    const type = replayActionType(sourceType);
+    if (type === "PAD_ActiveBlueprint")
       return <CatalogIcon kind="blueprint" entry={ref} />;
-    if (sourceType === "PAD_ReleaseCommanderSkill")
+    if (type === "PAD_ReleaseCommanderSkill")
       return <CatalogIcon kind="spell" entry={ref} />;
     if (kind === "reinforcement" && !unitId)
       return (
