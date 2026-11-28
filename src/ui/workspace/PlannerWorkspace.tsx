@@ -146,11 +146,13 @@ export function PlannerWorkspace({
   patch,
   onChange,
   notice,
+  onAnalyze,
 }: {
   scenario: Scenario;
   patch: PatchData;
   onChange: (scenario: Scenario) => void;
   notice?: string;
+  onAnalyze: (units: Scenario["units"]) => void;
 }) {
   const [side, setSide] = useState<BoardSide>("south");
   const [showLines, setShowLines] = useState(true);
@@ -245,6 +247,23 @@ export function PlannerWorkspace({
             >
               Copy board link
             </button>
+            {(["north", "south"] as const).map((armySide) => {
+              const units = scenario.units.filter(
+                ({ side }) => side === armySide,
+              );
+              return (
+                units.length > 0 && (
+                  <button
+                    key={armySide}
+                    type="button"
+                    className="wiki-button"
+                    onClick={() => onAnalyze(units)}
+                  >
+                    Find counters for {armySide === "north" ? "North" : "South"}
+                  </button>
+                )
+              );
+            })}
             {shareUrl && (
               <label>
                 Share URL

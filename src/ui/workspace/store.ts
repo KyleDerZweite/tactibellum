@@ -7,6 +7,8 @@ import type { RawReplay } from "../../core/parser";
 export type ReplayView =
   | "overview"
   | "planner"
+  | "units"
+  | "counters"
   | "board"
   | "charts"
   | "findings"
@@ -19,6 +21,9 @@ interface Workspace {
   patch?: PatchData;
   view: ReplayView;
   selectedRound?: number;
+  referenceUnitId?: string;
+  referencePatch?: PatchData;
+  openUnitReference: (id: string, patch?: PatchData) => void;
   boardHighlight?: BoardHighlight;
   openMatch: (
     match: MatchSnapshotV1,
@@ -44,6 +49,8 @@ export const useWorkspace = create<Workspace>((set) => ({
       boardHighlight: undefined,
     }),
   setView: (view) => set({ view }),
+  openUnitReference: (referenceUnitId, referencePatch) =>
+    set({ view: "units", referenceUnitId, referencePatch }),
   selectRound: (roundNumber) =>
     set((state) =>
       state.match?.rounds.some((round) => round.roundNumber === roundNumber)

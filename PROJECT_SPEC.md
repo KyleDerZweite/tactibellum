@@ -327,6 +327,12 @@ Der Agent arbeitet diese Phasen sequenziell ab. Jede Phase bildet einen eigenstÃ
 
 ---
 
+### Community slice: unit reference and counter analysis
+
+Players can look up units by name, domain, and recruit cost and inspect level stats, technologies, matchups, and possible partners. The roster combines the bundled game catalog with explicitly labeled community references. An entry without a verified replay ID can be used in a manually composed enemy army.
+
+The counter report estimates responses from level 1 roles, base targeting, range, and how enemy supply is split. Players can start from a blank army, a board side, or one player in a replay round. A counter link contains only the catalog version, unit keys, and counts. The report runs in the browser and ratings use local storage.
+
 ### Phase 5 (Post-MVP / Modulare Erweiterungs-Roadmap)
 
 *Nicht Teil des initialen Builds â€“ Architektur muss diese Erweiterungen aber durch saubere Interfaces in `src/extensions/` vorbereiten:*

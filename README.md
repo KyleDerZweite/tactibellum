@@ -17,6 +17,12 @@ Open **Analysis Board** to place units on the standard 1v1 map. Drag a unit or s
 - **Damage breakpoints** report per-member damage, hits to kill, and time from first impact using the nominal attack interval. The bundled build `2.0.0.5.2340` supports 12 attacker types and all 33 unit types as targets. The inspector lists assumptions and unavailable effects. Data comes from a [pinned extraction of the game configuration](https://github.com/qbisi/mechcore/tree/c6326dae74da9542e03c34da0c0b8066be193ae6/config).
 - **Copy board link** puts unit types, placements, loadouts, and catalog version in a URL fragment. A recipient can open the same board without an account. The link contains no replay file, player identifiers, or replay history.
 
+## Unit reference and counter analysis
+
+**Unit reference** filters the roster by name, role, unit domain, and recruit cost. It shows base stats, level scaling, tech prices, strategy notes, matchups, and units that fill missing roles. Read the linked wiki article for full tech effects and community guides. The [reference values](data/unit-reference/2.0.0.5.2340.json) use the pinned game build. Death Knell uses community wiki values and can be added to a counter analysis by hand.
+
+**Counter analysis** ranks responses to an enemy army. Add squads directly or use **Find counters for** below a replay board or on the Analysis Board. The report explains which enemies each recommendation addresses, which picks are risky, where a cheap screen helps, and how much supply a response could cost. It uses level 1 stats and base targeting at neutral positioning. **Copy counter link** shares the catalog version and squad counts in the URL fragment. Ratings stay on the current device.
+
 ## Development
 
 Use Node.js 24 and the pnpm version declared in [package.json](package.json).

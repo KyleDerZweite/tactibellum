@@ -6,6 +6,8 @@ import type { ReplayView } from "../workspace/store";
 const views: [ReplayView, string][] = [
   ["overview", "Overview"],
   ["planner", "Analysis Board"],
+  ["units", "Unit reference"],
+  ["counters", "Counter analysis"],
   ["board", "Tactical Board"],
   ["charts", "Economy & Graphs"],
   ["findings", "Rule Findings"],
@@ -92,11 +94,12 @@ export function Layout({ children, replayName, patch }: LayoutProps) {
           id="workspace-sidebar"
           data-open={sidebarOpen}
         >
-          <nav aria-label="Replay views">
+          <nav aria-label="Workspace views">
             <ul className="view-list">
               {views.map(([id, label]) => {
                 const enabled =
-                  id === "overview" || id === "planner" || Boolean(replayName);
+                  ["overview", "planner", "units", "counters"].includes(id) ||
+                  Boolean(replayName);
                 return (
                   <li
                     key={id}
