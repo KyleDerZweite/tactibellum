@@ -59,7 +59,7 @@ docker run --rm -p 8080:80 tactibellum
 - [Mechabellum Companion](https://mechabellum-companion.netlify.app/)
 - [Sasha Learns](https://sashalearns.com/) and its [match archive](https://sashalearns.com/results?view=matches&window=50). Replay downloads require an account and may contain player names.
 
-Tactibellum is an unofficial fan project. It has no affiliation with or endorsement from Game River or Dreamhaven. Mechabellum belongs to its respective rights holders. Tactibellum's source code is available under the [MIT License](LICENSE).
+Tactibellum is an unofficial fan project. It has no affiliation with or endorsement from Game River or Dreamhaven. Mechabellum belongs to its respective rights holders. Tactibellum's source code is available under the [MIT License](LICENSE). The bundled Rajdhani and Oxanium fonts are licensed under the SIL Open Font License 1.1; see [public/licenses](public/licenses).
 
 ## Replay format and fixtures
 

@@ -33,8 +33,7 @@
   width: 100%;
   min-height: 2.75rem;
   border: 1px solid var(--color-control-border);
-  border-radius: 0.25rem;
-  background: var(--color-raised);
+  background: var(--color-canvas);
   padding-inline: 0.65rem;
   font: 0.875rem var(--font-mono);
 }

@@ -8,8 +8,8 @@
 .armory {
   --armory-warm: color-mix(
     in srgb,
-    var(--color-interface) 10%,
-    var(--color-panel)
+    var(--color-interface) 12%,
+    var(--color-raised)
   );
   --armory-edge: color-mix(in srgb, var(--color-interface) 32%, transparent);
   --armory-control: 0.875em;
@@ -47,8 +47,8 @@
 }
 
 .armory-header h1 {
-  font-size: clamp(1.75rem, 3vw, 2.5rem);
-  font-weight: 850;
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  font-weight: 700;
   line-height: 1.12;
 }
 
@@ -74,8 +74,9 @@
   display: grid;
   gap: 0.9rem;
   padding: clamp(0.75rem, 1.7vw, 1.25rem);
-  border: 1px solid var(--color-line);
-  background: var(--color-panel);
+  border: 1px solid var(--color-control-border);
+  background: var(--surface-panel);
+  clip-path: var(--clip-bevel);
 }
 
 .armory-back {
@@ -88,8 +89,9 @@
 }
 
 .armory h2 {
-  font-size: 1.25em;
-  font-weight: 750;
+  font-size: 1.2em;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 .armory h3 {
@@ -119,18 +121,11 @@
   padding: 0.35rem 0.5rem;
   color: var(--color-text);
   border: 1px solid var(--color-control-border);
-  border-radius: 2px;
   background: var(--color-canvas);
 }
 
 .armory-secondary {
   font-size: var(--armory-control);
-}
-
-.armory-secondary:hover,
-.armory-secondary[aria-pressed="true"] {
-  border-color: var(--color-interface);
-  color: var(--color-interface);
 }
 
 .armory-tier h3 {
@@ -159,7 +154,7 @@
   height: 100%;
   padding: 0.35rem;
   border: 1px solid var(--color-line);
-  background: var(--color-canvas);
+  background: var(--surface-row);
   text-align: left;
 }
 
@@ -371,7 +366,7 @@
   padding: 0.7rem;
   border: 1px solid var(--color-line);
   border-inline-start: 2px solid var(--color-interface);
-  background: var(--color-canvas);
+  background: var(--surface-row);
   font-size: 0.9em;
 }
 

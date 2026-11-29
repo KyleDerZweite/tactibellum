@@ -8,13 +8,14 @@
 
 .planner-analysis-panel {
   padding: 0.85rem;
-  border: 1px solid var(--color-line);
-  border-radius: 0.5rem;
-  background: var(--color-panel);
+  border: 1px solid var(--color-control-border);
+  background: var(--surface-panel);
+  clip-path: var(--clip-bevel);
   overflow-wrap: anywhere;
 }
 
 .planner-analysis-panel h2 {
+  text-transform: uppercase;
   font-size: 1.125rem;
   font-weight: 650;
 }
@@ -51,8 +52,7 @@
   min-width: 0;
   padding: 0.3rem 0.55rem;
   border: 1px solid var(--color-control-border);
-  border-radius: 0.25rem;
-  background: var(--color-raised);
+  background: var(--color-canvas);
   color: var(--color-text);
 }
 

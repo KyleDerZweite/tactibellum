@@ -1,100 +1,245 @@
 @import "tailwindcss";
+@import "@fontsource/rajdhani/500.css";
+@import "@fontsource/rajdhani/600.css";
+@import "@fontsource/rajdhani/700.css";
+@import "@fontsource/oxanium/600.css";
+@import "@fontsource/oxanium/700.css";
 @import "./tokens.css";
 
 @layer base {
   html {
     color-scheme: dark;
     @apply bg-canvas text-text font-sans;
+    font-weight: 500;
+    background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(
+        ellipse 70% 45% at 50% 0%,
+        rgb(46 90 168 / 22%),
+        transparent 70%
+      ),
+      linear-gradient(rgb(122 152 214 / 4%) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(122 152 214 / 4%) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      32px 32px,
+      32px 32px;
+    background-attachment: fixed;
   }
 
   :focus-visible {
     outline: 2px solid var(--color-interface);
-    outline-offset: 4px;
+    outline-offset: 3px;
   }
 
   button:enabled {
     cursor: pointer;
   }
 
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+  }
+
   code,
   .numeric {
     @apply font-mono tabular-nums;
+  }
+
+  select,
+  input {
+    font-weight: 600;
   }
 }
 
 @layer components {
   .skip-link {
-    @apply sr-only focus:not-sr-only focus:absolute focus:z-10 focus:top-3 focus:left-3 focus:rounded-md focus:bg-raised focus:px-4 focus:py-2;
+    @apply sr-only focus:not-sr-only focus:absolute focus:z-10 focus:top-3 focus:left-3 focus:bg-raised focus:px-4 focus:py-2;
   }
 
+  /* Command bar */
   .topbar {
-    @apply flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-2 sm:px-6;
+    @apply flex min-h-16 flex-wrap items-stretch gap-x-2 gap-y-0 px-2 sm:px-4;
+    background: linear-gradient(180deg, #121c33 0%, #0b1222 100%);
+    border-bottom: 1px solid var(--color-control-border);
+    box-shadow:
+      inset 0 2px 0 rgb(122 152 214 / 18%),
+      0 6px 18px rgb(0 0 0 / 45%);
   }
 
   .brand {
-    @apply text-lg font-black uppercase tracking-wide;
+    @apply my-2 grid content-center px-4 py-1.5 sm:me-2 sm:min-w-44 sm:px-5;
+    background: linear-gradient(100deg, #4a2c0c 0%, #2a1a0b 55%, #151c2f 100%);
+    border: 1px solid #a4621b;
+    clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   }
 
-  .replay-name {
-    @apply order-last w-full truncate text-sm text-muted sm:order-none sm:w-auto sm:min-w-0 sm:flex-1;
+  .brand-name {
+    font: 700 1.05rem/1.1 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-interface);
   }
 
-  .source-link {
-    @apply ml-auto py-1 text-sm text-interface hover:underline;
+  .brand-tagline {
+    @apply hidden sm:block;
+    font-size: 0.75rem;
+    color: var(--color-muted);
   }
 
-  .topbar-actions {
-    @apply ml-auto flex flex-wrap items-center gap-3;
+  .primary-tabs,
+  .secondary-tabs {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  .workspace {
-    @apply md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[13rem_minmax(0,1fr)];
+  .primary-tabs {
+    @apply order-last flex w-full border-t border-line lg:order-none lg:w-auto lg:flex-1 lg:border-t-0;
   }
 
-  .sidebar {
-    @apply border-b border-line bg-panel px-3 py-2 md:border-r md:border-b-0 md:bg-canvas md:p-4;
-  }
-
-  .sidebar nav {
-    @apply md:sticky md:top-4;
-  }
-
-  .view-list {
-    @apply grid grid-cols-2 gap-1 text-sm md:grid-cols-1;
-  }
-
-  @media (max-width: 47.99rem) {
-    .view-list:has(li:nth-child(5)) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Fade the trailing edge while a tab row can still scroll. */
+  @media (max-width: 63.99rem) {
+    .primary-tabs {
+      mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
     }
   }
 
-  .view-list a {
-    @apply block rounded-sm border-s-2 border-transparent px-2.5 py-2 md:px-3;
+  @media (max-width: 47.99rem) {
+    .secondary-tabs {
+      mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
+    }
   }
 
-  .view-list a[aria-current="page"] {
-    @apply border-interface bg-interface/10 font-semibold text-interface;
+  .primary-tabs ul,
+  .secondary-tabs ul {
+    display: flex;
+    height: 100%;
   }
 
-  .view-list a:hover {
-    @apply bg-interface/10 text-interface;
+  .primary-tabs a,
+  .secondary-tabs a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    white-space: nowrap;
+    text-transform: uppercase;
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    color: #b9c8e6;
   }
 
+  .primary-tabs a {
+    min-height: 3rem;
+    padding-inline: clamp(0.75rem, 1.6vw, 1.4rem);
+    font-size: 0.9rem;
+  }
+
+  .primary-tabs li + li a::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block: 30%;
+    border-inline-start: 1px solid var(--color-line);
+  }
+
+  .primary-tabs a:focus-visible,
+  .secondary-tabs a:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .primary-tabs a:hover,
+  .secondary-tabs a:hover {
+    color: #fff;
+    background: rgb(110 180 255 / 8%);
+  }
+
+  .primary-tabs a[aria-current="page"],
+  .secondary-tabs a[aria-current="page"] {
+    color: #fff;
+    background:
+      repeating-linear-gradient(
+        135deg,
+        rgb(255 255 255 / 4%) 0 2px,
+        transparent 2px 7px
+      ),
+      linear-gradient(180deg, rgb(43 90 168 / 0%) 0%, rgb(43 90 168 / 55%) 100%);
+    box-shadow:
+      inset 0 -3px 0 var(--color-accent),
+      inset 1px 0 0 rgb(110 180 255 / 35%),
+      inset -1px 0 0 rgb(110 180 255 / 35%);
+  }
+
+  .topbar-actions {
+    @apply ml-auto flex items-center gap-1 py-2 sm:gap-2;
+  }
+
+  .source-link {
+    @apply inline-flex min-h-9 items-center px-2 text-sm font-semibold uppercase tracking-wider sm:px-3;
+    color: var(--color-muted);
+  }
+
+  .source-link:hover {
+    color: var(--color-text);
+  }
+
+  /* Replay sub-navigation */
+  .subbar {
+    @apply flex flex-wrap items-stretch justify-between gap-x-4 px-2 sm:px-4;
+    background: #0a1120;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .secondary-tabs {
+    @apply w-full md:w-auto;
+  }
+
+  .secondary-tabs a {
+    min-height: 2.6rem;
+    padding-inline: clamp(0.75rem, 1.4vw, 1.4rem);
+    font-size: 0.8rem;
+  }
+
+  .subbar-replay {
+    @apply flex min-w-0 basis-full items-center justify-between gap-3 border-t border-line py-1.5 md:flex-1 md:basis-0 md:justify-end md:border-t-0;
+  }
+
+  .replay-name {
+    @apply min-w-0 truncate text-sm;
+    color: var(--color-muted);
+  }
+
+  /* Search */
   .workspace-search-trigger {
-    @apply inline-flex min-h-9 items-center gap-2 rounded-sm border border-control-border px-3 text-sm hover:border-interface;
+    @apply inline-flex min-h-9 items-center gap-2 px-3 text-sm font-semibold uppercase tracking-wider;
+    color: var(--color-text);
+    border: 1px solid var(--color-control-border);
+    background: rgb(20 42 85 / 55%);
+    clip-path: var(--clip-bevel-small);
+  }
+
+  .workspace-search-trigger:hover {
+    border-color: var(--edge-steel);
+    background: var(--surface-steel);
   }
 
   .workspace-search {
-    @apply fixed inset-x-0 top-[min(12vh,6rem)] mx-auto w-[min(35rem,calc(100%-2rem))] max-h-[82dvh] overflow-y-auto rounded-sm border border-control-border border-t-2 border-t-interface bg-panel p-4 text-text shadow-2xl;
+    @apply fixed inset-x-0 top-[min(12vh,6rem)] mx-auto w-[min(35rem,calc(100%-2rem))] max-h-[82dvh] overflow-y-auto p-4 text-text shadow-2xl;
+    background: var(--surface-panel);
+    border: 1px solid var(--color-control-border);
+    border-top: 2px solid var(--color-accent);
   }
 
   .workspace-search::backdrop {
-    background: rgb(0 0 0 / 68%);
+    background: rgb(3 6 14 / 75%);
   }
 
   .workspace-search-heading {
-    @apply mb-3 flex items-center justify-between gap-3 font-semibold;
+    @apply mb-3 flex items-center justify-between gap-3 uppercase;
   }
 
   .workspace-search-heading button {
@@ -102,11 +247,15 @@
   }
 
   .workspace-search input {
-    @apply mb-3 w-full rounded-sm border border-control-border bg-canvas px-3 py-2 text-text;
+    @apply mb-3 w-full border border-control-border bg-canvas px-3 py-2 text-text;
   }
 
   .workspace-search-results button {
-    @apply flex w-full min-h-11 items-center justify-between gap-3 border-b border-line px-2 text-left hover:bg-raised;
+    @apply flex w-full min-h-11 items-center justify-between gap-3 border-b border-line px-2 text-left;
+  }
+
+  .workspace-search-results button:hover {
+    background: var(--surface-row);
   }
 
   .workspace-search-label {
@@ -124,72 +273,86 @@
     @apply text-right text-muted;
   }
 
+  /* Content frame */
   .main-content:focus {
     outline: none;
   }
 
   .main-content {
-    @apply mx-auto w-full max-w-5xl px-4 py-10 sm:px-8 md:py-16 lg:px-12;
+    @apply mx-auto w-full max-w-5xl px-3 py-6 sm:px-6 md:py-10 lg:px-10;
   }
 
   h1 {
-    @apply text-3xl font-semibold tracking-tight sm:text-5xl;
+    @apply text-2xl font-bold uppercase sm:text-4xl;
+    color: #eef3fc;
+    text-shadow: 0 2px 10px rgb(0 0 0 / 60%);
   }
 
+  /* Shared buttons: orange command and steel secondary */
+  .primary-button {
+    @apply inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-base font-bold uppercase;
+    font-family: var(--font-display);
+    letter-spacing: 0.12em;
+    color: var(--color-on-command);
+    text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+    background: var(--surface-command);
+    border: 1px solid var(--edge-command);
+    clip-path: var(--clip-bevel);
+    box-shadow: inset 0 1px 0 rgb(255 226 170 / 45%);
+  }
+
+  .primary-button:hover {
+    background: var(--surface-command-hover);
+  }
+
+  /* Landing */
   .main-content:has(.replay-hero) {
-    @apply max-w-6xl py-6 sm:py-8;
+    @apply max-w-6xl;
   }
 
   .replay-hero {
-    @apply grid min-h-64 content-end gap-3 bg-panel px-6 py-7 sm:min-h-80 sm:px-10 sm:py-9;
+    @apply grid min-h-64 content-end gap-3 px-6 py-7 sm:min-h-80 sm:px-10 sm:py-9;
+    border: 1px solid var(--color-control-border);
     border-bottom: 2px solid var(--color-interface);
+    background-color: var(--color-panel);
     background-image:
-      linear-gradient(90deg, #171514 4%, #171514d9 38%, #17151430 100%),
+      linear-gradient(90deg, #080d19 4%, #080d19d9 38%, #080d1930 100%),
       url("../ui/upload/replay-banner.webp");
     background-position:
       center,
       68% 53%;
     background-size: cover;
-    clip-path: polygon(
-      0 0,
-      calc(100% - 12px) 0,
-      100% 12px,
-      100% 100%,
-      12px 100%,
-      0 calc(100% - 12px)
-    );
-  }
-
-  .replay-hero h1 {
-    @apply font-black uppercase;
+    clip-path: var(--clip-bevel);
   }
 
   .replay-hero p {
-    @apply max-w-84 text-sm text-text sm:text-base;
+    @apply max-w-96 text-base sm:text-lg;
   }
 
   .upload-panel {
-    @apply mt-8 rounded-xl border border-line bg-panel p-3 sm:p-5;
+    @apply mt-6 p-3 sm:p-5;
+    border: 1px solid var(--color-control-border);
+    background: var(--surface-panel);
+    clip-path: var(--clip-bevel);
   }
 
   .drop-area {
-    @apply grid min-h-60 justify-items-center content-center gap-4 rounded-lg border border-dashed border-muted/50 bg-canvas px-4 py-8 text-center;
+    @apply grid min-h-60 justify-items-center content-center gap-4 border border-dashed px-4 py-8 text-center;
+    border-color: var(--color-control-border);
+    background: rgb(8 13 25 / 70%);
   }
 
   .drop-area[data-dragging="true"] {
-    @apply border-accent bg-raised;
+    border-color: var(--color-accent);
+    background: rgb(43 90 168 / 25%);
   }
 
   .drop-area h2 {
-    @apply text-lg font-semibold sm:text-xl;
+    @apply text-lg font-semibold uppercase sm:text-xl;
   }
 
   .drop-area code {
     @apply text-accent;
-  }
-
-  .primary-button {
-    @apply rounded-sm bg-interface px-4 py-2.5 font-semibold text-on-interface hover:bg-interface/90;
   }
 
   .upload-feedback {
@@ -208,32 +371,33 @@
     @apply flex flex-wrap items-center justify-between gap-3 px-1 pt-4 text-sm text-muted;
   }
 
+  /* Layered so the landing variant below can restyle it. */
   .upload-footer button {
-    @apply rounded-sm border border-interface/50 px-3 py-2 font-medium text-interface;
+    @apply px-4 py-2 font-semibold uppercase tracking-wider;
+    color: var(--color-on-steel);
+    background: var(--surface-steel);
+    border: 1px solid var(--edge-steel);
+    clip-path: var(--clip-bevel-small);
+  }
+
+  .upload-footer button:hover {
+    background: var(--surface-steel-hover);
   }
 
   .replay-hero + .upload-panel {
-    @apply mt-4 grid gap-3 rounded-none border-0 bg-transparent p-0 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)];
-  }
-
-  .replay-hero + .upload-panel .drop-area,
-  .replay-hero + .upload-panel .upload-footer button {
-    clip-path: polygon(
-      0 0,
-      calc(100% - 9px) 0,
-      100% 9px,
-      100% 100%,
-      9px 100%,
-      0 calc(100% - 9px)
-    );
+    @apply mt-4 grid gap-3 border-0 p-0 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)];
+    background: none;
+    clip-path: none;
   }
 
   .replay-hero + .upload-panel .drop-area {
-    @apply min-h-48 rounded-none bg-panel;
+    @apply min-h-48;
+    background: var(--surface-panel);
+    clip-path: var(--clip-bevel);
   }
 
   .replay-hero + .upload-panel .drop-area[data-dragging="true"] {
-    @apply border-interface bg-interface/10;
+    background: rgb(43 90 168 / 25%);
   }
 
   .replay-hero + .upload-panel .upload-footer {
@@ -245,27 +409,42 @@
   }
 
   .replay-hero + .upload-panel .upload-footer button {
-    @apply flex min-h-32 flex-col justify-end gap-1 rounded-none border border-interface/50 p-5 text-left text-lg text-text;
-    background: linear-gradient(145deg, #51361b, #26211d 68%);
+    @apply flex min-h-32 flex-col justify-end gap-1 p-5 text-left text-lg;
+    font-family: var(--font-display);
+    color: #fff;
+    border-color: var(--color-control-border);
+    background:
+      radial-gradient(
+        circle at 85% 20%,
+        rgb(110 180 255 / 28%),
+        transparent 55%
+      ),
+      var(--surface-panel);
+    box-shadow: inset 0 -3px 0 var(--color-accent);
+    clip-path: var(--clip-bevel);
   }
 
   .replay-hero + .upload-panel .upload-footer button:hover {
-    border-color: var(--color-interface);
-    background: linear-gradient(145deg, #65421e, #2f2520 68%);
-  }
-
-  .replay-hero + .upload-panel .upload-footer button:focus-visible {
-    outline-offset: -5px;
+    border-color: var(--edge-steel);
+    background:
+      radial-gradient(
+        circle at 85% 20%,
+        rgb(110 180 255 / 40%),
+        transparent 60%
+      ),
+      var(--surface-panel);
   }
 
   .demo-detail {
-    @apply text-sm font-normal text-interface;
+    @apply text-sm font-semibold normal-case tracking-normal;
+    font-family: var(--font-sans);
+    color: var(--color-accent);
   }
 
   @media (max-width: 639px) {
     .replay-hero {
       background-image:
-        linear-gradient(0deg, #171514 3%, #17151485 55%, #17151420),
+        linear-gradient(0deg, #080d19 3%, #080d1985 55%, #080d1920),
         url("../ui/upload/replay-banner.webp");
       background-position:
         center,
@@ -276,11 +455,14 @@
 
 @layer components {
   .replay-section {
-    @apply mt-6 grid min-w-0 gap-4 rounded-xl border border-line bg-panel p-4 sm:p-6;
+    @apply mt-6 grid min-w-0 gap-4 p-4 sm:p-6;
+    border: 1px solid var(--color-control-border);
+    background: var(--surface-panel);
+    clip-path: var(--clip-bevel);
   }
 
   .replay-section h2 {
-    @apply text-lg font-semibold;
+    @apply text-lg font-semibold uppercase;
   }
 
   .match-facts {
@@ -291,6 +473,10 @@
   .replay-warnings,
   .action-list code {
     @apply text-sm text-muted;
+  }
+
+  .match-facts dt {
+    @apply uppercase tracking-wider;
   }
 
   .match-facts dd,
@@ -307,7 +493,7 @@
   }
 
   .round-select select {
-    @apply rounded-md border border-line bg-canvas px-3 py-2 font-mono;
+    @apply border border-control-border bg-canvas px-3 py-2 font-mono;
   }
 
   .action-player {
@@ -315,11 +501,12 @@
   }
 
   .action-list {
-    @apply divide-y divide-line rounded-md border border-line;
+    @apply divide-y divide-line border border-line;
   }
 
   .action-list li {
     @apply flex flex-wrap gap-x-3 gap-y-1 px-3 py-2;
+    background: var(--surface-row);
   }
 
   .action-list li > :first-child {
@@ -327,10 +514,78 @@
   }
 
   .json-output {
-    @apply block w-full min-w-0 rounded-md border border-line bg-canvas p-3 font-mono text-sm;
+    @apply block w-full min-w-0 border border-line bg-canvas p-3 font-mono text-sm;
   }
+}
 
-  .upload-footer button:hover {
-    @apply bg-raised text-text;
+/*
+ * Beveled controls. Component styles size these controls; this block owns
+ * their skin so steel, command and focus states stay consistent.
+ */
+:is(
+  .board-change-replay,
+  .wiki-button,
+  .board-controls button,
+  .board-pan summary,
+  .armory-secondary,
+  .rule-findings button
+) {
+  border: 1px solid var(--edge-steel);
+  background: var(--surface-steel);
+  color: var(--color-on-steel);
+  font-weight: 600;
+  clip-path: var(--clip-bevel-small);
+}
+
+:is(
+  .board-change-replay,
+  .wiki-button,
+  .board-controls button,
+  .board-pan summary,
+  .armory-secondary,
+  .rule-findings button
+):where(:hover:not(:disabled)) {
+  background: var(--surface-steel-hover);
+}
+
+:is(.board-controls button, .armory-secondary):is(
+  [aria-current],
+  [aria-pressed="true"]
+) {
+  border-color: var(--edge-command);
+  background: var(--surface-command);
+  color: var(--color-on-command);
+}
+
+:is(.board-controls button, .armory-secondary):is(
+    [aria-current],
+    [aria-pressed="true"]
+  ):hover:not(:disabled) {
+  background: var(--surface-command-hover);
+}
+
+.board-change-replay {
+  display: inline-flex;
+  flex: none;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/*
+ * clip-path cuts outer outlines, so controls focus inward. White keeps at
+ * least 3:1 against the steel, command and canvas fills they sit on.
+ */
+:is(button, select, summary, .brand, .board-change-replay):focus-visible {
+  outline-color: #fff;
+  outline-offset: -4px;
+}
+
+@media (forced-colors: active) {
+  :is(.primary-tabs, .secondary-tabs) a[aria-current="page"] {
+    border-bottom: 3px solid Highlight;
   }
 }

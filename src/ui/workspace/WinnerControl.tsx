@@ -10,7 +10,7 @@ export function WinnerControl({ meta, onWinnerChange }: WinnerControlProps) {
     <label className="grid min-w-0 gap-2 text-sm">
       Winner
       <select
-        className="min-h-10 min-w-0 rounded-md border border-line bg-raised px-3 text-text"
+        className="min-h-10 min-w-0 border border-control-border bg-canvas px-3 text-text"
         value={meta.winnerPlayerId ?? ""}
         onChange={(event) => onWinnerChange(event.currentTarget.value || null)}
       >
