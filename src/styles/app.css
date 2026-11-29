@@ -43,67 +43,89 @@
     @apply ml-auto py-1 text-sm text-interface hover:underline;
   }
 
-  .menu-button,
-  .desktop-menu-button {
-    @apply rounded-sm border border-control-border px-3 py-2 text-sm hover:bg-raised;
-  }
-
-  .desktop-menu-button {
-    @apply hidden md:block;
-  }
-
-  .menu-button {
-    @apply md:hidden;
+  .topbar-actions {
+    @apply ml-auto flex flex-wrap items-center gap-3;
   }
 
   .workspace {
-    @apply md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[15rem_minmax(0,1fr)];
-  }
-
-  .workspace[data-sidebar-collapsed="true"] {
-    @apply md:grid-cols-[minmax(0,1fr)];
+    @apply md:grid md:min-h-[calc(100dvh-3.5rem)] md:grid-cols-[13rem_minmax(0,1fr)];
   }
 
   .sidebar {
-    @apply border-b border-line bg-panel p-4 md:border-r md:border-b-0 md:bg-canvas;
+    @apply border-b border-line bg-panel px-3 py-2 md:border-r md:border-b-0 md:bg-canvas md:p-4;
   }
 
-  .sidebar[data-open="false"] {
-    @apply hidden md:block;
-  }
-
-  .workspace[data-sidebar-collapsed="true"] .sidebar {
-    @apply md:hidden;
+  .sidebar nav {
+    @apply md:sticky md:top-4;
   }
 
   .view-list {
-    @apply grid gap-1 text-sm;
+    @apply grid grid-cols-2 gap-1 text-sm md:grid-cols-1;
   }
 
-  .view-list a,
-  .unavailable-view,
-  .resource-links a {
-    @apply block rounded-md px-3 py-2;
+  @media (max-width: 47.99rem) {
+    .view-list:has(li:nth-child(5)) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .view-list a {
+    @apply block rounded-sm border-s-2 border-transparent px-2.5 py-2 md:px-3;
   }
 
   .view-list a[aria-current="page"] {
-    @apply border-s-2 border-interface bg-interface/10 font-semibold text-interface;
+    @apply border-interface bg-interface/10 font-semibold text-interface;
   }
 
   .view-list a:hover {
     @apply bg-interface/10 text-interface;
   }
 
-  .unavailable-view {
-    @apply text-muted;
+  .workspace-search-trigger {
+    @apply inline-flex min-h-9 items-center gap-2 rounded-sm border border-control-border px-3 text-sm hover:border-interface;
   }
 
-  .resource-links {
-    @apply mt-5 border-t border-line pt-4 text-sm text-muted;
+  .workspace-search {
+    @apply fixed inset-x-0 top-[min(12vh,6rem)] mx-auto w-[min(35rem,calc(100%-2rem))] max-h-[82dvh] overflow-y-auto rounded-sm border border-control-border border-t-2 border-t-interface bg-panel p-4 text-text shadow-2xl;
   }
 
-  .resource-links a:hover {
-    @apply bg-raised text-text;
+  .workspace-search::backdrop {
+    background: rgb(0 0 0 / 68%);
+  }
+
+  .workspace-search-heading {
+    @apply mb-3 flex items-center justify-between gap-3 font-semibold;
+  }
+
+  .workspace-search-heading button {
+    @apply min-h-9 px-2 text-sm text-muted hover:text-text;
+  }
+
+  .workspace-search input {
+    @apply mb-3 w-full rounded-sm border border-control-border bg-canvas px-3 py-2 text-text;
+  }
+
+  .workspace-search-results button {
+    @apply flex w-full min-h-11 items-center justify-between gap-3 border-b border-line px-2 text-left hover:bg-raised;
+  }
+
+  .workspace-search-label {
+    @apply flex items-center gap-2;
+  }
+
+  .catalog-icon {
+    display: inline-block;
+    vertical-align: -0.2em;
+    flex: none;
+    color: var(--color-interface);
+  }
+
+  .workspace-search-results small {
+    @apply text-right text-muted;
+  }
+
+  .main-content:focus {
+    outline: none;
   }
 
   .main-content {

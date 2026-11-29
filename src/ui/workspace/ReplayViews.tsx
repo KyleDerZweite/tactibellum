@@ -1,11 +1,14 @@
 import { useState } from "react";
-import type { MatchSnapshotV1 } from "../../core/contracts/match";
+import type { MatchSnapshotV1, RoundAction } from "../../core/contracts/match";
+import type { CatalogKind } from "../../core/game-data";
+import { TechnologyIcon, UnitIcon } from "../icons";
+import { CatalogIcon } from "../icons/CatalogIcon";
 import { createGameCatalog } from "../../core/game-data";
+import { replayActionType } from "../../core/parser";
 import { useWorkspace } from "./store";
 
 export function MatchOverview({ match }: { match: MatchSnapshotV1 }) {
   const { meta, rounds } = match;
-  const patch = useWorkspace((state) => state.patch);
   return (
     <section className="replay-section" aria-label="Match summary">
       <dl className="match-facts">
@@ -24,10 +27,6 @@ export function MatchOverview({ match }: { match: MatchSnapshotV1 }) {
         <div>
           <dt>Replay patch</dt>
           <dd className="numeric">{meta.gameVersion ?? "Unspecified"}</dd>
-        </div>
-        <div>
-          <dt>Catalog patch</dt>
-          <dd className="numeric">{patch?.version ?? "Unavailable"}</dd>
         </div>
         {meta.playedAt && (
           <div>
@@ -60,6 +59,48 @@ export function MatchOverview({ match }: { match: MatchSnapshotV1 }) {
       )}
     </section>
   );
+}
+
+const objectKinds = new Set<string>([
+  "item",
+  "device",
+  "spell",
+  "tower",
+  "specialist",
+  "reinforcement",
+]);
+
+function ActionIcon({
+  action,
+  catalog,
+}: {
+  action: RoundAction;
+  catalog: ReturnType<typeof createGameCatalog>;
+}) {
+  const { kind, ref, unitId, sourceType } = action;
+  if (kind === "tech" && ref)
+    return (
+      <TechnologyIcon name={ref.name} size="1em" className="catalog-icon" />
+    );
+  if (ref) {
+    const type = replayActionType(sourceType);
+    if (type === "PAD_ActiveBlueprint")
+      return <CatalogIcon kind="blueprint" entry={ref} />;
+    if (type === "PAD_ReleaseCommanderSkill")
+      return <CatalogIcon kind="spell" entry={ref} />;
+    if (kind === "reinforcement" && !unitId)
+      return (
+        <CatalogIcon
+          kind={catalog.reinforcementKind(ref.id) ?? "reinforcement"}
+          entry={ref}
+        />
+      );
+    if (kind !== "reinforcement" && objectKinds.has(kind))
+      return <CatalogIcon kind={kind as CatalogKind} entry={ref} />;
+  }
+  return unitId ? (
+    <UnitIcon unitId={unitId} size="1.1em" className="catalog-icon" />
+  ) : null;
 }
 
 export function ActionLog({ match }: { match: MatchSnapshotV1 }) {
@@ -107,6 +148,7 @@ export function ActionLog({ match }: { match: MatchSnapshotV1 }) {
                           {action.undone ? " (cancelled)" : ""}
                         </span>
                         <span>
+                          <ActionIcon action={action} catalog={catalog} />{" "}
                           {action.ref?.name ??
                             (action.unitId
                               ? catalog.unit(action.unitId).name

@@ -28,66 +28,36 @@
   text-decoration: underline;
 }
 
-.armory-header,
 .armory-section-heading,
 .armory-unit-heading,
-.armory-header-tools,
 .armory-actions {
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
 
-.armory-header,
 .armory-section-heading {
   flex-wrap: wrap;
   justify-content: space-between;
 }
 
 .armory-header {
-  align-items: end;
-  padding: clamp(0.9rem, 2.5vw, 1.8rem);
-  border-top: 2px solid var(--color-interface);
+  padding-block-end: 0.75rem;
   border-bottom: 1px solid var(--armory-edge);
-  background: linear-gradient(
-    112deg,
-    var(--armory-warm),
-    var(--color-panel) 69%
-  );
 }
 
 .armory-header h1 {
-  font-size: clamp(1.75rem, 3vw, 2.9rem);
-  font-weight: 900;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 850;
   line-height: 1.12;
-  text-transform: uppercase;
 }
 
-.armory-header p,
 .armory-unit-heading p,
 .armory-result-heading p,
 .armory-muted {
   color: var(--color-muted);
 }
 
-.armory-header p {
-  margin-top: 0.45rem;
-}
-
-.armory-patch {
-  font-size: 0.78em;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--armory-edge);
-  background: var(--color-canvas);
-}
-
-.armory-patch div {
-  display: grid;
-  gap: 0.4rem;
-  max-width: 28ch;
-}
-
-.armory-header-tools,
 .armory-actions {
   flex-wrap: wrap;
 }
@@ -106,6 +76,10 @@
   padding: clamp(0.75rem, 1.7vw, 1.25rem);
   border: 1px solid var(--color-line);
   background: var(--color-panel);
+}
+
+.armory-back {
+  justify-self: start;
 }
 
 .armory-detail {
@@ -171,7 +145,7 @@
 
 .armory-unit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.6rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.65rem), 1fr));
   gap: 0.35rem;
 }
 
@@ -214,6 +188,11 @@
   clip-path: polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%);
 }
 
+.armory-unit-heading .armory-mark {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
 .armory-mark[data-air="true"] {
   color: var(--color-accent);
   background-color: color-mix(
@@ -226,7 +205,7 @@
 
 .armory-unit-label {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: 0.85em;
   line-height: 1.2;
 }
@@ -289,12 +268,13 @@
 
 .armory-techs li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
   gap: 0.15rem 0.5rem;
 }
 
 .armory-techs small {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
 }
 
 .armory-matchups li,
@@ -453,8 +433,8 @@
   font-size: 0.875em;
 }
 
-.counter-desk[data-text-size="large"] {
-  font-size: 1.2rem;
+.armory-techs li[data-selected="true"] {
+  border-color: var(--color-interface);
 }
 
 @media (min-width: 1051px) {
@@ -468,8 +448,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .counter-desk .armory-picker,
-  .main-content[data-view="units"] .armory-picker {
+  .armory-unit-scroll {
     max-height: 20rem;
     overflow: auto;
     padding: 0.3rem;
@@ -484,5 +463,11 @@
 
   .armory-filters label:first-child {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .armory-unit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

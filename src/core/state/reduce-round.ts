@@ -5,7 +5,11 @@ import type {
   RoundAction,
 } from "../contracts/match";
 import type { CatalogKind, createGameCatalog } from "../game-data";
-import type { RawReplayAction, RawReplayRound } from "../parser";
+import {
+  replayActionType,
+  type RawReplayAction,
+  type RawReplayRound,
+} from "../parser";
 import {
   children,
   index,
@@ -47,10 +51,6 @@ const reversible = new Map<string, RoundAction["kind"]>([
   ["PAD_ReleaseCommanderSkill", "spell"],
 ]);
 
-function actionType({ sourceType }: RawReplayAction) {
-  return sourceType.split(":").at(-1) ?? "";
-}
-
 // An unparameterized PAD_Undo rolls back the latest reversible deployment
 // action. Keep both source records, but reduce only actions that survive.
 function deploymentUndos(actions: RawReplayAction[]) {
@@ -58,7 +58,7 @@ function deploymentUndos(actions: RawReplayAction[]) {
   const undone = new Set<number>();
   const matched = new Set<number>();
   for (const [index, action] of actions.entries()) {
-    const type = actionType(action);
+    const type = replayActionType(action.sourceType);
     if (type === "PAD_FinishDeploy") break;
     if (type === "PAD_Undo") {
       const previous = stack.pop();
@@ -254,7 +254,7 @@ export function reduceRound(
   const { undone, matched } = deploymentUndos(round.actions);
   for (const [actionIndex, source] of round.actions.entries()) {
     const { sourceType, fields } = source;
-    const type = actionType(source);
+    const type = replayActionType(source.sourceType);
     const uid = string(fields.UID);
     const instance = index(fields.UIDX ?? fields.UnitIndex);
     const instanceId = instance === undefined ? undefined : String(instance);

@@ -1,3 +1,4 @@
+import { UnitIcon } from "../icons";
 import { useState } from "react";
 import { calculateBreakpoint } from "../../core/combat";
 import { maxUnitLevel, type PatchData } from "../../core/contracts/patch";
@@ -378,6 +379,11 @@ export function PlannerWorkspace({
                           data-selected={unit.id === selectedUnitId}
                         >
                           <th scope="row">
+                            <UnitIcon
+                              unitId={unit.unitId}
+                              size="1.1em"
+                              className="catalog-icon"
+                            />{" "}
                             {unitName(unit, patch)}
                             {chaff && <small>Chaff</small>}
                             {estimate?.simplifiedLoadout && (

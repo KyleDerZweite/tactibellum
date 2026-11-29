@@ -4,6 +4,10 @@ import type { XmlNode } from "./xml-fields";
 
 export const MAX_REPLAY_BYTES = 8 * 1024 * 1024;
 
+export function replayActionType(sourceType: string) {
+  return sourceType.slice(sourceType.lastIndexOf(":") + 1);
+}
+
 export interface RawReplayAction {
   sourceType: string;
   fields: XmlNode;
