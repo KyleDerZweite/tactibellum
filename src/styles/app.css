@@ -383,6 +383,10 @@
     clip-path: var(--clip-bevel);
   }
 
+  .replay-hero + .upload-panel .drop-area[data-dragging="true"] {
+    background: rgb(43 90 168 / 25%);
+  }
+
   .replay-hero + .upload-panel .upload-footer {
     @apply contents;
   }
@@ -558,16 +562,17 @@
   letter-spacing: 0.05em;
 }
 
-/* clip-path cuts outer outlines, so clipped and boxed controls focus inward. */
+/*
+ * clip-path cuts outer outlines, so controls focus inward. White keeps at
+ * least 3:1 against the steel, command and canvas fills they sit on.
+ */
 :is(button, select, summary, .brand, .board-change-replay):focus-visible {
+  outline-color: #fff;
   outline-offset: -4px;
 }
 
-:is(
-  .primary-button,
-  .board-controls button[aria-current],
-  .board-controls button[aria-pressed="true"],
-  .armory-secondary[aria-pressed="true"]
-):focus-visible {
-  outline-color: #fff;
+@media (forced-colors: active) {
+  :is(.primary-tabs, .secondary-tabs) a[aria-current="page"] {
+    border-bottom: 3px solid Highlight;
+  }
 }
