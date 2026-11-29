@@ -100,6 +100,19 @@
     @apply order-last flex w-full border-t border-line lg:order-none lg:w-auto lg:flex-1 lg:border-t-0;
   }
 
+  /* Fade the trailing edge while a tab row can still scroll. */
+  @media (max-width: 63.99rem) {
+    .primary-tabs {
+      mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
+    }
+  }
+
+  @media (max-width: 47.99rem) {
+    .secondary-tabs {
+      mask-image: linear-gradient(90deg, #000 calc(100% - 2.5rem), transparent);
+    }
+  }
+
   .primary-tabs ul,
   .secondary-tabs ul {
     display: flex;
