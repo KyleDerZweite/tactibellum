@@ -28,21 +28,12 @@
   min-height: 2.5rem;
   max-width: 100%;
   padding: 0.375rem 0.75rem;
+}
+
+.rule-findings select {
   border: 1px solid var(--color-control-border);
   background: var(--color-canvas);
   color: var(--color-text);
-}
-
-.rule-findings button {
-  border-color: var(--edge-steel);
-  background: var(--surface-steel);
-  color: #d8e6ff;
-  font-weight: 600;
-  clip-path: var(--clip-bevel-small);
-}
-
-.rule-findings button:hover {
-  background: var(--surface-steel-hover);
 }
 
 .rule-findings [role="status"],

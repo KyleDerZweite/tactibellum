@@ -34,32 +34,19 @@
 .board-unit-picker select,
 .wiki-button {
   min-height: 2.75rem;
-  border: 1px solid var(--color-control-border);
-  background: var(--surface-steel);
-  border-color: var(--edge-steel);
   padding: 0.4rem 0.75rem;
-  color: #d8e6ff;
   font-size: 0.9rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  clip-path: var(--clip-bevel-small);
 }
 
 .board-controls select,
 .board-unit-picker select {
+  border: 1px solid var(--color-control-border);
   background: var(--color-canvas);
-  border-color: var(--color-control-border);
 }
 
 .board-controls button,
 .board-pan summary {
   min-width: 2.75rem;
-}
-
-.board-controls button:is([aria-current], [aria-pressed="true"]) {
-  border-color: var(--edge-command);
-  background: var(--surface-command);
-  color: #fff6e8;
 }
 
 .board-control-icon {
@@ -68,11 +55,6 @@
   height: 1em;
   vertical-align: -0.15em;
   margin-inline-end: 0.25rem;
-}
-
-.board-controls button:enabled:hover,
-.wiki-button:hover {
-  background: var(--surface-steel-hover);
 }
 
 .board-controls button:disabled {
@@ -348,21 +330,6 @@
   overflow-wrap: anywhere;
 }
 
-.board-change-replay {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  border: 1px solid var(--edge-steel);
-  background: var(--surface-steel);
-  clip-path: var(--clip-bevel-small);
-  padding-inline: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #d8e6ff;
-}
-
 .board-round-list {
   display: contents;
 }
@@ -375,16 +342,6 @@
 @media (min-width: 48rem) {
   .board-field {
     max-height: max(23rem, calc(100dvh - 24rem));
-  }
-}
-
-@media (max-width: 47.99rem) {
-  .topbar[data-view="board"] {
-    gap: 0.5rem;
-  }
-
-  .board-change-replay {
-    padding-inline: 0.5rem;
   }
 }
 

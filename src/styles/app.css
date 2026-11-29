@@ -97,8 +97,7 @@
   }
 
   .primary-tabs {
-    @apply order-last -mx-2 flex w-full sm:-mx-4 lg:order-none lg:mx-0 lg:w-auto lg:flex-1;
-    border-top: 1px solid var(--color-line);
+    @apply order-last flex w-full border-t border-line lg:order-none lg:w-auto lg:flex-1 lg:border-t-0;
   }
 
   .primary-tabs ul,
@@ -149,12 +148,17 @@
   .primary-tabs a[aria-current="page"],
   .secondary-tabs a[aria-current="page"] {
     color: #fff;
-    background: linear-gradient(
-      180deg,
-      rgb(43 90 168 / 0%) 0%,
-      rgb(43 90 168 / 55%) 100%
-    );
-    box-shadow: inset 0 -3px 0 var(--color-accent);
+    background:
+      repeating-linear-gradient(
+        135deg,
+        rgb(255 255 255 / 4%) 0 2px,
+        transparent 2px 7px
+      ),
+      linear-gradient(180deg, rgb(43 90 168 / 0%) 0%, rgb(43 90 168 / 55%) 100%);
+    box-shadow:
+      inset 0 -3px 0 var(--color-accent),
+      inset 1px 0 0 rgb(110 180 255 / 35%),
+      inset -1px 0 0 rgb(110 180 255 / 35%);
   }
 
   .topbar-actions {
@@ -178,7 +182,7 @@
   }
 
   .secondary-tabs {
-    @apply order-last w-full md:order-none md:w-auto;
+    @apply w-full md:w-auto;
   }
 
   .secondary-tabs a {
@@ -188,7 +192,7 @@
   }
 
   .subbar-replay {
-    @apply flex min-w-0 basis-full items-center justify-between gap-3 py-1.5 md:flex-1 md:basis-0 md:justify-end;
+    @apply flex min-w-0 basis-full items-center justify-between gap-3 border-t border-line py-1.5 md:flex-1 md:basis-0 md:justify-end md:border-t-0;
   }
 
   .replay-name {
@@ -276,7 +280,7 @@
     @apply inline-flex min-h-11 items-center justify-center px-6 py-2.5 text-base font-bold uppercase;
     font-family: var(--font-display);
     letter-spacing: 0.12em;
-    color: #fff6e8;
+    color: var(--color-on-command);
     text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
     background: var(--surface-command);
     border: 1px solid var(--edge-command);
@@ -286,11 +290,6 @@
 
   .primary-button:hover {
     background: var(--surface-command-hover);
-  }
-
-  .primary-button:focus-visible {
-    outline-offset: -5px;
-    outline-color: #fff;
   }
 
   /* Landing */
@@ -359,9 +358,10 @@
     @apply flex flex-wrap items-center justify-between gap-3 px-1 pt-4 text-sm text-muted;
   }
 
+  /* Layered so the landing variant below can restyle it. */
   .upload-footer button {
     @apply px-4 py-2 font-semibold uppercase tracking-wider;
-    color: #d8e6ff;
+    color: var(--color-on-steel);
     background: var(--surface-steel);
     border: 1px solid var(--edge-steel);
     clip-path: var(--clip-bevel-small);
@@ -416,10 +416,6 @@
         transparent 60%
       ),
       var(--surface-panel);
-  }
-
-  .replay-hero + .upload-panel .upload-footer button:focus-visible {
-    outline-offset: -5px;
   }
 
   .demo-detail {
@@ -503,4 +499,75 @@
   .json-output {
     @apply block w-full min-w-0 border border-line bg-canvas p-3 font-mono text-sm;
   }
+}
+
+/*
+ * Beveled controls. Component styles size these controls; this block owns
+ * their skin so steel, command and focus states stay consistent.
+ */
+:is(
+  .board-change-replay,
+  .wiki-button,
+  .board-controls button,
+  .board-pan summary,
+  .armory-secondary,
+  .rule-findings button
+) {
+  border: 1px solid var(--edge-steel);
+  background: var(--surface-steel);
+  color: var(--color-on-steel);
+  font-weight: 600;
+  clip-path: var(--clip-bevel-small);
+}
+
+:is(
+  .board-change-replay,
+  .wiki-button,
+  .board-controls button,
+  .board-pan summary,
+  .armory-secondary,
+  .rule-findings button
+):where(:hover:not(:disabled)) {
+  background: var(--surface-steel-hover);
+}
+
+:is(.board-controls button, .armory-secondary):is(
+  [aria-current],
+  [aria-pressed="true"]
+) {
+  border-color: var(--edge-command);
+  background: var(--surface-command);
+  color: var(--color-on-command);
+}
+
+:is(.board-controls button, .armory-secondary):is(
+    [aria-current],
+    [aria-pressed="true"]
+  ):hover:not(:disabled) {
+  background: var(--surface-command-hover);
+}
+
+.board-change-replay {
+  display: inline-flex;
+  flex: none;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* clip-path cuts outer outlines, so clipped and boxed controls focus inward. */
+:is(button, select, summary, .brand, .board-change-replay):focus-visible {
+  outline-offset: -4px;
+}
+
+:is(
+  .primary-button,
+  .board-controls button[aria-current],
+  .board-controls button[aria-pressed="true"],
+  .armory-secondary[aria-pressed="true"]
+):focus-visible {
+  outline-color: #fff;
 }

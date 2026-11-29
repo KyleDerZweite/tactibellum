@@ -15,13 +15,12 @@
   /* Blue team and steel controls */
   --color-accent: #6eb4ff;
   --color-on-accent: #07142a;
-  --color-steel: #2b5aa8;
-  --color-steel-deep: #142a55;
+  --color-on-steel: #d8e6ff;
 
   /* Orange commands and opponent team */
   --color-interface: #f39a2b;
   --color-on-interface: #1d0f02;
-  --color-interface-deep: #8a3f08;
+  --color-on-command: #ffffff;
   --color-opponent: #ff9a52;
 
   --color-added: #72deb0;
@@ -54,9 +53,9 @@
   --surface-panel: linear-gradient(180deg, #16213a 0%, #0f1729 100%);
   --surface-row: linear-gradient(90deg, #1b2746 0%, #141e36 100%);
   --surface-steel: linear-gradient(180deg, #2d5cab 0%, #17346b 100%);
-  --surface-steel-hover: linear-gradient(180deg, #3a6fc6 0%, #1d407f 100%);
-  --surface-command: linear-gradient(180deg, #e08a26 0%, #9a4709 100%);
-  --surface-command-hover: linear-gradient(180deg, #f6a23c 0%, #b0560e 100%);
+  --surface-steel-hover: linear-gradient(180deg, #3061b0 0%, #1b3c78 100%);
+  --surface-command: linear-gradient(180deg, #a8560c 0%, #6a2f04 100%);
+  --surface-command-hover: linear-gradient(180deg, #b25d0e 0%, #7a3606 100%);
   --edge-command: #ffb85c;
   --edge-steel: #5d8fe0;
 }

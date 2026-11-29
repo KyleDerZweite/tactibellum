@@ -126,21 +126,6 @@
 
 .armory-secondary {
   font-size: var(--armory-control);
-  font-weight: 600;
-  color: #d8e6ff;
-  border-color: var(--edge-steel);
-  background: var(--surface-steel);
-  clip-path: var(--clip-bevel-small);
-}
-
-.armory-secondary:hover {
-  background: var(--surface-steel-hover);
-}
-
-.armory-secondary[aria-pressed="true"] {
-  border-color: var(--edge-command);
-  background: var(--surface-command);
-  color: #fff6e8;
 }
 
 .armory-tier h3 {
