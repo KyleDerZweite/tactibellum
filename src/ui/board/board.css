@@ -35,10 +35,20 @@
 .wiki-button {
   min-height: 2.75rem;
   border: 1px solid var(--color-control-border);
-  border-radius: 0.25rem;
-  background: var(--color-raised);
-  padding: 0.4rem 0.65rem;
-  font-size: 0.875rem;
+  background: var(--surface-steel);
+  border-color: var(--edge-steel);
+  padding: 0.4rem 0.75rem;
+  color: #d8e6ff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  clip-path: var(--clip-bevel-small);
+}
+
+.board-controls select,
+.board-unit-picker select {
+  background: var(--color-canvas);
+  border-color: var(--color-control-border);
 }
 
 .board-controls button,
@@ -47,13 +57,9 @@
 }
 
 .board-controls button:is([aria-current], [aria-pressed="true"]) {
-  border-color: var(--color-interface);
-  background: color-mix(
-    in srgb,
-    var(--color-interface) 16%,
-    var(--color-panel)
-  );
-  color: var(--color-interface);
+  border-color: var(--edge-command);
+  background: var(--surface-command);
+  color: #fff6e8;
 }
 
 .board-control-icon {
@@ -66,7 +72,7 @@
 
 .board-controls button:enabled:hover,
 .wiki-button:hover {
-  border-color: var(--color-interface);
+  background: var(--surface-steel-hover);
 }
 
 .board-controls button:disabled {
@@ -97,9 +103,9 @@
   display: grid;
   gap: 0.65rem;
   min-width: 0;
-  border: 1px solid var(--color-line);
-  border-radius: 0.65rem;
-  background: var(--color-panel);
+  border: 1px solid var(--color-control-border);
+  background: var(--surface-panel);
+  clip-path: var(--clip-bevel);
   padding: clamp(0.5rem, 1vw, 1rem);
 }
 
@@ -109,7 +115,6 @@
   max-height: 75vh;
   aspect-ratio: 752 / 652;
   background: var(--color-canvas);
-  border-radius: 0.35rem;
   touch-action: none;
   user-select: none;
   cursor: grab;
@@ -304,6 +309,7 @@
 .board-inspector h2 {
   font-size: 1rem;
   font-weight: 650;
+  text-transform: uppercase;
   margin-bottom: 0.5rem;
 }
 .board-inspector h3 {
@@ -346,11 +352,15 @@
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
-  border: 1px solid var(--color-line);
-  border-radius: 0.4rem;
-  padding-inline: 0.65rem;
+  border: 1px solid var(--edge-steel);
+  background: var(--surface-steel);
+  clip-path: var(--clip-bevel-small);
+  padding-inline: 0.75rem;
   font-size: 0.875rem;
-  color: var(--color-accent);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #d8e6ff;
 }
 
 .board-round-list {
@@ -384,7 +394,7 @@
   gap: 0.65rem;
   padding: 0.65rem;
   border: 1px solid var(--color-control-border);
-  background: var(--color-canvas);
+  background: var(--surface-row);
 }
 
 .mech-reference-card h3,
@@ -413,7 +423,6 @@
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  color: var(--color-interface);
 }
 
 .board-inspector .wiki-button {
@@ -426,8 +435,8 @@
   margin: auto;
   padding: 0;
   border: 1px solid var(--color-control-border);
-  border-radius: 0.5rem;
-  background: var(--color-panel);
+  border-top: 2px solid var(--color-accent);
+  background: var(--surface-panel);
   color: var(--color-text);
 }
 
