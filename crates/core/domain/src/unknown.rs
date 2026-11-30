@@ -58,7 +58,11 @@ impl UnknownIdReport {
         if let Some(v) = &snapshot.meta.catalog_version {
             self.catalog_versions.insert(v.clone());
         }
-        let version = snapshot.meta.game_version.clone().unwrap_or_else(|| "unknown".into());
+        let version = snapshot
+            .meta
+            .game_version
+            .clone()
+            .unwrap_or_else(|| "unknown".into());
         let mut seen = BTreeSet::new();
         for occ in &snapshot.meta.unknown_ids {
             let key = key(occ.kind, &occ.id);
@@ -88,7 +92,8 @@ impl UnknownIdReport {
 
     pub fn merge(&mut self, other: &UnknownIdReport) {
         self.matches_scanned += other.matches_scanned;
-        self.catalog_versions.extend(other.catalog_versions.iter().cloned());
+        self.catalog_versions
+            .extend(other.catalog_versions.iter().cloned());
         for (key, entry) in &other.entries {
             let target = self
                 .entries
@@ -96,7 +101,9 @@ impl UnknownIdReport {
                 .or_insert_with(|| UnknownIdEntry::new(entry.kind, &entry.id));
             target.occurrences += entry.occurrences;
             target.matches += entry.matches;
-            target.game_versions.extend(entry.game_versions.iter().cloned());
+            target
+                .game_versions
+                .extend(entry.game_versions.iter().cloned());
             target.context.extend(entry.context.iter().cloned());
         }
     }
@@ -139,7 +146,11 @@ impl fmt::Display for UnknownIdReport {
             "Unknown IDs: {} across {} match(es), catalog {}",
             self.len(),
             self.matches_scanned,
-            if catalogs.is_empty() { "none".to_owned() } else { catalogs.join(", ") }
+            if catalogs.is_empty() {
+                "none".to_owned()
+            } else {
+                catalogs.join(", ")
+            }
         )?;
         for e in self.entries() {
             let builds: Vec<_> = e.game_versions.iter().map(String::as_str).collect();

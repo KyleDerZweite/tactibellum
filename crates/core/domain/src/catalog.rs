@@ -20,7 +20,11 @@ static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2
 pub struct CatalogEntry {
     pub name: String,
     pub cost: Option<f64>,
-    #[serde(default, rename = "combatModifier", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "combatModifier",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub combat_modifier: Option<CombatModifier>,
 }
 
@@ -29,7 +33,17 @@ pub struct CatalogEntry {
 pub struct CombatModifier {
     #[serde(default, rename = "hpRate", skip_serializing_if = "Option::is_none")]
     pub hp_rate: Option<f64>,
-    #[serde(default, rename = "damageRate", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "armorPerLevel",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub armor_per_level: Option<u32>,
+    #[serde(
+        default,
+        rename = "damageRate",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub damage_rate: Option<f64>,
 }
 
@@ -37,7 +51,11 @@ pub struct CombatModifier {
 pub struct PatchTech {
     pub name: String,
     pub cost: Option<f64>,
-    #[serde(default, rename = "combatModifier", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "combatModifier",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub combat_modifier: Option<CombatModifier>,
     /// Verified flat additions, e.g. `range` in metres or `speed` in metres per second.
     #[serde(rename = "statModifiers")]
@@ -58,6 +76,23 @@ pub struct UnitAttack {
     pub damage: u32,
     #[serde(rename = "intervalSeconds")]
     pub interval_seconds: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burst: Option<AttackBurst>,
+    /// Damage multipliers of successive beam hits on the same target.
+    #[serde(
+        default,
+        rename = "rampMultipliers",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub ramp_multipliers: Option<Vec<f64>>,
+}
+
+/// Several hits per attack, spaced in time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttackBurst {
+    pub hits: u32,
+    #[serde(rename = "spacingSeconds")]
+    pub spacing_seconds: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -224,7 +259,13 @@ pub struct CatalogRef {
 
 impl CatalogRef {
     fn known(kind: CatalogKind, id: &str, name: &str, cost: Option<f64>) -> Self {
-        Self { kind, id: id.to_owned(), name: name.to_owned(), cost, is_unknown: false }
+        Self {
+            kind,
+            id: id.to_owned(),
+            name: name.to_owned(),
+            cost,
+            is_unknown: false,
+        }
     }
 
     pub fn unknown(kind: CatalogKind, id: &str) -> Self {
@@ -236,6 +277,25 @@ impl CatalogRef {
             is_unknown: true,
         }
     }
+}
+
+/// Units that appear only in special modes or as replay variants of a standard unit.
+const MODE_UNIT_NAMES: [(&str, &str); 9] = [
+    ("1001", "Larva"),
+    ("1002", "Spider Mine"),
+    ("2001", "Death Knell"),
+    ("4001", "Experimental Death Knell"),
+    ("5101", "Larva"),
+    ("5102", "Spider Mine"),
+    ("5201", "Death Knell"),
+    ("5202", "Mountain"),
+    ("5203", "Experimental Death Knell"),
+];
+
+/// Standard unit behind a `50NN` replay variant ID (5001 to 5032).
+fn variant_base_id(id: &str) -> Option<String> {
+    let n: u32 = id.strip_prefix("50")?.parse().ok()?;
+    (id.len() == 4 && (1..=32).contains(&n)).then(|| n.to_string())
 }
 
 /// Which catalog table holds a reinforcement card.
@@ -259,7 +319,9 @@ impl<'a> Catalog<'a> {
     }
 
     pub fn bundled() -> Catalog<'static> {
-        Catalog { patch: Some(PatchData::bundled()) }
+        Catalog {
+            patch: Some(PatchData::bundled()),
+        }
     }
 
     pub fn patch(&self) -> Option<&'a PatchData> {
@@ -304,7 +366,21 @@ impl<'a> Catalog<'a> {
         let patch = self.patch;
         let found = match kind {
             CatalogKind::Unit => {
-                self.unit(id).map(|u| CatalogRef::known(kind, id, &u.name, Some(u.cost)))
+                return self.unit(id).map_or_else(
+                    || {
+                        let mut fallback = CatalogRef::unknown(kind, id);
+                        let label = MODE_UNIT_NAMES
+                            .iter()
+                            .find(|(mode_id, _)| *mode_id == id)
+                            .map(|(_, name)| (*name).to_owned())
+                            .or_else(|| Some(self.unit(&variant_base_id(id)?)?.name.clone()));
+                        if let Some(label) = label {
+                            fallback.name = format!("{label} (ID {id})");
+                        }
+                        fallback
+                    },
+                    |u| CatalogRef::known(kind, id, &u.name, Some(u.cost)),
+                );
             }
             CatalogKind::Tech => self
                 .tech(unit_id.unwrap_or_default(), id)
@@ -359,8 +435,53 @@ mod tests {
         assert_eq!(unit.name, "Unknown Unit #4021");
         let tech = catalog.lookup(CatalogKind::Tech, "701", Some("1"));
         assert_eq!(tech.name, "Doubleshot");
-        assert!(catalog.lookup(CatalogKind::Tech, "701", Some("2")).is_unknown);
-        assert_eq!(catalog.lookup(CatalogKind::Reinforcement, "0", None).name, "Skip");
-        assert!(Catalog::new(None).lookup(CatalogKind::Unit, "1", None).is_unknown);
+        assert!(
+            catalog
+                .lookup(CatalogKind::Tech, "701", Some("2"))
+                .is_unknown
+        );
+        assert_eq!(
+            catalog.lookup(CatalogKind::Reinforcement, "0", None).name,
+            "Skip"
+        );
+        assert!(
+            Catalog::new(None)
+                .lookup(CatalogKind::Unit, "1", None)
+                .is_unknown
+        );
+    }
+
+    #[test]
+    fn replay_only_units_get_labels_but_no_stats() {
+        let catalog = Catalog::bundled();
+        let marksman = catalog.lookup(CatalogKind::Unit, "5002", None);
+        assert_eq!(marksman.name, "Marksman (ID 5002)");
+        assert!(marksman.is_unknown);
+        assert_eq!(marksman.cost, None);
+        assert_eq!(
+            catalog.lookup(CatalogKind::Unit, "5201", None).name,
+            "Death Knell (ID 5201)"
+        );
+        assert_eq!(
+            catalog.lookup(CatalogKind::Unit, "5099", None).name,
+            "Unknown Unit #5099"
+        );
+        assert_eq!(
+            catalog.lookup(CatalogKind::Unit, "50001", None).name,
+            "Unknown Unit #50001"
+        );
+    }
+
+    #[test]
+    fn bundled_catalog_reads_burst_ramp_and_armor_fields() {
+        let patch = PatchData::bundled();
+        let attacks = || {
+            patch
+                .units
+                .values()
+                .filter_map(|u| u.combat.as_ref()?.attack.as_ref())
+        };
+        assert!(attacks().any(|a| a.burst.is_some()));
+        assert!(attacks().any(|a| a.ramp_multipliers.is_some()));
     }
 }

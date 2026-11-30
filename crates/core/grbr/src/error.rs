@@ -1,0 +1,26 @@
+use thiserror::Error;
+
+/// Why a file cannot be read as a replay. Messages are shown to users as written.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ReplayError {
+    #[error("The replay exceeds the 8 MiB limit.")]
+    TooLarge,
+    #[error("The replay file is empty.")]
+    Empty,
+    #[error("The replay XML is not valid UTF-8.")]
+    InvalidUtf8,
+    #[error("Replay XML cannot contain DTD or entity declarations.")]
+    Dtd,
+    #[error("Malformed replay XML at line {line}.")]
+    Malformed { line: u32 },
+    #[error("The replay XML nests deeper than {limit} levels.")]
+    TooDeep { limit: usize },
+    #[error("The file does not contain a BattleRecord.")]
+    NotBattleRecord,
+    #[error("The replay contains a missing or duplicate player ID.")]
+    PlayerId,
+    #[error("The replay contains no players.")]
+    NoPlayers,
+    #[error("The replay contains an invalid or duplicate {0} round.")]
+    Round(&'static str),
+}

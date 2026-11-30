@@ -6,12 +6,6 @@ Last checked on 2026-11-29. Repository status uses the latest GitHub push date. 
 
 “Not stated” means no repository license was identified. Bundled game assets and contributed data may have separate terms.
 
-## Tactibellum provenance
-
-- The patch catalog and unit reference use the [build 2340 configuration](https://github.com/qbisi/mechcore/tree/c6326dae74da9542e03c34da0c0b8066be193ae6/config). The stationary armor, burst and beam ramp models use the [simulator configuration and Rust implementation](https://github.com/qbisi/mechcore/tree/39599c09cd0de4b9cbd3fe92b121e98721583f6e) for the same build.
-- Replay fields were cross-checked against the MIT replay parser below. Replay-only unit labels use the [MechData names](https://github.com/jtk18/mechabellum-rs/blob/cbb6445941a7ff6238486e8ccce51cf96dae2c05/crates/mechabellum/data/names.json). The fight-result logic uses the [build 2340 and legacy record definitions](https://github.com/jtk18/mechabellum-rs/blob/cbb6445941a7ff6238486e8ccce51cf96dae2c05/crates/mechabellum/src/replays/battle_record.rs). [Reference 2340](fixtures/replays/reference-2340.grbr) keeps the first two deployment rounds of the [upstream capture](https://github.com/jtk18/mechabellum-rs/blob/cbb6445941a7ff6238486e8ccce51cf96dae2c05/crates/mechabellum/fixtures/battle_record_2340.xml) with replacement player names and IDs. See its [MIT notice](fixtures/replays/LICENSE.jtk18.txt).
-- Legacy ID references include [mech-data 1.8.0.3](https://github.com/mechstats/mech-data/tree/ac0f0e833ff2a4ea89fa899582982dc661dd03a8/data/1.8.0.3) and [FogMoe's unit lookup](https://github.com/FogMoe/Mechabellum/blob/4d6379abbcd0cda30146dfc3749341876e4b8d25/src/mechabellum/collector/unit_catalog.py). Death Knell's reference values use its [community wiki article](https://wiki.mbxmas.com/units/ground/death-knell/).
-
 ## Replay parsers, viewers and match statistics
 
 | RepoName | Description | License | Status |

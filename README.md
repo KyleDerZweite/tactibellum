@@ -31,6 +31,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+The Rust workspace uses the toolchain pinned in [rust-toolchain.toml](rust-toolchain.toml). [docs/architecture.md](docs/architecture.md) describes the migration. The browser build in `apps/web` needs [Trunk](https://trunkrs.dev/).
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cd apps/web && trunk serve
+```
+
 ```sh
 pnpm typecheck
 pnpm lint
@@ -62,4 +70,14 @@ Select a mech to see its replay details and patch data in the unit inspector. **
 
 The demo uses a synthetic nine-round match. The replay reader accepts BattleRecord XML and native files that wrap UTF-8 XML, up to 8 MiB. The board shows round fight results when both players' records agree. Recorded deployment concessions can set the winner automatically. You can override the winner in Overview.
 
-[Community tools](community-tools.md)
+## Credits
+
+Thanks to these projects and communities:
+
+- [mechabellum-rs](https://github.com/jtk18/mechabellum-rs) by Jason Kiniry, for its replay format research, fight-result and consistency rules, and replay captures. The replay fixtures taken from it carry [its MIT notice](fixtures/replays/LICENSE.jtk18.txt).
+- [mechcore](https://github.com/qbisi/mechcore) by qbisi, for the build 2340 [game configuration](https://github.com/qbisi/mechcore/tree/c6326dae74da9542e03c34da0c0b8066be193ae6/config) and the [simulator](https://github.com/qbisi/mechcore/tree/39599c09cd0de4b9cbd3fe92b121e98721583f6e) behind the catalog, unit reference and combat models.
+- [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser), for replay field references.
+- [mech-data](https://github.com/mechstats/mech-data/tree/ac0f0e833ff2a4ea89fa899582982dc661dd03a8/data/1.8.0.3) and [FogMoe's unit lookup](https://github.com/FogMoe/Mechabellum/blob/4d6379abbcd0cda30146dfc3749341876e4b8d25/src/mechabellum/collector/unit_catalog.py), for legacy IDs.
+- The [Mechabellum Wiki](https://wiki.mbxmas.com/), for the unit articles the app links to and the Death Knell reference values.
+
+More projects are listed under [community tools](community-tools.md).

@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "coverage"] },
+  { ignores: ["dist", "coverage", "target", "apps/web/dist"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

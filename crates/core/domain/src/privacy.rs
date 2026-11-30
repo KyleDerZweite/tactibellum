@@ -78,10 +78,19 @@ mod tests {
         let a = Salt::new(*b"0123456789abcdef").unwrap();
         let b = Salt::new(*b"fedcba9876543210").unwrap();
         let id = "281474976700000000";
-        assert_eq!(a.pseudonym(IdScope::Player, id), a.pseudonym(IdScope::Player, id));
+        assert_eq!(
+            a.pseudonym(IdScope::Player, id),
+            a.pseudonym(IdScope::Player, id)
+        );
         assert_eq!(a.pseudonym(IdScope::Player, id).len(), 32);
-        assert_ne!(a.pseudonym(IdScope::Player, id), a.pseudonym(IdScope::Battle, id));
-        assert_ne!(a.pseudonym(IdScope::Player, id), b.pseudonym(IdScope::Player, id));
+        assert_ne!(
+            a.pseudonym(IdScope::Player, id),
+            a.pseudonym(IdScope::Battle, id)
+        );
+        assert_ne!(
+            a.pseudonym(IdScope::Player, id),
+            b.pseudonym(IdScope::Player, id)
+        );
         assert!(!a.pseudonym(IdScope::Player, id).contains(id));
         assert_eq!(Salt::new(*b"short").unwrap_err(), SaltError::TooShort(5));
         assert_eq!(format!("{a:?}"), "Salt(<16 bytes>)");

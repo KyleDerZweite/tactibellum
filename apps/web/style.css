@@ -1,0 +1,121 @@
+:root {
+  color-scheme: dark;
+  --color-canvas: #080d19;
+  --color-panel: #111a2e;
+  --color-line: rgb(122 152 214 / 20%);
+  --color-text: #dce5f6;
+  --color-muted: #93a2c2;
+  --color-accent: #6eb4ff;
+  --color-interface: #f39a2b;
+  --color-on-interface: #1d0f02;
+  --color-added: #72deb0;
+  --color-critical: #ff8f8f;
+  --bevel: 10px;
+  --clip-bevel: polygon(var(--bevel) 0, 100% 0, 100% calc(100% - var(--bevel)), calc(100% - var(--bevel)) 100%, 0 100%, 0 var(--bevel));
+  font-family: Rajdhani, "Barlow Semi Condensed", system-ui, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-text);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1,
+h2 {
+  font-family: Oxanium, Rajdhani, system-ui, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.controls input[type="file"] {
+  color: var(--color-muted);
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border: 1px solid #ffb85c;
+  background: linear-gradient(180deg, #a8560c 0%, #6a2f04 100%);
+  color: #fff;
+  clip-path: var(--clip-bevel);
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+section {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  clip-path: var(--clip-bevel);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+dt {
+  color: var(--color-muted);
+}
+
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.win {
+  color: var(--color-added);
+}
+
+.lose {
+  color: var(--color-critical);
+}
+
+.error {
+  color: var(--color-critical);
+}
+
+pre {
+  overflow-x: auto;
+  color: var(--color-muted);
+}

@@ -1,0 +1,20 @@
+[package]
+name = "tb-grbr"
+description = "Mechabellum .grbr replay reader: envelope, raw records, deployment reconstruction, fight outcomes and consistency checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tb-domain.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

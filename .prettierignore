@@ -1,3 +1,5 @@
 dist/
 pnpm-lock.yaml
 PROJECT_SPEC.md
+target/
+apps/web/dist/
