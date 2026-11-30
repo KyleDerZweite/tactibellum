@@ -53,8 +53,19 @@ pub enum TowerKind {
     ResearchCenter,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+impl TowerKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::EnergyTower => "Energy Tower",
+            Self::ResearchCenter => "Research Center",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Tower {
+    /// Stable identifier, e.g. `south-energy`.
+    pub id: &'static str,
     pub side: Side,
     pub kind: TowerKind,
     pub at: Position,
@@ -78,8 +89,9 @@ pub const NORTH_FLANKS: [Rect; 2] = [
 pub const TOWER_FOOTPRINT: f64 = 20.0;
 pub const TOWER_DEFENSE_RADIUS: f64 = 100.0;
 
-const fn tower(side: Side, kind: TowerKind, x: f64, y: f64) -> Tower {
+const fn tower(id: &'static str, side: Side, kind: TowerKind, x: f64, y: f64) -> Tower {
     Tower {
+        id,
         side,
         kind,
         at: Position { x, y },
@@ -88,10 +100,34 @@ const fn tower(side: Side, kind: TowerKind, x: f64, y: f64) -> Tower {
 
 /// The four towers. They are point-symmetric about the origin.
 pub const TOWERS: [Tower; 4] = [
-    tower(Side::South, TowerKind::EnergyTower, -140.0, -170.0),
-    tower(Side::South, TowerKind::ResearchCenter, 140.0, -170.0),
-    tower(Side::North, TowerKind::ResearchCenter, -140.0, 170.0),
-    tower(Side::North, TowerKind::EnergyTower, 140.0, 170.0),
+    tower(
+        "south-energy",
+        Side::South,
+        TowerKind::EnergyTower,
+        -140.0,
+        -170.0,
+    ),
+    tower(
+        "south-research",
+        Side::South,
+        TowerKind::ResearchCenter,
+        140.0,
+        -170.0,
+    ),
+    tower(
+        "north-research",
+        Side::North,
+        TowerKind::ResearchCenter,
+        -140.0,
+        170.0,
+    ),
+    tower(
+        "north-energy",
+        Side::North,
+        TowerKind::EnergyTower,
+        140.0,
+        170.0,
+    ),
 ];
 
 /// Map IDs that use the standard board.

@@ -5,3 +5,4 @@
 - Verify replay fields and game IDs against real samples or documented references. Keep unknown IDs representable as typed fallbacks.
 - Keep replay data on the device. Fixtures contain replacement player names and IDs only. Use original project assets and the design tokens in `apps/web/style.css`.
 - Before handoff, run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings`, `cargo test --workspace`, and `trunk build --release` in `apps/web`. Check changed UI flows at desktop and mobile sizes with keyboard input.
+- Bound heavy local jobs such as asset extraction or large corpus scans. Give them only the input files they need, write results to disk in steps, and run them under a memory limit, for example `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 <command>`. An unbounded job can exhaust system memory and take down the agent session with it.
