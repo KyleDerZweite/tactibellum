@@ -1,0 +1,64 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/core/domain",
+  "crates/core/grbr",
+  "crates/core/board",
+  "crates/core/analysis",
+  "crates/core/ml_features",
+  "crates/storage",
+  "crates/ingest",
+  "crates/ml-inference",
+  "crates/ui",
+  "apps/web",
+  "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT"
+repository = "https://github.com/KyleDerZweite/tactibellum"
+publish = false
+
+[workspace.dependencies]
+tb-domain = { path = "crates/core/domain" }
+tb-grbr = { path = "crates/core/grbr" }
+tb-board = { path = "crates/core/board" }
+tb-analysis = { path = "crates/core/analysis" }
+tb-ml-features = { path = "crates/core/ml_features" }
+tb-storage = { path = "crates/storage" }
+tb-ingest = { path = "crates/ingest" }
+tb-ml-inference = { path = "crates/ml-inference" }
+tb-ui = { path = "crates/ui", default-features = false }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+quick-xml = "0.38"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+base64 = "0.22"
+insta = { version = "1", features = ["json"] }
+pretty_assertions = "1"
+leptos = { version = "0.8", features = ["csr"] }
+wasm-bindgen = "0.2"
+web-sys = "0.3"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
