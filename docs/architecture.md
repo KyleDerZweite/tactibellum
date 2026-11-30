@@ -1,6 +1,23 @@
 # Architecture
 
-Tactibellum is moving from a React and TypeScript web app to a Rust workspace. One Rust code base will build a desktop client with Tauri and a web client with Leptos and WebAssembly. Until the Rust interface replaces it, the TypeScript app in `src/` remains the shipped product.
+Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base builds a web client with Leptos and WebAssembly and, later, a desktop client for Windows and Linux with Tauri.
+
+## Scope
+
+- **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
+- **Desktop client:** everything in the web client, plus replay and `Player.log` watching, automatic round labeling with a review queue, local SQLite storage, and dataset export for training an outcome model later.
+- **Out of scope for now:** model training, a battle simulator, reinforcement learning, LLM coaching, and anything that modifies the game or its memory. Ingest stays read-only.
+
+## Roadmap
+
+| Phase | Milestone |
+| --- | --- |
+| 1. Core | The workspace builds natively and for wasm32. Replays reconstruct deployments and outcomes. Analysis is ported to `crates/core/analysis`. |
+| 2. Interface | `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
+| 3. Desktop | Tauri client, SQLite storage with JSONL export and deduplication, ingest with path discovery for Windows and Linux (Proton and Flatpak Steam), and the labeling review queue. |
+| 4. Release | Native builds for Linux and Windows in CI, and a self-hosted web image. |
+
+The React app, its analysis code and GitHub Pages were removed when the Rust core landed. The TypeScript analysis to port in Phase 1 (economy, rules, counters, damage breakpoints, timing, share links) is in `src/core/` at commit `b589269`.
 
 ## Workspace
 
@@ -9,12 +26,12 @@ Tactibellum is moving from a React and TypeScript web app to a Rust workspace. O
 | `crates/core/domain` | `tb-domain` | Patch catalog, unit reference and wiki data, `MatchSnapshot` v2, unknown-ID report, salted pseudonyms | Done |
 | `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
 | `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
-| `crates/core/analysis` | | Economy, rules, counters, damage breakpoints, timing, share links | Phase 1b |
+| `crates/core/analysis` | | Economy, rules, counters, damage breakpoints, timing, share links | Phase 1 |
 | `crates/core/ml_features` | | Deterministic feature vectors for an outcome model | Later |
 | `crates/ui` | | Shared Leptos interface with `web` and `desktop` features | Phase 2 |
 | `crates/storage`, `crates/ingest` | | Native SQLite storage, export, replay and log watching | Phase 3 |
 | `crates/ml-inference` | | `OutcomePredictor` trait with a heuristic stand-in | Phase 3 |
-| `apps/web` | `tb-web` | Trunk build. It currently reads one replay and shows rounds, outcomes and unknown IDs | Placeholder |
+| `apps/web` | `tb-web` | Trunk build and Docker image. It currently reads one replay and shows rounds, outcomes and unknown IDs | Placeholder |
 | `apps/desktop` | | Tauri v2 client | Phase 3 |
 
 Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. The bundled data in `data/` is embedded at compile time.
@@ -23,7 +40,7 @@ Core crates have no filesystem, network or browser dependencies, and CI builds t
 
 1. `envelope` extracts the BattleRecord XML from plain files or the native binary wrapper. Files over 8 MiB, invalid UTF-8, DTDs and entity declarations are rejected.
 2. `raw` reads player round records, actions and match checkpoints without interpreting them.
-3. `reduce` rebuilds each player's board per round. `playerData` is the start-of-round checkpoint. Actions apply in source order through `PAD_FinishDeploy`, including undo, reinforcement drops and Field Recovery sales. The output matches the TypeScript reducer field for field on every fixture.
+3. `reduce` rebuilds each player's board per round. `playerData` is the start-of-round checkpoint. Actions apply in source order through `PAD_FinishDeploy`, including undo, reinforcement drops and Field Recovery sales. Its output matched the former TypeScript reducer field for field on every fixture.
 4. `outcome` reads per-round fight results, reactor HP and damage, and the match result.
 5. `validate` lists consistency problems. Real replays have none. Problem details name players by position, never by name or ID.
 
