@@ -38,6 +38,7 @@ export const roundActionSchema = z.object({
     "specialist",
     "reinforcement",
     "finish",
+    "concede",
     "undo",
     "unknown",
   ]),
@@ -72,6 +73,7 @@ export const playerRoundStateSchema = z.object({
 export const roundSnapshotSchema = z.object({
   roundNumber,
   players: z.record(id, playerRoundStateSchema),
+  fightResults: z.record(id, z.enum(["win", "loss", "draw"])).optional(),
 });
 
 export const playerMetaSchema = z.object({

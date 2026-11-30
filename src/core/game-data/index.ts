@@ -72,8 +72,27 @@ export function loadPatchData(data: unknown): PatchData {
 }
 
 export function createGameCatalog(patch?: PatchData) {
-  const unit = (id: string) =>
-    entry<PatchUnit>("unit", id, patchUnit(patch, id));
+  const modeNames = {
+    "1001": "Larva",
+    "1002": "Spider Mine",
+    "2001": "Death Knell",
+    "4001": "Experimental Death Knell",
+    "5101": "Larva",
+    "5102": "Spider Mine",
+    "5201": "Death Knell",
+    "5202": "Mountain",
+    "5203": "Experimental Death Knell",
+  };
+  const unit = (id: string) => {
+    const result = entry<PatchUnit>("unit", id, patchUnit(patch, id));
+    if (!result.isUnknown) return result;
+    const baseId = /^50(?:0[1-9]|[12][0-9]|3[0-2])$/.test(id)
+      ? id.slice(2).replace(/^0/, "")
+      : undefined;
+    const name =
+      own<string>(modeNames, id) ?? (baseId && patchUnit(patch, baseId)?.name);
+    return name ? { ...result, name: `${name} (ID ${id})` } : result;
+  };
   const tech = (unitId: string, id: string) =>
     entry<PatchTech>("tech", id, patchTech(patch, unitId, id));
   const reinforcementSources = {

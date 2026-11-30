@@ -59,3 +59,34 @@ describe("stationary breakpoints", () => {
     );
   });
 });
+
+it("applies armor per level and floors positive hits at one damage", () => {
+  const target = { unitId: "15", level: 2, techIds: ["3015"] };
+  expect(calculateBreakpoint(patch, crawler, target)).toMatchObject({
+    status: "available",
+    damage: 1,
+    hp: patch.units["15"].combat!.hp * 3,
+    hits: patch.units["15"].combat!.hp * 3,
+  });
+});
+
+it("uses the projectile spacing for a kill within a burst", () => {
+  const farseer = { unitId: "26", level: 1, techIds: [] };
+  const phoenix = { unitId: "16", level: 1, techIds: [] };
+  expect(calculateBreakpoint(patch, farseer, phoenix)).toMatchObject({
+    status: "available",
+    hits: 2,
+    damage: 1348,
+    ttkSeconds: 0.2,
+  });
+});
+
+it("ramps a locked beam hit by hit", () => {
+  const meltingPoint = { unitId: "4", level: 1, techIds: [] };
+  expect(calculateBreakpoint(patch, meltingPoint, crawler)).toMatchObject({
+    status: "available",
+    damage: 1,
+    hits: 6,
+    oneHit: false,
+  });
+});

@@ -272,6 +272,11 @@ export function reduceRound(
       : { instanceId, unitId: uid };
     const cost = (amount: number | null | undefined) => amount ?? undefined;
 
+    if (type === "PAD_GiveUp") {
+      log("concede");
+      finished = true;
+      continue;
+    }
     if (finished && type !== "PAD_FinishDeploy") {
       log("unknown");
       warn(`Action after finish: ${sourceType}.`);

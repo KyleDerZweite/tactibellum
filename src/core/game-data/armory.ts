@@ -13,13 +13,13 @@ interface UnitReference {
 
 export type ArmoryUnit = Omit<PatchUnit, "tier" | "footprint" | "combat"> & {
   reference?: UnitReference;
-  combat?: Pick<NonNullable<PatchUnit["combat"]>, "hp" | "source">;
+  combat?: Pick<NonNullable<PatchUnit["combat"]>, "hp">;
   wikiOnly?: true;
+  wikiUrl?: string;
   rare?: boolean;
   techNotes?: Record<string, string>;
 };
 
-export const referenceSources = referenceData.sources;
 const referenceUnits: Record<string, UnitReference> = referenceData.units;
 
 const deathKnell: ArmoryUnit = {
@@ -34,9 +34,9 @@ const deathKnell: ArmoryUnit = {
   range: 115,
   speed: 6,
   wikiOnly: true,
+  wikiUrl: "https://wiki.mbxmas.com/units/ground/death-knell/",
   combat: {
     hp: 125512,
-    source: "https://wiki.mbxmas.com/units/ground/death-knell/",
   },
   reference: {
     members: 1,

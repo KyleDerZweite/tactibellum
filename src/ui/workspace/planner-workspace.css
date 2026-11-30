@@ -28,20 +28,6 @@
   margin-bottom: 0.75rem;
 }
 .planner-analysis-panel summary,
-.planner-analysis-panel a {
-  color: var(--color-interface);
-  cursor: pointer;
-}
-.planner-analysis-panel a {
-  text-decoration: underline;
-}
-
-.planner-source-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem 0.875rem;
-  margin-top: 0.5rem;
-}
 .planner-analysis-panel ul {
   padding-inline-start: 1.3rem;
   list-style: disc;

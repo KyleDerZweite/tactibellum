@@ -9,12 +9,14 @@ import type { PatchData } from "../contracts/patch";
 import { createGameCatalog } from "../game-data";
 import type { RawReplay } from "../parser";
 import { number, string } from "../parser/xml-fields";
+import { readFightResults } from "./fight-results";
 import { reduceRound } from "./reduce-round";
 
 export function reconstructMatch(
   raw: RawReplay,
   patch?: PatchData,
 ): MatchSnapshotV1 {
+  const { results, winnerPlayerId } = readFightResults(raw);
   const catalog = createGameCatalog(patch);
   const warnings: ReplayWarning[] = [];
   const unknownIds = new Map<string, UnknownIdOccurrence>();
@@ -101,12 +103,14 @@ export function reconstructMatch(
       mapId: string(raw.battleInfo.MapID),
       mode,
       players: raw.players.map(({ id, name, team }) => ({ id, name, team })),
+      winnerPlayerId,
       unknownIds: [...unknownIds.values()],
       warnings,
     },
     rounds: [...rounds].map(([roundNumber, players]) => ({
       roundNumber,
       players: Object.fromEntries(players),
+      fightResults: results.get(roundNumber),
     })),
   } satisfies MatchSnapshotV1);
 }

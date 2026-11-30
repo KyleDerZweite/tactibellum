@@ -10,7 +10,7 @@ export interface CombatSelection {
 
 const assumptions = [
   "One stationary member attacks one full-health member already in range. Every main-weapon hit lands.",
-  "The first impact occurs at zero seconds. Later hits use the nominal interval without random stagger, travel time or acquisition delay.",
+  "The first impact occurs at zero seconds. Later hits use nominal cycle and burst intervals. Beam damage ramps while the target stays locked.",
   "Only selected unit techs and items are considered. Squad fire, secondary weapons, allies, officers and battlefield effects are excluded.",
 ] as const;
 
@@ -36,6 +36,7 @@ function resolve(
 
   let hpRate = 0;
   let damageRate = 0;
+  let armorPerLevel = 0;
   const items = [
     ...(input.itemIds ?? []),
     ...(input.itemId ? [input.itemId] : []),
@@ -55,10 +56,11 @@ function resolve(
         continue;
       }
       hpRate += entry.combatModifier.hpRate ?? 0;
+      armorPerLevel += entry.combatModifier.armorPerLevel ?? 0;
       damageRate += entry.combatModifier.damageRate ?? 0;
     }
   }
-  return { unit, hpRate, damageRate };
+  return { unit, hpRate, damageRate, armorPerLevel };
 }
 
 export function calculateBreakpoint(
@@ -72,7 +74,7 @@ export function calculateBreakpoint(
   const attack = offense.unit?.combat?.attack;
   const body = defense.unit?.combat;
   if (offense.unit?.combat && !attack)
-    reasons.push("The main attack has no verified single-hit model.");
+    reasons.push("The main attack has no supported stationary model.");
   if (
     offense.unit &&
     defense.unit &&
@@ -81,27 +83,46 @@ export function calculateBreakpoint(
       : offense.unit.canTargetGround)
   )
     reasons.push("The main attack cannot target this unit's domain.");
-  const sources = [
-    ...new Set([
-      ...patch.sources,
-      ...[offense.unit, defense.unit].flatMap((u) =>
-        u?.combat ? [u.combat.source] : [],
-      ),
-    ]),
-  ];
-  const context = { sources, assumptions };
+  const context = { assumptions };
   if (reasons.length || !attack || !body)
     return { status: "unavailable" as const, reasons, ...context };
   const hp = Math.floor(body.hp * target.level * (1 + defense.hpRate));
-  const damage = Math.floor(
-    attack.damage * attacker.level * (1 + offense.damageRate),
-  );
-  const hits = Math.ceil(hp / damage);
+  const reduction = defense.armorPerLevel * target.level;
+  const baseDamage = attack.damage * attacker.level;
+  const damageAt = (multiplier: number) => {
+    const amount = Math.floor(
+      Math.floor(baseDamage * multiplier) * (1 + offense.damageRate),
+    );
+    return amount > 0 ? Math.max(1, amount - reduction) : 0;
+  };
+  const ramp = attack.rampMultipliers ?? [1];
+  const damage = damageAt(ramp[0]);
+  let remaining = hp;
+  let hits = 0;
+  for (const multiplier of ramp.slice(0, -1)) {
+    if (remaining <= 0) break;
+    remaining -= damageAt(multiplier);
+    hits++;
+  }
+  if (remaining > 0) {
+    const steadyDamage = damageAt(ramp.at(-1) ?? 1);
+    if (steadyDamage === 0)
+      return {
+        status: "unavailable" as const,
+        reasons: ["The main attack deals no damage."],
+        ...context,
+      };
+    hits += Math.ceil(remaining / steadyDamage);
+  }
+  const burstHits = attack.burst?.hits ?? 1;
+  const ttkSeconds =
+    Math.floor((hits - 1) / burstHits) * attack.intervalSeconds +
+    ((hits - 1) % burstHits) * (attack.burst?.spacingSeconds ?? 0);
   return {
     status: "available" as const,
     hits,
     oneHit: hits === 1,
-    ttkSeconds: (hits - 1) * attack.intervalSeconds,
+    ttkSeconds,
     hp,
     damage,
     intervalSeconds: attack.intervalSeconds,
