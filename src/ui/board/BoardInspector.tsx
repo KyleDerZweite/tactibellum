@@ -33,6 +33,7 @@ export function BoardInspector({
         <h2>Round {round.roundNumber}</h2>
         {match.meta.players.map(({ id, name }, index) => {
           const state = round.players[id];
+          const result = round.fightResults?.[id];
           return (
             <div className="board-player-summary" key={id} data-player={index}>
               <strong>{name}</strong>
@@ -47,6 +48,7 @@ export function BoardInspector({
               ) : (
                 <p>Player data unavailable.</p>
               )}
+              {result && <p>Fight result: {result}</p>}
               {showDiff && state && (
                 <p>
                   {Object.entries(diffLabels)

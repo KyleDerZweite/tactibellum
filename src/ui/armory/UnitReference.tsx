@@ -5,11 +5,7 @@ import {
   type PatchTech,
 } from "../../core/contracts/patch";
 import { matchup } from "../../core/counters";
-import {
-  referenceSources,
-  armoryUnits,
-  type ArmoryUnit,
-} from "../../core/game-data/armory";
+import { armoryUnits, type ArmoryUnit } from "../../core/game-data/armory";
 import { unitStrategy } from "../../core/game-data/unit-strategy";
 import { TechnologyIcon, UnitIcon } from "../icons";
 import { mechReference } from "../board/mechReference";
@@ -53,9 +49,7 @@ function UnitDetails({
       requestedTech.current.scrollIntoView({ block: "nearest" });
     }
   }, [target]);
-  const source = unit.wikiOnly
-    ? unit.combat?.source
-    : mechReference(unit.id)?.url;
+  const source = unit.wikiOnly ? unit.wikiUrl : mechReference(unit.id)?.url;
   const ref = unit.reference;
   const combat = unit.combat;
   const stats: [string, ReactNode][] = [
@@ -293,40 +287,6 @@ function UnitDetails({
             ))}
           </ul>
         </div>
-      )}
-      {ref && !unit.wikiOnly && (
-        <details className="armory-method">
-          <summary>Unit data sources</summary>
-          <ul>
-            {combat && (
-              <li>
-                <a href={combat.source} target="_blank" rel="noreferrer">
-                  Extracted unit configuration ↗
-                </a>
-              </li>
-            )}
-            <li>
-              <a href={referenceSources[0]} target="_blank" rel="noreferrer">
-                Upgrade experience ↗
-              </a>
-            </li>
-            <li>
-              <a href={referenceSources[1]} target="_blank" rel="noreferrer">
-                Unit prices ↗
-              </a>
-            </li>
-          </ul>
-        </details>
-      )}
-      {combat && !unit.wikiOnly && !ref && (
-        <a
-          className="armory-muted"
-          href={combat.source}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Patch data source ↗
-        </a>
       )}
     </>
   );

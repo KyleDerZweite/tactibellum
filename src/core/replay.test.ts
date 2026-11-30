@@ -317,3 +317,84 @@ describe("deployment reconstruction", () => {
     ]);
   });
 });
+
+describe("recorded fight results", () => {
+  function replayWithResults(build: string, a: string, b: string) {
+    const replay = parseRawReplay(reference);
+    replay.version = build;
+    for (const [i, player] of replay.players.entries()) {
+      const result = i === 0 ? a : b;
+      for (const round of player.rounds) {
+        round.checkpoint = {
+          ...round.checkpoint,
+          preRoundFightResult: round.roundNumber === 2 ? result : "Win",
+          roundFightResult: { FightResultType: [result, "Deuce"] },
+        };
+      }
+    }
+    return replay;
+  }
+
+  it("uses the listed results indexed by fight number on modern replays", () => {
+    const raw = replayWithResults("2340", "Lose", "Win");
+    const [a, b] = raw.players.map((player) => player.id);
+    const match = reconstructMatch(raw, patch);
+    expect(match.rounds.map(({ fightResults }) => fightResults)).toEqual([
+      { [a]: "loss", [b]: "win" },
+      { [a]: "draw", [b]: "draw" },
+    ]);
+    expect(match.meta.winnerPlayerId).toBeUndefined();
+  });
+
+  it("reads legacy outcomes one checkpoint later and ignores contradictory records", () => {
+    const raw = replayWithResults("2324", "Lose", "Win");
+    const [a, b] = raw.players.map((player) => player.id);
+    expect(
+      reconstructMatch(raw, patch).rounds.map((round) => round.fightResults),
+    ).toEqual([{ [a]: "loss", [b]: "win" }, undefined]);
+    expect(
+      reconstructMatch(replayWithResults("2324", "Win", "Win"), patch).rounds[0]
+        .fightResults,
+    ).toBeUndefined();
+  });
+
+  it("recognizes a deployment concession without assigning a fight outcome", () => {
+    const raw = replayWithResults("2340", "Lose", "Win");
+    raw.players[0].rounds.at(-1)!.actions = [
+      { sourceType: "PAD_GiveUp", fields: {} },
+    ];
+    raw.players[1].rounds.at(-1)!.actions = [];
+    const match = reconstructMatch(raw, patch);
+    expect(match.meta.winnerPlayerId).toBe(raw.players[1].id);
+    expect(match.rounds.at(-1)?.fightResults).toBeUndefined();
+    expect(
+      match.rounds.at(-1)?.players[raw.players[0].id].actions[0].kind,
+    ).toBe("concede");
+  });
+  it("preserves a fight and records a concession after finish deploy", () => {
+    const raw = replayWithResults("2340", "Lose", "Win");
+    raw.players[0].rounds.at(-1)!.actions = [
+      { sourceType: "PAD_FinishDeploy", fields: {} },
+      { sourceType: "PAD_GiveUp", fields: {} },
+    ];
+    const match = reconstructMatch(raw, patch);
+    const round = match.rounds.at(-1)!;
+    expect(round.players[raw.players[0].id].actions.at(-1)?.kind).toBe(
+      "concede",
+    );
+    expect(round.fightResults?.[raw.players[0].id]).toBe("draw");
+    expect(match.meta.winnerPlayerId).toBeUndefined();
+  });
+});
+
+it("labels known replay-only unit IDs without assigning standard stats", () => {
+  const catalog = createGameCatalog(patch);
+  expect(catalog.unit("5002")).toEqual({
+    id: "5002",
+    name: "Marksman (ID 5002)",
+    cost: null,
+    isUnknown: true,
+  });
+  expect(catalog.unit("5201")).toMatchObject({ name: "Death Knell (ID 5201)" });
+  expect(catalog.unit("5099")).toMatchObject({ name: "Unknown Unit #5099" });
+});

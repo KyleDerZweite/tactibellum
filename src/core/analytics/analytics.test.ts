@@ -49,7 +49,6 @@ function catalogUnit(
 const patch: PatchData = {
   version: "test",
   notes: [],
-  sources: [],
   items: {},
   devices: {},
   towers: {},

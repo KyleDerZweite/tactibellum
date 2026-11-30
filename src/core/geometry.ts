@@ -13,7 +13,6 @@ const standardMapIds = new Set([
 ]);
 
 // Replay coordinates use metres with world y increasing toward the north.
-// https://github.com/qbisi/mechcore/blob/master/docs/rules/map.md
 export const standardBoard = {
   bounds: { x: -360, y: -310, width: 720, height: 620 },
   main: {

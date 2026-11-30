@@ -17,14 +17,6 @@ function unitName(unit: ScenarioUnit, patch: PatchData) {
 const seconds = (value: number | null) =>
   value === null ? "Unavailable" : `${value.toFixed(2)} s`;
 
-function sourceLabel(source: string) {
-  const segments = new URL(source).pathname.split("/").filter(Boolean);
-  const file = segments.at(-1);
-  if (file && /\.(?:md|yaml|py)$/.test(file))
-    return file.replace(/\.[^.]+$/, "").replaceAll("_", " ");
-  return segments.slice(0, 2).join("/");
-}
-
 function Breakpoints({
   attacker,
   units,
@@ -87,7 +79,7 @@ function Breakpoints({
               <dd>{seconds(result.ttkSeconds)}</dd>
             </div>
             <div>
-              <dt>Damage per hit</dt>
+              <dt>First-hit damage</dt>
               <dd>
                 {result.damage.toLocaleString(undefined, {
                   maximumFractionDigits: 2,
@@ -123,19 +115,12 @@ function Breakpoints({
       )}
       {result && (
         <details>
-          <summary>Model assumptions and sources</summary>
+          <summary>Model assumptions</summary>
           <ul>
             {result.assumptions.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
-          <div className="planner-source-links">
-            {result.sources.map((source) => (
-              <a key={source} href={source} target="_blank" rel="noreferrer">
-                {sourceLabel(source)}
-              </a>
-            ))}
-          </div>
         </details>
       )}
     </section>

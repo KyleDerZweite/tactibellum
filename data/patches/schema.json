@@ -5,7 +5,6 @@
   "additionalProperties": false,
   "required": [
     "version",
-    "sources",
     "notes",
     "units",
     "spells",
@@ -17,12 +16,6 @@
   ],
   "properties": {
     "version": { "$ref": "#/$defs/nonemptyString" },
-    "sources": {
-      "type": "array",
-      "minItems": 1,
-      "items": { "type": "string", "format": "uri" },
-      "uniqueItems": true
-    },
     "notes": { "type": "array", "items": { "$ref": "#/$defs/nonemptyString" } },
     "units": {
       "type": "object",
@@ -70,10 +63,6 @@
           "type": "integer",
           "exclusiveMinimum": 0
         },
-        "source": {
-          "type": "string",
-          "format": "uri"
-        },
         "levelRule": {
           "const": "linear-1-to-9"
         },
@@ -88,12 +77,26 @@
             "intervalSeconds": {
               "type": "number",
               "exclusiveMinimum": 0
+            },
+            "burst": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "hits": { "type": "integer", "minimum": 2 },
+                "spacingSeconds": { "type": "number", "exclusiveMinimum": 0 }
+              },
+              "required": ["hits", "spacingSeconds"]
+            },
+            "rampMultipliers": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "number", "exclusiveMinimum": 0 }
             }
           },
           "required": ["damage", "intervalSeconds"]
         }
       },
-      "required": ["hp", "source", "levelRule"]
+      "required": ["hp", "levelRule"]
     },
     "combatModifier": {
       "type": "object",
@@ -103,6 +106,7 @@
           "type": "number",
           "minimum": 0
         },
+        "armorPerLevel": { "type": "integer", "minimum": 0 },
         "damageRate": {
           "type": "number",
           "minimum": 0

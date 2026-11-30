@@ -1,8 +1,4 @@
 {
-  "sources": [
-    "https://github.com/qbisi/mechcore/blob/c6326dae74da9542e03c34da0c0b8066be193ae6/config/unit_experience.yaml",
-    "https://github.com/qbisi/mechcore/blob/c6326dae74da9542e03c34da0c0b8066be193ae6/config/unit_prices.yaml"
-  ],
   "units": {
     "1": {
       "members": 1,

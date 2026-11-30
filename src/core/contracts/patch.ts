@@ -10,6 +10,7 @@ const catalogEntrySchema = z.object({
 const combatModifier = z
   .object({
     hpRate: z.number().nonnegative().optional(),
+    armorPerLevel: z.number().int().nonnegative().optional(),
     damageRate: z.number().nonnegative().optional(),
   })
   .optional();
@@ -34,12 +35,18 @@ export const patchUnitSchema = catalogEntrySchema.extend({
   combat: z
     .object({
       hp: z.number().int().positive(),
-      source: z.url(),
       levelRule: z.literal("linear-1-to-9"),
       attack: z
         .object({
           damage: z.number().int().positive(),
           intervalSeconds: z.number().positive(),
+          burst: z
+            .object({
+              hits: z.number().int().min(2),
+              spacingSeconds: z.number().positive(),
+            })
+            .optional(),
+          rampMultipliers: z.array(z.number().positive()).min(1).optional(),
         })
         .optional(),
     })
@@ -61,7 +68,6 @@ const entries = z.record(z.string(), catalogEntrySchema);
 
 export const patchDataSchema = z.object({
   version: z.string().min(1),
-  sources: z.array(z.url()),
   notes: z.array(z.string()),
   units: z.record(z.string(), patchUnitSchema),
   spells: entries,
