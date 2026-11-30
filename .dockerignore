@@ -1,6 +1,4 @@
 .git
 .github
-node_modules
-dist
-coverage
-*.local
+target
+apps/web/dist

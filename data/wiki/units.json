@@ -1,0 +1,172 @@
+{
+  "units": {
+    "1": {
+      "code": "FT",
+      "article": "https://wiki.mbxmas.com/units/ground/fortress/",
+      "placement": "Use Fortress as an anchor. Place cheaper units in front to draw the opening volleys away from it."
+    },
+    "2": {
+      "code": "MK",
+      "article": "https://wiki.mbxmas.com/units/ground/marksman/",
+      "placement": "Keep Marksmen behind a screen so they spend their slow shots on valuable targets. Stagger them across lanes."
+    },
+    "3": {
+      "code": "VU",
+      "article": "https://wiki.mbxmas.com/units/ground/vulcan/",
+      "placement": "Give Vulcan time to reach a crowded lane. Bring separate damage for the heavy units that survive the sweep."
+    },
+    "4": {
+      "code": "MP",
+      "article": "https://wiki.mbxmas.com/units/ground/melting-point/",
+      "placement": "Give Melting Point a clear path to large targets. Use chaff clear ahead of it so the beam can ramp up on one target."
+    },
+    "5": {
+      "code": "RH",
+      "article": "https://wiki.mbxmas.com/units/ground/rhino/",
+      "placement": "Place Rhino where its speed can split a fight. Keep it clear of prepared close-range anti-heavy units."
+    },
+    "6": {
+      "code": "WA",
+      "article": "https://wiki.mbxmas.com/units/air/wasp/",
+      "placement": "Send Wasps into a lane with little anti-air. Use ground pressure to make the opponent split their response."
+    },
+    "7": {
+      "code": "MU",
+      "article": "https://wiki.mbxmas.com/units/ground/mustang/",
+      "placement": "Use Mustangs to clear light units on the ground and in the air. Keep them behind tougher bodies when the opponent has splash."
+    },
+    "8": {
+      "code": "SB",
+      "article": "https://wiki.mbxmas.com/units/ground/steel-ball/",
+      "placement": "Send Steel Balls toward durable targets with a screen ahead of them. Enemy chaff can reset their beam ramp."
+    },
+    "9": {
+      "code": "FG",
+      "article": "https://wiki.mbxmas.com/units/ground/fang/",
+      "placement": "Stagger Fang squads so they cover more than one volley. Their slow approach can protect a second wave."
+    },
+    "10": {
+      "code": "CR",
+      "article": "https://wiki.mbxmas.com/units/ground/crawler/",
+      "placement": "Use Crawlers to draw shots early or redirect a lane from a flank. Separate squads against splash."
+    },
+    "11": {
+      "code": "OV",
+      "article": "https://wiki.mbxmas.com/units/air/overlord/",
+      "placement": "Keep Overlord behind ground units until its opening salvo. Check both enemy range and air targeting before adding another."
+    },
+    "12": {
+      "code": "ST",
+      "article": "https://wiki.mbxmas.com/units/ground/stormcaller/",
+      "placement": "Place Stormcallers deep with a screen in front. Fast flanks and missile interception can cut into the extra time their range buys."
+    },
+    "13": {
+      "code": "SH",
+      "article": "https://wiki.mbxmas.com/units/ground/sledgehammer/",
+      "placement": "Use Sledgehammers to hold a lane while a second line shoots. Spread them when the opponent fields heavy splash."
+    },
+    "14": {
+      "code": "HK",
+      "article": "https://wiki.mbxmas.com/units/ground/hacker/",
+      "placement": "Clear light targets before Hacker reaches an expensive target. Protect it with chaff and cover against air."
+    },
+    "15": {
+      "code": "AR",
+      "article": "https://wiki.mbxmas.com/units/ground/arclight/",
+      "placement": "Put Arclight behind a cheap screen and aim it at the enemy's early chaff wave. Add a separate answer to durable targets."
+    },
+    "16": {
+      "code": "PH",
+      "article": "https://wiki.mbxmas.com/units/air/phoenix/",
+      "placement": "Fire Phoenixes from behind a screen. Keep several squads from arriving together when enemy anti-air has splash."
+    },
+    "17": {
+      "code": "WF",
+      "article": "https://wiki.mbxmas.com/units/ground/war-factory/",
+      "placement": "Keep War Factory alive long enough to use its production tech. Clear the space in front and screen it against sustained fire."
+    },
+    "18": {
+      "code": "WR",
+      "article": "https://wiki.mbxmas.com/units/air/wraith/",
+      "placement": "Use Wraith close to the front when enemy units are bunched up. Check its approach against longer-range air fire."
+    },
+    "19": {
+      "code": "SC",
+      "article": "https://wiki.mbxmas.com/units/ground/scorpion/",
+      "placement": "Aim Scorpion at a lane with several medium units. Clear Crawlers ahead of the shot and cover the air separately."
+    },
+    "20": {
+      "code": "FB",
+      "article": "https://wiki.mbxmas.com/units/ground/fire-badger/",
+      "placement": "Use Fire Badgers to clear the first wave at short range. Put longer-range damage behind them."
+    },
+    "21": {
+      "code": "SA",
+      "article": "https://wiki.mbxmas.com/units/ground/sabertooth/",
+      "placement": "Place Sabertooth where it can reach medium targets after the opening chaff wave has cleared."
+    },
+    "22": {
+      "code": "TY",
+      "article": "https://wiki.mbxmas.com/units/ground/typhoon/",
+      "placement": "Use Typhoons behind a screen against mixed swarms. Bring a separate answer to high-HP targets."
+    },
+    "23": {
+      "code": "SW",
+      "article": "https://wiki.mbxmas.com/units/ground/sandworm/",
+      "placement": "Give Sandworm a path through a flank or into a dense formation. Back it with an answer to aircraft."
+    },
+    "24": {
+      "code": "TA",
+      "article": "https://wiki.mbxmas.com/units/ground/tarantula/",
+      "placement": "Let Tarantula hold the ground lane against small units while a back line covers heavy targets and air."
+    },
+    "25": {
+      "code": "PR",
+      "article": "https://wiki.mbxmas.com/units/air/phantom-ray/",
+      "placement": "Commit Phantom Rays where they can close on isolated units. A ground screen can pull fire away from their approach."
+    },
+    "26": {
+      "code": "FS",
+      "article": "https://wiki.mbxmas.com/units/ground/farseer/",
+      "placement": "Place Farseer behind a front line to exploit its reach. Check the tech loadout when building around its support."
+    },
+    "27": {
+      "code": "RA",
+      "article": "https://wiki.mbxmas.com/units/air/raiden/",
+      "placement": "Use Raiden against clustered targets when a ground screen can protect its approach. Cover the lane against long-range anti-air."
+    },
+    "28": {
+      "code": "HO",
+      "article": "https://wiki.mbxmas.com/units/ground/hound/",
+      "placement": "Use Hounds against early light waves. Spread them when the enemy has splash and cover them against air."
+    },
+    "29": {
+      "code": "AB",
+      "article": "https://wiki.mbxmas.com/units/air/abyss/",
+      "placement": "Screen Abyss against sustained anti-air. Aim its high-cost purchase at a lane it can influence for several rounds."
+    },
+    "30": {
+      "code": "VE",
+      "article": "https://wiki.mbxmas.com/units/ground/void-eye/",
+      "placement": "Use Void Eyes for cheap concentrated ground damage. Clear chaff before their slow volleys and cover the air."
+    },
+    "31": {
+      "code": "VX",
+      "article": "https://wiki.mbxmas.com/units/ground/vortex/",
+      "placement": "Build Vortex into a screened ground line. Avoid putting the entire line within one enemy splash pattern."
+    },
+    "32": {
+      "code": "CE",
+      "article": "https://mechabellum.wiki.gg/wiki/Centurion",
+      "placement": "Use Centurion behind chaff and direct its fire toward medium targets. Clear the screen ahead of it first."
+    },
+    "2002": {
+      "code": "MO",
+      "article": "https://wiki.mbxmas.com/units/ground/mountain/",
+      "placement": "Anchor Mountain in a lane with room for its footprint. Supply a separate screen and air cover."
+    },
+    "death-knell": {
+      "placement": "Give its ramping beams a lane with large targets. Pair it with chaff clear to keep the beams from resetting on small targets."
+    }
+  }
+}

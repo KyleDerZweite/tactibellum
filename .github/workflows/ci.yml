@@ -4,39 +4,40 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_call:
-    inputs:
-      pages:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.pages && 'pages' || 'standalone' }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
+  rust:
     runs-on: ubuntu-latest
     env:
-      VITE_BASE_PATH: /${{ github.event.repository.name }}/
+      CARGO_TERM_COLOR: always
+      TRUNK_VERSION: v0.22.2
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm build
-      - uses: actions/upload-pages-artifact@v4
-        if: inputs.pages
-        with:
-          path: dist
+      # rustup installs the toolchain, components and targets from rust-toolchain.toml.
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --workspace
+      - name: Install Trunk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            gh release download "$TRUNK_VERSION" --repo trunk-rs/trunk --pattern trunk-x86_64-unknown-linux-gnu.tar.gz --dir "$RUNNER_TEMP" --clobber && break
+            sleep $((attempt * 10))
+          done
+          tar -xzf "$RUNNER_TEMP/trunk-x86_64-unknown-linux-gnu.tar.gz" -C /usr/local/bin trunk
+          trunk --version
+      - run: trunk build --release
+        working-directory: apps/web

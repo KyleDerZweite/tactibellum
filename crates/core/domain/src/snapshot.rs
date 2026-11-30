@@ -1,0 +1,339 @@
+//! `MatchSnapshot` v2: deployment state and fight outcomes per round.
+//!
+//! Produced by `tb-grbr`, consumed by analysis, storage, features and UI. Coordinates are replay
+//! metres (x east, y north). Unit levels are 1-based. Player order follows the replay's
+//! `playerRecords`; in a 1v1 the first player is "Player A" for datasets.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::catalog::CatalogKind;
+use crate::unknown::UnknownIdReport;
+
+pub const SCHEMA_VERSION: &str = "2.0.0";
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Position {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnitStatus {
+    Existing,
+    New,
+    Moved,
+    Upgraded,
+    Teched,
+}
+
+/// One unit group on the board at the start of a round's fight.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoardUnit {
+    /// Replay unit index, unique per player and match.
+    pub instance_id: String,
+    pub unit_id: String,
+    pub level: u8,
+    pub x: f64,
+    pub y: f64,
+    /// Degrees; 90 when the replay marks the unit as rotated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<f64>,
+    /// False when the replay gives no placement evidence; x/y are placeholders then.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub position_known: bool,
+    pub tech_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    pub status: UnitStatus,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+/// A resolved catalog reference attached to an action or player state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActionRef {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unknown: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<Position>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionKind {
+    Buy,
+    Move,
+    Sell,
+    Upgrade,
+    Tech,
+    Item,
+    Device,
+    Spell,
+    Unlock,
+    Tower,
+    Specialist,
+    Reinforcement,
+    Finish,
+    Undo,
+    Concede,
+    Unknown,
+}
+
+/// One deployment action in source order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoundAction {
+    pub kind: ActionKind,
+    /// Original `xsi:type`, e.g. `PAD_BuyUnit`.
+    pub source_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<ActionRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<Position>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undone: bool,
+}
+
+/// One player's state for one round.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlayerRoundState {
+    pub player_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialist_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub active_officer_ids: Vec<String>,
+    pub supply_spent: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint_supply: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_available: Option<f64>,
+    pub estimated_army_value: f64,
+    pub deployments_used: u32,
+    /// Reactor HP at the start of this round, when the replay records it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reactor_hp: Option<i64>,
+    pub unlocked_units: Vec<String>,
+    pub active_spells: Vec<ActionRef>,
+    pub tower_upgrades: Vec<ActionRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<ActionRef>,
+    pub units: Vec<BoardUnit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_units: Vec<BoardUnit>,
+    pub actions: Vec<RoundAction>,
+}
+
+/// A player's result in one fight, as the replay writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FightResult {
+    Win,
+    Lose,
+    /// The game writes "Deuce".
+    Draw,
+}
+
+impl FightResult {
+    /// Map a recorded value. Anything other than `Win`, `Lose` or `Deuce` is unknown.
+    pub fn from_replay(value: &str) -> Option<Self> {
+        match value.trim() {
+            "Win" => Some(Self::Win),
+            "Lose" => Some(Self::Lose),
+            "Deuce" => Some(Self::Draw),
+            _ => None,
+        }
+    }
+}
+
+/// Where a round's fight results came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutcomeSource {
+    /// The `roundFightResult` list every round record carries from build 2340 on.
+    FightResultList,
+    /// `preRoundFightResult` of the next round record (before build 2340).
+    NextRoundRecord,
+    /// No fight result is recorded. Reactor HP or damage may still be known.
+    None,
+}
+
+/// One player's side of a round's fight.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlayerRoundOutcome {
+    pub player_id: String,
+    /// A fight where every unit dies reads `Win` for both players.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<FightResult>,
+    /// Reactor HP at the start of the round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reactor_hp_before: Option<i64>,
+    /// Reactor HP at the start of the next round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reactor_hp_after: Option<i64>,
+    /// Reactor damage this player dealt in the fight (the fight report's `Score`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage_dealt: Option<i64>,
+    /// The fight report's `AliveMechCount` for this player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alive_mech_count: Option<u32>,
+}
+
+/// What the replay records about one round's fight.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoundOutcome {
+    pub source: OutcomeSource,
+    /// In replay player order.
+    pub players: Vec<PlayerRoundOutcome>,
+}
+
+impl RoundOutcome {
+    pub fn player(&self, player_id: &str) -> Option<&PlayerRoundOutcome> {
+        self.players.iter().find(|p| p.player_id == player_id)
+    }
+}
+
+/// How the match ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchResult {
+    /// Players the replay names as winners. Empty when it does not say.
+    pub winner_player_ids: Vec<String>,
+    /// The player who conceded during the last round's deployment. That round was not fought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conceded_by: Option<String>,
+    /// True when the number of winners fits the mode: one in 1v1 and brawls, two in 2v2.
+    pub settled: bool,
+}
+
+/// A consistency finding. Real replays have none; an edited replay usually has at least one.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ReplayProblem {
+    /// Stable identifier, e.g. `results-hp`.
+    pub code: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoundSnapshot {
+    pub round_number: u32,
+    /// Keyed by player ID.
+    pub players: BTreeMap<String, PlayerRoundState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<RoundOutcome>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerMeta {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchMode {
+    #[serde(rename = "1v1")]
+    OneVsOne,
+    #[serde(rename = "2v2")]
+    TwoVsTwo,
+    /// 4-player brawl / free-for-all.
+    Ffa,
+    Unknown,
+}
+
+impl MatchMode {
+    /// Map the replay's `MatchMode` value.
+    pub fn from_replay(value: &str) -> Self {
+        match value.trim() {
+            "VS_1_1" => Self::OneVsOne,
+            "VS_2_2" => Self::TwoVsTwo,
+            "FFA" | "VS_4_Scuffle" => Self::Ffa,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// A non-fatal parser finding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayWarning {
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round_number: Option<u32>,
+}
+
+/// One occurrence of an ID the catalog does not know.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct UnknownIdOccurrence {
+    pub kind: CatalogKind,
+    pub id: String,
+    pub player_id: String,
+    pub round_number: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchMeta {
+    pub file_name: String,
+    /// Replay `Version`, e.g. `2379`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_version: Option<String>,
+    /// Catalog build used to resolve IDs, e.g. `2.0.0.5.2340`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_version: Option<String>,
+    /// The game's match ID. Exports replace it with a salted pseudonym.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battle_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub played_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_id: Option<String>,
+    pub mode: MatchMode,
+    pub players: Vec<PlayerMeta>,
+    pub result: MatchResult,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<ReplayProblem>,
+    pub unknown_ids: Vec<UnknownIdOccurrence>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<ReplayWarning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchSnapshot {
+    pub schema_version: String,
+    pub meta: MatchMeta,
+    pub rounds: Vec<RoundSnapshot>,
+}
+
+impl MatchSnapshot {
+    pub fn round(&self, round_number: u32) -> Option<&RoundSnapshot> {
+        self.rounds.iter().find(|r| r.round_number == round_number)
+    }
+
+    /// Aggregated unknown IDs for catalog maintenance.
+    pub fn unknown_id_report(&self) -> UnknownIdReport {
+        let mut report = UnknownIdReport::default();
+        report.add_match(self);
+        report
+    }
+
+    pub fn is_one_vs_one(&self) -> bool {
+        self.meta.mode == MatchMode::OneVsOne && self.meta.players.len() == 2
+    }
+}
