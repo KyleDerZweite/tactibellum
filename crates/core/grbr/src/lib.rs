@@ -10,6 +10,7 @@
 //! Unknown IDs stay representable and are listed in the snapshot. Nothing here touches the
 //! filesystem or the network, so the crate builds for `wasm32-unknown-unknown`.
 
+pub mod anonymize;
 pub mod envelope;
 mod error;
 pub mod outcome;
@@ -157,6 +158,17 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
     if mode != MatchMode::OneVsOne || raw.players.len() != 2 {
         warnings.push(ReplayWarning {
             message: "Only 1v1 replay reconstruction has been verified.".into(),
+            player_id: None,
+            round_number: None,
+        });
+    }
+    if raw.build().is_some_and(|b| b > raw::SUPPORTED_BUILD) {
+        warnings.push(ReplayWarning {
+            message: format!(
+                "Build {} is newer than the verified build {}.",
+                raw.build().unwrap_or_default(),
+                raw::SUPPORTED_BUILD
+            ),
             player_id: None,
             round_number: None,
         });

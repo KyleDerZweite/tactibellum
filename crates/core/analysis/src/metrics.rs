@@ -306,7 +306,7 @@ pub fn spatial(
         left_army_value: left,
         right_army_value: right,
         flank_army_value: flank,
-        chaff_depth: min_chaff.is_finite().then(|| max_chaff - min_chaff),
+        chaff_depth: min_chaff.is_finite().then_some(max_chaff - min_chaff),
         tower_defense,
     })
 }

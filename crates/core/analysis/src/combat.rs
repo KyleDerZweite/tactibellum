@@ -115,14 +115,14 @@ pub fn breakpoint(
     if combat.is_some() && attack.is_none() {
         reasons.push("The main attack has no supported stationary model.".into());
     }
-    if let (Some(a), Some(t)) = (offense.unit, defense.unit) {
-        if !(if t.is_air {
+    if let (Some(a), Some(t)) = (offense.unit, defense.unit)
+        && !(if t.is_air {
             a.can_target_air
         } else {
             a.can_target_ground
-        }) {
-            reasons.push("The main attack cannot target this unit's domain.".into());
-        }
+        })
+    {
+        reasons.push("The main attack cannot target this unit's domain.".into());
     }
     let (Some(attack), Some(body), true) = (attack, body, reasons.is_empty()) else {
         return Breakpoint::Unavailable { reasons };

@@ -1482,6 +1482,7 @@ dependencies = [
  "console_error_panic_hook",
  "js-sys",
  "leptos",
+ "tb-analysis",
  "tb-domain",
  "tb-grbr",
  "wasm-bindgen-futures",

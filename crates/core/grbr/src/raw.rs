@@ -7,6 +7,9 @@ use serde::Serialize;
 use crate::xml::{Element, index, parse_document};
 use crate::{ReplayError, envelope};
 
+/// Oldest game build whose format the reader supports.
+pub const SUPPORTED_BUILD: u64 = 2379;
+
 /// One deployment action as recorded.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RawAction {
@@ -179,6 +182,11 @@ pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, Repl
     let match_datas = take("matchDatas").map(|m| m.children).unwrap_or_default();
     let battle_info = take("BattleInfo").unwrap_or_default();
     let version = root.field("Version").map(str::to_owned);
+    match version.as_deref().and_then(|v| index(v.rsplit('.').next())) {
+        None => return Err(ReplayError::MissingVersion),
+        Some(build) if build < SUPPORTED_BUILD => return Err(ReplayError::UnsupportedBuild(build)),
+        Some(_) => {}
+    }
 
     let mut ids = BTreeSet::new();
     let players = player_records
@@ -227,7 +235,7 @@ pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, Repl
 mod tests {
     use super::*;
 
-    const MINIMAL: &str = "<BattleRecord><playerRecords><PlayerRecord><id>1</id></PlayerRecord></playerRecords></BattleRecord>";
+    const MINIMAL: &str = "<BattleRecord><Version>2379</Version><playerRecords><PlayerRecord><id>1</id></PlayerRecord></playerRecords></BattleRecord>";
 
     fn error(input: &str) -> ReplayError {
         parse_raw_replay(input.as_bytes(), "test").unwrap_err()
@@ -241,7 +249,10 @@ mod tests {
             ReplayError::Malformed { .. }
         ));
         assert_eq!(error("<Other/>"), ReplayError::NotBattleRecord);
-        assert_eq!(error("<BattleRecord/>"), ReplayError::NoPlayers);
+        assert_eq!(
+            error("<BattleRecord><Version>2379</Version></BattleRecord>"),
+            ReplayError::NoPlayers
+        );
         assert_eq!(
             error(&format!(
                 "<!DOCTYPE BattleRecord [<!ENTITY a \"custom\">]>{MINIMAL}"
@@ -294,15 +305,16 @@ mod tests {
 
     #[test]
     fn reads_builds_from_short_and_long_versions() {
-        let raw = |v: &str| {
-            let xml = MINIMAL.replace(
-                "</BattleRecord>",
-                &format!("<Version>{v}</Version></BattleRecord>"),
-            );
-            parse_raw_replay(xml.as_bytes(), "test").unwrap().build()
+        let build = |v: &str| {
+            let xml = MINIMAL.replace("2379", v);
+            parse_raw_replay(xml.as_bytes(), "test").map(|r| r.build())
         };
-        assert_eq!(raw("2379"), Some(2379));
-        assert_eq!(raw("2.0.0.5.2340"), Some(2340));
-        assert_eq!(raw("beta"), None);
+        assert_eq!(build("2379"), Ok(Some(2379)));
+        assert_eq!(build("2.1.0.2.2379"), Ok(Some(2379)));
+        assert_eq!(
+            build("2.0.0.5.2340"),
+            Err(ReplayError::UnsupportedBuild(2340))
+        );
+        assert_eq!(build("beta"), Err(ReplayError::MissingVersion));
     }
 }

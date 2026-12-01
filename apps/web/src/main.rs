@@ -135,6 +135,22 @@ fn Summary(snapshot: MatchSnapshot) -> impl IntoView {
         .iter()
         .map(|p| view! { <li>{format!("{}: {}", p.code, p.detail)}</li> })
         .collect();
+    let analysis = tb_analysis::analyze_match(&snapshot, PatchData::bundled());
+    let findings: Vec<_> = analysis
+        .findings
+        .iter()
+        .map(|f| {
+            let player = name(&f.player_id);
+            view! {
+                <li>
+                    <strong>{format!("Round {}, {player}: {}", f.round_number, f.title)}</strong>
+                    " "
+                    {f.message.clone()}
+                </li>
+            }
+        })
+        .collect();
+    let no_findings = findings.is_empty();
     let report = snapshot.unknown_id_report();
     let unknown = (!report.is_empty()).then(|| view! { <pre>{report.to_string()}</pre> });
 
@@ -175,6 +191,14 @@ fn Summary(snapshot: MatchSnapshot) -> impl IntoView {
                     <tbody>{rows}</tbody>
                 </table>
             </div>
+        </section>
+        <section aria-labelledby="findings-heading">
+            <h2 id="findings-heading">"Findings"</h2>
+            {if no_findings {
+                view! { <p>"No rule findings for this match."</p> }.into_any()
+            } else {
+                view! { <ul>{findings}</ul> }.into_any()
+            }}
         </section>
         <section aria-labelledby="unknown-heading">
             <h2 id="unknown-heading">"IDs missing from the catalog"</h2>

@@ -196,15 +196,17 @@ pub fn tech_caveat(unit: &ArmoryUnit<'_>, enemy: &ArmoryUnit<'_>) -> Option<Stri
             .find(|t| t.added_roles.iter().any(|r| r == role))
             .map(|t| t.name.clone())
     };
-    if !unit.reaches(enemy) && enemy.unit.is_air {
-        if let Some(tech) = tech_with(unit, "anti-air") {
-            return Some(format!("{}'s {tech} changes air coverage.", unit.unit.name));
-        }
+    if !unit.reaches(enemy)
+        && enemy.unit.is_air
+        && let Some(tech) = tech_with(unit, "anti-air")
+    {
+        return Some(format!("{}'s {tech} changes air coverage.", unit.unit.name));
     }
-    if !enemy.reaches(unit) && unit.unit.is_air {
-        if let Some(tech) = tech_with(enemy, "anti-air") {
-            return Some(format!("{}'s {tech} can answer air.", enemy.unit.name));
-        }
+    if !enemy.reaches(unit)
+        && unit.unit.is_air
+        && let Some(tech) = tech_with(enemy, "anti-air")
+    {
+        return Some(format!("{}'s {tech} can answer air.", enemy.unit.name));
     }
     if unit.unit.id == "12" || enemy.unit.id == "12" {
         let intercept = tech_with(unit, "missile-interception")

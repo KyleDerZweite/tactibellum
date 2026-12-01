@@ -72,10 +72,13 @@ fn deployment_undos(actions: &[RawAction]) -> (HashSet<usize>, HashSet<usize>) {
     (undone, matched)
 }
 
-/// Encoded unit drop `1RRCLUUU…`: round, count, level and unit ID.
+/// Encoded unit drop `PRRCLU…` with prefix `1` or `3`: round, count, level and unit ID.
 fn unit_drop(id: &str, round_number: u32) -> Option<(u32, u8, &str)> {
     let digits = id.as_bytes();
-    if digits.len() < 6 || digits[0] != b'1' || !digits.iter().all(u8::is_ascii_digit) {
+    if digits.len() < 6
+        || !matches!(digits[0], b'1' | b'3')
+        || !digits.iter().all(u8::is_ascii_digit)
+    {
         return None;
     }
     let round: u32 = id[1..3].parse().ok()?;
@@ -229,8 +232,8 @@ impl<R: Resolve> Reducer<'_, '_, R> {
         Some(instance_id)
     }
 
-    /// New buys in the legacy format have no coordinates. Only an adjacent checkpoint with the
-    /// same unit ID and index can fill in an unlogged placement.
+    /// Drops and recovered spawns have no logged coordinates. Only an adjacent checkpoint with
+    /// the same unit ID and index can fill in their placement.
     fn fill_placement(&mut self, instance_id: &str) {
         let Some(recorded) = instance_id
             .parse()
@@ -785,7 +788,11 @@ pub fn reduce_round<R: Resolve>(
                     r.warn("Reinforcement is missing an ID.");
                     continue;
                 };
-                if let Some((count, drop_level, unit_id)) = unit_drop(id, round.round_number) {
+                if let Some((count, drop_level, unit_id)) = unit_drop(id, round.round_number)
+                    .filter(|_| {
+                        id.starts_with('1') || r.ctx.catalog.reinforcement_source(id).is_none()
+                    })
+                {
                     let reference = r.resolve(CatalogKind::Unit, unit_id, None);
                     push(
                         &mut actions,
