@@ -83,7 +83,7 @@ pub fn anonymize(input: &[u8]) -> Result<String, ReplayError> {
     let check = parse(&out)?;
     // The raw output keeps declarations, processing instructions, comments, CDATA and names
     // verbatim, so it must not contain an original value. Character references can only hide one
-    // in decoded element text or attribute values, which are checked separately.
+    // in decoded element text, attribute values or namespace URIs, which are checked separately.
     let found = |v: &str| {
         secrets
             .iter()
@@ -91,7 +91,9 @@ pub fn anonymize(input: &[u8]) -> Result<String, ReplayError> {
     };
     let leaks = found(&out)
         || check.descendants().any(|node| {
-            (node.is_element() && found(&text(node))) || node.attributes().any(|a| found(a.value()))
+            (node.is_element() && found(&text(node)))
+                || node.attributes().any(|a| found(a.value()))
+                || node.namespaces().any(|n| found(n.uri()))
         });
     let info = child(check.root_element(), "BattleInfo");
     let field = |name| info.and_then(|i| child(i, name)).map(text);
@@ -168,6 +170,7 @@ mod tests {
             format!("<BattleRecord xmlns:Trype=\"urn:x\">{player}</BattleRecord>"),
             format!("<BattleRecord>{player}<Trype a=\"1\"/></BattleRecord>"),
             format!("<BattleRecord>{player}<![CDATA[Trype]]></BattleRecord>"),
+            format!("<BattleRecord xmlns:x=\"urn:&#84;rype\">{player}</BattleRecord>"),
         ] {
             assert_eq!(
                 anonymize(xml.as_bytes()),
