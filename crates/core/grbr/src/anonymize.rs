@@ -81,24 +81,18 @@ pub fn anonymize(input: &[u8]) -> Result<String, ReplayError> {
     }
 
     let check = parse(&out)?;
-    // Element text is joined from its text nodes, so a comment cannot split a name past the check.
-    // Comments stay in the output, so their contents are checked too.
-    let leaks = check.descendants().any(|node| {
-        let joined = if node.is_element() {
-            Some(text(node))
-        } else {
-            node.is_comment()
-                .then(|| node.text().unwrap_or_default().to_owned())
-        };
-        let values = joined
-            .into_iter()
-            .chain(node.attributes().map(|a| a.value().to_owned()));
-        values.into_iter().any(|v| {
-            secrets
-                .iter()
-                .any(|s| !s.is_empty() && v.contains(s.as_str()))
-        })
-    });
+    // The raw output keeps declarations, processing instructions, comments, CDATA and names
+    // verbatim, so it must not contain an original value. Character references can only hide one
+    // in decoded element text or attribute values, which are checked separately.
+    let found = |v: &str| {
+        secrets
+            .iter()
+            .any(|s| !s.is_empty() && v.contains(s.as_str()))
+    };
+    let leaks = found(&out)
+        || check.descendants().any(|node| {
+            (node.is_element() && found(&text(node))) || node.attributes().any(|a| found(a.value()))
+        });
     let info = child(check.root_element(), "BattleInfo");
     let field = |name| info.and_then(|i| child(i, name)).map(text);
     let renamed = field("BattleID").is_none_or(|v| v == BATTLE_ID)
@@ -161,6 +155,26 @@ mod tests {
             anonymize(xml.as_bytes()),
             Err(ReplayError::IdentifierRemains)
         );
+    }
+
+    #[test]
+    fn refuses_identifiers_kept_in_markup() {
+        let player = "<playerRecords><PlayerRecord><id>281474976700000001</id><name>Trype</name></PlayerRecord></playerRecords>";
+        for xml in [
+            format!(
+                "<?xml version=\"1.0\" encoding=\"Trype\"?><BattleRecord>{player}</BattleRecord>"
+            ),
+            format!("<BattleRecord>{player}<?Trype 281474976700000001?></BattleRecord>"),
+            format!("<BattleRecord xmlns:Trype=\"urn:x\">{player}</BattleRecord>"),
+            format!("<BattleRecord>{player}<Trype a=\"1\"/></BattleRecord>"),
+            format!("<BattleRecord>{player}<![CDATA[Trype]]></BattleRecord>"),
+        ] {
+            assert_eq!(
+                anonymize(xml.as_bytes()),
+                Err(ReplayError::IdentifierRemains),
+                "{xml}"
+            );
+        }
     }
 
     #[test]
