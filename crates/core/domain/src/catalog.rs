@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_UNIT_LEVEL: u8 = 9;
 
 static BUNDLED_PATCH: &str = include_str!("../../../../data/patches/latest.json");
-static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2.0.0.5.2340.json");
+static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2.1.0.2.2379.json");
 
 /// A plain catalog entry: name plus base supply cost when verified.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -421,10 +421,31 @@ mod tests {
     #[test]
     fn bundled_catalog_loads() {
         let patch = PatchData::bundled();
-        assert_eq!(patch.version, "2.0.0.5.2340");
-        assert_eq!(patch.units.len(), 33);
+        assert_eq!(patch.version, "2.1.0.2.2379");
+        assert_eq!(patch.units.len(), 34);
         assert_eq!(patch.unit("1").map(|u| u.name.as_str()), Some("Fortress"));
-        assert_eq!(UnitReferenceData::bundled().units.len(), 33);
+        assert_eq!(UnitReferenceData::bundled().units.len(), 34);
+    }
+
+    #[test]
+    fn bundled_catalog_recognizes_build_2379_replay_ids() {
+        let patch = PatchData::bundled();
+        assert_eq!(patch.units["2001"].name, "Death Knell");
+        for tech in ["32001", "1022001", "1102001", "1202001"] {
+            assert!(patch.tech("2001", tech).is_some(), "missing tech {tech}");
+        }
+        for specialist in ["20300", "20301", "20310", "20311"] {
+            assert!(
+                patch.specialists.contains_key(specialist),
+                "missing specialist {specialist}"
+            );
+        }
+        for item in ["131801", "1305024"] {
+            assert!(patch.items.contains_key(item), "missing item {item}");
+        }
+        for spell in ["900003", "1000002", "1200006"] {
+            assert!(patch.spells.contains_key(spell), "missing spell {spell}");
+        }
     }
 
     #[test]
