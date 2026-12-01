@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use tb_domain::{FightResult, ReplayProblem};
 
-use crate::outcome::{FIGHT_RESULTS_LISTED_FROM, conceded_during_deployment, fight_result_list};
+use crate::outcome::{conceded_during_deployment, consistent, fight_result_list};
 use crate::raw::RawReplay;
 use crate::xml::{Element, index};
 
@@ -125,7 +125,9 @@ pub fn validate(raw: &RawReplay) -> Vec<ReplayProblem> {
         }
     }
 
-    if build.is_some_and(|b| b >= FIGHT_RESULTS_LISTED_FROM) && !asynchronous {
+    // Brawl reactors count score upward, so these checks hold for 1v1 only.
+    let one_vs_one = raw.match_mode() == Some("VS_1_1") && raw.players.len() == 2;
+    if one_vs_one && !asynchronous {
         problems.extend(result_problems(raw));
     }
     problems.sort();
@@ -133,17 +135,19 @@ pub fn validate(raw: &RawReplay) -> Vec<ReplayProblem> {
     problems
 }
 
-/// From build 2340 the listed results decide every fight, so they must agree with the rest of
-/// the replay: a lost fight costs reactor HP, a won one does not, and 1v1 lists oppose.
+/// The listed results decide every fight, so they must agree with the rest of the replay: a lost
+/// fight costs reactor HP, a won one does not, and the two lists describe the same fights.
 fn result_problems(raw: &RawReplay) -> Vec<ReplayProblem> {
     let mut problems = Vec::new();
     let last_fought = !raw.players.iter().any(conceded_during_deployment);
     let mut lists = Vec::new();
+    let mut final_fight = 0;
     for (i, player) in raw.players.iter().enumerate() {
         let label = i + 1;
         let results = fight_result_list(player);
         let fights = player.last_round().unwrap_or(0).saturating_sub(1) as usize;
         let fought = fights + usize::from(last_fought);
+        final_fight = final_fight.max(fought);
         if fought > 0 && results.len() != fought {
             problems.push(problem(
                 "fight-results",
@@ -196,20 +200,16 @@ fn result_problems(raw: &RawReplay) -> Vec<ReplayProblem> {
         lists.push(results);
     }
     if let [a, b] = lists.as_slice() {
-        use FightResult::{Draw, Lose, Win};
-        let oppose = |x: &str, y: &str| {
-            matches!(
-                (FightResult::from_replay(x), FightResult::from_replay(y)),
-                (Some(Win), Some(Lose))
-                    | (Some(Lose), Some(Win))
-                    | (Some(Win), Some(Win))
-                    | (Some(Draw), Some(Draw))
-            )
-        };
-        if let Some(n) = a.iter().zip(b).position(|(x, y)| !oppose(x, y)) {
+        let agree = |n: usize, x: &str, y: &str| matches!((FightResult::from_replay(x), FightResult::from_replay(y)), (Some(x), Some(y)) if consistent(x, y, n + 1 == final_fight));
+        if let Some(n) = a
+            .iter()
+            .zip(b)
+            .enumerate()
+            .position(|(n, (x, y))| !agree(n, x, y))
+        {
             problems.push(problem(
                 "fight-results",
-                format!("the players' results for fight {} don't oppose", n + 1),
+                format!("the players' results for fight {} don't agree", n + 1),
             ));
         }
     }

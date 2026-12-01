@@ -165,10 +165,8 @@ impl FightResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutcomeSource {
-    /// The `roundFightResult` list every round record carries from build 2340 on.
+    /// The `roundFightResult` list every round record carries.
     FightResultList,
-    /// `preRoundFightResult` of the next round record (before build 2340).
-    NextRoundRecord,
     /// No fight result is recorded. Reactor HP or damage may still be known.
     None,
 }
@@ -294,7 +292,7 @@ pub struct MatchMeta {
     /// Replay `Version`, e.g. `2379`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_version: Option<String>,
-    /// Catalog build used to resolve IDs, e.g. `2.0.0.5.2340`.
+    /// Catalog build used to resolve IDs, e.g. `2.1.0.2.2379`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_version: Option<String>,
     /// The game's match ID. Exports replace it with a salted pseudonym.

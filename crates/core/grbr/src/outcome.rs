@@ -1,11 +1,12 @@
 //! Fight results, reactor HP and damage per round, and the match result.
 //!
-//! - From build 2340, every round record of a player carries the same `roundFightResult` list,
-//!   one entry per fight. `preRoundFightResult` then reads `Win` for both players and is ignored.
-//! - Before 2340, the next round record's `preRoundFightResult` holds the previous fight's result.
+//! - Every round record of a player carries the same `roundFightResult` list, one entry per
+//!   fight. `preRoundFightResult` reads `Win` for both players and is ignored.
 //! - Reactor HP at the start of a round is the round record's `reactorCore`.
 //! - The fight report of round `r` is in match checkpoint `r + 1`. `Reports` follow player order;
 //!   `Score` is the reactor damage that player dealt.
+//! - A draw (`Deuce`) costs both reactors HP. When that empties one reactor, its player reads
+//!   `Lose` and the survivor `Deuce`, and the survivor wins the match.
 //! - A player who concedes during the last round's deployment loses, and that round has no fight.
 
 use std::collections::BTreeMap;
@@ -17,9 +18,6 @@ use tb_domain::{
 use crate::raw::{RawPlayer, RawReplay};
 use crate::reduce::action_type;
 use crate::xml::{Element, index};
-
-/// First build whose round records list every fight's result.
-pub const FIGHT_RESULTS_LISTED_FROM: u64 = 2340;
 
 /// Whether the player conceded during their last round's deployment, before finishing it.
 pub fn conceded_during_deployment(player: &RawPlayer) -> bool {
@@ -33,7 +31,7 @@ pub fn conceded_during_deployment(player: &RawPlayer) -> bool {
         == Some("PAD_GiveUp")
 }
 
-/// The fight result list as written (build 2340 on): the first non-empty one.
+/// The fight result list as written: the first non-empty one.
 pub fn fight_result_list(player: &RawPlayer) -> Vec<&str> {
     player
         .rounds
@@ -48,12 +46,22 @@ pub fn fight_result_list(player: &RawPlayer) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-fn checkpoint_field<'a>(player: &'a RawPlayer, round: u32, name: &str) -> Option<&'a str> {
-    player.round(round)?.checkpoint.as_ref()?.field(name)
+/// Whether two 1v1 results describe one fight. `Deuce` against `Lose` is a draw that emptied a
+/// reactor, so it can only be the match's final fight.
+pub fn consistent(a: FightResult, b: FightResult, final_fight: bool) -> bool {
+    use FightResult::{Draw, Lose, Win};
+    matches!((a, b), (Win, Lose) | (Lose, Win) | (Draw, Draw))
+        || (final_fight && matches!((a, b), (Draw, Lose) | (Lose, Draw)))
 }
 
 fn reactor_hp(player: &RawPlayer, round: u32) -> Option<i64> {
-    checkpoint_field(player, round, "reactorCore")?.parse().ok()
+    player
+        .round(round)?
+        .checkpoint
+        .as_ref()?
+        .field("reactorCore")?
+        .parse()
+        .ok()
 }
 
 fn fight_report(raw: &RawReplay, round: u32, player: usize) -> Option<&Element> {
@@ -64,13 +72,6 @@ fn fight_report(raw: &RawReplay, round: u32, player: usize) -> Option<&Element> 
         .nth(player)
 }
 
-/// Whether two 1v1 results describe one fight. Every unit dying reads `Win` for both players,
-/// which only the result lists record.
-fn consistent(a: FightResult, b: FightResult, listed: bool) -> bool {
-    use FightResult::{Draw, Lose, Win};
-    matches!((a, b), (Win, Lose) | (Lose, Win) | (Draw, Draw)) || (listed && (a, b) == (Win, Win))
-}
-
 #[derive(Debug)]
 pub(crate) struct Outcomes {
     pub rounds: BTreeMap<u32, RoundOutcome>,
@@ -78,35 +79,34 @@ pub(crate) struct Outcomes {
 }
 
 pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
-    let listed = raw.build().is_some_and(|b| b >= FIGHT_RESULTS_LISTED_FROM);
     let lists: Vec<Vec<&str>> = raw.players.iter().map(fight_result_list).collect();
     let conceded: Vec<bool> = raw.players.iter().map(conceded_during_deployment).collect();
-    let last_round = raw.round_numbers.last().copied();
+    // The players' last recorded round, as validation counts it; match checkpoints can run longer.
+    let last_round = raw.players.iter().filter_map(RawPlayer::last_round).max();
     let one_vs_one = mode == MatchMode::OneVsOne && raw.players.len() == 2;
+    let result_of = |player: usize, round: u32| {
+        lists[player]
+            .get((round as usize).checked_sub(1)?)
+            .and_then(|v| FightResult::from_replay(v))
+    };
 
     let mut rounds = BTreeMap::new();
     for &round in raw.round_numbers.iter().filter(|r| **r > 0) {
         if Some(round) == last_round && conceded.contains(&true) {
             continue;
         }
-        let recorded = raw.players.iter().all(|p| p.round(round).is_some());
-        let mut results: Vec<Option<FightResult>> = raw
+        // Game bots in brawls have no round records.
+        let recorded = raw
             .players
             .iter()
-            .zip(&lists)
-            .map(|(player, list)| {
-                if !recorded {
-                    return None;
-                }
-                let value = if listed {
-                    list.get(round as usize - 1).copied()
-                } else {
-                    checkpoint_field(player, round + 1, "preRoundFightResult")
-                };
-                FightResult::from_replay(value?)
-            })
+            .filter(|p| !p.rounds.is_empty())
+            .all(|p| p.round(round).is_some());
+        let mut results: Vec<Option<FightResult>> = (0..raw.players.len())
+            .map(|i| result_of(i, round).filter(|_| recorded))
             .collect();
-        if one_vs_one && !matches!(results[..], [Some(a), Some(b)] if consistent(a, b, listed)) {
+        if one_vs_one
+            && !matches!(results[..], [Some(a), Some(b)] if consistent(a, b, Some(round) == last_round))
+        {
             results = vec![None, None];
         }
         let players: Vec<PlayerRoundOutcome> = raw
@@ -128,63 +128,47 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
             })
             .collect();
         let any_result = players.iter().any(|p| p.result.is_some());
-        let any_fact = players.iter().any(|p| {
-            p.result.is_some()
-                || p.reactor_hp_before.is_some()
-                || p.reactor_hp_after.is_some()
-                || p.damage_dealt.is_some()
-        });
+        let any_fact = any_result
+            || players.iter().any(|p| {
+                p.reactor_hp_before.is_some()
+                    || p.reactor_hp_after.is_some()
+                    || p.damage_dealt.is_some()
+            });
         if any_fact {
-            let source = match (any_result, listed) {
-                (false, _) => OutcomeSource::None,
-                (true, true) => OutcomeSource::FightResultList,
-                (true, false) => OutcomeSource::NextRoundRecord,
+            let source = if any_result {
+                OutcomeSource::FightResultList
+            } else {
+                OutcomeSource::None
             };
             rounds.insert(round, RoundOutcome { source, players });
         }
     }
 
-    Outcomes {
-        rounds,
-        result: match_result(raw, mode, &lists, &conceded, listed),
-    }
-}
-
-fn match_result(
-    raw: &RawReplay,
-    mode: MatchMode,
-    lists: &[Vec<&str>],
-    conceded: &[bool],
-    listed: bool,
-) -> MatchResult {
     let conceded_by = raw
         .players
         .iter()
-        .zip(conceded)
+        .zip(&conceded)
         .find(|(_, c)| **c)
         .map(|(p, _)| p.id.clone());
     let won: Vec<bool> = if conceded_by.is_some() {
         conceded.iter().map(|c| !c).collect()
     } else {
-        raw.players
+        let last: Vec<Option<FightResult>> = raw
+            .players
             .iter()
-            .zip(lists)
-            .map(|(player, list)| {
-                let Some(last) = player.last_round() else {
-                    return false;
-                };
-                let result = if listed {
-                    last.checked_sub(1)
-                        .and_then(|i| list.get(i as usize).copied())
-                } else if last > 1 && player.round(last - 1).is_some() {
-                    // The last record's result is reliable only when the round before it is
-                    // recorded too. Replays that keep just round 0 and one late round read `Win`
-                    // for every player.
-                    checkpoint_field(player, last, "preRoundFightResult")
-                } else {
-                    None
-                };
-                result.and_then(FightResult::from_replay) == Some(FightResult::Win)
+            .enumerate()
+            .map(|(i, p)| p.last_round().and_then(|r| result_of(i, r)))
+            .collect();
+        last.iter()
+            .enumerate()
+            .map(|(i, result)| match result {
+                Some(FightResult::Win) => true,
+                // A draw that emptied every other reactor.
+                Some(FightResult::Draw) => last
+                    .iter()
+                    .enumerate()
+                    .all(|(j, r)| j == i || *r == Some(FightResult::Lose)),
+                _ => false,
             })
             .collect()
     };
@@ -200,9 +184,12 @@ fn match_result(
         MatchMode::TwoVsTwo => winner_player_ids.len() == 2,
         MatchMode::Unknown => !winner_player_ids.is_empty(),
     };
-    MatchResult {
-        winner_player_ids,
-        conceded_by,
-        settled,
+    Outcomes {
+        rounds,
+        result: MatchResult {
+            winner_player_ids,
+            conceded_by,
+            settled,
+        },
     }
 }

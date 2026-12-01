@@ -160,13 +160,15 @@
       "article": "https://mechabellum.wiki.gg/wiki/Centurion",
       "placement": "Use Centurion behind chaff and direct its fire toward medium targets. Clear the screen ahead of it first."
     },
+    "2001": {
+      "code": "DK",
+      "article": "https://wiki.mbxmas.com/units/ground/death-knell/",
+      "placement": "Give its ramping beams a lane with large targets. Pair it with chaff clear to keep the beams from resetting on small targets."
+    },
     "2002": {
       "code": "MO",
       "article": "https://wiki.mbxmas.com/units/ground/mountain/",
       "placement": "Anchor Mountain in a lane with room for its footprint. Supply a separate screen and air cover."
-    },
-    "death-knell": {
-      "placement": "Give its ramping beams a lane with large targets. Pair it with chaff clear to keep the beams from resetting on small targets."
     }
   }
 }

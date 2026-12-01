@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 tb-domain.workspace = true
 tb-grbr.workspace = true
+tb-analysis.workspace = true
 leptos.workspace = true
 console_error_panic_hook.workspace = true
 js-sys = "0.3"

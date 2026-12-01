@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "apps/web"]
+members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "crates/core/analysis", "apps/web", "crates/tools"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,8 @@ publish = false
 [workspace.dependencies]
 tb-domain = { path = "crates/core/domain" }
 tb-grbr = { path = "crates/core/grbr" }
+tb-board = { path = "crates/core/board" }
+tb-analysis = { path = "crates/core/analysis" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -20,6 +22,8 @@ roxmltree = "0.20"
 sha2 = "0.10"
 hmac = "0.12"
 hex = "0.4"
+base64 = "0.22"
+miniz_oxide = "0.8"
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
 

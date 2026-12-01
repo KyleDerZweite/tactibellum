@@ -17,16 +17,17 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 | 3. Desktop | Tauri client, SQLite storage with JSONL export and deduplication, ingest with path discovery for Windows and Linux (Proton and Flatpak Steam), and the labeling review queue. |
 | 4. Release | Native builds for Linux and Windows in CI, and a self-hosted web image. |
 
-The React app, its analysis code and GitHub Pages were removed when the Rust core landed. The TypeScript analysis to port in Phase 1 (economy, rules, counters, damage breakpoints, timing, share links) is in `src/core/` at commit `b589269`.
+The reader and catalog follow the current game build only (2.1.0.2.2379 as of 2026-12-01). Older replays are rejected rather than handled by legacy code paths.
 
 ## Workspace
 
-| Path | Crate | Contents | State (2026-11-30) |
+| Path | Crate | Contents | State (2026-12-01) |
 | --- | --- | --- | --- |
 | `crates/core/domain` | `tb-domain` | Patch catalog, unit reference and wiki data, `MatchSnapshot` v2, unknown-ID report, salted pseudonyms | Done |
 | `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
 | `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
-| `crates/core/analysis` | | Economy, rules, counters, damage breakpoints, timing, share links | Phase 1 |
+| `crates/core/analysis` | `tb-analysis` | Round metrics, rule findings, counters, damage breakpoints, arrival timing, share links | Done |
+| `crates/tools` | `tb-tools` | Native: exports the installed game's data objects and generates the bundled catalog | Done |
 | `crates/core/ml_features` | | Deterministic feature vectors for an outcome model | Later |
 | `crates/ui` | | Shared Leptos interface with `web` and `desktop` features | Phase 2 |
 | `crates/storage`, `crates/ingest` | | Native SQLite storage, export, replay and log watching | Phase 3 |
@@ -34,7 +35,7 @@ The React app, its analysis code and GitHub Pages were removed when the Rust cor
 | `apps/web` | `tb-web` | Trunk build and Docker image. It currently reads one replay and shows rounds, outcomes and unknown IDs | Placeholder |
 | `apps/desktop` | | Tauri v2 client | Phase 3 |
 
-Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. The bundled data in `data/` is embedded at compile time.
+Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. The bundled data in `data/` is embedded at compile time. The Rust analysis matched the former TypeScript implementation exactly on every fixture and on all unit pairs before the catalog moved to build 2379.
 
 ## Replay pipeline
 
@@ -46,20 +47,25 @@ Core crates have no filesystem, network or browser dependencies, and CI builds t
 
 ## Recorded outcomes
 
-These facts hold for every real fixture (builds 1425, 1503, 2324, 2340 and 2379):
+These facts hold for all 50 local build 2379 replays checked on 2026-12-01 (48 1v1, 2 brawls):
 
-- From build 2340, every round record repeats the full `roundFightResult` list, one `Win`, `Lose` or `Deuce` per fight. `preRoundFightResult` then reads `Win` for both players and is ignored.
-- Before build 2340, the next round record's `preRoundFightResult` holds the previous fight's result, so the last fight of a match has no recorded result.
-- `reactorCore` in a round record is the reactor HP at the start of that round. A lost fight lowers it and a won fight does not.
+- Every round record repeats the full `roundFightResult` list, one `Win`, `Lose` or `Deuce` per fight. `preRoundFightResult` reads `Win` for both players and is ignored.
+- `reactorCore` in a round record is the reactor HP at the start of that round. In 1v1 a lost fight lowers it and a won fight does not. In brawls it counts score upward, so the HP checks apply to 1v1 only.
+- A draw reads `Deuce` for both players and costs both reactors HP. When that loss empties one reactor, its player reads `Lose`, the survivor reads `Deuce`, and the survivor wins the match.
 - Match checkpoint `r + 1` holds the fight report of round `r`. Its `Reports` follow player order, and `Score` is the reactor damage that player dealt. It equals the opponent's HP loss.
+- Reinforcement cards `1RRCLU…` and `3RRCLU…` drop `C` squads of unit `U` at level `L` in round `RR`.
 
-Two cases have no real fixture yet, and the reader accepts them as follows. A fight where every unit dies reads `Win` for both players and costs neither reactor HP. A player who sends `PAD_GiveUp` before finishing deployment in the last round loses, and that round has no fight.
+A player who sends `PAD_GiveUp` before finishing deployment in the last round loses, and that round has no fight. No local replay contains one yet.
 
 Outcomes are the primary label source for datasets. `Player.log` will add live state and rating in Phase 3.
 
 ## Board and augmentation
 
 Coordinates are replay metres with the origin at the board centre, x to the east and y to the north. The four towers are point-symmetric. Swapping players is therefore a 180° rotation, which keeps every tower kind in place. Mirroring east and west swaps each side's Energy Tower and Research Center, so mirrored samples are flagged with `map_faithful() == false` and can be excluded from training.
+
+## Catalog updates
+
+`tb-tools export` runs AssetRipper on a minimal copy of the installed game (about 1 GB of the 16 GB install) under a memory limit and writes its data objects as JSON. `tb-tools catalog` turns that export into `data/patches/latest.json` and the unit reference. Game values come from the export; unit roles and tech-added roles are project heuristics carried over by ID, and new IDs are reported for review.
 
 ## Privacy
 

@@ -10,6 +10,7 @@
 //! Unknown IDs stay representable and are listed in the snapshot. Nothing here touches the
 //! filesystem or the network, so the crate builds for `wasm32-unknown-unknown`.
 
+pub mod anonymize;
 pub mod envelope;
 mod error;
 pub mod outcome;

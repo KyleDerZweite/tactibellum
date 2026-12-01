@@ -1,14 +1,14 @@
 {
-  "version": "2.0.0.5.2340",
+  "version": "2.1.0.2.2379",
   "notes": [
-    "The catalog covers 33 recruitable units in Standard Versus for this build.",
-    "Unit cost and unlockCost are base supply charges, before specialist, card, or other discounts. A zero unlock price is omitted by the source exporter and restored here. Tier groups units for analysis. Overlord costs 500 supply and belongs to tier 400.",
-    "Footprints estimate board occupancy using each squad’s extracted formation card width and depth in metres. The height field represents board depth. These dimensions approximate occupied space and do not describe collision bounds.",
-    "Range is the extracted main attack range in metres, including internal melee ranges. Speed is base movement speed in metres per second. Domain and targeting describe the unmodified unit and its main attack. Secondary weapons and technology can change effective targeting and range.",
-    "Roles and addedRoles are Tactibellum heuristics. statModifiers records only verified flat additions to main attack range in metres and speed in metres per second. An empty map leaves other effects unspecified.",
-    "Tech costs are base supply before the surcharge for previously researched techs. Legacy-only tech IDs retain their old names with null costs. Other null costs indicate that this catalog has no verified price for the entry.",
-    "Specialists includes opening specialists and officer cards because both use officer IDs. Spell and item costs refer to reinforcement acquisition when applicable. Devices, tower skills, and blueprints use their respective action IDs and base supply costs.",
-    "Combat HP and damage describe one member at level 1. Attack covers modeled main weapons. An absent combatModifier marks an unmodeled selection. An empty combatModifier marks a verified effect outside stationary combat. Rates preserve the extracted Q32.32 values."
+    "The catalog covers 34 units for build 2.1.0.2.2379.",
+    "Unit prices are base supply before discounts. Tier groups units for analysis. Overlord belongs to tier 400.",
+    "Footprints approximate formation occupancy in metres. Height is board depth.",
+    "Range, speed, domain and targeting describe the unmodified unit and its main attack. Other weapons and technologies can change range and targeting.",
+    "Roles and addedRoles are Tactibellum heuristics. statModifiers records verified flat range and speed additions.",
+    "Tech costs are base supply before the surcharge for previously researched techs. A null acquisition cost indicates no reinforcement price is recorded for that entry.",
+    "Specialists includes opening specialists and officer cards. Spell and item costs represent reinforcement acquisition when applicable. Devices, tower skills and blueprints use action IDs and base supply costs.",
+    "Combat HP and damage are per member at level 1. Attack covers main weapons that fit the stationary attack model. Combat modifiers record direct, nonnegative rates that are constant across ranks and linear armor. Rates use the game's Q32.32 values."
   ],
   "units": {
     "1": {
@@ -26,7 +26,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["giant", "chaff-clear"],
+      "roles": [
+        "giant",
+        "chaff-clear"
+      ],
       "techs": {
         "701": {
           "name": "Doubleshot",
@@ -44,7 +47,9 @@
           "name": "Anti-Air Barrage",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": ["anti-air"]
+          "addedRoles": [
+            "anti-air"
+          ]
         },
         "1201": {
           "name": "Fang Production",
@@ -66,7 +71,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -75,7 +80,7 @@
           "name": "Launcher Overload",
           "cost": 150,
           "statModifiers": {
-            "range": -20.0
+            "range": -20
           },
           "addedRoles": []
         },
@@ -83,7 +88,7 @@
           "name": "Solid Shot",
           "cost": 200,
           "statModifiers": {
-            "range": 60.0
+            "range": 60
           },
           "addedRoles": []
         },
@@ -120,7 +125,10 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["single-target", "anti-air"],
+      "roles": [
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "702": {
           "name": "Doubleshot",
@@ -150,16 +158,20 @@
           "name": "Assault Mode",
           "cost": 200,
           "statModifiers": {
-            "range": -70.0,
-            "speed": 3.0
+            "range": -70,
+            "speed": 3
           },
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 5,
+            "damageRate": 0.5999999998603016
+          }
         },
         "10202": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -201,7 +213,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["giant", "chaff-clear"],
+      "roles": [
+        "giant",
+        "chaff-clear"
+      ],
       "techs": {
         "1103": {
           "name": "Incendiary Bomb",
@@ -229,7 +244,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -276,13 +291,20 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["giant", "single-target", "anti-air"],
+      "roles": [
+        "giant",
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "304": {
           "name": "Energy Absorption",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.5999999998603016
+          }
         },
         "1106": {
           "name": "Electromagnetic Barrage",
@@ -294,7 +316,7 @@
           "name": "Energy Diffraction",
           "cost": 150,
           "statModifiers": {
-            "range": -30.0
+            "range": -30
           },
           "addedRoles": []
         },
@@ -318,7 +340,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -331,13 +353,34 @@
           "damage": 168,
           "intervalSeconds": 0.2,
           "rampMultipliers": [
-            0.00999999978, 0.03221321898, 0.11939072213, 0.2879651729,
-            0.54870310589, 0.90999999992, 1.37886107899, 1.96135817189,
-            2.6628852773, 3.48831789545, 4.44211988803, 5.52841903828,
-            6.7510626805, 8.11365997093, 9.61961484724, 11.2721522795,
-            13.07433955371, 15.02910379437, 17.13924658019, 19.4074562788,
-            21.83631855762, 24.428325427, 27.18588307826, 30.11131872865,
-            33.20688663726, 36.47477342538, 39.91710280394, 43.53593979753,
+            0.00999999978,
+            0.03221321898,
+            0.11939072213,
+            0.2879651729,
+            0.54870310589,
+            0.90999999992,
+            1.37886107899,
+            1.96135817189,
+            2.6628852773,
+            3.48831789545,
+            4.44211988803,
+            5.52841903828,
+            6.7510626805,
+            8.11365997093,
+            9.61961484724,
+            11.2721522795,
+            13.07433955371,
+            15.02910379437,
+            17.13924658019,
+            19.4074562788,
+            21.83631855762,
+            24.428325427,
+            27.18588307826,
+            30.11131872865,
+            33.20688663726,
+            36.47477342538,
+            39.91710280394,
+            43.53593979753,
             47.33329453459
           ]
         }
@@ -358,7 +401,9 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear"],
+      "roles": [
+        "chaff-clear"
+      ],
       "techs": {
         "905": {
           "name": "Field Maintenance",
@@ -376,13 +421,19 @@
           "name": "Wreckage Recycling",
           "cost": 100,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 0.5999999998603016
+          }
         },
         "2505": {
           "name": "Power Armor",
           "cost": 300,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.25
+          }
         },
         "2805": {
           "name": "Final Blitz",
@@ -404,7 +455,7 @@
           "name": "Mechanical Rage",
           "cost": 100,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -441,7 +492,10 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["chaff", "anti-air"],
+      "roles": [
+        "chaff",
+        "anti-air"
+      ],
       "techs": {
         "206": {
           "name": "Energy Shield",
@@ -465,7 +519,7 @@
           "name": "Jump Drive",
           "cost": 100,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -485,7 +539,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -536,7 +590,10 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["chaff-clear", "anti-air"],
+      "roles": [
+        "chaff-clear",
+        "anti-air"
+      ],
       "techs": {
         "407": {
           "name": "High-Explosive Ammo",
@@ -554,7 +611,9 @@
           "name": "Missile Interceptor",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": ["missile-interception"]
+          "addedRoles": [
+            "missile-interception"
+          ]
         },
         "4607": {
           "name": "Culling Rounds",
@@ -566,7 +625,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -605,19 +664,27 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["single-target"],
+      "roles": [
+        "single-target"
+      ],
       "techs": {
         "308": {
           "name": "Energy Absorption",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.39999999990686774
+          }
         },
         "608": {
           "name": "Damage Sharing",
           "cost": 250,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 1.1999999999534339
+          }
         },
         "1308": {
           "name": "Mechanical Division",
@@ -645,7 +712,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -677,7 +744,9 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["chaff"],
+      "roles": [
+        "chaff"
+      ],
       "techs": {
         "209": {
           "name": "Portable Shield",
@@ -687,17 +756,19 @@
         },
         "3109": {
           "name": "Grenade Launcher",
-          "cost": 150,
+          "cost": 100,
           "statModifiers": {
-            "range": 10.0
+            "range": 10
           },
-          "addedRoles": ["anti-air"]
+          "addedRoles": [
+            "anti-air"
+          ]
         },
         "10209": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -706,7 +777,7 @@
           "name": "Mechanical Rage",
           "cost": 250,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -721,7 +792,7 @@
         },
         "180209": {
           "name": "Ignite",
-          "cost": 150,
+          "cost": 100,
           "statModifiers": {},
           "addedRoles": []
         }
@@ -750,13 +821,15 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff"],
+      "roles": [
+        "chaff"
+      ],
       "techs": {
         "2610": {
           "name": "Subterranean Blitz",
           "cost": 350,
           "statModifiers": {
-            "speed": 3.0
+            "speed": 3
           },
           "addedRoles": []
         },
@@ -776,7 +849,7 @@
           "name": "Mechanical Rage",
           "cost": 100,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -791,7 +864,7 @@
         },
         "180110": {
           "name": "Replicate",
-          "cost": 250,
+          "cost": 200,
           "statModifiers": {},
           "addedRoles": []
         }
@@ -820,7 +893,11 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["giant", "single-target", "anti-air"],
+      "roles": [
+        "giant",
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "411": {
           "name": "High-Explosive Ammo",
@@ -832,7 +909,10 @@
           "name": "Field Maintenance",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "1108": {
           "name": "Overlord Artillery",
@@ -850,7 +930,7 @@
           "name": "Jump Drive",
           "cost": 300,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -868,7 +948,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -877,7 +957,7 @@
           "name": "Launcher Overload",
           "cost": 300,
           "statModifiers": {
-            "range": -20.0
+            "range": -20
           },
           "addedRoles": []
         },
@@ -908,7 +988,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear", "siege"],
+      "roles": [
+        "chaff-clear",
+        "siege"
+      ],
       "techs": {
         "412": {
           "name": "High-Explosive Ammo",
@@ -918,9 +1001,9 @@
         },
         "812": {
           "name": "Incendiary Bomb",
-          "cost": 350,
+          "cost": 300,
           "statModifiers": {
-            "range": -20.0
+            "range": -15
           },
           "addedRoles": []
         },
@@ -934,7 +1017,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -943,8 +1026,8 @@
           "name": "Launcher Overload",
           "cost": 250,
           "statModifiers": {
-            "range": -40.0,
-            "speed": 5.0
+            "range": -30,
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -952,7 +1035,10 @@
           "name": "Heavy Missile",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 0.7999999998137355
+          }
         }
       },
       "combat": {
@@ -975,19 +1061,27 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear"],
+      "roles": [
+        "chaff-clear"
+      ],
       "techs": {
         "613": {
           "name": "Damage Sharing",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 1.1999999999534339
+          }
         },
         "913": {
           "name": "Field Maintenance",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "1813": {
           "name": "Electromagnetic Shot",
@@ -1009,7 +1103,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1018,15 +1112,18 @@
           "name": "Mechanical Rage",
           "cost": 150,
           "statModifiers": {
-            "speed": 6.0
+            "speed": 6
           },
           "addedRoles": []
         },
         "10613": {
           "name": "Armor-Piercing Bullets",
-          "cost": 100,
+          "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 2.5
+          }
         }
       },
       "combat": {
@@ -1053,7 +1150,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["control", "single-target"],
+      "roles": [
+        "control",
+        "single-target"
+      ],
       "techs": {
         "1014": {
           "name": "Barrier",
@@ -1077,7 +1177,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1086,7 +1186,7 @@
           "name": "Multi Control",
           "cost": 250,
           "statModifiers": {
-            "range": -25.0
+            "range": -25
           },
           "addedRoles": []
         }
@@ -1111,7 +1211,9 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear"],
+      "roles": [
+        "chaff-clear"
+      ],
       "techs": {
         "1815": {
           "name": "Electromagnetic Shot",
@@ -1133,13 +1235,15 @@
           "name": "Anti-Aircraft Ammunition",
           "cost": 300,
           "statModifiers": {},
-          "addedRoles": ["anti-air"]
+          "addedRoles": [
+            "anti-air"
+          ]
         },
         "4515": {
           "name": "Shockwave",
           "cost": 250,
           "statModifiers": {
-            "range": -5.0
+            "range": -5
           },
           "addedRoles": []
         },
@@ -1147,7 +1251,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1162,7 +1266,10 @@
           "name": "Charged Shot",
           "cost": 100,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 3
+          }
         }
       },
       "combat": {
@@ -1189,7 +1296,10 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["single-target", "anti-air"],
+      "roles": [
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "216": {
           "name": "Energy Shield",
@@ -1201,7 +1311,7 @@
           "name": "Jump Drive",
           "cost": 100,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -1221,7 +1331,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1230,7 +1340,7 @@
           "name": "Launcher Overload",
           "cost": 200,
           "statModifiers": {
-            "range": -25.0
+            "range": -25
           },
           "addedRoles": []
         },
@@ -1244,11 +1354,11 @@
           "name": "Charged Shot",
           "cost": 200,
           "statModifiers": {
-            "range": -25.0
+            "range": -25
           },
           "addedRoles": [],
           "combatModifier": {
-            "damageRate": 2.0
+            "damageRate": 2
           }
         }
       },
@@ -1276,7 +1386,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["titan", "chaff-clear"],
+      "roles": [
+        "titan",
+        "chaff-clear"
+      ],
       "techs": {
         "417": {
           "name": "High-Explosive Ammo",
@@ -1298,19 +1411,15 @@
           "name": "Missile Interceptor",
           "cost": 350,
           "statModifiers": {},
-          "addedRoles": ["missile-interception"]
-        },
-        "3417": {
-          "name": "Efficient Maintenance",
-          "cost": null,
-          "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [
+            "missile-interception"
+          ]
         },
         "10217": {
           "name": "Range Enhancement",
           "cost": 500,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1319,7 +1428,7 @@
           "name": "Launcher Overload",
           "cost": 300,
           "statModifiers": {
-            "range": -20.0
+            "range": -20
           },
           "addedRoles": []
         },
@@ -1368,7 +1477,10 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["chaff-clear", "anti-air"],
+      "roles": [
+        "chaff-clear",
+        "anti-air"
+      ],
       "techs": {
         "418": {
           "name": "High-Explosive Ammo",
@@ -1380,7 +1492,10 @@
           "name": "Field Maintenance",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "3018": {
           "name": "Armor Enhancement",
@@ -1396,7 +1511,7 @@
           "name": "Land Cruiser",
           "cost": 300,
           "statModifiers": {
-            "range": 50.0
+            "range": 50
           },
           "addedRoles": []
         },
@@ -1404,7 +1519,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1442,7 +1557,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["single-target", "chaff-clear"],
+      "roles": [
+        "single-target",
+        "chaff-clear"
+      ],
       "techs": {
         "719": {
           "name": "Doubleshot",
@@ -1454,7 +1572,10 @@
           "name": "Field Maintenance",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "3019": {
           "name": "Armor Enhancement",
@@ -1470,15 +1591,17 @@
           "name": "Siege Mode",
           "cost": 300,
           "statModifiers": {
-            "range": 100.0
+            "range": 100
           },
-          "addedRoles": ["siege"]
+          "addedRoles": [
+            "siege"
+          ]
         },
         "10219": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1487,7 +1610,7 @@
           "name": "Convergent Fire",
           "cost": 100,
           "statModifiers": {
-            "range": 30.0
+            "range": 30
           },
           "addedRoles": []
         },
@@ -1522,7 +1645,9 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear"],
+      "roles": [
+        "chaff-clear"
+      ],
       "techs": {
         "820": {
           "name": "Napalm",
@@ -1534,13 +1659,16 @@
           "name": "Field Maintenance",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "10220": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1558,7 +1686,10 @@
           "name": "Scorching Charge",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.7999999998137355
+          }
         },
         "180220": {
           "name": "Ignite",
@@ -1570,7 +1701,10 @@
           "name": "Counter-Fire",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.5
+          }
         }
       },
       "combat": {
@@ -1597,7 +1731,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["single-target", "chaff-clear"],
+      "roles": [
+        "single-target",
+        "chaff-clear"
+      ],
       "techs": {
         "721": {
           "name": "Doubleshot",
@@ -1609,7 +1746,9 @@
           "name": "Missile Interceptor",
           "cost": 100,
           "statModifiers": {},
-          "addedRoles": ["missile-interception"]
+          "addedRoles": [
+            "missile-interception"
+          ]
         },
         "4721": {
           "name": "Field Entrenchment ",
@@ -1621,7 +1760,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1630,7 +1769,10 @@
           "name": "Field Maintenance",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "110211": {
           "name": "Secondary Armament",
@@ -1665,29 +1807,14 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["chaff-clear", "anti-air"],
+      "roles": [
+        "chaff-clear",
+        "anti-air"
+      ],
       "techs": {
-        "1022": {
-          "name": "Barrier",
-          "cost": null,
-          "statModifiers": {},
-          "addedRoles": []
-        },
         "2922": {
           "name": "Field Reassembly",
           "cost": 300,
-          "statModifiers": {},
-          "addedRoles": []
-        },
-        "3022": {
-          "name": "Mechanical Rage",
-          "cost": null,
-          "statModifiers": {},
-          "addedRoles": []
-        },
-        "3222": {
-          "name": "Aerial Specialization",
-          "cost": null,
           "statModifiers": {},
           "addedRoles": []
         },
@@ -1699,7 +1826,7 @@
         },
         "5122": {
           "name": "Reactive Armor",
-          "cost": 150,
+          "cost": 100,
           "statModifiers": {},
           "addedRoles": []
         },
@@ -1719,16 +1846,10 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
-        },
-        "11022": {
-          "name": "Homing Missile",
-          "cost": null,
-          "statModifiers": {},
-          "addedRoles": []
         },
         "1102022": {
           "name": "Air Defense Mark",
@@ -1757,13 +1878,19 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["giant", "chaff-clear"],
+      "roles": [
+        "giant",
+        "chaff-clear"
+      ],
       "techs": {
         "923": {
           "name": "Burrow Maintenance",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.19999999995343387
+          }
         },
         "3023": {
           "name": "Armor Enhancement",
@@ -1779,7 +1906,12 @@
           "name": "Anti-Aerial",
           "cost": 100,
           "statModifiers": {},
-          "addedRoles": ["anti-air"]
+          "addedRoles": [
+            "anti-air"
+          ],
+          "combatModifier": {
+            "damageRate": 0.2999999998137355
+          }
         },
         "3623": {
           "name": "Replicate",
@@ -1803,7 +1935,7 @@
           "name": "Mechanical Rage",
           "cost": 150,
           "statModifiers": {
-            "speed": 5.0
+            "speed": 5
           },
           "addedRoles": []
         },
@@ -1838,11 +1970,13 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear"],
+      "roles": [
+        "chaff-clear"
+      ],
       "techs": {
         "424": {
           "name": "High-Explosive Ammo",
-          "cost": 300,
+          "cost": 350,
           "statModifiers": {},
           "addedRoles": []
         },
@@ -1850,7 +1984,10 @@
           "name": "Field Maintenance",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "3024": {
           "name": "Armor Enhancement",
@@ -1866,13 +2003,15 @@
           "name": "Anti-Aircraft Ammunition",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": ["anti-air"]
+          "addedRoles": [
+            "anti-air"
+          ]
         },
         "10224": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -1881,7 +2020,7 @@
           "name": "Mechanical Rage",
           "cost": 400,
           "statModifiers": {
-            "speed": 4.0
+            "speed": 4
           },
           "addedRoles": []
         },
@@ -1925,7 +2064,10 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["single-target", "anti-air"],
+      "roles": [
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "225": {
           "name": "Energy Shield",
@@ -1965,13 +2107,17 @@
           "name": "Stealth Cloak",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.19999999995343387,
+            "damageRate": 0.19999999995343387
+          }
         },
         "10225": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2011,7 +2157,10 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["single-target", "anti-air"],
+      "roles": [
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "726": {
           "name": "Burst Mode",
@@ -2021,7 +2170,7 @@
         },
         "1826": {
           "name": "Electromagnetic Explosion",
-          "cost": 150,
+          "cost": 100,
           "statModifiers": {},
           "addedRoles": []
         },
@@ -2035,13 +2184,15 @@
           "name": "Missile Interceptor",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": ["missile-interception"]
+          "addedRoles": [
+            "missile-interception"
+          ]
         },
         "10226": {
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2087,7 +2238,11 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["giant", "chaff-clear", "anti-air"],
+      "roles": [
+        "giant",
+        "chaff-clear",
+        "anti-air"
+      ],
       "techs": {
         "227": {
           "name": "Energy Shield",
@@ -2105,7 +2260,7 @@
           "name": "Chain",
           "cost": 200,
           "statModifiers": {
-            "range": -20.0
+            "range": -20
           },
           "addedRoles": []
         },
@@ -2119,7 +2274,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2128,7 +2283,7 @@
           "name": "Fork",
           "cost": 250,
           "statModifiers": {
-            "range": -10.0
+            "range": -10
           },
           "addedRoles": []
         }
@@ -2153,7 +2308,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff", "chaff-clear"],
+      "roles": [
+        "chaff",
+        "chaff-clear"
+      ],
       "techs": {
         "3028": {
           "name": "Armor Enhancement",
@@ -2175,7 +2333,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2184,19 +2342,19 @@
           "name": "Mechanical Rage",
           "cost": 300,
           "statModifiers": {
-            "speed": 4.0
+            "speed": 4
           },
           "addedRoles": []
         },
         "11028": {
           "name": "Incendiary Bomb",
-          "cost": 250,
+          "cost": 300,
           "statModifiers": {},
           "addedRoles": []
         },
         "180828": {
           "name": "Chamber Compression",
-          "cost": 300,
+          "cost": 250,
           "statModifiers": {},
           "addedRoles": []
         }
@@ -2225,40 +2383,38 @@
       "isAir": true,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["titan", "chaff-clear", "anti-air"],
+      "roles": [
+        "titan",
+        "chaff-clear",
+        "anti-air"
+      ],
       "techs": {
         "2329": {
           "name": "Wreckage Recycling",
           "cost": 200,
           "statModifiers": {},
-          "addedRoles": []
-        },
-        "3429": {
-          "name": "Efficient Maintenance",
-          "cost": null,
-          "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 0.3499999998603016
+          }
         },
         "4329": {
           "name": "Vertical Sweep",
           "cost": 350,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 0.5
+          }
         },
         "10229": {
           "name": "Range Enhancement",
           "cost": 500,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
-        },
-        "10299": {
-          "name": "Range Enhancement",
-          "cost": null,
-          "statModifiers": {},
-          "addedRoles": []
         },
         "11029": {
           "name": "Disintegration",
@@ -2305,11 +2461,13 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["single-target"],
+      "roles": [
+        "single-target"
+      ],
       "techs": {
         "230": {
           "name": "Energy Shield",
-          "cost": 250,
+          "cost": 200,
           "statModifiers": {},
           "addedRoles": []
         },
@@ -2317,14 +2475,17 @@
           "name": "Energy Absorption",
           "cost": 50,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.5999999998603016
+          }
         },
         "4430": {
           "name": "Aerial Mode",
           "cost": 150,
           "statModifiers": {
-            "range": -15.0,
-            "speed": 3.0
+            "range": -15,
+            "speed": 3
           },
           "addedRoles": []
         },
@@ -2332,7 +2493,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2341,13 +2502,16 @@
           "name": "Charged Shot",
           "cost": 100,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "damageRate": 1.1999999999534339
+          }
         },
         "180430": {
           "name": "Suppression Shots",
           "cost": 150,
           "statModifiers": {
-            "range": 10.0
+            "range": 10
           },
           "addedRoles": []
         },
@@ -2362,7 +2526,7 @@
         "hp": 1370,
         "levelRule": "linear-1-to-9",
         "attack": {
-          "damage": 1144,
+          "damage": 1087,
           "intervalSeconds": 3.3
         }
       }
@@ -2382,7 +2546,9 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["chaff-clear"],
+      "roles": [
+        "chaff-clear"
+      ],
       "techs": {
         "631": {
           "name": "Grid Integration",
@@ -2394,7 +2560,10 @@
           "name": "Field Maintenance",
           "cost": 150,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.2999999998137355
+          }
         },
         "4531": {
           "name": "Electromagnetic Cloud",
@@ -2412,7 +2581,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2425,9 +2594,9 @@
         },
         "180931": {
           "name": "Mobile Power Station",
-          "cost": 250,
+          "cost": 200,
           "statModifiers": {
-            "range": 10.0
+            "range": 10
           },
           "addedRoles": []
         },
@@ -2464,7 +2633,10 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["single-target", "anti-air"],
+      "roles": [
+        "single-target",
+        "anti-air"
+      ],
       "techs": {
         "1232": {
           "name": "Summon Hounds",
@@ -2488,7 +2660,7 @@
           "name": "Range Enhancement",
           "cost": 300,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2497,7 +2669,7 @@
           "name": "Dual Wield",
           "cost": 300,
           "statModifiers": {
-            "range": -25.0
+            "range": -25
           },
           "addedRoles": []
         },
@@ -2512,9 +2684,76 @@
         "hp": 16500,
         "levelRule": "linear-1-to-9",
         "attack": {
-          "damage": 1569,
-          "intervalSeconds": 0.9
+          "damage": 1743,
+          "intervalSeconds": 1
         }
+      }
+    },
+    "2001": {
+      "id": "2001",
+      "name": "Death Knell",
+      "cost": 800,
+      "unlockCost": 350,
+      "tier": 800,
+      "footprint": {
+        "width": 70,
+        "height": 70
+      },
+      "range": 115,
+      "speed": 6,
+      "isAir": false,
+      "canTargetAir": true,
+      "canTargetGround": true,
+      "roles": ["titan", "single-target"],
+      "techs": {
+        "32001": {
+          "name": "Energy Absorption",
+          "cost": 400,
+          "statModifiers": {},
+          "addedRoles": [],
+          "combatModifier": {
+            "hpRate": 0.5999999998603016
+          }
+        },
+        "102001": {
+          "name": "Barrier",
+          "cost": 700,
+          "statModifiers": {},
+          "addedRoles": []
+        },
+        "1022001": {
+          "name": "Range Enhancement",
+          "cost": 500,
+          "statModifiers": {
+            "range": 40
+          },
+          "addedRoles": [],
+          "combatModifier": {}
+        },
+        "1102001": {
+          "name": "Energy Diffraction",
+          "cost": 500,
+          "statModifiers": {
+            "range": -30
+          },
+          "addedRoles": []
+        },
+        "1202001": {
+          "name": "Steel Ball Production",
+          "cost": 450,
+          "statModifiers": {},
+          "addedRoles": []
+        },
+        "11020012": {
+          "name": "Electromagnetic Bomb",
+          "cost": 500,
+          "statModifiers": {},
+          "addedRoles": []
+        }
+      },
+      "combat": {
+        "hp": 125512,
+        "levelRule": "linear-1-to-9"
       }
     },
     "2002": {
@@ -2532,7 +2771,10 @@
       "isAir": false,
       "canTargetAir": false,
       "canTargetGround": true,
-      "roles": ["titan", "chaff-clear"],
+      "roles": [
+        "titan",
+        "chaff-clear"
+      ],
       "techs": {
         "72002": {
           "name": "Saturation Bombardment",
@@ -2544,19 +2786,24 @@
           "name": "Mountain Plating",
           "cost": 400,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [],
+          "combatModifier": {
+            "armorPerLevel": 700
+          }
         },
         "312002": {
           "name": "Anti-Aircraft Ammunition",
           "cost": 300,
           "statModifiers": {},
-          "addedRoles": ["anti-air"]
+          "addedRoles": [
+            "anti-air"
+          ]
         },
         "1022002": {
           "name": "Range Enhancement",
           "cost": 500,
           "statModifiers": {
-            "range": 40.0
+            "range": 40
           },
           "addedRoles": [],
           "combatModifier": {}
@@ -2565,7 +2812,7 @@
           "name": "Extended Range Ammo",
           "cost": 400,
           "statModifiers": {
-            "range": 160.0
+            "range": 160
           },
           "addedRoles": []
         },
@@ -2621,7 +2868,7 @@
     },
     "300004": {
       "name": "Nuke",
-      "cost": 250
+      "cost": 200
     },
     "300005": {
       "name": "Lightning Storm",
@@ -2643,10 +2890,6 @@
       "name": "Sticky Oil Bomb",
       "cost": null
     },
-    "400003": {
-      "name": "Sticky Oil Bomb Spell",
-      "cost": null
-    },
     "500002": {
       "name": "Acid Blast",
       "cost": 100
@@ -2663,7 +2906,15 @@
       "name": "Field Recovery",
       "cost": null
     },
+    "900003": {
+      "name": "Inefficient Recovery",
+      "cost": 100
+    },
     "1000001": {
+      "name": "Redeployment",
+      "cost": 0
+    },
+    "1000002": {
       "name": "Redeployment",
       "cost": 50
     },
@@ -2691,6 +2942,10 @@
       "name": "Vulcan's Descent",
       "cost": 200
     },
+    "1200006": {
+      "name": "Rhino Assault",
+      "cost": 50
+    },
     "1500001": {
       "name": "Mobile Beacon",
       "cost": null
@@ -2701,10 +2956,6 @@
     }
   },
   "specialists": {
-    "10001": {
-      "name": "Quick Cooldown",
-      "cost": null
-    },
     "10002": {
       "name": "Supply Specialist",
       "cost": null
@@ -2737,28 +2988,24 @@
       "name": "Missile Specialist",
       "cost": null
     },
-    "10013": {
-      "name": "Amplify Specialist",
-      "cost": null
-    },
     "10014": {
       "name": "Training Specialist",
       "cost": null
     },
     "10015": {
-      "name": "Secondary Equipment Expert",
+      "name": "Basic Equipment Specialist",
       "cost": null
     },
     "10524": {
-      "name": "Mass-produced laser sight",
+      "name": "Mass-Produced Laser Sight",
       "cost": 100
     },
     "10525": {
-      "name": "Mass Production Fire Control System",
+      "name": "Mass-Produced Fire Control System",
       "cost": 100
     },
     "10526": {
-      "name": "Mass Production Heavy Armor",
+      "name": "Mass-Produced Heavy Armor",
       "cost": 100
     },
     "10540": {
@@ -2833,16 +3080,28 @@
       "name": "Sabertooth Specialist",
       "cost": null
     },
-    "20037": {
-      "name": "Farseer Specialist",
-      "cost": null
-    },
     "20038": {
       "name": "Fire Badger Specialist",
       "cost": null
     },
     "20039": {
       "name": "Typhoon Specialist",
+      "cost": null
+    },
+    "20300": {
+      "name": "Defense Enhancement",
+      "cost": null
+    },
+    "20301": {
+      "name": "Defense Enhancement II",
+      "cost": null
+    },
+    "20310": {
+      "name": "Attack Enhancement",
+      "cost": null
+    },
+    "20311": {
+      "name": "Attack Enhancement II",
       "cost": null
     },
     "30101": {
@@ -3128,20 +3387,48 @@
     "33001": {
       "name": "Improved Void Eye",
       "cost": 0
+    },
+    "50008": {
+      "name": "Supply Reinforcement",
+      "cost": null
+    },
+    "50009": {
+      "name": "Supply Reinforcement",
+      "cost": null
+    },
+    "50010": {
+      "name": "Supply Reinforcement",
+      "cost": null
+    },
+    "50011": {
+      "name": "Supply Reinforcement",
+      "cost": null
+    },
+    "50012": {
+      "name": "Supply Reinforcement",
+      "cost": null
+    },
+    "50013": {
+      "name": "Supply Reinforcement",
+      "cost": null
     }
   },
   "items": {
-    "1305001": {
-      "name": "Charged Ammo",
-      "cost": null
+    "131603": {
+      "name": "Regeneration Barrier",
+      "cost": 450
     },
-    "1305002": {
-      "name": "Parasitic Ammo",
-      "cost": null
+    "131801": {
+      "name": "Anti-Air Radar",
+      "cost": 300
     },
     "1305003": {
       "name": "Photon Coating",
       "cost": 0
+    },
+    "1305024": {
+      "name": "Kinetic Core",
+      "cost": 450
     },
     "1306001": {
       "name": "Tank Production Line",
@@ -3163,9 +3450,20 @@
       "name": "Anti-Interference Module",
       "cost": 0
     },
+    "1308003": {
+      "name": "Nullifier Armor",
+      "cost": 300,
+      "combatModifier": {
+        "hpRate": 0.5,
+        "damageRate": 0.5
+      }
+    },
     "1309001": {
       "name": "Absorption Module",
-      "cost": 100
+      "cost": 100,
+      "combatModifier": {
+        "hpRate": 0.2999999998137355
+      }
     },
     "13010001": {
       "name": "Portable Shield",
@@ -3223,12 +3521,8 @@
         "damageRate": 0.5
       }
     },
-    "13030008": {
-      "name": "Advanced Firepower Control System",
-      "cost": null
-    },
     "13030009": {
-      "name": "Small Amplifying Core",
+      "name": "Basic Amplifying Core",
       "cost": null,
       "combatModifier": {
         "hpRate": 0.14999999990686774,
@@ -3237,21 +3531,25 @@
     },
     "13030010": {
       "name": "Dominion Core",
-      "cost": 100
+      "cost": 50,
+      "combatModifier": {
+        "hpRate": 1,
+        "damageRate": 0.5
+      }
     },
     "13030521": {
-      "name": "Secondary Laser Sight",
+      "name": "Basic Laser Sight",
       "cost": null
     },
     "13030522": {
-      "name": "Secondary Fire Control System",
+      "name": "Basic Fire Control System",
       "cost": null,
       "combatModifier": {
         "damageRate": 0.25
       }
     },
     "13030523": {
-      "name": "Secondary Heavy Armor",
+      "name": "Basic Heavy Armor",
       "cost": null,
       "combatModifier": {
         "hpRate": 0.2999999998137355

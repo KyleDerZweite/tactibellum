@@ -18,15 +18,15 @@ fn snapshot(name: &str) -> MatchSnapshot {
 fn players_deploy_on_opposite_sides_of_the_standard_board() {
     for name in [
         "ranked-2379.grbr",
-        "flank-pressure.grbr",
-        "upstream/full-2340.grbr",
+        "draws-2379.grbr",
+        "draw-final-2379.grbr",
     ] {
         let m = snapshot(name);
         assert!(has_standard_board(&m), "{name}");
         let (a, b) = (&m.meta.players[0].id, &m.meta.players[1].id);
         assert_eq!(board_side(&m, a).opposite(), board_side(&m, b), "{name}");
     }
-    assert!(!has_standard_board(&snapshot("upstream/brawl-1503.grbr")));
+    assert!(!has_standard_board(&snapshot("brawl-2379.grbr")));
 }
 
 #[test]
