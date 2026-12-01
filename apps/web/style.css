@@ -1,20 +1,29 @@
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("art/barlow-condensed-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
-  --color-canvas: #080d19;
-  --color-panel: #111a2e;
-  --color-line: rgb(122 152 214 / 20%);
-  --color-text: #dce5f6;
-  --color-muted: #93a2c2;
-  --color-accent: #6eb4ff;
-  --color-interface: #f39a2b;
-  --color-on-interface: #1d0f02;
-  --color-added: #72deb0;
-  --color-critical: #ff8f8f;
-  --bevel: 10px;
+  --color-canvas: #171310;
+  --color-panel: #231d19;
+  --color-raised: #2d2420;
+  --color-line: #604236;
+  --color-text: #f0e2d2;
+  --color-muted: #c9b5a3;
+  --color-accent: #ffd08a;
+  --color-interface: #c77d49;
+  --color-on-interface: #21130c;
+  --color-added: #a7dbb2;
+  --color-critical: #ffaaa0;
+  --bevel: 12px;
   --clip-bevel: polygon(var(--bevel) 0, 100% 0, 100% calc(100% - var(--bevel)), calc(100% - var(--bevel)) 100%, 0 100%, 0 var(--bevel));
-  font-family: Rajdhani, "Barlow Semi Condensed", system-ui, sans-serif;
-  background: var(--color-canvas);
+  font-family: system-ui, sans-serif;
+  background: radial-gradient(ellipse at 70% 0%, #38251d, var(--color-canvas) 62rem);
   color: var(--color-text);
+  min-height: 100%;
 }
 
 body {
@@ -22,56 +31,215 @@ body {
 }
 
 main {
-  max-width: 72rem;
+  max-width: 82rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: clamp(0.75rem, 3vw, 2rem) clamp(0.75rem, 3vw, 2rem) 4rem;
 }
 
 h1,
-h2 {
-  font-family: Oxanium, Rajdhani, system-ui, sans-serif;
-  letter-spacing: 0.02em;
+h2,
+h3 {
+  font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  line-height: 1.1;
+}
+
+h2,
+h3 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.hero,
+section,
+.unit-card {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero::before,
+section::before,
+.unit-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid var(--color-line);
+  clip-path: var(--clip-bevel);
+  background: linear-gradient(145deg, var(--color-raised), var(--color-panel) 55%);
+  content: "";
+}
+
+.hero {
+  display: grid;
+  align-items: center;
+  min-height: clamp(23rem, 37vw, 32rem);
+  padding: clamp(1.25rem, 4vw, 4rem);
+  box-sizing: border-box;
+}
+
+.hero::before {
+  border-color: var(--color-interface);
+  background:
+    linear-gradient(90deg, #1d1511 0%, rgb(29 21 17 / 96%) 22%, rgb(29 21 17 / 45%) 55%, transparent 76%),
+    url("art/replay.webp") center / cover,
+    var(--color-panel);
+}
+
+.hero-copy {
+  max-width: 24rem;
+}
+
+.hero-copy p {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+
+.hero-copy .brand {
+  margin: 0 0 0.6rem;
+  color: var(--color-accent);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 5vw, 4.75rem);
+  letter-spacing: -0.035em;
+}
+
+.controls,
+.file-control {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  min-width: 0;
 }
 
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
+  margin-top: 1.5rem;
+  gap: 1rem;
 }
 
-.controls input[type="file"] {
+input[type="file"] {
+  width: 100%;
   color: var(--color-muted);
 }
 
-button {
+button,
+input::file-selector-button,
+select {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-interface);
+  border-radius: 0;
+  background: var(--color-panel);
+  color: var(--color-text);
   font: inherit;
-  font-weight: 600;
-  padding: 0.5rem 1rem;
-  border: 1px solid #ffb85c;
-  background: linear-gradient(180deg, #a8560c 0%, #6a2f04 100%);
-  color: #fff;
-  clip-path: var(--clip-bevel);
+  font-weight: 650;
   cursor: pointer;
 }
 
-button:focus-visible,
-input:focus-visible {
+input::file-selector-button {
+  margin-inline-end: 0.65rem;
+  background: linear-gradient(180deg, #f1ad6b, var(--color-interface));
+  color: var(--color-on-interface);
+}
+
+button:hover,
+select:hover {
+  border-color: var(--color-accent);
+  background: var(--color-raised);
+}
+
+:focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 section {
-  margin-top: 1.5rem;
-  padding: 1rem;
-  background: var(--color-panel);
-  border: 1px solid var(--color-line);
-  clip-path: var(--clip-bevel);
+  min-width: 0;
+  margin-top: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.65rem);
+}
+
+.section-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.section-header h2 {
+  margin-bottom: 0;
+}
+
+.armies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}
+
+.army {
+  min-width: 0;
+}
+
+.army h3 {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--color-interface);
+}
+
+.army:nth-child(even) h3 {
+  border-color: #9eb4bf;
+}
+
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unit-card {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.65rem;
+}
+
+.unit-card strong {
+  overflow-wrap: anywhere;
+}
+
+.unit-card span {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.formation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  height: 4.75rem;
+  margin-top: 0.25rem;
+  background: radial-gradient(ellipse, #5b3e31, #201814 75%);
+}
+
+.formation img {
+  flex: 1 1 0;
+  width: 0;
+  max-width: 4.75rem;
+  height: 100%;
+  object-fit: contain;
 }
 
 dl {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 0.5rem 1rem;
   margin: 0;
 }
@@ -82,6 +250,7 @@ dt {
 
 dd {
   margin: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -97,20 +266,21 @@ table {
 
 th,
 td {
-  padding: 0.35rem 0.6rem;
+  padding: 0.45rem 0.65rem;
   border-bottom: 1px solid var(--color-line);
   text-align: left;
   white-space: nowrap;
+}
+
+th {
+  color: var(--color-accent);
 }
 
 .win {
   color: var(--color-added);
 }
 
-.lose {
-  color: var(--color-critical);
-}
-
+.lose,
 .error {
   color: var(--color-critical);
 }
@@ -118,4 +288,18 @@ td {
 pre {
   overflow-x: auto;
   color: var(--color-muted);
+}
+
+@media (max-width: 40rem) {
+  .hero {
+    align-items: end;
+    padding-top: 10rem;
+  }
+
+  .hero::before {
+    background:
+      linear-gradient(180deg, transparent, var(--color-panel) min(48vw, 14rem)),
+      url("art/replay.webp") 82% top / auto clamp(12rem, 62vw, 19rem) no-repeat,
+      var(--color-panel);
+  }
 }

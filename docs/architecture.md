@@ -32,10 +32,16 @@ The reader and catalog follow the current game build only (2.1.0.2.2379 as of 20
 | `crates/ui` | | Shared Leptos interface with `web` and `desktop` features | Phase 2 |
 | `crates/storage`, `crates/ingest` | | Native SQLite storage, export, replay and log watching | Phase 3 |
 | `crates/ml-inference` | | `OutcomePredictor` trait with a heuristic stand-in | Phase 3 |
-| `apps/web` | `tb-web` | Trunk build and Docker image. It currently reads one replay and shows rounds, outcomes and unknown IDs | Placeholder |
+| `apps/web` | `tb-web` | Trunk build and Docker image, replay import, round roster, fight outcomes, rule findings and unknown IDs | Replay viewer |
 | `apps/desktop` | | Tauri v2 client | Phase 3 |
 
 Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. The bundled data in `data/` is embedded at compile time. The Rust analysis matched the former TypeScript implementation exactly on every fixture and on all unit pairs before the catalog moved to build 2379.
+
+## Interface design
+
+The web replay viewer uses a dieselpunk visual style. Warm steel panels, copper edges and diagonal cuts frame the controls and data. The entry view uses a large illustration. Analysis surfaces use quiet backgrounds with distinct colors and text labels for fight outcomes.
+
+The first interface slice covers replay import, match analysis and a round roster. Roster cards use Mechabellum unit artwork and show up to three copies per squad, with the full member count from the build catalog. The roster summarizes composition. The tactical board will show recorded positions. Unknown unit IDs stay visible as text.
 
 ## Replay pipeline
 
