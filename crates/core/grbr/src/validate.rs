@@ -141,11 +141,13 @@ fn result_problems(raw: &RawReplay) -> Vec<ReplayProblem> {
     let mut problems = Vec::new();
     let last_fought = !raw.players.iter().any(conceded_during_deployment);
     let mut lists = Vec::new();
+    let mut final_fight = 0;
     for (i, player) in raw.players.iter().enumerate() {
         let label = i + 1;
         let results = fight_result_list(player);
         let fights = player.last_round().unwrap_or(0).saturating_sub(1) as usize;
         let fought = fights + usize::from(last_fought);
+        final_fight = final_fight.max(fought);
         if fought > 0 && results.len() != fought {
             problems.push(problem(
                 "fight-results",
@@ -198,8 +200,13 @@ fn result_problems(raw: &RawReplay) -> Vec<ReplayProblem> {
         lists.push(results);
     }
     if let [a, b] = lists.as_slice() {
-        let agree = |x: &str, y: &str| matches!((FightResult::from_replay(x), FightResult::from_replay(y)), (Some(x), Some(y)) if consistent(x, y));
-        if let Some(n) = a.iter().zip(b).position(|(x, y)| !agree(x, y)) {
+        let agree = |n: usize, x: &str, y: &str| matches!((FightResult::from_replay(x), FightResult::from_replay(y)), (Some(x), Some(y)) if consistent(x, y, n + 1 == final_fight));
+        if let Some(n) = a
+            .iter()
+            .zip(b)
+            .enumerate()
+            .position(|(n, (x, y))| !agree(n, x, y))
+        {
             problems.push(problem(
                 "fight-results",
                 format!("the players' results for fight {} don't agree", n + 1),

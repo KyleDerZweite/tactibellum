@@ -46,13 +46,12 @@ pub fn fight_result_list(player: &RawPlayer) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// Whether two 1v1 results describe one fight.
-pub fn consistent(a: FightResult, b: FightResult) -> bool {
+/// Whether two 1v1 results describe one fight. `Deuce` against `Lose` is a draw that emptied a
+/// reactor, so it can only be the match's final fight.
+pub fn consistent(a: FightResult, b: FightResult, final_fight: bool) -> bool {
     use FightResult::{Draw, Lose, Win};
-    matches!(
-        (a, b),
-        (Win, Lose) | (Lose, Win) | (Draw, Draw) | (Draw, Lose) | (Lose, Draw)
-    )
+    matches!((a, b), (Win, Lose) | (Lose, Win) | (Draw, Draw))
+        || (final_fight && matches!((a, b), (Draw, Lose) | (Lose, Draw)))
 }
 
 fn reactor_hp(player: &RawPlayer, round: u32) -> Option<i64> {
@@ -104,7 +103,9 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
         let mut results: Vec<Option<FightResult>> = (0..raw.players.len())
             .map(|i| result_of(i, round).filter(|_| recorded))
             .collect();
-        if one_vs_one && !matches!(results[..], [Some(a), Some(b)] if consistent(a, b)) {
+        if one_vs_one
+            && !matches!(results[..], [Some(a), Some(b)] if consistent(a, b, Some(round) == last_round))
+        {
             results = vec![None, None];
         }
         let players: Vec<PlayerRoundOutcome> = raw

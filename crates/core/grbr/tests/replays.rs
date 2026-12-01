@@ -110,13 +110,13 @@ mod format {
             error(&MINIMAL.replace("2379", "2340")),
             ReplayError::UnsupportedBuild(2340)
         );
-        let newer = rebuild(&raw(&MINIMAL.replace("2379", "2.1.0.3.2400")));
-        assert!(
-            newer
-                .meta
-                .warnings
-                .iter()
-                .any(|w| w.message.contains("newer than the verified build 2379"))
+        assert_eq!(
+            error(&MINIMAL.replace("2379", "2.1.0.3.2400")),
+            ReplayError::UnsupportedBuild(2400)
+        );
+        assert_eq!(
+            error(&MINIMAL.replace("2379", "23790")),
+            ReplayError::UnsupportedBuild(23790)
         );
     }
 
@@ -476,6 +476,19 @@ mod outcomes {
         assert_eq!(
             &m.meta.result.winner_player_ids,
             std::slice::from_ref(&m.meta.players[1].id)
+        );
+    }
+
+    /// Deuce against Lose is only valid as the final fight; earlier it contradicts itself.
+    #[test]
+    fn a_reactor_emptying_draw_before_the_last_fight_is_inconsistent() {
+        let mut replay = raw(&fixture(DRAW_FINAL));
+        edit_lists(&mut replay, 0, |list| list[0].text = "Deuce".into());
+        assert!(codes(&replay).contains(&"fight-results".into()));
+        assert!(
+            results(&rebuild(&replay).rounds[0])
+                .iter()
+                .all(Option::is_none)
         );
     }
 

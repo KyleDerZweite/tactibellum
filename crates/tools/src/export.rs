@@ -116,6 +116,12 @@ impl Server {
         let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
         let scoped = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .any(|path| path.join("systemd-run").is_file());
+        if !scoped {
+            return Err(io::Error::other(
+                "systemd-run is required to cap AssetRipper's memory; run the export on a systemd host",
+            )
+            .into());
+        }
         let scope = scoped.then(|| {
             format!(
                 "tactibellum-assetripper-{}-{port}.scope",

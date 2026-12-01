@@ -112,7 +112,11 @@ pub fn breakpoint(
     let combat = offense.unit.and_then(|u| u.combat.as_ref());
     let attack = combat.and_then(|c| c.attack.as_ref());
     let body = defense.unit.and_then(|u| u.combat.as_ref());
-    if combat.is_some() && attack.is_none() {
+    let malformed = attack.is_some_and(|a| {
+        a.ramp_multipliers.as_ref().is_some_and(Vec::is_empty)
+            || a.burst.as_ref().is_some_and(|b| b.hits == 0)
+    });
+    if combat.is_some() && (attack.is_none() || malformed) {
         reasons.push("The main attack has no supported stationary model.".into());
     }
     if let (Some(a), Some(t)) = (offense.unit, defense.unit)

@@ -162,17 +162,6 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
             round_number: None,
         });
     }
-    if raw.build().is_some_and(|b| b > raw::SUPPORTED_BUILD) {
-        warnings.push(ReplayWarning {
-            message: format!(
-                "Build {} is newer than the verified build {}.",
-                raw.build().unwrap_or_default(),
-                raw::SUPPORTED_BUILD
-            ),
-            player_id: None,
-            round_number: None,
-        });
-    }
     if rounds.is_empty() {
         warnings.push(ReplayWarning {
             message: "The replay contains no deployment rounds.".into(),

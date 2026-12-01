@@ -4,23 +4,9 @@
 //! Player IDs become `900101`, `900102`, …, names `Player A`, `Player B`, …, the match ID
 //! `20260101--00000001` and the start time `0`. Nameless records are game bots and stay as they are.
 
-use crate::xml::parse_document;
 use crate::{ReplayError, envelope};
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
-}
-
-fn replace_element(xml: &str, tag: &str, from: &str, to: &str) -> String {
-    xml.replace(
-        &format!("<{tag}>{from}</{tag}>"),
-        &format!("<{tag}>{to}</{tag}>"),
-    )
-}
+const BATTLE_ID: &str = "20260101--00000001";
 
 fn player_label(index: usize) -> String {
     let letter = u8::try_from(index)
@@ -30,66 +16,87 @@ fn player_label(index: usize) -> String {
     format!("Player {letter}")
 }
 
+fn parse(xml: &str) -> Result<roxmltree::Document<'_>, ReplayError> {
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: false,
+        ..Default::default()
+    };
+    roxmltree::Document::parse_with_options(xml, options)
+        .map_err(|e| ReplayError::Malformed { line: e.pos().row })
+}
+
+fn child<'a, 'i>(node: roxmltree::Node<'a, 'i>, name: &str) -> Option<roxmltree::Node<'a, 'i>> {
+    node.children().find(|c| c.has_tag_name(name))
+}
+
+/// Decoded, trimmed text of an element.
+fn text(node: roxmltree::Node<'_, '_>) -> String {
+    node.children()
+        .filter_map(|c| c.text())
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
 /// The replay's XML with player IDs, player names, the match ID and the start time replaced.
-/// Fails if an original ID or name would remain anywhere in the output.
+/// Fields are located by parsing, and the result is parsed again: the call fails if an original
+/// ID or name remains in any decoded text or attribute.
 pub fn anonymize(input: &[u8]) -> Result<String, ReplayError> {
     let xml = envelope::xml_text(input)?;
-    let root = parse_document(xml)?;
-    let players: Vec<(String, String)> = root
-        .child("playerRecords")
+    let document = parse(xml)?;
+    let root = document.root_element();
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    let mut secrets = Vec::new();
+    let mut replace = |node: roxmltree::Node<'_, '_>, value: &str| {
+        let tag = node.tag_name().name();
+        edits.push((node.range(), format!("<{tag}>{value}</{tag}>")));
+    };
+    if let Some(info) = child(root, "BattleInfo") {
+        for (field, value) in [("BattleID", BATTLE_ID), ("StartTime", "0")] {
+            if let Some(node) = child(info, field) {
+                replace(node, value);
+            }
+        }
+    }
+    let players = child(root, "playerRecords")
         .into_iter()
-        .flat_map(|p| p.children_named("PlayerRecord"))
-        .map(|p| {
-            (
-                p.field("id").unwrap_or_default().to_owned(),
-                p.field("name").unwrap_or_default().to_owned(),
-            )
-        })
-        .collect();
-    let info = root.child("BattleInfo");
+        .flat_map(|p| p.children().filter(|c| c.has_tag_name("PlayerRecord")));
+    // Nameless records are game bots; their short IDs also name units.
+    for (i, player) in players
+        .filter(|p| child(*p, "name").is_some_and(|n| !text(n).is_empty()))
+        .enumerate()
+    {
+        for (field, value) in [("id", (900_101 + i).to_string()), ("name", player_label(i))] {
+            if let Some(node) = child(player, field) {
+                secrets.push(text(node));
+                replace(node, &value);
+            }
+        }
+    }
+    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
     let mut out = xml.to_owned();
-    for (field, value) in [("BattleID", "20260101--00000001"), ("StartTime", "0")] {
-        if let Some(original) = info.and_then(|i| i.field(field)) {
-            out = replace_element(&out, field, &escape(original), value);
-        }
+    for (range, value) in edits {
+        out.replace_range(range, &value);
     }
-    // Only the first `id` and `name` of each player record identify the player; units have IDs too.
-    let mut search = 0;
-    for (i, (id, name)) in players.iter().enumerate() {
-        let Some(start) = out[search..].find("<PlayerRecord>").map(|p| p + search) else {
-            break;
-        };
-        let head_end = ["<seed>", "<playerRoundRecords>", "</PlayerRecord>"]
-            .iter()
-            .filter_map(|tag| out[start..].find(tag))
-            .min()
-            .map_or(out.len(), |e| e + start);
-        let mut head = out[start..head_end].to_owned();
-        if name.is_empty() {
-            search = head_end;
-            continue;
-        }
-        head = head.replacen(
-            &format!("<id>{}</id>", escape(id)),
-            &format!("<id>{}</id>", 900_101 + i),
-            1,
-        );
-        head = head.replacen(
-            &format!("<name>{}</name>", escape(name)),
-            &format!("<name>{}</name>", player_label(i)),
-            1,
-        );
-        out.replace_range(start..head_end, &head);
-        search = start + head.len();
-    }
-    for (id, name) in players.iter().filter(|(_, name)| !name.is_empty()) {
-        let leaks = [id, name]
+
+    let check = parse(&out)?;
+    let leaks = check.descendants().any(|node| {
+        let values = node
+            .text()
             .into_iter()
-            .filter(|v| !v.is_empty())
-            .any(|v| out.contains(v.as_str()) || out.contains(&escape(v)));
-        if leaks {
-            return Err(ReplayError::IdentifierRemains);
-        }
+            .chain(node.attributes().map(|a| a.value()));
+        values.into_iter().any(|v| {
+            secrets
+                .iter()
+                .any(|s| !s.is_empty() && v.contains(s.as_str()))
+        })
+    });
+    let info = child(check.root_element(), "BattleInfo");
+    let field = |name| info.and_then(|i| child(i, name)).map(text);
+    let renamed = field("BattleID").is_none_or(|v| v == BATTLE_ID)
+        && field("StartTime").is_none_or(|v| v == "0");
+    if leaks || !renamed {
+        return Err(ReplayError::IdentifierRemains);
     }
     Ok(out)
 }
@@ -118,6 +125,16 @@ mod tests {
         }
         assert!(out.contains("<id>900102</id><name>Player B</name>"));
         assert!(out.starts_with("<BattleRecord>"));
+    }
+
+    #[test]
+    fn replaces_character_references_and_padded_values() {
+        let xml = "<BattleRecord><BattleInfo><BattleID> 20261129--67952890 </BattleID></BattleInfo><playerRecords>\
+            <PlayerRecord><id> 281474976711613379 </id><name>&#84;rype</name></PlayerRecord></playerRecords></BattleRecord>";
+        let out = anonymize(xml.as_bytes()).unwrap();
+        for leaked in ["&#84;rype", "Trype", "281474976711613379", "67952890"] {
+            assert!(!out.contains(leaked), "{leaked}");
+        }
     }
 
     #[test]
