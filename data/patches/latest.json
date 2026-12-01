@@ -2704,7 +2704,7 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": [],
+      "roles": ["titan", "single-target"],
       "techs": {
         "32001": {
           "name": "Energy Absorption",
