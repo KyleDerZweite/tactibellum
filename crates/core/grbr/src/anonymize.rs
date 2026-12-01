@@ -82,8 +82,14 @@ pub fn anonymize(input: &[u8]) -> Result<String, ReplayError> {
 
     let check = parse(&out)?;
     // Element text is joined from its text nodes, so a comment cannot split a name past the check.
+    // Comments stay in the output, so their contents are checked too.
     let leaks = check.descendants().any(|node| {
-        let joined = node.is_element().then(|| text(node));
+        let joined = if node.is_element() {
+            Some(text(node))
+        } else {
+            node.is_comment()
+                .then(|| node.text().unwrap_or_default().to_owned())
+        };
         let values = joined
             .into_iter()
             .chain(node.attributes().map(|a| a.value().to_owned()));
@@ -142,6 +148,15 @@ mod tests {
     #[test]
     fn ignores_comments_inside_names() {
         let xml = "<BattleRecord><playerRecords><PlayerRecord><id>281474976700000001</id><name>Tr<!--x-->ype</name></PlayerRecord></playerRecords><note>Trype</note></BattleRecord>";
+        assert_eq!(
+            anonymize(xml.as_bytes()),
+            Err(ReplayError::IdentifierRemains)
+        );
+    }
+
+    #[test]
+    fn refuses_a_name_kept_in_a_comment() {
+        let xml = "<BattleRecord><playerRecords><PlayerRecord><id>281474976700000001</id><name>Trype</name></PlayerRecord></playerRecords><!--Trype--></BattleRecord>";
         assert_eq!(
             anonymize(xml.as_bytes()),
             Err(ReplayError::IdentifierRemains)
