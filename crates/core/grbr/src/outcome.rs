@@ -81,7 +81,8 @@ pub(crate) struct Outcomes {
 pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
     let lists: Vec<Vec<&str>> = raw.players.iter().map(fight_result_list).collect();
     let conceded: Vec<bool> = raw.players.iter().map(conceded_during_deployment).collect();
-    let last_round = raw.round_numbers.last().copied();
+    // The players' last recorded round, as validation counts it; match checkpoints can run longer.
+    let last_round = raw.players.iter().filter_map(RawPlayer::last_round).max();
     let one_vs_one = mode == MatchMode::OneVsOne && raw.players.len() == 2;
     let result_of = |player: usize, round: u32| {
         lists[player]

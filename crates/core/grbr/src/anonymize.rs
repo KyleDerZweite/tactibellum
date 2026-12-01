@@ -32,6 +32,7 @@ fn child<'a, 'i>(node: roxmltree::Node<'a, 'i>, name: &str) -> Option<roxmltree:
 /// Decoded, trimmed text of an element.
 fn text(node: roxmltree::Node<'_, '_>) -> String {
     node.children()
+        .filter(|c| c.is_text())
         .filter_map(|c| c.text())
         .collect::<String>()
         .trim()
@@ -80,11 +81,12 @@ pub fn anonymize(input: &[u8]) -> Result<String, ReplayError> {
     }
 
     let check = parse(&out)?;
+    // Element text is joined from its text nodes, so a comment cannot split a name past the check.
     let leaks = check.descendants().any(|node| {
-        let values = node
-            .text()
+        let joined = node.is_element().then(|| text(node));
+        let values = joined
             .into_iter()
-            .chain(node.attributes().map(|a| a.value()));
+            .chain(node.attributes().map(|a| a.value().to_owned()));
         values.into_iter().any(|v| {
             secrets
                 .iter()
@@ -135,6 +137,15 @@ mod tests {
         for leaked in ["&#84;rype", "Trype", "281474976711613379", "67952890"] {
             assert!(!out.contains(leaked), "{leaked}");
         }
+    }
+
+    #[test]
+    fn ignores_comments_inside_names() {
+        let xml = "<BattleRecord><playerRecords><PlayerRecord><id>281474976700000001</id><name>Tr<!--x-->ype</name></PlayerRecord></playerRecords><note>Trype</note></BattleRecord>";
+        assert_eq!(
+            anonymize(xml.as_bytes()),
+            Err(ReplayError::IdentifierRemains)
+        );
     }
 
     #[test]

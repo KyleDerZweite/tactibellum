@@ -479,6 +479,32 @@ mod outcomes {
         );
     }
 
+    /// The final fight is the players' last round even when match checkpoints run longer.
+    #[test]
+    fn a_trailing_match_checkpoint_keeps_the_final_draw() {
+        let mut replay = raw(&fixture(DRAW_FINAL));
+        let next = replay.round_numbers.last().unwrap() + 1;
+        let fields = Element {
+            name: "MatchSnapshotData".into(),
+            children: vec![Element::leaf("round", &next.to_string())],
+            ..Default::default()
+        };
+        replay
+            .match_checkpoints
+            .push(tb_grbr::raw::RawMatchCheckpoint {
+                round_number: next,
+                fields,
+            });
+        replay.round_numbers.push(next);
+        assert_eq!(validate(&replay), []);
+        let m = rebuild(&replay);
+        assert_eq!(
+            results(m.round(next - 1).unwrap()),
+            [Some(FightResult::Lose), Some(FightResult::Draw)]
+        );
+        assert!(m.meta.result.settled);
+    }
+
     /// Deuce against Lose is only valid as the final fight; earlier it contradicts itself.
     #[test]
     fn a_reactor_emptying_draw_before_the_last_fight_is_inconsistent() {
