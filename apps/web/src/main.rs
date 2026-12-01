@@ -3,9 +3,12 @@
 //! This page checks the ported replay core in a browser. The full interface follows in the
 //! shared UI crate.
 
+use std::collections::BTreeMap;
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use tb_domain::{FightResult, MatchSnapshot, PatchData};
+use tb_domain::catalog::UnitReferenceData;
+use tb_domain::{Catalog, CatalogKind, FightResult, MatchSnapshot, PatchData, RoundSnapshot};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 
 const SAMPLE_NAME: &str = "ranked-2379.grbr";
@@ -45,17 +48,22 @@ fn App() -> impl IntoView {
 
     view! {
         <main>
-            <h1>"Tactibellum replay check"</h1>
-            <p>"Choose a Mechabellum replay. It is read in this browser and never uploaded."</p>
-            <div class="controls">
-                <label>
-                    "Replay file "
-                    <input type="file" accept=".grbr,.xml" on:change=on_file />
-                </label>
-                <button type="button" on:click=move |_| set_loaded.set(Some(parse(SAMPLE, SAMPLE_NAME)))>
-                    "Load sample replay"
-                </button>
-            </div>
+            <header class="hero">
+                <div class="hero-copy">
+                    <p class="brand">"Tactibellum"</p>
+                    <h1>"Replay analyzer"</h1>
+                    <p>"Open a Mechabellum replay to inspect each round. The file stays in your browser."</p>
+                    <div class="controls">
+                        <label class="file-control">
+                            "Replay file"
+                            <input type="file" accept=".grbr,.xml" on:change=on_file />
+                        </label>
+                        <button type="button" on:click=move |_| set_loaded.set(Some(parse(SAMPLE, SAMPLE_NAME)))>
+                            "Load sample replay"
+                        </button>
+                    </div>
+                </div>
+            </header>
             {move || {
                 loaded
                     .get()
@@ -79,6 +87,92 @@ fn result_label(result: Option<FightResult>) -> (&'static str, &'static str) {
 
 fn or_dash<T: ToString>(value: Option<T>) -> String {
     value.map_or_else(|| "–".to_owned(), |v| v.to_string())
+}
+
+fn round_roster(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoView + use<> {
+    let catalog = Catalog::bundled();
+    let reference = UnitReferenceData::bundled();
+
+    snapshot
+        .meta
+        .players
+        .iter()
+        .map(|player| {
+            let state = round.players.get(&player.id);
+            let mut squads = BTreeMap::<&str, usize>::new();
+            for unit in state.into_iter().flat_map(|state| &state.units) {
+                *squads.entry(&unit.unit_id).or_default() += 1;
+            }
+            let empty = squads.is_empty();
+            let units = squads
+                .into_iter()
+                .map(|(id, count)| {
+                    let unit = catalog.lookup(CatalogKind::Unit, id, None);
+                    let formation = reference.units.get(id).map(|data| {
+                        let portraits = (0..data.members.min(3))
+                            .map(|_| view! { <img src=format!("art/units/{id}.webp") alt="" /> })
+                            .collect_view();
+                        let members = format!("{} per squad", data.members);
+                        view! {
+                            <div class="formation" aria-hidden="true">{portraits}</div>
+                            <span>{members}</span>
+                        }
+                    });
+                    let squads_label = if count == 1 {
+                        "1 squad".to_owned()
+                    } else {
+                        format!("{count} squads")
+                    };
+                    view! {
+                        <li class="unit-card">
+                            <strong>{unit.name}</strong>
+                            <span>{squads_label}</span>
+                            {formation}
+                        </li>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class="army">
+                    <h3>{player.name.clone()}</h3>
+                    {if state.is_none() {
+                        view! { <p>"Round data unavailable."</p> }.into_any()
+                    } else if empty {
+                        view! { <p>"No units deployed."</p> }.into_any()
+                    } else {
+                        view! { <ul class="roster">{units}</ul> }.into_any()
+                    }}
+                </div>
+            }
+        })
+        .collect_view()
+}
+
+#[component]
+fn ReplayRoster(snapshot: MatchSnapshot) -> impl IntoView {
+    let (selected, set_selected) = signal(0_usize);
+    let rounds = snapshot.rounds.iter().enumerate().map(|(index, round)| {
+        view! { <option value=index.to_string()>{format!("Round {}", round.round_number)}</option> }
+    }).collect_view();
+
+    view! {
+        <section aria-labelledby="roster-heading">
+            <div class="section-header">
+                <h2 id="roster-heading">"Deployment roster"</h2>
+                <label>
+                    "Round "
+                    <select on:change=move |ev| {
+                        if let Ok(index) = event_target_value(&ev).parse() {
+                            set_selected.set(index);
+                        }
+                    }>{rounds}</select>
+                </label>
+            </div>
+            <div class="armies">
+                {move || snapshot.rounds.get(selected.get()).map(|round| round_roster(round, &snapshot))}
+            </div>
+        </section>
+    }
 }
 
 #[component]
@@ -171,8 +265,9 @@ fn Summary(snapshot: MatchSnapshot) -> impl IntoView {
                 <dt>"Reader warnings"</dt>
                 <dd>{meta.warnings.len()}</dd>
             </dl>
-            <ul>{problems}</ul>
+            {(!problems.is_empty()).then(|| view! { <ul>{problems}</ul> })}
         </section>
+        {(!snapshot.rounds.is_empty()).then(|| view! { <ReplayRoster snapshot=snapshot /> })}
         <section aria-labelledby="rounds-heading">
             <h2 id="rounds-heading">"Rounds"</h2>
             <div class="table" tabindex="0" role="region" aria-labelledby="rounds-heading">
