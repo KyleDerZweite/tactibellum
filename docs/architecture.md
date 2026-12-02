@@ -33,7 +33,7 @@ The reader and catalog follow the current game build only (2.1.0.2.2379 as of 20
 | `crates/storage` | | Native SQLite storage and export | Phase 3 |
 | `crates/ml-inference` | | `OutcomePredictor` trait with a heuristic stand-in | Phase 3 |
 | `apps/web` | `tb-web` | Trunk build and Docker image, replay import, round roster, fight outcomes, rule findings and unknown IDs | Replay viewer |
-| `apps/desktop` | | Tauri v2 client | Phase 3 |
+| `apps/desktop` | `tb-desktop` | Tauri v2 client: hosts the web frontend and exposes `tb-ingest` discovery, replay listing and loading, and live watching over IPC | Linux, in progress |
 
 Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. The bundled data in `data/` is embedded at compile time. The Rust analysis matched the former TypeScript implementation exactly on every fixture and on all unit pairs before the catalog moved to build 2379.
 

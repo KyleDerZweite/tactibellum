@@ -303,3 +303,69 @@ pre {
       var(--color-panel);
   }
 }
+
+.desktop-ingest {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  min-width: 0;
+}
+
+.ingest-status {
+  margin: 0;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.ingest-override {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ingest-override-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ingest-override input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.ingest-last-line {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ingest-heading {
+  margin: 0.5rem 0 0;
+}
+
+.replay-list {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.replay-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  text-align: start;
+}
+
+.replay-size {
+  color: var(--color-muted);
+  font-weight: 400;
+}

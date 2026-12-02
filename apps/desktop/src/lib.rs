@@ -1,0 +1,22 @@
+//! Linux desktop shell for Tactibellum. The Leptos frontend from `apps/web`
+//! runs in the webview; these commands give it native, read-only access to
+//! the local game data through `tb-ingest`.
+
+pub mod commands;
+
+use commands::WatcherState;
+
+/// Build and run the Tauri application.
+pub fn run() {
+    tauri::Builder::default()
+        .manage(WatcherState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::discover_installs,
+            commands::list_replays,
+            commands::load_replay,
+            commands::start_watching,
+            commands::stop_watching,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the Tauri application");
+}
