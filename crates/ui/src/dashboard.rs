@@ -1,0 +1,361 @@
+//! View 1: Main Dashboard (default landing page).
+//!
+//! Centered max-width 1120px layout with 4-column KPI header and searchable,
+//! filterable Match History with rich Match Cards (zero raw filenames or KB sizes).
+
+use leptos::prelude::*;
+use tb_domain::PatchData;
+
+use crate::viewmodel::{MatchOutcome, MatchSummaryVM, compute_dashboard_kpis};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutcomeFilter {
+    All,
+    Wins,
+    Losses,
+}
+
+#[component]
+pub fn DashboardView(
+    matches: Signal<Vec<MatchSummaryVM>>,
+    on_open_match: Callback<String>,
+    on_inspect_unit: Callback<String>,
+    on_load_demo: Callback<()>,
+    on_import_file: Callback<()>,
+) -> impl IntoView {
+    let query = RwSignal::new(String::new());
+    let outcome_filter = RwSignal::new(OutcomeFilter::All);
+    let unit_filter = RwSignal::new(String::new());
+
+    let kpis = Memo::new(move |_| matches.with(|list| compute_dashboard_kpis(list)));
+
+    let all_units: Vec<(String, String)> = {
+        let mut units: Vec<_> = PatchData::bundled()
+            .units
+            .values()
+            .map(|u| (u.id.clone(), u.name.clone()))
+            .collect();
+        units.sort_by(|a, b| a.1.cmp(&b.1));
+        units
+    };
+
+    let filtered = Memo::new(move |_| {
+        let q = query.with(|s| s.trim().to_lowercase());
+        let of = outcome_filter.get();
+        let uf = unit_filter.get();
+        matches.with(|list| {
+            list.iter()
+                .filter(|m| {
+                    let outcome_ok = match of {
+                        OutcomeFilter::All => true,
+                        OutcomeFilter::Wins => m.outcome == MatchOutcome::Win,
+                        OutcomeFilter::Losses => m.outcome == MatchOutcome::Loss,
+                    };
+                    let unit_ok = uf.is_empty()
+                        || m.all_player_unit_ids.iter().any(|(id, _)| id == &uf)
+                        || m.all_opponent_unit_ids.iter().any(|(id, _)| id == &uf);
+                    let query_ok = q.is_empty()
+                        || m.opponent_name.to_lowercase().contains(&q)
+                        || m.player_name.to_lowercase().contains(&q)
+                        || m.all_player_unit_ids
+                            .iter()
+                            .any(|(_, name)| name.to_lowercase().contains(&q))
+                        || m.all_opponent_unit_ids
+                            .iter()
+                            .any(|(_, name)| name.to_lowercase().contains(&q));
+                    outcome_ok && unit_ok && query_ok
+                })
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+
+    view! {
+        <div class="dashboard-scroll">
+            <div class="dashboard-container">
+                <section class="kpi-grid" aria-label="Match statistics">
+                    // KPI 1: Total Replays + Sparkline
+                    <article class="kpi-card">
+                        <header class="kpi-header">
+                            <span class="kpi-label">"Total Replays"</span>
+                        </header>
+                        <div class="kpi-body kpi-body--spark">
+                            <span class="kpi-value mono">{move || kpis.get().total_replays}</span>
+                            {move || {
+                                let pts = kpis.get().sparkline;
+                                let max = pts.iter().copied().max().unwrap_or(1).max(1);
+                                let step = 100.0 / (pts.len().saturating_sub(1).max(1) as f64);
+                                let poly = pts
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, v)| {
+                                        let x = i as f64 * step;
+                                        let y = 26.0 - (*v as f64 / max as f64) * 22.0;
+                                        format!("{x:.1},{y:.1}")
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
+                                view! {
+                                    <svg class="kpi-sparkline" viewBox="0 0 100 28" aria-hidden="true">
+                                        <polyline points=poly fill="none" stroke="var(--accent-brass)" stroke-width="2" />
+                                    </svg>
+                                }
+                            }}
+                        </div>
+                    </article>
+
+                    // KPI 2: Win / Loss Ratio
+                    <article class="kpi-card">
+                        <header class="kpi-header">
+                            <span class="kpi-label">"Win / Loss Ratio"</span>
+                        </header>
+                        <div class="kpi-body">
+                            {move || {
+                                let k = kpis.get();
+                                let pct = k.win_rate_pct.map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
+                                let bar_w = k.win_rate_pct.unwrap_or(0);
+                                view! {
+                                    <div class="kpi-wl-row">
+                                        <span class="kpi-value mono">{pct}</span>
+                                        <span class="kpi-sub mono">{format!("{}W – {}L", k.wins, k.losses)}</span>
+                                    </div>
+                                    <div class="wl-bar" aria-hidden="true">
+                                        <div class="wl-bar-win" style=format!("width: {bar_w}%")></div>
+                                    </div>
+                                }
+                            }}
+                        </div>
+                    </article>
+
+                    // KPI 3: Most Played Units
+                    <article class="kpi-card">
+                        <header class="kpi-header">
+                            <span class="kpi-label">"Most Played Units"</span>
+                        </header>
+                        <div class="kpi-body">
+                            {move || {
+                                let units = kpis.get().most_played_units;
+                                if units.is_empty() {
+                                    return view! { <p class="kpi-empty">"Open a replay to track unit stats."</p> }.into_any();
+                                }
+                                view! {
+                                    <ul class="kpi-unit-list">
+                                        {units.into_iter().map(|u| {
+                                            let id = u.unit_id.clone();
+                                            let wr = u.win_rate_pct.map_or_else(|| "—".to_owned(), |w| format!("{w}% WR"));
+                                            view! {
+                                                <li>
+                                                    <button
+                                                        type="button"
+                                                        class="kpi-unit-btn"
+                                                        on:click=move |_| on_inspect_unit.run(id.clone())
+                                                    >
+                                                        <img
+                                                            class="unit-thumb"
+                                                            src=format!("art/units/{}.webp", u.unit_id)
+                                                            alt=""
+                                                        />
+                                                        <span class="kpi-unit-name">{u.name}</span>
+                                                        <span class="kpi-unit-meta mono">{format!("{}% · {wr}", u.pick_rate_pct)}</span>
+                                                    </button>
+                                                </li>
+                                            }
+                                        }).collect_view()}
+                                    </ul>
+                                }.into_any()
+                            }}
+                        </div>
+                    </article>
+
+                    // KPI 4: Recent Form & Avg Rounds
+                    <article class="kpi-card">
+                        <header class="kpi-header">
+                            <span class="kpi-label">"Recent Form"</span>
+                        </header>
+                        <div class="kpi-body">
+                            {move || {
+                                let k = kpis.get();
+                                let avg = k.avg_rounds.map_or_else(
+                                    || "Avg rounds: —".to_owned(),
+                                    |r| format!("Avg {r:.1} rounds"),
+                                );
+                                view! {
+                                    <div class="form-strip" aria-label="Recent match results">
+                                        {if k.recent_form.is_empty() {
+                                            view! { <span class="kpi-empty">"No decided matches yet"</span> }.into_any()
+                                        } else {
+                                            k.recent_form.into_iter().map(|o| {
+                                                let cls = match o {
+                                                    MatchOutcome::Win => "form-block is-win",
+                                                    MatchOutcome::Loss => "form-block is-loss",
+                                                    _ => "form-block",
+                                                };
+                                                view! { <span class=cls>{o.short()}</span> }
+                                            }).collect_view().into_any()
+                                        }}
+                                    </div>
+                                    <span class="kpi-sub mono">{avg}</span>
+                                }
+                            }}
+                        </div>
+                    </article>
+                </section>
+
+                <section class="history-section" aria-label="Match History">
+                    <div class="history-toolbar">
+                        <input
+                            type="search"
+                            class="history-search"
+                            placeholder="Search opponent or unit…"
+                            aria-label="Search matches by opponent or unit"
+                            prop:value=move || query.get()
+                            on:input=move |ev| query.set(event_target_value(&ev))
+                        />
+                        <div class="filter-chips" role="group" aria-label="Filter by outcome">
+                            {[
+                                (OutcomeFilter::All, "All"),
+                                (OutcomeFilter::Wins, "Wins"),
+                                (OutcomeFilter::Losses, "Losses"),
+                            ].into_iter().map(|(f, label)| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="filter-chip"
+                                        aria-pressed=move || (outcome_filter.get() == f).to_string()
+                                        on:click=move |_| outcome_filter.set(f)
+                                    >{label}</button>
+                                }
+                            }).collect_view()}
+                        </div>
+                        <select
+                            class="unit-filter-select"
+                            aria-label="Filter by unit"
+                            prop:value=move || unit_filter.get()
+                            on:change=move |ev| unit_filter.set(event_target_value(&ev))
+                        >
+                            <option value="">"All Units"</option>
+                            {all_units.into_iter().map(|(id, name)| {
+                                view! { <option value=id>{name}</option> }
+                            }).collect_view()}
+                        </select>
+                    </div>
+
+                    {move || {
+                        let list = filtered.get();
+                        if list.is_empty() {
+                            let has_any = matches.with(|m| !m.is_empty());
+                            if has_any {
+                                return view! {
+                                    <div class="empty-state">
+                                        <p class="empty-title">"No matches match the current filter."</p>
+                                        <button
+                                            type="button"
+                                            class="btn-secondary"
+                                            on:click=move |_| {
+                                                query.set(String::new());
+                                                outcome_filter.set(OutcomeFilter::All);
+                                                unit_filter.set(String::new());
+                                            }
+                                        >"Reset Filters"</button>
+                                    </div>
+                                }.into_any();
+                            }
+                            return view! {
+                                <div class="empty-state">
+                                    <h2 class="empty-title">"No Replays Loaded"</h2>
+                                    <p class="empty-copy">
+                                        "Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters."
+                                    </p>
+                                    <div class="empty-actions">
+                                        <button
+                                            type="button"
+                                            class="btn-primary"
+                                            on:click=move |_| on_load_demo.run(())
+                                        >"Load Demo Replay"</button>
+                                        <button
+                                            type="button"
+                                            class="btn-secondary"
+                                            on:click=move |_| on_import_file.run(())
+                                        >"Import Replay File"</button>
+                                    </div>
+                                </div>
+                            }.into_any();
+                        }
+
+                        view! {
+                            <ul class="match-list">
+                                {list.into_iter().map(|m| {
+                                    let key = m.key.clone();
+                                    let stripe = match m.outcome {
+                                        MatchOutcome::Win => "match-card is-win",
+                                        MatchOutcome::Loss => "match-card is-loss",
+                                        _ => "match-card",
+                                    };
+                                    let badge_cls = match m.outcome {
+                                        MatchOutcome::Win => "outcome-badge is-win",
+                                        MatchOutcome::Loss => "outcome-badge is-loss",
+                                        _ => "outcome-badge",
+                                    };
+                                    let rounds_txt = m.rounds_count.map_or_else(
+                                        || m.mode_label.clone(),
+                                        |r| format!("{r} Rounds"),
+                                    );
+                                    let hp_txt = match (m.player_end_hp, m.opponent_end_hp) {
+                                        (Some(p), Some(o)) => Some(format!("{p} vs {o} HP")),
+                                        _ => None,
+                                    };
+                                    view! {
+                                        <li>
+                                            <button
+                                                type="button"
+                                                class=stripe
+                                                on:click=move |_| on_open_match.run(key.clone())
+                                            >
+                                                <div class="match-col-matchup">
+                                                    <span class=badge_cls>{m.outcome.badge()}</span>
+                                                    <div class="match-names">
+                                                        <strong class="match-opponent">{format!("vs. {}", m.opponent_name)}</strong>
+                                                        <span class="match-date" title=m.played_tooltip>{m.played_label}</span>
+                                                    </div>
+                                                </div>
+                                                <div class="match-col-comps">
+                                                    {(!m.player_core_units.is_empty()).then(|| view! {
+                                                        <div class="comp-row">
+                                                            {m.player_core_units.into_iter().map(|u| {
+                                                                let title = format!("{} (L{})", u.name, u.max_level);
+                                                                view! {
+                                                                    <span class="comp-chip" title=title>
+                                                                        <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
+                                                                    </span>
+                                                                }
+                                                            }).collect_view()}
+                                                            <span class="comp-vs">"vs"</span>
+                                                            {m.opponent_core_units.into_iter().map(|u| {
+                                                                let title = format!("{} (L{})", u.name, u.max_level);
+                                                                view! {
+                                                                    <span class="comp-chip" title=title>
+                                                                        <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
+                                                                    </span>
+                                                                }
+                                                            }).collect_view()}
+                                                        </div>
+                                                    })}
+                                                </div>
+                                                <div class="match-col-metrics mono">
+                                                    <span class="match-rounds">{rounds_txt}</span>
+                                                    {hp_txt.map(|hp| view! { <span class="match-hp">{hp}</span> })}
+                                                </div>
+                                            </button>
+                                        </li>
+                                    }
+                                }).collect_view()}
+                            </ul>
+                        }.into_any()
+                    }}
+                </section>
+            </div>
+        </div>
+    }
+}

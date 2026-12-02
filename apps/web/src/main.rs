@@ -1,22 +1,53 @@
-//! Browser build. Replays are read with the shared core in WebAssembly and never leave the page.
-//! Inside the Tauri desktop shell the same page also lists and watches local game replays.
+//! Tactibellum Companion App (Desktop via Tauri + Web parity).
+//!
+//! Unified App Shell with slim 50px Dieselpunk Top-Bar, Dashboard landing view,
+//! Dual-Drawer Match Viewer, Live Watcher view, global Unit Library Drawer,
+//! Watcher Popover (desktop-gated), and Settings Modal.
 
 mod desktop;
 mod tauri_bridge;
+
+use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
-use tb_ui::ReplayWorkspace;
+use tb_ui::dashboard::DashboardView;
+use tb_ui::units::UnitsPanel;
+use tb_ui::viewmodel::{MatchSummaryVM, resolve_own_player_index};
+use tb_ui::{ReplayWorkspace, RightDrawerMode};
 
-const SAMPLE_NAME: &str = "ranked-2379.grbr";
-const SAMPLE: &[u8] = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+const DEMO_KEY: &str = "__demo__";
+const DEMO_NAME: &str = "ranked-2379.grbr";
+const DEMO_BYTES: &[u8] = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
 
-pub(crate) type Loaded = Result<MatchSnapshot, String>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ActiveView {
+    Dashboard,
+    Match,
+    Live,
+}
 
-fn parse(bytes: &[u8], name: &str) -> Loaded {
+fn parse_bytes(bytes: &[u8], name: &str) -> Result<MatchSnapshot, String> {
     tb_grbr::parse_replay(bytes, name, Some(PatchData::bundled())).map_err(|e| e.to_string())
+}
+
+fn sanitize_error(raw: &str) -> String {
+    let lower = raw.to_lowercase();
+    if lower.contains("too large") || lower.contains("exceeds") {
+        "Replay file exceeds the supported size limit.".to_owned()
+    } else if lower.contains(".grbr") || lower.contains("parse") || lower.contains("xml") {
+        "Could not read this replay. Make sure it is a valid Mechabellum replay.".to_owned()
+    } else if lower.contains("not found") || lower.contains("no such file") {
+        "The selected replay is no longer available on disk.".to_owned()
+    } else {
+        "An unexpected error occurred while loading replay data.".to_owned()
+    }
+}
+
+fn now_unix_secs() -> u64 {
+    (js_sys::Date::now() / 1000.0) as u64
 }
 
 fn main() {
@@ -24,94 +55,662 @@ fn main() {
     leptos::mount::mount_to_body(App);
 }
 
-#[derive(Debug, Clone, Copy)]
-struct ReplayLoad {
-    result: RwSignal<Option<(Option<String>, Loaded)>>,
-    request: RwSignal<u64>,
-}
-
-impl ReplayLoad {
-    fn begin(self) -> u64 {
-        self.request.update(|request| *request += 1);
-        self.request.get_untracked()
-    }
-
-    fn finish(self, request: u64, path: Option<String>, result: Loaded) {
-        if self.request.get_untracked() == request {
-            self.result.set(Some((path, result)));
-        }
-    }
-
-    fn sample(self) {
-        self.finish(self.begin(), None, parse(SAMPLE, SAMPLE_NAME));
-    }
-}
-
 #[component]
-fn ReplayFileInput(
-    load: ReplayLoad,
-    #[prop(optional)] node_ref: NodeRef<leptos::html::Input>,
-    #[prop(optional)] hidden: bool,
-) -> impl IntoView {
-    let on_file = move |ev: leptos::ev::Event| {
+fn App() -> impl IntoView {
+    let is_desktop = tauri_bridge::is_tauri();
+    let runtime = desktop::DesktopRuntime::new();
+    if is_desktop {
+        runtime.boot();
+    }
+
+    // Navigation & global drawers/modals
+    let active_view = RwSignal::new(ActiveView::Dashboard);
+    let right_drawer_open = RwSignal::new(true);
+    let right_drawer_mode = RwSignal::new(RightDrawerMode::Tactics);
+    let global_units_open = RwSignal::new(false);
+    let inspected_unit_id = RwSignal::new(None::<String>);
+    let watcher_popover_open = RwSignal::new(false);
+    let settings_open = RwSignal::new(false);
+    let dev_tools_open = RwSignal::new(false);
+
+    // User preferences
+    let steam_override = RwSignal::new(String::new());
+    let auto_watch = RwSignal::new(true);
+    let default_flipped = RwSignal::new(false);
+    let preferred_player = RwSignal::new(String::new());
+
+    // Loaded snapshots cache (key -> (modified_unix, MatchSnapshot)) + active match
+    let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, MatchSnapshot)>::new());
+    let active_key = RwSignal::new(None::<String>);
+    let load_error = RwSignal::new(None::<String>);
+    let load_seq = RwSignal::new(0u64);
+
+    let file_input = NodeRef::<leptos::html::Input>::new();
+
+    // Hydrate discovered desktop replays in the background, pruning deleted files
+    // and reloading any file whose modified_unix changed.
+    let hydrate_gen = RwSignal::new(0u64);
+    if is_desktop {
+        Effect::new(move |_| {
+            let discovered: Vec<(String, Option<u64>)> = runtime.replays.with(|files| {
+                files
+                    .iter()
+                    .map(|f| (f.path.clone(), f.modified_unix))
+                    .collect()
+            });
+            let live_paths: BTreeMap<&str, Option<u64>> =
+                discovered.iter().map(|(p, ts)| (p.as_str(), *ts)).collect();
+            snapshots.update(|map| {
+                map.retain(|k, (cached_ts, _)| {
+                    if k == DEMO_KEY || k.starts_with("imported-") {
+                        return true;
+                    }
+                    live_paths
+                        .get(k.as_str())
+                        .is_some_and(|disk_ts| disk_ts == cached_ts)
+                });
+            });
+            hydrate_gen.update(|g| *g += 1);
+            if discovered.is_empty() {
+                return;
+            }
+            let current_gen = hydrate_gen.get_untracked();
+            spawn_local(async move {
+                for (path, mtime) in discovered {
+                    if hydrate_gen.get_untracked() != current_gen {
+                        break;
+                    }
+                    let already_fresh = snapshots.with_untracked(|m| {
+                        m.get(&path)
+                            .is_some_and(|(cached_ts, _)| *cached_ts == mtime)
+                    });
+                    if already_fresh {
+                        continue;
+                    }
+                    if let Ok(snap) = desktop::DesktopRuntime::load_replay_path(&path).await {
+                        if hydrate_gen.get_untracked() != current_gen {
+                            break;
+                        }
+                        snapshots.update(|m| {
+                            m.insert(path, (mtime, snap));
+                        });
+                    }
+                }
+            });
+        });
+    }
+
+    // Unified list of MatchSummaryVMs combining desktop replay entries and loaded snapshots.
+    let matches = Memo::new(move |_| {
+        let now = now_unix_secs();
+        let pref = preferred_player.get();
+        let loaded = snapshots.get();
+        let mut out = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+
+        if is_desktop {
+            runtime.replays.with(|files| {
+                for f in files {
+                    seen.insert(f.path.clone());
+                    if let Some((_, snap)) = loaded.get(&f.path) {
+                        out.push(MatchSummaryVM::from_snapshot(
+                            f.path.clone(),
+                            snap,
+                            f.modified_unix,
+                            now,
+                            &pref,
+                        ));
+                    } else {
+                        out.push(MatchSummaryVM::from_file_entry(
+                            f.path.clone(),
+                            &f.file_name,
+                            f.modified_unix,
+                            now,
+                            &pref,
+                        ));
+                    }
+                }
+            });
+        }
+
+        for (key, (_, snap)) in loaded.iter().rev() {
+            if !seen.contains(key) {
+                out.push(MatchSummaryVM::from_snapshot(
+                    key.clone(),
+                    snap,
+                    None,
+                    now,
+                    &pref,
+                ));
+            }
+        }
+        out
+    });
+
+    let active_snapshot = Memo::new(move |_| {
+        let key = active_key.get()?;
+        snapshots.with(|map| map.get(&key).map(|(_, s)| s.clone()))
+    });
+
+    let breadcrumb_opponent = Memo::new(move |_| {
+        let snap = active_snapshot.get()?;
+        let pref = preferred_player.get();
+        let own_idx = resolve_own_player_index(&snap, &pref);
+        let opp = snap
+            .meta
+            .players
+            .iter()
+            .enumerate()
+            .find(|(idx, _)| *idx != own_idx)
+            .map(|(_, p)| p.name.clone())
+            .unwrap_or_else(|| "Opponent".to_owned());
+        Some(opp)
+    });
+
+    let open_match = Callback::new(move |key: String| {
+        load_error.set(None);
+        load_seq.update(|s| *s += 1);
+        let seq = load_seq.get_untracked();
+        if snapshots.with_untracked(|m| m.contains_key(&key)) {
+            active_key.set(Some(key));
+            active_view.set(ActiveView::Match);
+            global_units_open.set(false);
+            return;
+        }
+        if !is_desktop {
+            return;
+        }
+        let mtime = runtime.replays.with_untracked(|files| {
+            files
+                .iter()
+                .find(|f| f.path == key)
+                .and_then(|f| f.modified_unix)
+        });
+        spawn_local(async move {
+            let res = desktop::DesktopRuntime::load_replay_path(&key).await;
+            if load_seq.get_untracked() != seq {
+                return;
+            }
+            match res {
+                Ok(snap) => {
+                    snapshots.update(|m| {
+                        m.insert(key.clone(), (mtime, snap));
+                    });
+                    active_key.set(Some(key));
+                    active_view.set(ActiveView::Match);
+                    global_units_open.set(false);
+                }
+                Err(msg) => load_error.set(Some(msg)),
+            }
+        });
+    });
+
+    let load_demo = Callback::new(move |()| {
+        load_error.set(None);
+        load_seq.update(|s| *s += 1);
+        match parse_bytes(DEMO_BYTES, DEMO_NAME) {
+            Ok(snap) => {
+                snapshots.update(|m| {
+                    m.insert(DEMO_KEY.to_owned(), (None, snap));
+                });
+                active_key.set(Some(DEMO_KEY.to_owned()));
+                active_view.set(ActiveView::Match);
+                global_units_open.set(false);
+            }
+            Err(msg) => load_error.set(Some(msg)),
+        }
+    });
+
+    let trigger_import = Callback::new(move |()| {
+        watcher_popover_open.set(false);
+        if let Some(input) = file_input.get() {
+            input.click();
+        }
+    });
+
+    let on_file_change = move |ev: leptos::ev::Event| {
         let input: web_sys::HtmlInputElement = event_target(&ev);
         let Some(file) = input.files().and_then(|files| files.get(0)) else {
             return;
         };
         input.set_value("");
-        let request = load.begin();
+        load_error.set(None);
         if file.size() > MAX_REPLAY_BYTES as f64 {
-            load.finish(request, None, Err(ReplayError::TooLarge.to_string()));
+            load_error.set(Some(ReplayError::TooLarge.to_string()));
             return;
         }
+        load_seq.update(|s| *s += 1);
+        let seq = load_seq.get_untracked();
+        let name = file.name();
         spawn_local(async move {
-            let result = match wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await {
-                Ok(buffer) => parse(&js_sys::Uint8Array::new(&buffer).to_vec(), &file.name()),
+            let res = match wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await {
+                Ok(buf) => parse_bytes(&js_sys::Uint8Array::new(&buf).to_vec(), &name),
                 Err(_) => Err("The file could not be read.".to_owned()),
             };
-            load.finish(request, None, result);
+            if load_seq.get_untracked() != seq {
+                return;
+            }
+            match res {
+                Ok(snap) => {
+                    let key = format!("imported-{seq:06}");
+                    snapshots.update(|m| {
+                        m.insert(key.clone(), (None, snap));
+                    });
+                    active_key.set(Some(key));
+                    active_view.set(ActiveView::Match);
+                    global_units_open.set(false);
+                }
+                Err(msg) => load_error.set(Some(msg)),
+            }
         });
     };
-    view! { <input type="file" accept=".grbr,.xml" hidden=hidden node_ref=node_ref on:change=on_file /> }
-}
 
-fn replay_content(result: Loaded) -> AnyView {
-    match result {
-        Ok(snapshot) => view! { <ReplayWorkspace snapshot /> }.into_any(),
-        Err(message) => view! { <p role="alert" class="error">{message}</p> }.into_any(),
-    }
-}
+    let on_inspect_unit_global = Callback::new(move |unit_id: String| {
+        inspected_unit_id.set(Some(unit_id));
+        if active_view.get_untracked() == ActiveView::Match {
+            right_drawer_mode.set(RightDrawerMode::Units);
+            right_drawer_open.set(true);
+        } else {
+            global_units_open.set(true);
+        }
+    });
 
-#[component]
-fn App() -> impl IntoView {
-    let load = ReplayLoad {
-        result: RwSignal::new(None),
-        request: RwSignal::new(0),
-    };
-
-    if tauri_bridge::is_tauri() {
-        return view! { <desktop::DesktopShell load /> }.into_any();
-    }
+    let live_pulse =
+        Memo::new(move |_| is_desktop && runtime.watching.get() && runtime.log_lines.get() > 0);
+    let empty_techs = Signal::derive(Vec::<String>::new);
 
     view! {
-        <main>
-            <header class="hero">
-                <div class="hero-copy">
-                    <p class="brand">"Tactibellum"</p>
-                    <h1>"Replay analyzer"</h1>
-                    <p>"Open a Mechabellum replay to inspect each round. The file stays in your browser."</p>
-                    <div class="controls">
-                        <label class="file-control">
-                            "Replay file"
-                            <ReplayFileInput load />
-                        </label>
-                        <button type="button" on:click=move |_| load.sample()>
-                            "Load sample replay"
+        <div class="app-shell">
+            <input
+                type="file"
+                accept=".grbr,.xml"
+                hidden=true
+                node_ref=file_input
+                on:change=on_file_change
+            />
+
+            // Slim 50px Top-Bar (3 zones: Left Nav + Breadcrumb, Center Whitespace, Right Utilities)
+            <header class="topbar" inert=move || settings_open.get()>
+                <div class="topbar-left">
+                    <button
+                        type="button"
+                        class="brand-btn"
+                        on:click=move |_| {
+                            load_seq.update(|s| *s += 1);
+                            active_view.set(ActiveView::Dashboard);
+                        }
+                    >
+                        <span class="brand-mark" aria-hidden="true">"TB"</span>
+                        <span class="brand-name">"TACTIBELLUM"</span>
+                    </button>
+
+                    <nav class="primary-nav" aria-label="Primary">
+                        <button
+                            type="button"
+                            class="nav-tab"
+                            aria-current=move || (active_view.get() == ActiveView::Dashboard).then_some("page")
+                            on:click=move |_| {
+                                load_seq.update(|s| *s += 1);
+                                active_view.set(ActiveView::Dashboard);
+                            }
+                        >"Dashboard"</button>
+                        <button
+                            type="button"
+                            class="nav-tab"
+                            aria-current=move || (active_view.get() == ActiveView::Live).then_some("page")
+                            on:click=move |_| {
+                                load_seq.update(|s| *s += 1);
+                                active_view.set(ActiveView::Live);
+                            }
+                        >
+                            <span>"Live"</span>
+                            {move || live_pulse.get().then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
                         </button>
-                    </div>
+                    </nav>
+
+                    {move || (active_view.get() == ActiveView::Match).then(|| {
+                        let opp = breadcrumb_opponent.get().unwrap_or_else(|| "Match".to_owned());
+                        view! {
+                            <div class="topbar-breadcrumb" aria-label="Current match">
+                                <span class="crumb-sep" aria-hidden="true">"/"</span>
+                                <span class="crumb-label">{format!("vs. {opp}")}</span>
+                            </div>
+                        }
+                    })}
+                </div>
+
+                <div class="topbar-center" aria-hidden="true"></div>
+
+                <div class="topbar-right">
+                    <button
+                        type="button"
+                        class="utility-btn"
+                        aria-pressed=move || {
+                            if active_view.get() == ActiveView::Match {
+                                (right_drawer_open.get() && right_drawer_mode.get() == RightDrawerMode::Units).to_string()
+                            } else {
+                                global_units_open.get().to_string()
+                            }
+                        }
+                        on:click=move |_| {
+                            if active_view.get_untracked() == ActiveView::Match {
+                                if right_drawer_open.get_untracked()
+                                    && right_drawer_mode.get_untracked() == RightDrawerMode::Units
+                                {
+                                    right_drawer_open.set(false);
+                                } else {
+                                    right_drawer_mode.set(RightDrawerMode::Units);
+                                    right_drawer_open.set(true);
+                                }
+                            } else {
+                                global_units_open.update(|v| *v = !*v);
+                            }
+                        }
+                    >"Units"</button>
+
+                    {if is_desktop {
+                        view! {
+                            <div class="popover-anchor">
+                                <button
+                                    type="button"
+                                    class="watcher-pill"
+                                    aria-expanded=move || watcher_popover_open.get().to_string()
+                                    on:click=move |_| watcher_popover_open.update(|v| *v = !*v)
+                                >
+                                    <span
+                                        class=move || if runtime.watching.get() { "status-dot is-ok" } else { "status-dot" }
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span>{move || if runtime.watching.get() { "Watcher Active" } else { "Watcher Paused" }}</span>
+                                </button>
+                                {move || watcher_popover_open.get().then(|| view! {
+                                    <div class="watcher-popover" role="menu">
+                                        <button
+                                            type="button"
+                                            class="popover-item"
+                                            disabled=move || runtime.listeners_pending.get()
+                                            on:click=move |_| {
+                                                watcher_popover_open.set(false);
+                                                runtime.rescan(
+                                                    steam_override.get_untracked(),
+                                                    auto_watch.get_untracked(),
+                                                );
+                                            }
+                                        >"Rescan Replays"</button>
+                                        <button
+                                            type="button"
+                                            class="popover-item"
+                                            on:click=move |_| trigger_import.run(())
+                                        >"Import Replay File"</button>
+                                        <button
+                                            type="button"
+                                            class="popover-item"
+                                            on:click=move |_| {
+                                                watcher_popover_open.set(false);
+                                                runtime.toggle_watching();
+                                            }
+                                        >{move || if runtime.watching.get() { "Pause Watcher" } else { "Resume Watcher" }}</button>
+                                    </div>
+                                })}
+                            </div>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <button
+                                type="button"
+                                class="utility-btn"
+                                on:click=move |_| trigger_import.run(())
+                            >"Import"</button>
+                        }.into_any()
+                    }}
+
+                    <button
+                        type="button"
+                        class="icon-btn"
+                        title="Settings"
+                        aria-label="Open Settings"
+                        aria-expanded=move || settings_open.get().to_string()
+                        on:click=move |_| settings_open.update(|v| *v = !*v)
+                    >"⚙"</button>
                 </div>
             </header>
-            {move || load.result.get().map(|(_, result)| replay_content(result))}
-        </main>
-    }.into_any()
+
+            // Persistent error banner if any error occurred
+            {move || {
+                let err = load_error
+                    .get()
+                    .or_else(|| if is_desktop { runtime.error.get() } else { None })
+                    .or_else(|| if is_desktop { runtime.listen_error.get() } else { None });
+                err.map(|msg| view! {
+                    <div class="alert-bar" role="alert" inert=move || settings_open.get()>
+                        <span>{sanitize_error(&msg)}</span>
+                        <button
+                            type="button"
+                            class="alert-dismiss"
+                            aria-label="Dismiss error"
+                            on:click=move |_| {
+                                load_error.set(None);
+                                if is_desktop {
+                                    runtime.error.set(None);
+                                }
+                            }
+                        >"×"</button>
+                    </div>
+                })
+            }}
+
+            // Main Stage
+            <main class="app-stage" inert=move || settings_open.get()>
+                {move || match active_view.get() {
+                    ActiveView::Dashboard => view! {
+                        <DashboardView
+                            matches=matches.into()
+                            on_open_match=open_match
+                            on_inspect_unit=on_inspect_unit_global
+                            on_load_demo=load_demo
+                            on_import_file=trigger_import
+                        />
+                    }.into_any(),
+                    ActiveView::Match => match active_snapshot.get() {
+                        Some(snap) => view! {
+                            <ReplayWorkspace
+                                snapshot=snap
+                                matches=matches.into()
+                                active_match_key=active_key.read_only().into()
+                                preferred_player=preferred_player.read_only().into()
+                                default_flipped=default_flipped.read_only().into()
+                                right_drawer_open=right_drawer_open
+                                right_drawer_mode=right_drawer_mode
+                                inspected_unit_id=inspected_unit_id
+                                on_open_match=open_match
+                            />
+                        }.into_any(),
+                        None => view! {
+                            <div class="empty-state">
+                                <p class="empty-title">"No match selected."</p>
+                                <button
+                                    type="button"
+                                    class="btn-primary"
+                                    on:click=move |_| active_view.set(ActiveView::Dashboard)
+                                >"Back to Dashboard"</button>
+                            </div>
+                        }.into_any(),
+                    },
+                    ActiveView::Live => {
+                        let latest_snap = matches.with(|list| {
+                            list.iter().find_map(|m| {
+                                snapshots.with(|s| s.get(&m.key).map(|(_, snap)| snap.clone()))
+                            })
+                        });
+                        match latest_snap {
+                            Some(snap) => view! {
+                                <ReplayWorkspace
+                                    snapshot=snap
+                                    matches=matches.into()
+                                    active_match_key=active_key.read_only().into()
+                                    preferred_player=preferred_player.read_only().into()
+                                    default_flipped=default_flipped.read_only().into()
+                                    right_drawer_open=right_drawer_open
+                                    right_drawer_mode=right_drawer_mode
+                                    inspected_unit_id=inspected_unit_id
+                                    on_open_match=open_match
+                                />
+                            }.into_any(),
+                            None => view! {
+                                <div class="live-stage">
+                                    <div class="live-card">
+                                        <div class="live-card-head">
+                                            <h2 class="section-heading">"Live Workspace"</h2>
+                                            <span class=move || if live_pulse.get() { "live-badge is-active" } else { "live-badge" }>
+                                                {move || if !is_desktop {
+                                                    "DESKTOP ONLY"
+                                                } else if live_pulse.get() {
+                                                    "LIVE SESSION"
+                                                } else if runtime.watching.get() {
+                                                    "STANDBY"
+                                                } else {
+                                                    "PAUSED"
+                                                }}
+                                            </span>
+                                        </div>
+                                        <p class="panel-muted">
+                                            {if is_desktop {
+                                                "Waiting for a Mechabellum match. Start a game or load a replay from the Dashboard to open the live tactical workspace."
+                                            } else {
+                                                "Live session watching requires the Tactibellum Desktop App. Import a replay on the Dashboard to inspect it here."
+                                            }}
+                                        </p>
+                                    </div>
+                                </div>
+                            }.into_any(),
+                        }
+                    }
+                }}
+
+                // Global Unit Library Drawer (accessible from Dashboard & Live views)
+                {move || (active_view.get() != ActiveView::Match && global_units_open.get()).then(|| view! {
+                    <aside class="global-units-drawer" aria-label="Unit Library">
+                        <div class="global-drawer-head">
+                            <h2 class="section-heading">"Unit Library"</h2>
+                            <button
+                                type="button"
+                                class="icon-btn"
+                                aria-label="Close Unit Library"
+                                on:click=move |_| global_units_open.set(false)
+                            >"×"</button>
+                        </div>
+                        <div class="drawer-scroll">
+                            <UnitsPanel
+                                selected_unit_id=inspected_unit_id
+                                active_tech_ids=empty_techs
+                            />
+                        </div>
+                    </aside>
+                })}
+            </main>
+
+            // Settings Modal
+            {move || settings_open.get().then(|| view! {
+                <div class="modal-backdrop" on:click=move |_| settings_open.set(false)>
+                    <div
+                        class="settings-modal"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="settings-title"
+                        on:click=move |ev| ev.stop_propagation()
+                    >
+                        <header class="modal-header">
+                            <h2 id="settings-title" class="section-heading">"Settings"</h2>
+                            <button
+                                type="button"
+                                class="icon-btn"
+                                aria-label="Close Settings"
+                                on:click=move |_| settings_open.set(false)
+                            >"×"</button>
+                        </header>
+                        <div class="modal-body">
+                            <div class="setting-field">
+                                <label for="pref-player-name">"Your Player Name (for South orientation & Win/Loss)"</label>
+                                <input
+                                    id="pref-player-name"
+                                    type="text"
+                                    placeholder="Auto-detect first player"
+                                    prop:value=move || preferred_player.get()
+                                    on:input=move |ev| preferred_player.set(event_target_value(&ev))
+                                />
+                            </div>
+
+                            <label class="setting-check">
+                                <input
+                                    type="checkbox"
+                                    prop:checked=move || default_flipped.get()
+                                    on:change=move |ev| default_flipped.set(event_target_checked(&ev))
+                                />
+                                <span>"Invert default board orientation"</span>
+                            </label>
+
+                            {is_desktop.then(|| view! {
+                                <div class="setting-group">
+                                    <label class="setting-check">
+                                        <input
+                                            type="checkbox"
+                                            prop:checked=move || auto_watch.get()
+                                            on:change=move |ev| auto_watch.set(event_target_checked(&ev))
+                                        />
+                                        <span>"Auto-watch local Steam replay folder"</span>
+                                    </label>
+                                    <div class="setting-field">
+                                        <label for="steam-path-override">"Steam Game Data Folder (optional override)"</label>
+                                        <input
+                                            id="steam-path-override"
+                                            type="text"
+                                            placeholder="Detected automatically"
+                                            prop:value=move || steam_override.get()
+                                            on:input=move |ev| steam_override.set(event_target_value(&ev))
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn-primary"
+                                        disabled=move || runtime.listeners_pending.get()
+                                        on:click=move |_| {
+                                            runtime.rescan(
+                                                steam_override.get_untracked(),
+                                                auto_watch.get_untracked(),
+                                            );
+                                            settings_open.set(false);
+                                        }
+                                    >"Save & Rescan"</button>
+                                </div>
+                            })}
+
+                            <div class="setting-dev">
+                                <button
+                                    type="button"
+                                    class="accordion-toggle"
+                                    aria-expanded=move || dev_tools_open.get().to_string()
+                                    on:click=move |_| dev_tools_open.update(|v| *v = !*v)
+                                >
+                                    <span class="section-heading">"Diagnostics"</span>
+                                    <span class="mono">{move || if dev_tools_open.get() { "−" } else { "+" }}</span>
+                                </button>
+                                {move || dev_tools_open.get().then(|| view! {
+                                    <div class="dev-body mono">
+                                        <p>{format!("Runtime: {}", if is_desktop { "Desktop (Tauri)" } else { "Browser (WASM)" })}</p>
+                                        <p>{format!("Catalog: {}", PatchData::bundled().version)}</p>
+                                        {is_desktop.then(|| view! {
+                                            <p>{move || runtime.install.get().map_or_else(
+                                                || "Install: Not detected".to_owned(),
+                                                |i| format!("Install: {} ({})", i.source, i.data_dir),
+                                            )}</p>
+                                        })}
+                                    </div>
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            })}
+        </div>
+    }
 }
