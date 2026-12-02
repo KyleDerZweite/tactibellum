@@ -1,0 +1,19 @@
+[package]
+name = "tb-ingest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tb-domain.workspace = true
+tb-grbr.workspace = true
+thiserror.workspace = true
+notify = "8"
+
+[dev-dependencies]
+tempfile = "3"
