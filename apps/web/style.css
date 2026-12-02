@@ -369,3 +369,148 @@ pre {
   color: var(--color-muted);
   font-weight: 400;
 }
+
+.tactical-board-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (max-width: 52rem) {
+  .tactical-board-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tactical-board-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+}
+
+.board-field {
+  fill: var(--color-canvas);
+}
+
+.board-zone {
+  fill: var(--color-raised);
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+
+.board-zone--flank {
+  fill: var(--color-panel);
+  stroke-dasharray: 6 4;
+}
+
+.board-zone--flank.is-closed {
+  opacity: 0.4;
+}
+
+.board-centre {
+  stroke: var(--color-line);
+  stroke-dasharray: 8 6;
+}
+
+.board-tower rect {
+  fill: var(--color-panel);
+  stroke: var(--color-muted);
+  stroke-width: 2;
+}
+
+.board-tower text,
+.board-unit text {
+  fill: var(--color-text);
+  font-size: 12px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.board-unit {
+  cursor: pointer;
+  outline: none;
+}
+
+.board-unit-back {
+  fill: var(--color-panel);
+  stroke-width: 2;
+}
+
+.board-unit--p1 .board-unit-back {
+  stroke: var(--color-interface);
+}
+
+.board-unit--p2 .board-unit-back {
+  stroke: var(--color-added);
+}
+
+.board-unit.is-selected .board-unit-back {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.board-unit:focus-visible .board-unit-back {
+  stroke: var(--color-accent);
+  stroke-width: 4;
+}
+
+.board-unit .board-badge {
+  fill: var(--color-accent);
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: var(--color-canvas);
+  stroke-width: 3;
+}
+
+.unit-detail-card {
+  position: relative;
+  isolation: isolate;
+  align-self: start;
+  padding: 0.85rem;
+}
+
+.unit-detail-card::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid var(--color-line);
+  clip-path: var(--clip-bevel);
+  background: linear-gradient(145deg, var(--color-raised), var(--color-panel) 55%);
+  content: "";
+}
+
+.unit-detail-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+}
+
+.unit-detail-card h4 {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-list li {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--color-line);
+  color: var(--color-text);
+  font-size: 0.8rem;
+}
+
+.board-unpositioned {
+  margin-top: 0.75rem;
+  color: var(--color-muted);
+}
