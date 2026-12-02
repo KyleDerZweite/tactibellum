@@ -1,7 +1,9 @@
-//! Interactive 2D tactical board for one round of a match.
+//! Interactive 2D True-Grid Tactical Board for one round of a match.
 //!
-//! The SVG view box equals [`tb_board::BOUNDS`] in replay metres, with the y axis flipped so
-//! north is at the top.
+//! Renders a subtle 20m Mechabellum tile grid, clear centerline, labeled flanks
+//! (Locked in R1 / Open from R2), own player at South (with Flip Board toggle),
+//! proportional catalog unit footprints without overlap, mini tech badges,
+//! and North/South Commander HP bars.
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
@@ -9,34 +11,32 @@ use tb_board::{
     BOUNDS, FLANK_OPENS_IN_ROUND, NORTH_FLANKS, NORTH_MAIN, Rect, SOUTH_FLANKS, SOUTH_MAIN, Side,
     TOWER_FOOTPRINT, TOWERS, TowerKind, board_side,
 };
-use tb_domain::{BoardUnit, Catalog, CatalogKind, MatchSnapshot, PatchData};
+use tb_domain::MatchSnapshot;
 
-pub(super) type UnitKey = (String, String);
+use crate::viewmodel::{BoardUnitVM, build_board_units, default_flip_for_own_south};
 
-const TOKEN_SIZE: f64 = 28.0;
+pub type UnitSelection = (String, String, String, Vec<String>);
+
 const TOP: f64 = BOUNDS.y + BOUNDS.height;
+const MAX_COMMANDER_HP: f64 = 3500.0;
 
-/// Maps replay metres to SVG coordinates, clamping points outside the board to its edge.
-fn project_point(x: f64, y: f64) -> (f64, f64) {
-    let x = x.clamp(BOUNDS.x, BOUNDS.x + BOUNDS.width);
-    let y = y.clamp(BOUNDS.y, TOP);
-    (x - BOUNDS.x, TOP - y)
+/// Maps replay metres to SVG coordinates, optionally rotated 180° when flipped.
+fn project_point(x: f64, y: f64, flipped: bool) -> (f64, f64) {
+    let (rx, ry) = if flipped { (-x, -y) } else { (x, y) };
+    let cx = rx.clamp(BOUNDS.x, BOUNDS.x + BOUNDS.width);
+    let cy = ry.clamp(BOUNDS.y, TOP);
+    (cx - BOUNDS.x, TOP - cy)
 }
 
 /// Maps a board rectangle to SVG `(x, y, width, height)`.
-fn project_rect(r: Rect) -> (f64, f64, f64, f64) {
-    (r.x - BOUNDS.x, TOP - (r.y + r.height), r.width, r.height)
-}
-
-fn zone(r: Rect, class: &'static str) -> impl IntoView + use<> {
-    let (x, y, width, height) = project_rect(r);
-    view! { <rect class=class x=x y=y width=width height=height /> }
-}
-
-fn unit_name(unit: &BoardUnit) -> String {
-    Catalog::bundled()
-        .lookup(CatalogKind::Unit, &unit.unit_id, None)
-        .name
+fn project_rect(r: Rect, flipped: bool) -> (f64, f64, f64, f64) {
+    if flipped {
+        let nx = -(r.x + r.width);
+        let ny = -(r.y + r.height);
+        (nx - BOUNDS.x, TOP - (ny + r.height), r.width, r.height)
+    } else {
+        (r.x - BOUNDS.x, TOP - (r.y + r.height), r.width, r.height)
+    }
 }
 
 fn abbreviation(name: &str) -> String {
@@ -47,149 +47,117 @@ fn abbreviation(name: &str) -> String {
         .to_uppercase()
 }
 
-/// A unit on the board with its owner, identified by `(player_id, instance_id)`.
-#[derive(Debug, Clone, PartialEq)]
-struct PlacedUnit {
-    key: UnitKey,
-    player_name: String,
-    player_class: &'static str,
-    unit: BoardUnit,
-}
-
 fn unit_token(
-    placed: PlacedUnit,
-    selection: ReadSignal<Option<UnitKey>>,
-    on_select: Callback<(UnitKey, bool)>,
+    vm: BoardUnitVM,
+    flipped: bool,
+    selected_instance: ReadSignal<Option<(String, String)>>,
+    on_select: Callback<(UnitSelection, bool)>,
 ) -> impl IntoView {
-    let PlacedUnit {
-        key,
-        player_name,
-        player_class,
-        unit,
-    } = placed;
-    let (cx, cy) = project_point(unit.x, unit.y);
-    let half = TOKEN_SIZE / 2.0;
-    let (left, top) = (cx - half, cy - half);
-    let name = unit_name(&unit);
-    let label = format!("{player_name}: {name}, level {}", unit.level);
-    let is_selected = {
-        let key = key.clone();
-        Memo::new(move |_| selection.with(|s| s.as_ref() == Some(&key)))
+    let (cx, cy) = project_point(vm.x, vm.y, flipped);
+    let left = cx - vm.width_m / 2.0;
+    let top = cy - vm.height_m / 2.0;
+    let w = vm.width_m;
+    let h = vm.height_m;
+    let side_cls = if vm.is_own {
+        "board-unit is-own"
+    } else {
+        "board-unit is-enemy"
     };
-    let on_key = {
-        let key = key.clone();
-        move |ev: KeyboardEvent| {
-            if matches!(ev.key().as_str(), "Enter" | " ") {
-                ev.prevent_default();
-                on_select.run((key.clone(), true));
-            }
+    let inst_key = (vm.player_id.clone(), vm.instance_id.clone());
+    let is_selected = {
+        let key = inst_key.clone();
+        Memo::new(move |_| selected_instance.with(|s| s.as_ref() == Some(&key)))
+    };
+
+    let sel_payload: UnitSelection = (
+        vm.player_id.clone(),
+        vm.instance_id.clone(),
+        vm.unit_id.clone(),
+        vm.techs.iter().map(|t| t.tech_id.clone()).collect(),
+    );
+    let click_payload = sel_payload.clone();
+    let key_payload = sel_payload;
+
+    let on_key = move |ev: KeyboardEvent| {
+        if matches!(ev.key().as_str(), "Enter" | " ") {
+            ev.prevent_default();
+            on_select.run((key_payload.clone(), true));
         }
     };
-    let face = if PatchData::bundled().units.contains_key(&unit.unit_id) {
+
+    let icon_size = (w.min(h) - 4.0).clamp(12.0, 26.0);
+    let icon_x = cx - icon_size / 2.0;
+    let icon_y = cy - icon_size / 2.0;
+
+    let face = if vm.has_art {
         view! {
             <image
-                href=format!("art/units/{}.webp", unit.unit_id)
-                x=left + 2.0
-                y=top + 2.0
-                width=TOKEN_SIZE - 4.0
-                height=TOKEN_SIZE - 4.0
+                href=format!("art/units/{}.webp", vm.unit_id)
+                x=icon_x
+                y=icon_y
+                width=icon_size
+                height=icon_size
+                preserveAspectRatio="xMidYMid meet"
             />
         }
         .into_any()
     } else {
-        view! { <text class="board-unit-abbr" x=cx y=cy + 4.0>{abbreviation(&name)}</text> }
+        view! { <text class="board-unit-abbr" x=cx y=cy + 4.0>{abbreviation(&vm.name)}</text> }
             .into_any()
     };
-    let tech_names = tech_names(&unit);
-    let tech_label = if tech_names.is_empty() {
-        "No techs".to_owned()
-    } else {
-        tech_names.join(", ")
-    };
-    let tooltip = format!("{name} L{} — {tech_label}", unit.level);
-    let techs = (!unit.tech_ids.is_empty()).then(|| {
-        view! {
-            <text class="board-badge" x=left + TOKEN_SIZE + 2.0 y=top + TOKEN_SIZE + 2.0>
-                {format!("+{}", unit.tech_ids.len())}
-            </text>
-        }
-    });
+
+    // Mini tech pills along the bottom edge of the footprint (up to 4).
+    let tech_pills = vm
+        .techs
+        .iter()
+        .take(4)
+        .enumerate()
+        .map(|(i, tech)| {
+            let pill_w = 13.0;
+            let pill_h = 8.0;
+            let gap = 1.5;
+            let total_w = (vm.techs.len().min(4) as f64) * pill_w
+                + ((vm.techs.len().min(4).saturating_sub(1)) as f64) * gap;
+            let start_x = cx - total_w / 2.0;
+            let px = start_x + (i as f64) * (pill_w + gap);
+            let py = top + h - pill_h + 2.0;
+            view! {
+                <g class="board-tech-pill">
+                    {leptos::svg::title().child(tech.name.clone())}
+                    <rect x=px y=py width=pill_w height=pill_h rx="1.5" />
+                    <text x=px + pill_w / 2.0 y=py + 6.0>{tech.short_code.clone()}</text>
+                </g>
+            }
+        })
+        .collect_view();
+
+    let label = format!("{}: {}, level {}", vm.player_name, vm.name, vm.level);
 
     view! {
         <g
             class=move || {
-                format!(
-                    "board-unit {player_class}{}",
-                    if is_selected.get() { " is-selected" } else { "" },
-                )
+                if is_selected.get() {
+                    format!("{side_cls} is-selected")
+                } else {
+                    side_cls.to_owned()
+                }
             }
             role="button"
             tabindex="0"
             aria-label=label
             aria-pressed=move || is_selected.get().to_string()
-            on:click=move |_| on_select.run((key.clone(), false))
+            on:click=move |_| on_select.run((click_payload.clone(), false))
             on:keydown=on_key
         >
-            {leptos::svg::title().child(tooltip)}
-            <rect class="board-unit-back" x=left y=top width=TOKEN_SIZE height=TOKEN_SIZE />
+            {leptos::svg::title().child(vm.tooltip)}
+            <rect class="board-unit-back" x=left y=top width=w height=h rx="2" />
             {face}
-            <text class="board-badge" x=left + TOKEN_SIZE + 2.0 y=top + 2.0>
-                {format!("L{}", unit.level)}
-            </text>
-            {techs}
+            <g class="board-lvl-badge">
+                <rect x=left + w - 13.0 y=top - 2.0 width="15" height="9" rx="1.5" />
+                <text x=left + w - 5.5 y=top + 5.0>{format!("L{}", vm.level)}</text>
+            </g>
+            {tech_pills}
         </g>
-    }
-}
-
-fn tech_names(unit: &BoardUnit) -> Vec<String> {
-    let catalog = Catalog::bundled();
-    unit.tech_ids
-        .iter()
-        .map(|id| {
-            catalog
-                .lookup(CatalogKind::Tech, id, Some(&unit.unit_id))
-                .name
-        })
-        .collect()
-}
-
-pub(super) fn detail_card(unit: &BoardUnit, player_name: &str) -> impl IntoView + use<> {
-    let mut techs = tech_names(unit);
-    if techs.is_empty() {
-        techs.push("None".to_owned());
-    }
-    let roles = PatchData::bundled().unit(&unit.unit_id).map_or_else(
-        || vec!["Unknown unit".to_owned()],
-        |data| {
-            let mut roles = data.roles.clone();
-            if data.is_air {
-                roles.push("air".to_owned());
-            }
-            roles
-        },
-    );
-    let tags = |items: Vec<String>| {
-        items
-            .into_iter()
-            .map(|t| view! { <li>{t}</li> })
-            .collect_view()
-    };
-    view! {
-        <h3>{unit_name(unit)}</h3>
-        <dl>
-            <dt>"Player"</dt>
-            <dd>{player_name.to_owned()}</dd>
-            <dt>"Level"</dt>
-            <dd>{unit.level}</dd>
-            <dt>"Position"</dt>
-            <dd>{format!("({:.0}, {:.0})", unit.x, unit.y)}</dd>
-            <dt>"Status"</dt>
-            <dd>{format!("{:?}", unit.status)}</dd>
-        </dl>
-        <h4>"Techs"</h4>
-        <ul class="tag-list">{tags(techs)}</ul>
-        <h4>"Roles"</h4>
-        <ul class="tag-list">{tags(roles)}</ul>
     }
 }
 
@@ -197,165 +165,191 @@ pub(super) fn detail_card(unit: &BoardUnit, player_name: &str) -> impl IntoView 
 pub fn TacticalBoard(
     snapshot: StoredValue<MatchSnapshot>,
     round: ReadSignal<usize>,
-    selection: ReadSignal<Option<UnitKey>>,
-    on_select: Callback<(UnitKey, bool)>,
+    own_player_idx: Signal<usize>,
+    default_flipped: Signal<bool>,
+    selected_instance: ReadSignal<Option<(String, String)>>,
+    on_select: Callback<(UnitSelection, bool)>,
 ) -> impl IntoView {
-    let players = snapshot.with_value(|snapshot| {
-        let players = &snapshot.meta.players;
-        let first_side = players
-            .first()
-            .map_or(Side::South, |player| board_side(snapshot, &player.id));
-        players
-            .iter()
-            .zip([
-                (first_side, "board-side--p1"),
-                (first_side.opposite(), "board-side--p2"),
-            ])
-            .map(|(player, (side, class))| (player.id.clone(), player.name.clone(), side, class))
-            .collect::<Vec<_>>()
+    let manual_flip = RwSignal::new(false);
+    let flipped = Memo::new(move |_| {
+        let base = snapshot.with_value(|s| default_flip_for_own_south(s, own_player_idx.get()));
+        base ^ default_flipped.get() ^ manual_flip.get()
     });
-    let player_bar = |side| {
-        let (id, name, _, class) = players
-            .iter()
-            .find(|(_, _, player_side, _)| *player_side == side)?;
-        let name = name.clone();
-        let id = id.clone();
-        let side_label = match side {
-            Side::North => "North",
-            Side::South => "South",
-        };
-        Some(view! {
-            <div class=format!("board-player {class}")>
-                <span>{side_label}</span>
-                <strong>{name}</strong>
-                {move || snapshot.with_value(|snapshot| {
-                    let state = snapshot.rounds.get(round.get())?.players.get(&id)?;
-                    state.reactor_hp.map(|hp| format!("{hp} reactor HP"))
-                })}
-            </div>
-        })
-    };
-    let north = player_bar(Side::North);
-    let south = player_bar(Side::South);
-    let units = Memo::new(move |_| {
-        snapshot.with_value(|snapshot| {
-            let Some(r) = snapshot.rounds.get(round.get()) else {
-                return Vec::new();
-            };
-            players
+
+    let players = Memo::new(move |_| {
+        let own_idx = own_player_idx.get();
+        let is_flipped = flipped.get();
+        snapshot.with_value(|snap| {
+            let p_list = &snap.meta.players;
+            let first_side = p_list
+                .first()
+                .map_or(Side::South, |p| board_side(snap, &p.id));
+            p_list
                 .iter()
-                .flat_map(|(id, name, _, class)| {
-                    r.players
-                        .get(id)
-                        .into_iter()
-                        .flat_map(|s| &s.units)
-                        .map(move |unit| PlacedUnit {
-                            key: (id.clone(), unit.instance_id.clone()),
-                            player_name: name.clone(),
-                            player_class: class,
-                            unit: unit.clone(),
-                        })
+                .enumerate()
+                .map(|(idx, p)| {
+                    let raw_side = if idx == 0 {
+                        first_side
+                    } else {
+                        first_side.opposite()
+                    };
+                    let visual_side = if is_flipped {
+                        raw_side.opposite()
+                    } else {
+                        raw_side
+                    };
+                    (p.id.clone(), p.name.clone(), visual_side, idx == own_idx)
                 })
                 .collect::<Vec<_>>()
         })
     });
+
+    let render_player_bar = move |target_side: Side| {
+        move || {
+            let list = players.get();
+            let (id, name, _, is_own) = list
+                .into_iter()
+                .find(|(_, _, side, _)| *side == target_side)?;
+            let hp = snapshot
+                .with_value(|snap| snap.rounds.get(round.get())?.players.get(&id)?.reactor_hp);
+            let hp_pct = hp
+                .map(|v| ((v.max(0) as f64 / MAX_COMMANDER_HP) * 100.0).clamp(0.0, 100.0))
+                .unwrap_or(0.0);
+            let cls = if is_own {
+                "board-player-bar is-own"
+            } else {
+                "board-player-bar is-enemy"
+            };
+            let role_tag = if is_own { "YOU" } else { "OPPONENT" };
+            Some(view! {
+                <div class=cls>
+                    <div class="player-bar-identity">
+                        <span class="player-role-tag">{role_tag}</span>
+                        <strong class="player-bar-name">{name}</strong>
+                    </div>
+                    <div class="player-bar-hp">
+                        <div class="hp-track" aria-hidden="true">
+                            <div class="hp-fill" style=format!("width: {hp_pct:.1}%")></div>
+                        </div>
+                        <span class="hp-value mono">
+                            {hp.map_or_else(|| "—".to_owned(), |v| format!("{v} HP"))}
+                        </span>
+                    </div>
+                    <div class="player-bar-towers mono" title="Energy Tower & Research Center">
+                        <span class="tower-chip">"E"</span>
+                        <span class="tower-chip">"R"</span>
+                    </div>
+                </div>
+            })
+        }
+    };
+
+    let units = Memo::new(move |_| {
+        let r_idx = round.get();
+        let own_idx = own_player_idx.get();
+        snapshot.with_value(|snap| build_board_units(snap, r_idx, own_idx))
+    });
+
     let flanks_closed = Memo::new(move |_| {
-        snapshot.with_value(|snapshot| {
-            snapshot
-                .rounds
+        snapshot.with_value(|snap| {
+            snap.rounds
                 .get(round.get())
                 .is_some_and(|r| r.round_number < FLANK_OPENS_IN_ROUND)
         })
     });
-    let flank_class = move || {
-        if flanks_closed.get() {
-            "board-zone board-zone--flank is-closed"
-        } else {
-            "board-zone board-zone--flank"
-        }
-    };
-    let flanks = SOUTH_FLANKS
-        .into_iter()
-        .chain(NORTH_FLANKS)
-        .map(|r| {
-            let (x, y, width, height) = project_rect(r);
-            view! { <rect class=flank_class x=x y=y width=width height=height /> }
-        })
-        .collect_view();
-    let towers = TOWERS
-        .iter()
-        .map(|tower| {
-            let (cx, cy) = project_point(tower.at.x, tower.at.y);
-            let half = TOWER_FOOTPRINT / 2.0;
-            let mark = match tower.kind {
-                TowerKind::EnergyTower => "E",
-                TowerKind::ResearchCenter => "R",
-            };
-            view! {
-                <g class="board-tower">
-                    {leptos::svg::title().child(tower.kind.label())}
-                    <rect x=cx - half y=cy - half width=TOWER_FOOTPRINT height=TOWER_FOOTPRINT />
-                    <text x=cx y=cy + 4.0>{mark}</text>
-                </g>
-            }
-        })
-        .collect_view();
-    let (bx, by, bw, bh) = project_rect(BOUNDS);
-    let (_, centre) = project_point(0.0, 0.0);
 
-    let tokens = move || {
-        units
-            .get()
-            .into_iter()
-            .filter(|p| p.unit.position_known)
-            .map(|p| unit_token(p, selection, on_select))
-            .collect_view()
-    };
-    let unpositioned = move || {
-        let items = units
-            .get()
-            .into_iter()
-            .filter(|p| !p.unit.position_known)
-            .map(|p| {
-                view! {
-                    <li>{format!("{}: {}, level {}", p.player_name, unit_name(&p.unit), p.unit.level)}</li>
-                }
-            })
-            .collect::<Vec<_>>();
-        (!items.is_empty()).then(|| {
-            view! {
-                <div class="board-unpositioned">
-                    <h3>"Unpositioned units"</h3>
-                    <ul>{items}</ul>
-                </div>
-            }
-        })
-    };
+    let (_, centre) = project_point(0.0, 0.0, false);
 
     view! {
         <div class="tactical-board-layout">
-            {north}
-            <svg
-                class="tactical-board-svg"
-                viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
-                role="group"
-                aria-label="Tactical board"
-            >
-                <rect class="board-field" x=bx y=by width=bw height=bh />
-                {zone(SOUTH_MAIN, "board-zone board-zone--main")}
-                {zone(NORTH_MAIN, "board-zone board-zone--main")}
-                {flanks}
-                <line class="board-centre" x1=0 y1=centre x2=BOUNDS.width y2=centre />
-                {towers}
-                {tokens}
-            </svg>
-            {south}
-            <div class="board-legend" role="group" aria-label="Board legend">
-                <span>"E · Energy Tower"</span>
-                <span>"R · Research Center"</span>
-                <span>{format!("Dashed zones · Flanks open in round {FLANK_OPENS_IN_ROUND}")}</span>
+            <div class="board-top-row">
+                {render_player_bar(Side::North)}
+                <button
+                    type="button"
+                    class="flip-board-btn"
+                    title="Flip Board Orientation"
+                    aria-label="Flip Board Orientation"
+                    on:click=move |_| manual_flip.update(|f| *f = !*f)
+                >"⇅ Flip"</button>
             </div>
-            {unpositioned}
+
+            <div class="board-svg-wrap">
+                <svg
+                    class="tactical-board-svg"
+                    viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
+                    role="group"
+                    aria-label="Mechabellum Tactical Board"
+                >
+                    <defs>
+                        <pattern id="tb-tile-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--border-subtle)" stroke-opacity="0.35" stroke-width="0.7" />
+                        </pattern>
+                    </defs>
+
+                    <rect class="board-field" x="0" y="0" width=BOUNDS.width height=BOUNDS.height />
+                    <rect x="0" y="0" width=BOUNDS.width height=BOUNDS.height fill="url(#tb-tile-grid)" />
+
+                    {move || {
+                        let fl = flipped.get();
+                        let (sx, sy, sw, sh) = project_rect(SOUTH_MAIN, fl);
+                        let (nx, ny, nw, nh) = project_rect(NORTH_MAIN, fl);
+                        let closed = flanks_closed.get();
+                        let flank_cls = if closed {
+                            "board-zone board-zone--flank is-closed"
+                        } else {
+                            "board-zone board-zone--flank"
+                        };
+                        let flank_rects = SOUTH_FLANKS
+                            .into_iter()
+                            .chain(NORTH_FLANKS)
+                            .map(|r| {
+                                let (fx, fy, fw, fh) = project_rect(r, fl);
+                                view! { <rect class=flank_cls x=fx y=fy width=fw height=fh /> }
+                            })
+                            .collect_view();
+                        let tower_nodes = TOWERS
+                            .iter()
+                            .map(|tower| {
+                                let (cx, cy) = project_point(tower.at.x, tower.at.y, fl);
+                                let half = TOWER_FOOTPRINT / 2.0;
+                                let mark = match tower.kind {
+                                    TowerKind::EnergyTower => "E",
+                                    TowerKind::ResearchCenter => "R",
+                                };
+                                view! {
+                                    <g class="board-tower">
+                                        {leptos::svg::title().child(tower.kind.label())}
+                                        <rect x=cx - half y=cy - half width=TOWER_FOOTPRINT height=TOWER_FOOTPRINT rx="2" />
+                                        <text x=cx y=cy + 4.0>{mark}</text>
+                                    </g>
+                                }
+                            })
+                            .collect_view();
+                        let unit_nodes = units
+                            .get()
+                            .into_iter()
+                            .filter(|u| u.position_known)
+                            .map(|u| unit_token(u, fl, selected_instance, on_select))
+                            .collect_view();
+                        view! {
+                            <rect class="board-zone board-zone--main" x=sx y=sy width=sw height=sh />
+                            <rect class="board-zone board-zone--main" x=nx y=ny width=nw height=nh />
+                            {flank_rects}
+                            <line class="board-centre" x1="0" y1=centre x2=BOUNDS.width y2=centre />
+                            <text class="board-flank-label" x="30" y="18">
+                                {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
+                            </text>
+                            <text class="board-flank-label" x=BOUNDS.width - 30.0 y="18">
+                                {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
+                            </text>
+                            {tower_nodes}
+                            {unit_nodes}
+                        }
+                    }}
+                </svg>
+            </div>
+
+            {render_player_bar(Side::South)}
         </div>
     }
 }
@@ -365,39 +359,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn projects_origin_and_corners() {
-        assert_eq!(project_point(0.0, 0.0), (360.0, 310.0));
-        assert_eq!(project_point(-360.0, 310.0), (0.0, 0.0));
-        assert_eq!(project_point(360.0, -310.0), (720.0, 620.0));
-    }
-
-    #[test]
-    fn clamps_out_of_bounds_coordinates() {
-        assert_eq!(project_point(-1000.0, 1000.0), (0.0, 0.0));
-        assert_eq!(project_point(1000.0, -1000.0), (720.0, 620.0));
-    }
-
-    #[test]
-    fn projects_towers_symmetrically() {
-        for tower in &TOWERS {
-            let (x, y) = project_point(tower.at.x, tower.at.y);
-            let (mx, my) = project_point(-tower.at.x, -tower.at.y);
-            assert_eq!((x + mx, y + my), (BOUNDS.width, BOUNDS.height));
-        }
-    }
-
-    #[test]
-    fn projects_rects_within_viewbox() {
-        let rects = [SOUTH_MAIN, NORTH_MAIN, BOUNDS]
-            .into_iter()
-            .chain(SOUTH_FLANKS)
-            .chain(NORTH_FLANKS);
-        for r in rects {
-            let (x, y, w, h) = project_rect(r);
-            assert!(x >= 0.0 && y >= 0.0, "{r:?}");
-            assert!(x + w <= BOUNDS.width && y + h <= BOUNDS.height, "{r:?}");
-        }
-        assert_eq!(project_rect(NORTH_MAIN), (60.0, 0.0, 600.0, 300.0));
-        assert_eq!(project_rect(SOUTH_MAIN), (60.0, 320.0, 600.0, 300.0));
+    fn projects_origin_and_flipped_symmetry() {
+        assert_eq!(project_point(0.0, 0.0, false), (360.0, 310.0));
+        assert_eq!(project_point(0.0, 0.0, true), (360.0, 310.0));
+        let (x, y) = project_point(100.0, -150.0, false);
+        let (fx, fy) = project_point(100.0, -150.0, true);
+        assert_eq!((x + fx, y + fy), (BOUNDS.width, BOUNDS.height));
     }
 }

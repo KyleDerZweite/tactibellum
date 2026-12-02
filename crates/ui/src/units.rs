@@ -1,0 +1,220 @@
+//! Mode 2 of the Right Drawer (and Global Unit Drawer): Searchable Unit Library & Detail Inspector.
+
+use leptos::prelude::*;
+use tb_domain::PatchData;
+
+use crate::viewmodel::{UnitRoleFilter, build_unit_detail};
+
+#[component]
+pub fn UnitsPanel(
+    selected_unit_id: RwSignal<Option<String>>,
+    active_tech_ids: Signal<Vec<String>>,
+) -> impl IntoView {
+    let query = RwSignal::new(String::new());
+    let role_filter = RwSignal::new(UnitRoleFilter::All);
+
+    let all_units: Vec<(String, String, u16, u32)> = {
+        let mut units: Vec<_> = PatchData::bundled()
+            .units
+            .values()
+            .map(|u| (u.id.clone(), u.name.clone(), u.tier, u.cost.round() as u32))
+            .collect();
+        units.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
+        units
+    };
+
+    view! {
+        <div class="units-panel">
+            {move || match selected_unit_id.get() {
+                Some(unit_id) => {
+                    let active = active_tech_ids.get();
+                    match build_unit_detail(&unit_id, &active) {
+                        Some(detail) => view! {
+                            <div class="unit-inspector">
+                                <button
+                                    type="button"
+                                    class="back-btn"
+                                    on:click=move |_| selected_unit_id.set(None)
+                                >"← Back to Library"</button>
+
+                                <div class="unit-detail-header">
+                                    {detail.has_art.then(|| view! {
+                                        <img
+                                            class="unit-detail-art"
+                                            src=format!("art/units/{}.webp", detail.unit_id)
+                                            alt=detail.name.clone()
+                                        />
+                                    })}
+                                    <div class="unit-detail-title">
+                                        <h3>{detail.name}</h3>
+                                        <div class="unit-detail-tags mono">
+                                            <span>{format!("{} Supply", detail.cost)}</span>
+                                            <span>{detail.class_label}</span>
+                                            <span>{detail.footprint_label}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <dl class="unit-stats-grid mono">
+                                    <div class="stat-cell">
+                                        <dt>"HP"</dt>
+                                        <dd>{detail.hp.map_or_else(|| "—".to_owned(), |v| v.to_string())}</dd>
+                                    </div>
+                                    <div class="stat-cell">
+                                        <dt>"ATK"</dt>
+                                        <dd>{detail.attack.map_or_else(|| "—".to_owned(), |v| v.to_string())}</dd>
+                                    </div>
+                                    <div class="stat-cell">
+                                        <dt>"RANGE"</dt>
+                                        <dd>{detail.range.map_or_else(|| "—".to_owned(), |v| format!("{v}m"))}</dd>
+                                    </div>
+                                    <div class="stat-cell">
+                                        <dt>"SPEED"</dt>
+                                        <dd>{detail.speed.map_or_else(|| "—".to_owned(), |v| format!("{v}m/s"))}</dd>
+                                    </div>
+                                </dl>
+
+                                <section class="unit-detail-section">
+                                    <h4 class="section-heading">"Tech Upgrades"</h4>
+                                    <ul class="tech-detail-list">
+                                        {detail.techs.into_iter().map(|t| {
+                                            let cls = if t.active { "tech-detail-row is-active" } else { "tech-detail-row" };
+                                            view! {
+                                                <li class=cls>
+                                                    <div class="tech-detail-head">
+                                                        <strong>{t.name}</strong>
+                                                        {t.active.then(|| view! { <span class="tech-active-badge">"ACTIVE"</span> })}
+                                                        {t.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c}")}</span> })}
+                                                    </div>
+                                                    <span class="tech-detail-summary">{t.summary}</span>
+                                                </li>
+                                            }
+                                        }).collect_view()}
+                                    </ul>
+                                </section>
+
+                                {(!detail.strong_against.is_empty()).then(|| view! {
+                                    <section class="unit-detail-section">
+                                        <h4 class="section-heading">"Strong Against"</h4>
+                                        <div class="matchup-chips">
+                                            {detail.strong_against.into_iter().map(|(id, name)| {
+                                                let jump = id.clone();
+                                                let title = name.clone();
+                                                view! {
+                                                    <button
+                                                        type="button"
+                                                        class="matchup-chip is-strong"
+                                                        title=title
+                                                        on:click=move |_| selected_unit_id.set(Some(jump.clone()))
+                                                    >
+                                                        <img src=format!("art/units/{id}.webp") alt="" />
+                                                        <span>{name}</span>
+                                                    </button>
+                                                }
+                                            }).collect_view()}
+                                        </div>
+                                    </section>
+                                })}
+
+                                {(!detail.weak_against.is_empty()).then(|| view! {
+                                    <section class="unit-detail-section">
+                                        <h4 class="section-heading">"Weak Against"</h4>
+                                        <div class="matchup-chips">
+                                            {detail.weak_against.into_iter().map(|(id, name)| {
+                                                let jump = id.clone();
+                                                let title = name.clone();
+                                                view! {
+                                                    <button
+                                                        type="button"
+                                                        class="matchup-chip is-weak"
+                                                        title=title
+                                                        on:click=move |_| selected_unit_id.set(Some(jump.clone()))
+                                                    >
+                                                        <img src=format!("art/units/{id}.webp") alt="" />
+                                                        <span>{name}</span>
+                                                    </button>
+                                                }
+                                            }).collect_view()}
+                                        </div>
+                                    </section>
+                                })}
+                            </div>
+                        }.into_any(),
+                        None => view! {
+                            <div class="unit-inspector">
+                                <button
+                                    type="button"
+                                    class="back-btn"
+                                    on:click=move |_| selected_unit_id.set(None)
+                                >"← Back to Library"</button>
+                                <p class="panel-muted">{format!("Unit #{unit_id} is not in the bundled catalog.")}</p>
+                            </div>
+                        }.into_any(),
+                    }
+                }
+                None => {
+                    let units = all_units.clone();
+                    view! {
+                        <div class="unit-library">
+                            <input
+                                type="search"
+                                class="unit-search"
+                                placeholder="Search units…"
+                                aria-label="Search units"
+                                prop:value=move || query.get()
+                                on:input=move |ev| query.set(event_target_value(&ev))
+                            />
+                            <div class="role-filter-row" role="group" aria-label="Filter by role">
+                                {UnitRoleFilter::ALL.into_iter().map(|rf| view! {
+                                    <button
+                                        type="button"
+                                        class="filter-chip"
+                                        aria-pressed=move || (role_filter.get() == rf).to_string()
+                                        on:click=move |_| role_filter.set(rf)
+                                    >{rf.label()}</button>
+                                }).collect_view()}
+                            </div>
+                            <ul class="unit-library-grid">
+                                {move || {
+                                    let q = query.with(|s| s.trim().to_lowercase());
+                                    let rf = role_filter.get();
+                                    let patch = PatchData::bundled();
+                                    units
+                                        .iter()
+                                        .filter(|(id, name, _, _)| {
+                                            let matches_q = q.is_empty() || name.to_lowercase().contains(&q);
+                                            let matches_role = patch
+                                                .unit(id)
+                                                .is_some_and(|u| rf.matches(u));
+                                            matches_q && matches_role
+                                        })
+                                        .map(|(id, name, _, cost)| {
+                                            let open_id = id.clone();
+                                            view! {
+                                                <li>
+                                                    <button
+                                                        type="button"
+                                                        class="unit-lib-card"
+                                                        on:click=move |_| selected_unit_id.set(Some(open_id.clone()))
+                                                    >
+                                                        <img
+                                                            class="unit-lib-art"
+                                                            src=format!("art/units/{id}.webp")
+                                                            alt=""
+                                                        />
+                                                        <span class="unit-lib-name">{name.clone()}</span>
+                                                        <span class="unit-lib-cost mono">{*cost}</span>
+                                                    </button>
+                                                </li>
+                                            }
+                                        })
+                                        .collect_view()
+                                }}
+                            </ul>
+                        </div>
+                    }.into_any()
+                }
+            }}
+        </div>
+    }
+}

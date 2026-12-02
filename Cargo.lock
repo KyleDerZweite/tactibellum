@@ -4683,6 +4683,8 @@ dependencies = [
  "tb-analysis",
  "tb-board",
  "tb-domain",
+ "tb-grbr",
+ "wasm-bindgen",
  "web-sys",
 ]
 

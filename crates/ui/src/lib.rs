@@ -1,627 +1,365 @@
-//! Shared Leptos interface components for Tactibellum web and desktop clients.
+//! Shared Leptos UI components for Tactibellum (Web + Desktop).
 
-mod board;
+pub mod board;
+pub mod dashboard;
+pub mod tactics;
+pub mod units;
+pub mod viewmodel;
 
-use std::collections::BTreeMap;
-
-use board::{TacticalBoard, UnitKey, detail_card};
+use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
-use tb_domain::catalog::UnitReferenceData;
-use tb_domain::{Catalog, CatalogKind, FightResult, MatchSnapshot, PatchData, RoundSnapshot};
+use tb_board::has_standard_board;
+use tb_domain::MatchSnapshot;
 
-fn result_label(result: Option<FightResult>) -> (&'static str, &'static str) {
-    match result {
-        Some(FightResult::Win) => ("Win", "win"),
-        Some(FightResult::Lose) => ("Loss", "lose"),
-        Some(FightResult::Draw) => ("Draw", "round-draw"),
-        None => ("Unknown", ""),
-    }
-}
-
-fn or_dash<T: ToString>(value: Option<T>) -> String {
-    value.map_or_else(|| "–".to_owned(), |v| v.to_string())
-}
-
-fn round_roster(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoView + use<> {
-    let catalog = Catalog::bundled();
-    let reference = UnitReferenceData::bundled();
-
-    snapshot
-        .meta
-        .players
-        .iter()
-        .map(|player| {
-            let state = round.players.get(&player.id);
-            let mut squads = BTreeMap::<&str, usize>::new();
-            for unit in state.into_iter().flat_map(|state| &state.units) {
-                *squads.entry(&unit.unit_id).or_default() += 1;
-            }
-            let empty = squads.is_empty();
-            let units = squads
-                .into_iter()
-                .map(|(id, count)| {
-                    let unit = catalog.lookup(CatalogKind::Unit, id, None);
-                    let formation = reference.units.get(id).map(|data| {
-                        let portraits = (0..data.members.min(3))
-                            .map(|_| view! { <img src=format!("art/units/{id}.webp") alt="" /> })
-                            .collect_view();
-                        let members = format!("{} per squad", data.members);
-                        view! {
-                            <div class="formation" aria-hidden="true">{portraits}</div>
-                            <span>{members}</span>
-                        }
-                    });
-                    let squads_label = if count == 1 {
-                        "1 squad".to_owned()
-                    } else {
-                        format!("{count} squads")
-                    };
-                    view! {
-                        <li class="unit-card">
-                            <strong>{unit.name}</strong>
-                            <span>{squads_label}</span>
-                            {formation}
-                        </li>
-                    }
-                })
-                .collect_view();
-            view! {
-                <div class="army">
-                    <h3>{player.name.clone()}</h3>
-                    {if state.is_none() {
-                        view! { <p>"Round data unavailable."</p> }.into_any()
-                    } else if empty {
-                        view! { <p>"No units deployed."</p> }.into_any()
-                    } else {
-                        view! { <ul class="roster">{units}</ul> }.into_any()
-                    }}
-                </div>
-            }
-        })
-        .collect_view()
-}
-
-fn tech_counters(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoView + use<> {
-    let reports = snapshot
-        .meta
-        .players
-        .iter()
-        .filter_map(|player| {
-            let report =
-                tb_analysis::analyze_round_tech_counters(round, &player.id, PatchData::bundled())?;
-            let heading = format!("{}: tech-aware counters", player.name);
-            let body = if report.threats.is_empty() {
-                view! { <p>"No tech threats detected this round."</p> }.into_any()
-            } else {
-                let tags = report
-                    .threats
-                    .iter()
-                    .map(|tag| view! { <li class="threat-tag" title=tag.summary()>{tag.label()}</li> })
-                    .collect_view();
-                let suppressed = report
-                    .suppressed_units
-                    .iter()
-                    .map(|(_, note)| view! { <p class="suppressed-note">{note.clone()}</p> })
-                    .collect_view();
-                let recs = report
-                    .recommendations
-                    .into_iter()
-                    .map(|rec| {
-                        let name = match rec.suggested_tech {
-                            Some(tech) => format!("{} + {tech}", rec.unit_name),
-                            None => rec.unit_name,
-                        };
-                        let warning = rec
-                            .pivot_warning
-                            .map(|w| view! { <p class="pivot-warning">{w}</p> });
-                        view! {
-                            <li>
-                                <strong>{name}</strong>
-                                <p>{rec.reason}</p>
-                                {warning}
-                            </li>
-                        }
-                    })
-                    .collect_view();
-                view! {
-                    <ul class="threat-tags" aria-label="Opponent threats">{tags}</ul>
-                    {suppressed}
-                    <ul class="counter-recs">{recs}</ul>
-                }
-                    .into_any()
-            };
-            Some(view! {
-                <div class="tech-counter">
-                    <h3>{heading}</h3>
-                    {body}
-                </div>
-            })
-        })
-        .collect::<Vec<_>>();
-    if reports.is_empty() {
-        view! { <p>"Tech-aware counters are only available for 1v1 rounds."</p> }.into_any()
-    } else {
-        reports.into_any()
-    }
-}
-
-#[component]
-fn ReplayRoundStage(
-    snapshot: StoredValue<MatchSnapshot>,
-    selected: RwSignal<usize>,
-    selection: ReadSignal<Option<UnitKey>>,
-    on_select: Callback<(UnitKey, bool)>,
-) -> impl IntoView {
-    let count = snapshot.with_value(|snapshot| snapshot.rounds.len());
-    let last = count.saturating_sub(1);
-    let strip = NodeRef::<leptos::html::Div>::new();
-    let pill_at = move |index: usize| {
-        use leptos::wasm_bindgen::JsCast;
-
-        strip
-            .get()?
-            .query_selector(&format!("button:nth-child({})", index + 1))
-            .ok()?
-            .map(|pill| pill.unchecked_into::<leptos::web_sys::HtmlButtonElement>())
-    };
-    let reveal = move |index| {
-        let (Some(strip), Some(pill)) = (strip.get(), pill_at(index)) else {
-            return;
-        };
-        let left = pill.offset_left();
-        let right = left + pill.offset_width();
-        let start = strip.scroll_left();
-        let width = strip.client_width();
-        if width <= 0 {
-            return;
-        }
-        if left < start {
-            strip.set_scroll_left(left);
-        } else if right > start + width {
-            strip.set_scroll_left(right - width);
-        }
-    };
-    Effect::new(move |_| reveal(selected.get()));
-    strip.on_load(move |element| {
-        use leptos::wasm_bindgen::{JsCast, closure::Closure};
-        use send_wrapper::SendWrapper;
-        use web_sys::ResizeObserver;
-
-        let callback = Closure::<dyn FnMut()>::new(move || reveal(selected.get_untracked()));
-        if let Ok(observer) = ResizeObserver::new(callback.as_ref().unchecked_ref()) {
-            observer.observe(&element);
-            let observation = SendWrapper::new((observer, callback));
-            on_cleanup(move || observation.take().0.disconnect());
-        }
-    });
-    let adjacent = move |index: usize, forward| {
-        if forward {
-            index.saturating_add(1).min(last)
-        } else {
-            index.saturating_sub(1)
-        }
-    };
-    let select = move |index, move_focus| {
-        // Focus the pill before updating selection can disable the current button.
-        if move_focus && let Some(pill) = pill_at(index) {
-            let _ = pill.focus();
-        }
-        selected.set(index);
-    };
-    let step_button = move |forward| {
-        let index = adjacent(selected.get_untracked(), forward);
-        select(index, index == if forward { last } else { 0 });
-    };
-    let stage = NodeRef::<leptos::html::Div>::new();
-    let on_key = move |ev: leptos::ev::KeyboardEvent, pill_index: Option<usize>| {
-        let forward = match ev.key().as_str() {
-            "ArrowLeft" => false,
-            "ArrowRight" => true,
-            _ => return,
-        };
-        ev.prevent_default();
-        if let Some(index) = pill_index {
-            ev.stop_propagation();
-            select(adjacent(index, forward), true);
-            return;
-        }
-        if let Some(stage) = stage.get() {
-            // Board tokens can disappear and navigation buttons can become disabled.
-            let _ = stage.focus();
-        }
-        select(adjacent(selected.get_untracked(), forward), false);
-    };
-    let timeline_label = snapshot.with_value(|snapshot| {
-        snapshot.meta.players.first().map_or_else(
-            || "Rounds".to_owned(),
-            |player| format!("Rounds ({})", player.name),
-        )
-    });
-    let pills = snapshot.with_value(|snapshot| {
-        let player = snapshot.meta.players.first();
-        snapshot
-            .rounds
-            .iter()
-            .enumerate()
-            .map(|(index, round)| {
-                let outcome = round
-                    .outcome
-                    .as_ref()
-                    .and_then(|outcome| outcome.player(&player?.id));
-                let (label, class) = match outcome.and_then(|outcome| outcome.result) {
-                    Some(result) => result_label(Some(result)),
-                    None => ("–", ""),
-                };
-                let hp = snapshot
-                    .is_one_vs_one()
-                    .then(|| {
-                        let outcome = outcome?;
-                        let before = outcome.reactor_hp_before?;
-                        let after = outcome.reactor_hp_after?;
-                        Some(format!("{:+} HP", after.saturating_sub(before)))
-                    })
-                    .flatten();
-                view! {
-                    <button type="button" class="round-pill"
-                        aria-pressed=move || (selected.get() == index).to_string()
-                        on:click=move |_| selected.set(index)
-                        on:keydown=move |ev| on_key(ev, Some(index))
-                    >
-                        <strong>{format!("R{}", round.round_number)}</strong>
-                        <span class=class>{label}</span>
-                        {hp.map(|hp| view! { <span>{hp}</span> })}
-                    </button>
-                }
-            })
-            .collect_view()
-    });
-    let board = {
-        if snapshot.with_value(tb_board::has_standard_board) {
-            view! { <TacticalBoard snapshot round=selected.read_only() selection on_select /> }
-                .into_any()
-        } else {
-            view! { <p class="board-note">"The tactical board is only shown for standard 1v1 maps."</p> }.into_any()
-        }
-    };
-
-    view! {
-        <div class="replay-round-stage" role="group" aria-label="Board and round navigation"
-            tabindex="0" node_ref=stage on:keydown=move |ev| on_key(ev, None)
-        >
-            <nav class="round-timeline" aria-labelledby="round-timeline-label">
-                <span id="round-timeline-label" class="round-timeline-label">{timeline_label}</span>
-                <button type="button" disabled=move || selected.get() == 0 on:click=move |_| step_button(false)>"Previous"</button>
-                <div class="round-pills" node_ref=strip>{pills}</div>
-                <button type="button" disabled=move || selected.get() == last on:click=move |_| step_button(true)>"Next"</button>
-            </nav>
-            <div class="replay-board">{board}</div>
-        </div>
-    }
-}
-
-#[component]
-pub fn MatchSummary(snapshot: MatchSnapshot) -> impl IntoView {
-    view! { <ReplayWorkspace snapshot /> }
-}
+use crate::board::{TacticalBoard, UnitSelection};
+use crate::tactics::TacticsPanel;
+use crate::units::UnitsPanel;
+use crate::viewmodel::{MatchOutcome, MatchSummaryVM, build_round_vms, resolve_own_player_index};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum InspectorTab {
-    Counters,
-    Roster,
-    Findings,
-    Match,
+pub enum RightDrawerMode {
+    Tactics,
+    Units,
 }
 
-impl InspectorTab {
-    const ALL: [Self; 4] = [Self::Counters, Self::Roster, Self::Findings, Self::Match];
-
-    fn labels(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Counters => ("counters", "Counters & Tags"),
-            Self::Roster => ("roster", "Unit / Roster"),
-            Self::Findings => ("findings", "Findings"),
-            Self::Match => ("match", "Match Info"),
-        }
-    }
-}
-
+/// View 2: Match Viewer with Dual-Drawer Ergonomics (Left Quick-Replay-Switcher
+/// default collapsed, Center True-Grid Board + Round Timeline, Right Tactics/Units
+/// Drawer default open).
 #[component]
-fn InspectorPanel(
-    tab: InspectorTab,
-    active: ReadSignal<InspectorTab>,
-    #[prop(optional)] panel_ref: NodeRef<leptos::html::Div>,
-    children: Children,
+pub fn ReplayWorkspace(
+    snapshot: MatchSnapshot,
+    matches: Signal<Vec<MatchSummaryVM>>,
+    active_match_key: Signal<Option<String>>,
+    preferred_player: Signal<String>,
+    default_flipped: Signal<bool>,
+    right_drawer_open: RwSignal<bool>,
+    right_drawer_mode: RwSignal<RightDrawerMode>,
+    inspected_unit_id: RwSignal<Option<String>>,
+    on_open_match: Callback<String>,
 ) -> impl IntoView {
-    let (id, _) = tab.labels();
-    view! {
-        <div class="inspector-panel" node_ref=panel_ref role="tabpanel" id=format!("inspector-{id}-panel")
-            aria-labelledby=format!("inspector-{id}-tab") tabindex="0"
-            hidden=move || active.get() != tab
-        >
-            {children()}
-        </div>
-    }
-}
-
-#[component]
-pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
-    let selected = RwSignal::new(0_usize);
-    let active = RwSignal::new(InspectorTab::Counters);
-    let selection = RwSignal::new(None::<UnitKey>);
-    Effect::watch(
-        move || selected.get(),
-        move |_, _, _| selection.set(None),
-        false,
-    );
-    let roster_panel = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        if selection.with(Option::is_some)
-            && active.get() == InspectorTab::Roster
-            && let Some(panel) = roster_panel.get()
-        {
-            panel.set_scroll_top(0);
-        }
-    });
-    let tab_refs = InspectorTab::ALL.map(|_| NodeRef::<leptos::html::Button>::new());
-    let roster_tab = tab_refs[InspectorTab::Roster as usize];
-    let on_select = Callback::new(move |(key, keyboard): (UnitKey, bool)| {
-        selection.set(Some(key));
-        active.set(InspectorTab::Roster);
-        if keyboard && let Some(button) = roster_tab.get() {
-            let _ = button.focus();
-        }
-    });
-    let tabs = InspectorTab::ALL
-        .into_iter()
-        .enumerate()
-        .map(|(index, tab)| {
-            let (id, label) = tab.labels();
-            view! {
-                <button type="button" role="tab" id=format!("inspector-{id}-tab")
-                    aria-controls=format!("inspector-{id}-panel")
-                    aria-selected=move || (active.get() == tab).to_string()
-                    tabindex=move || if active.get() == tab { "0" } else { "-1" }
-                    node_ref=tab_refs[index]
-                    on:click=move |_| active.set(tab)
-                    on:keydown=move |ev: leptos::ev::KeyboardEvent| {
-                        let count = InspectorTab::ALL.len();
-                        let next = match ev.key().as_str() {
-                            "ArrowLeft" => (index + count - 1) % count,
-                            "ArrowRight" => (index + 1) % count,
-                            "Home" => 0,
-                            "End" => count - 1,
-                            _ => return,
-                        };
-                        ev.prevent_default();
-                        active.set(InspectorTab::ALL[next]);
-                        if let Some(button) = tab_refs[next].get() {
-                            let _ = button.focus();
-                        }
-                    }
-                >{label}</button>
-            }
-        })
-        .collect_view();
-    let meta = &snapshot.meta;
-    let name = |id: &str| {
-        meta.players
-            .iter()
-            .find(|p| p.id == id)
-            .map_or(id, |p| p.name.as_str())
-            .to_owned()
-    };
-    let winners = if meta.result.winner_player_ids.is_empty() {
-        "Not recorded".to_owned()
-    } else {
-        meta.result
-            .winner_player_ids
-            .iter()
-            .map(|id| name(id))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let rows: Vec<_> = snapshot
-        .rounds
-        .iter()
-        .flat_map(|round| {
-            meta.players.iter().filter_map(move |player| {
-                let state = round.players.get(&player.id)?;
-                let outcome = round.outcome.as_ref().and_then(|o| o.player(&player.id));
-                let (label, class) = result_label(outcome.and_then(|o| o.result));
-                let hp = match (
-                    outcome.and_then(|o| o.reactor_hp_before),
-                    outcome.and_then(|o| o.reactor_hp_after),
-                ) {
-                    (Some(before), Some(after)) => format!("{before} → {after}"),
-                    (before, _) => or_dash(before.or(state.reactor_hp)),
-                };
-                Some(view! {
-                    <tr>
-                        <td>{round.round_number}</td>
-                        <td>{player.name.clone()}</td>
-                        <td class=class>{label}</td>
-                        <td>{hp}</td>
-                        <td>{or_dash(outcome.and_then(|o| o.damage_dealt))}</td>
-                        <td>{state.units.len()}</td>
-                        <td>{state.supply_spent}</td>
-                    </tr>
-                })
-            })
-        })
-        .collect();
-    let problems: Vec<_> = meta
-        .problems
-        .iter()
-        .map(|p| view! { <li>{format!("{}: {}", p.code, p.detail)}</li> })
-        .collect();
-    let analysis = tb_analysis::analyze_match(&snapshot, PatchData::bundled());
-    let findings = StoredValue::new(
-        analysis
-            .findings
-            .into_iter()
-            .map(|finding| {
-                let player = meta
-                    .players
-                    .iter()
-                    .find(|player| player.id == finding.player_id)
-                    .map_or_else(|| finding.player_id.clone(), |player| player.name.clone());
-                (finding, player)
-            })
-            .collect::<Vec<_>>(),
-    );
-    let report = snapshot.unknown_id_report();
-    let unknown = (!report.is_empty()).then(|| view! { <pre>{report.to_string()}</pre> });
-
-    let file_name = meta.file_name.clone();
-    let game_version = or_dash(meta.game_version.clone());
-    let map = or_dash(meta.map_id.clone());
-    let round_count = snapshot.rounds.len();
-    let consistency = if meta.problems.is_empty() {
-        "No problems found".to_owned()
-    } else {
-        format!("{} problem(s)", meta.problems.len())
-    };
-    let warnings = meta.warnings.len();
     let snapshot = StoredValue::new(snapshot);
+    let round_count = snapshot.with_value(|s| s.rounds.len());
+    let round_index = RwSignal::new(0usize);
 
-    let unit_detail = move || {
-        let (player_id, instance_id) = selection.get()?;
-        snapshot.with_value(|snapshot| {
-            let player = snapshot
-                .meta
-                .players
-                .iter()
-                .find(|player| player.id == player_id)?;
-            let round = snapshot.rounds.get(selected.get())?;
-            let unit = round
-                .players
-                .get(&player_id)?
-                .units
-                .iter()
-                .find(|unit| unit.instance_id == instance_id)?;
-            Some(detail_card(unit, &player.name))
-        })
+    // Left drawer (Quick-Replay-Switcher) starts collapsed by default.
+    let left_open = RwSignal::new(false);
+    let switcher_query = RwSignal::new(String::new());
+
+    // Board unit selection (player_id, instance_id) + active tech IDs for Unit Inspector.
+    let selected_instance = RwSignal::new(None::<(String, String)>);
+    let active_tech_ids = RwSignal::new(Vec::<String>::new());
+
+    let own_player_idx = Memo::new(move |_| {
+        let pref = preferred_player.get();
+        snapshot.with_value(|s| resolve_own_player_index(s, &pref))
+    });
+
+    let rounds = Memo::new(move |_| {
+        let own_idx = own_player_idx.get();
+        snapshot.with_value(|s| build_round_vms(s, own_idx))
+    });
+
+    let standard_board = snapshot.with_value(has_standard_board);
+    let timeline_strip = NodeRef::<leptos::html::Div>::new();
+
+    Effect::new(move |_| {
+        let _ = round_index.get();
+        if let Some(strip) = timeline_strip.get()
+            && let Ok(Some(selected)) = strip.query_selector("[aria-selected=\"true\"]")
+        {
+            selected.scroll_into_view();
+        }
+    });
+
+    let select_round = move |next: usize| {
+        if next < round_count {
+            round_index.set(next);
+            selected_instance.set(None);
+            active_tech_ids.set(Vec::new());
+        }
     };
-    let round_findings = move || {
-        let number = snapshot
-            .with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|r| r.round_number));
-        findings.with_value(|findings| {
-            let (current, others): (Vec<_>, Vec<_>) = findings.iter().partition(|(f, _)| Some(f.round_number) == number);
-            let list = |items: Vec<&(tb_analysis::RuleFinding, String)>| {
-                items.into_iter().map(|(f, player)| {
-                    view! {
-                        <li>
-                            <strong>{format!("Round {}, {player}: {}", f.round_number, f.title)}</strong>
-                            " "
-                            {f.message.clone()}
-                        </li>
-                    }
-                }).collect_view()
-            };
-            let current = if current.is_empty() {
-                view! { <p>"No rule findings for this round."</p> }.into_any()
-            } else {
-                view! { <ul>{list(current)}</ul> }.into_any()
-            };
-            if number.is_none() && others.is_empty() {
-                return view! { <p>"No rule findings for this match."</p> }.into_any();
+
+    let on_board_select = Callback::new(move |(sel, _from_kb): (UnitSelection, bool)| {
+        let (player_id, instance_id, unit_id, techs) = sel;
+        selected_instance.set(Some((player_id, instance_id)));
+        active_tech_ids.set(techs);
+        inspected_unit_id.set(Some(unit_id));
+        right_drawer_mode.set(RightDrawerMode::Units);
+        right_drawer_open.set(true);
+    });
+
+    let on_inspect_unit = Callback::new(move |unit_id: String| {
+        selected_instance.set(None);
+        active_tech_ids.set(Vec::new());
+        inspected_unit_id.set(Some(unit_id));
+        right_drawer_mode.set(RightDrawerMode::Units);
+        right_drawer_open.set(true);
+    });
+
+    // Global ArrowLeft / ArrowRight keyboard navigation for Round Timeline.
+    let key_handle = window_event_listener(leptos::ev::keydown, move |ev: KeyboardEvent| {
+        if round_count == 0 {
+            return;
+        }
+        // Do not hijack arrows when a modal dialog is open.
+        if let Some(doc) = leptos::web_sys::window().and_then(|w| w.document())
+            && doc
+                .query_selector("[role=\"dialog\"]")
+                .ok()
+                .flatten()
+                .is_some()
+        {
+            return;
+        }
+        // Do not hijack arrows while typing in an input or select.
+        if let Some(target) = ev.target()
+            && let Some(el) = wasm_bindgen::JsCast::dyn_ref::<web_sys::Element>(&target)
+        {
+            let tag = el.tag_name().to_uppercase();
+            if matches!(tag.as_str(), "INPUT" | "TEXTAREA" | "SELECT") {
+                return;
             }
-            view! {
-                {number.map(|number| view! {
-                    <h2>{format!("Active round · {number}")}</h2>
-                    {current}
-                })}
-                {(!others.is_empty()).then(|| view! {
-                    <h2>"Other rounds"</h2>
-                    <ul>{list(others)}</ul>
-                })}
-            }.into_any()
-        })
-    };
+        }
+        let current = round_index.get_untracked();
+        match ev.key().as_str() {
+            "ArrowLeft" if current > 0 => {
+                ev.prevent_default();
+                select_round(current - 1);
+            }
+            "ArrowRight" if current + 1 < round_count => {
+                ev.prevent_default();
+                select_round(current + 1);
+            }
+            _ => {}
+        }
+    });
+    on_cleanup(move || key_handle.remove());
 
     view! {
-        <div class="replay-workspace">
-            {(round_count > 0).then(|| view! {
-                <ReplayRoundStage snapshot selected selection=selection.read_only() on_select />
-            })}
-            <aside class="replay-analysis" aria-label="Replay inspector">
-                <div class="inspector-tabs" role="tablist" aria-label="Replay inspector">{tabs}</div>
-                <InspectorPanel tab=InspectorTab::Counters active=active.read_only()>
-                    <Show when=move || active.get() == InspectorTab::Counters>
-                        <div class="tech-counters">
-                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| tech_counters(round, snapshot)))}
-                            {(round_count == 0).then(|| view! { <p>"No rounds recorded."</p> })}
-                        </div>
-                    </Show>
-                </InspectorPanel>
-                <InspectorPanel tab=InspectorTab::Roster active=active.read_only() panel_ref=roster_panel>
-                    <Show when=move || active.get() == InspectorTab::Roster>
-                        {move || unit_detail().map(|detail| view! {
-                            <div class="unit-detail-card">
-                                {detail}
-                                <button type="button" on:click=move |_| {
-                                    if let Some(button) = roster_tab.get() {
-                                        let _ = button.focus();
-                                    }
-                                    selection.set(None);
-                                }>"Clear selection"</button>
-                            </div>
-                        })}
-                        <h2>"Deployment roster"</h2>
-                        <div class="armies">
-                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| round_roster(round, snapshot)))}
-                            {(round_count == 0).then(|| view! { <p>"No rounds recorded."</p> })}
-                        </div>
-                    </Show>
-                </InspectorPanel>
-                <InspectorPanel tab=InspectorTab::Findings active=active.read_only()>
-                    <Show when=move || active.get() == InspectorTab::Findings>
-                        {round_findings}
-                    </Show>
-                </InspectorPanel>
-                <InspectorPanel tab=InspectorTab::Match active=active.read_only()>
-                <section aria-labelledby="match-heading">
-                    <h2 id="match-heading">{file_name}</h2>
-                    <dl>
-                        <dt>"Game build"</dt>
-                        <dd>{game_version}</dd>
-                        <dt>"Map"</dt>
-                        <dd>{map}</dd>
-                        <dt>"Rounds"</dt>
-                        <dd>{round_count}</dd>
-                        <dt>"Winner"</dt>
-                        <dd>{winners}</dd>
-                        <dt>"Consistency"</dt>
-                        <dd>{consistency}</dd>
-                        <dt>"Reader warnings"</dt>
-                        <dd>{warnings}</dd>
-                    </dl>
-                    {(!problems.is_empty()).then(|| view! { <ul>{problems}</ul> })}
-                </section>
-                <section aria-labelledby="unknown-heading">
-                    <h2 id="unknown-heading">"IDs missing from the catalog"</h2>
-                    {unknown.map_or_else(|| view! { <p>"None"</p> }.into_any(), IntoAny::into_any)}
-                </section>
-                <section aria-labelledby="rounds-heading">
-                    <h2 id="rounds-heading">"Rounds"</h2>
-                    <div class="table" tabindex="0" role="region" aria-labelledby="rounds-heading">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th scope="col">"Round"</th>
-                                    <th scope="col">"Player"</th>
-                                    <th scope="col">"Fight"</th>
-                                    <th scope="col">"Reactor HP"</th>
-                                    <th scope="col">"Damage dealt"</th>
-                                    <th scope="col">"Units"</th>
-                                    <th scope="col">"Supply spent"</th>
-                                </tr>
-                            </thead>
-                            <tbody>{rows}</tbody>
-                        </table>
+        <div
+            class="match-workspace"
+            class:left-open=move || left_open.get()
+            class:right-open=move || right_drawer_open.get()
+        >
+            // Left Drawer: Quick-Replay-Switcher (default collapsed)
+            <aside class="left-drawer" aria-label="Quick Replay Switcher">
+                <button
+                    type="button"
+                    class="drawer-edge-tab drawer-edge-tab--left"
+                    aria-expanded=move || left_open.get().to_string()
+                    title="Toggle Quick Replay Switcher"
+                    on:click=move |_| left_open.update(|v| *v = !*v)
+                >
+                    <span>{move || if left_open.get() { "‹" } else { "›" }}</span>
+                </button>
+                <div class="left-drawer-inner" hidden=move || !left_open.get()>
+                    <div class="drawer-header">
+                        <h2 class="section-heading">"Matches"</h2>
+                        <input
+                            type="search"
+                            class="switcher-search"
+                            placeholder="Filter opponent…"
+                            aria-label="Filter matches by opponent"
+                            prop:value=move || switcher_query.get()
+                            on:input=move |ev| switcher_query.set(event_target_value(&ev))
+                        />
                     </div>
-                </section>
-                </InspectorPanel>
+                    <ul class="switcher-list">
+                        {move || {
+                            let q = switcher_query.with(|s| s.trim().to_lowercase());
+                            let active = active_match_key.get();
+                            matches.with(|list| {
+                                list.iter()
+                                    .filter(|m| q.is_empty() || m.opponent_name.to_lowercase().contains(&q))
+                                    .map(|m| {
+                                        let key = m.key.clone();
+                                        let is_active = active.as_deref() == Some(m.key.as_str());
+                                        let cls = match m.outcome {
+                                            MatchOutcome::Win => "switcher-row is-win",
+                                            MatchOutcome::Loss => "switcher-row is-loss",
+                                            _ => "switcher-row",
+                                        };
+                                        let rounds_txt = m.rounds_count.map_or_else(
+                                            || m.mode_label.clone(),
+                                            |r| format!("{r}R"),
+                                        );
+                                        view! {
+                                            <li>
+                                                <button
+                                                    type="button"
+                                                    class=cls
+                                                    aria-current=is_active.to_string()
+                                                    on:click=move |_| on_open_match.run(key.clone())
+                                                >
+                                                    <span class="switcher-opp">{format!("vs. {}", m.opponent_name)}</span>
+                                                    <span class="switcher-meta mono">
+                                                        {format!("{} · {}", m.played_label, rounds_txt)}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        }
+                                    })
+                                    .collect_view()
+                            })
+                        }}
+                    </ul>
+                </div>
+            </aside>
+
+            // Center Canvas: True-Grid Board + Round Timeline
+            <section class="center-canvas" aria-label="Tactical Board Workspace">
+                <div class="board-stage">
+                    {if round_count == 0 {
+                        view! { <p class="panel-muted">"This replay contains no deployment rounds."</p> }.into_any()
+                    } else if standard_board {
+                        view! {
+                            <TacticalBoard
+                                snapshot=snapshot
+                                round=round_index.read_only()
+                                own_player_idx=own_player_idx.into()
+                                default_flipped=default_flipped
+                                selected_instance=selected_instance.read_only()
+                                on_select=on_board_select
+                            />
+                        }.into_any()
+                    } else {
+                        view! {
+                            <div class="roster-fallback">
+                                <p class="panel-muted">
+                                    "2D board is available for standard 1v1 matches. Deployed roster for this round:"
+                                </p>
+                                {move || {
+                                    let r_idx = round_index.get();
+                                    let catalog = tb_domain::Catalog::bundled();
+                                    snapshot.with_value(|snap| {
+                                        let Some(r) = snap.rounds.get(r_idx) else {
+                                            return view! { <p class="panel-muted">"No round data."</p> }.into_any();
+                                        };
+                                        snap.meta.players.iter().map(|p| {
+                                            let units = r.players.get(&p.id).map(|s| s.units.clone()).unwrap_or_default();
+                                            let name = p.name.clone();
+                                            view! {
+                                                <div class="roster-player">
+                                                    <h3 class="section-heading">{name}</h3>
+                                                    <div class="matchup-chips">
+                                                        {units.into_iter().map(|u| {
+                                                            let uid = u.unit_id.clone();
+                                                            let uname = catalog.lookup(tb_domain::CatalogKind::Unit, &uid, None).name;
+                                                            let jump = uid.clone();
+                                                            view! {
+                                                                <button
+                                                                    type="button"
+                                                                    class="matchup-chip"
+                                                                    on:click=move |_| on_inspect_unit.run(jump.clone())
+                                                                >
+                                                                    <img src=format!("art/units/{uid}.webp") alt="" />
+                                                                    <span>{format!("{uname} L{}", u.level)}</span>
+                                                                </button>
+                                                            }
+                                                        }).collect_view()}
+                                                    </div>
+                                                </div>
+                                            }
+                                        }).collect_view().into_any()
+                                    })
+                                }}
+                            </div>
+                        }.into_any()
+                    }}
+                </div>
+
+                // Compact Round Timeline (with architectural hook for P2 Playback)
+                {(round_count > 0).then(|| view! {
+                    <nav class="round-timeline" aria-label="Round Timeline">
+                        <button
+                            type="button"
+                            class="timeline-nav-btn"
+                            disabled=move || round_index.get() == 0
+                            on:click=move |_| select_round(round_index.get_untracked().saturating_sub(1))
+                        >"← Prev"</button>
+
+                        <div class="timeline-strip" node_ref=timeline_strip role="tablist" aria-label="Rounds">
+                            {move || rounds.get().into_iter().map(|r| {
+                                let idx = r.index;
+                                let outcome_cls = match r.outcome {
+                                    MatchOutcome::Win => "round-pill is-win",
+                                    MatchOutcome::Loss => "round-pill is-loss",
+                                    MatchOutcome::Draw => "round-pill is-draw",
+                                    MatchOutcome::Unknown => "round-pill",
+                                };
+                                view! {
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        class=outcome_cls
+                                        aria-selected=move || (round_index.get() == idx).to_string()
+                                        aria-label=r.aria_label
+                                        on:click=move |_| select_round(idx)
+                                    >
+                                        <span class="pill-round mono">{format!("R{}", r.round_number)}</span>
+                                        <span class="pill-delta mono">{r.delta_label}</span>
+                                    </button>
+                                }
+                            }).collect_view()}
+                        </div>
+
+                        <button
+                            type="button"
+                            class="timeline-nav-btn"
+                            disabled=move || round_index.get() + 1 >= round_count
+                            on:click=move |_| select_round(round_index.get_untracked() + 1)
+                        >"Next →"</button>
+                    </nav>
+                })}
+            </section>
+
+            // Right Drawer: 2-Mode Panel (Tactics | Units), default open
+            <aside class="right-drawer" aria-label="Tactics and Unit Inspector">
+                <button
+                    type="button"
+                    class="drawer-edge-tab drawer-edge-tab--right"
+                    aria-expanded=move || right_drawer_open.get().to_string()
+                    title="Toggle Tactics & Units Drawer"
+                    on:click=move |_| right_drawer_open.update(|v| *v = !*v)
+                >
+                    <span>{move || if right_drawer_open.get() { "›" } else { "‹" }}</span>
+                </button>
+                <div class="right-drawer-inner" hidden=move || !right_drawer_open.get()>
+                    <div class="drawer-mode-tabs" role="tablist" aria-label="Inspector Mode">
+                        <button
+                            type="button"
+                            role="tab"
+                            class="mode-tab"
+                            aria-selected=move || (right_drawer_mode.get() == RightDrawerMode::Tactics).to_string()
+                            on:click=move |_| right_drawer_mode.set(RightDrawerMode::Tactics)
+                        >"Tactics"</button>
+                        <button
+                            type="button"
+                            role="tab"
+                            class="mode-tab"
+                            aria-selected=move || (right_drawer_mode.get() == RightDrawerMode::Units).to_string()
+                            on:click=move |_| right_drawer_mode.set(RightDrawerMode::Units)
+                        >"Units"</button>
+                    </div>
+                    <div class="drawer-scroll">
+                        {move || match right_drawer_mode.get() {
+                            RightDrawerMode::Tactics => view! {
+                                <TacticsPanel
+                                    snapshot=snapshot
+                                    round_index=round_index.read_only()
+                                    own_player_idx=own_player_idx.into()
+                                    on_inspect_unit=on_inspect_unit
+                                />
+                            }.into_any(),
+                            RightDrawerMode::Units => view! {
+                                <UnitsPanel
+                                    selected_unit_id=inspected_unit_id
+                                    active_tech_ids=active_tech_ids.read_only().into()
+                                />
+                            }.into_any(),
+                        }}
+                    </div>
+                </div>
             </aside>
         </div>
     }
