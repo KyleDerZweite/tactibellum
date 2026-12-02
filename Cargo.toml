@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "crates/core/analysis", "crates/ui", "apps/web", "crates/tools", "crates/ingest"]
+members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "crates/core/analysis", "crates/ui", "apps/web", "crates/tools", "crates/ingest", "apps/desktop"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ tb-grbr = { path = "crates/core/grbr" }
 tb-board = { path = "crates/core/board" }
 tb-analysis = { path = "crates/core/analysis" }
 tb-ui = { path = "crates/ui" }
+tb-ingest = { path = "crates/ingest" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

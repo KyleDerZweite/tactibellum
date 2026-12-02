@@ -1,0 +1,90 @@
+//! Access to the Tauri desktop shell through the global `window.__TAURI__`
+//! object. The web build has no Tauri dependency; in a plain browser
+//! [`is_tauri`] is false and nothing here is called.
+
+use js_sys::{Function, JSON, Promise, Reflect};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+
+pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
+pub const EVENT_PLAYER_LOG_LINES: &str = "ingest://player-log-lines";
+pub const EVENT_ERROR: &str = "ingest://error";
+
+fn tauri_global() -> Option<JsValue> {
+    let window = web_sys::window()?;
+    Reflect::get(&window, &JsValue::from_str("__TAURI__"))
+        .ok()
+        .filter(|value| value.is_object())
+}
+
+fn tauri_function(module: &str, name: &str) -> Result<Function, String> {
+    let global = tauri_global().ok_or("The desktop shell is not available.")?;
+    Reflect::get(&global, &JsValue::from_str(module))
+        .and_then(|module| Reflect::get(&module, &JsValue::from_str(name)))
+        .ok()
+        .and_then(|value| value.dyn_into::<Function>().ok())
+        .ok_or_else(|| format!("window.__TAURI__.{module}.{name} is missing."))
+}
+
+/// Whether the page runs inside the Tauri desktop shell.
+pub fn is_tauri() -> bool {
+    tauri_global().is_some()
+}
+
+fn to_js<A: Serialize>(value: &A) -> Result<JsValue, String> {
+    let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
+    JSON::parse(&json).map_err(|_| "The command arguments could not be encoded.".to_owned())
+}
+
+fn from_js<T: DeserializeOwned>(value: &JsValue) -> Result<T, String> {
+    let json: String = JSON::stringify(value)
+        .map_err(|_| "The desktop shell returned an unreadable value.".to_owned())?
+        .into();
+    serde_json::from_str(&json).map_err(|e| e.to_string())
+}
+
+fn error_text(value: &JsValue) -> String {
+    value
+        .as_string()
+        .or_else(|| JSON::stringify(value).ok().map(String::from))
+        .unwrap_or_else(|| "The desktop command failed.".to_owned())
+}
+
+/// Call a Tauri command. Argument names are camelCase, as Tauri expects.
+pub async fn invoke<T: DeserializeOwned, A: Serialize>(cmd: &str, args: &A) -> Result<T, String> {
+    let invoke = tauri_function("core", "invoke")?;
+    let promise = invoke
+        .call2(&JsValue::NULL, &JsValue::from_str(cmd), &to_js(args)?)
+        .map_err(|e| error_text(&e))?;
+    let value = JsFuture::from(Promise::from(promise))
+        .await
+        .map_err(|e| error_text(&e))?;
+    from_js(&value)
+}
+
+/// Call `handler` with the payload of every `event` for the lifetime of the page.
+/// Resolves once Tauri has registered the listener.
+pub async fn listen<T: DeserializeOwned + 'static>(
+    event: &str,
+    handler: impl Fn(T) + 'static,
+) -> Result<(), String> {
+    let listen = tauri_function("event", "listen")?;
+    let callback = Closure::<dyn Fn(JsValue)>::new(move |event: JsValue| {
+        let payload = Reflect::get(&event, &JsValue::from_str("payload")).unwrap_or_default();
+        match from_js(&payload) {
+            Ok(payload) => handler(payload),
+            Err(message) => web_sys::console::warn_1(&JsValue::from_str(&message)),
+        }
+    });
+    let promise = listen
+        .call2(&JsValue::NULL, &JsValue::from_str(event), callback.as_ref())
+        .map_err(|e| error_text(&e))?;
+    JsFuture::from(Promise::from(promise))
+        .await
+        .map_err(|e| error_text(&e))?;
+    // The listener stays registered until the page unloads.
+    callback.forget();
+    Ok(())
+}

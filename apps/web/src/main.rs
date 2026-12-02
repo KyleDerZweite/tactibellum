@@ -1,4 +1,8 @@
 //! Browser build. Replays are read with the shared core in WebAssembly and never leave the page.
+//! Inside the Tauri desktop shell the same page also lists and watches local game replays.
+
+mod desktop;
+mod tauri_bridge;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -9,7 +13,7 @@ use tb_ui::MatchSummary;
 const SAMPLE_NAME: &str = "ranked-2379.grbr";
 const SAMPLE: &[u8] = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
 
-type Loaded = Result<MatchSnapshot, String>;
+pub(crate) type Loaded = Result<MatchSnapshot, String>;
 
 fn parse(bytes: &[u8], name: &str) -> Loaded {
     tb_grbr::parse_replay(bytes, name, Some(PatchData::bundled())).map_err(|e| e.to_string())
@@ -47,7 +51,17 @@ fn App() -> impl IntoView {
                 <div class="hero-copy">
                     <p class="brand">"Tactibellum"</p>
                     <h1>"Replay analyzer"</h1>
-                    <p>"Open a Mechabellum replay to inspect each round. The file stays in your browser."</p>
+                    {if tauri_bridge::is_tauri() {
+                        view! {
+                            <p>"Open a Mechabellum replay to inspect each round. Replays stay on this device."</p>
+                        }
+                            .into_any()
+                    } else {
+                        view! {
+                            <p>"Open a Mechabellum replay to inspect each round. The file stays in your browser."</p>
+                        }
+                            .into_any()
+                    }}
                     <div class="controls">
                         <label class="file-control">
                             "Replay file"
@@ -57,6 +71,7 @@ fn App() -> impl IntoView {
                             "Load sample replay"
                         </button>
                     </div>
+                    {tauri_bridge::is_tauri().then(|| view! { <desktop::DesktopIngest set_loaded /> })}
                 </div>
             </header>
             {move || {
