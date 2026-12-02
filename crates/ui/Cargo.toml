@@ -12,6 +12,8 @@ tb-domain.workspace = true
 tb-board.workspace = true
 tb-analysis.workspace = true
 leptos.workspace = true
+send_wrapper = "0.6"
+web-sys = { version = "0.3", features = ["ResizeObserver"] }
 
 [lints]
 workspace = true
