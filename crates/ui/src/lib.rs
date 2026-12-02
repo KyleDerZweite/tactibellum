@@ -81,6 +81,65 @@ fn round_roster(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoVie
         .collect_view()
 }
 
+fn tech_counters(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoView + use<> {
+    snapshot
+        .meta
+        .players
+        .iter()
+        .filter_map(|player| {
+            let report =
+                tb_analysis::analyze_round_tech_counters(round, &player.id, PatchData::bundled())?;
+            let heading = format!("{}: tech-aware counters", player.name);
+            let body = if report.threats.is_empty() {
+                view! { <p>"No tech threats detected this round."</p> }.into_any()
+            } else {
+                let tags = report
+                    .threats
+                    .iter()
+                    .map(|tag| view! { <li class="threat-tag" title=tag.summary()>{tag.label()}</li> })
+                    .collect_view();
+                let suppressed = report
+                    .suppressed_units
+                    .iter()
+                    .map(|(_, note)| view! { <p class="suppressed-note">{note.clone()}</p> })
+                    .collect_view();
+                let recs = report
+                    .recommendations
+                    .into_iter()
+                    .map(|rec| {
+                        let name = match rec.suggested_tech {
+                            Some(tech) => format!("{} + {tech}", rec.unit_name),
+                            None => rec.unit_name,
+                        };
+                        let warning = rec
+                            .pivot_warning
+                            .map(|w| view! { <p class="pivot-warning">{w}</p> });
+                        view! {
+                            <li>
+                                <strong>{name}</strong>
+                                <p>{rec.reason}</p>
+                                {warning}
+                            </li>
+                        }
+                    })
+                    .collect_view();
+                view! {
+                    <ul class="threat-tags" aria-label="Opponent threats">{tags}</ul>
+                    {suppressed}
+                    <ul class="counter-recs">{recs}</ul>
+                }
+                    .into_any()
+            };
+            Some(view! {
+                <div class="tech-counter">
+                    <h3>{heading}</h3>
+                    {body}
+                </div>
+            })
+        })
+        .collect_view()
+}
+
 #[component]
 pub fn ReplayRoster(snapshot: MatchSnapshot) -> impl IntoView {
     let (selected, set_selected) = signal(0_usize);
@@ -92,6 +151,7 @@ pub fn ReplayRoster(snapshot: MatchSnapshot) -> impl IntoView {
             view! { <option value=index.to_string()>{format!("Round {}", round.round_number)}</option> }
         })
         .collect_view();
+    let counter_snapshot = snapshot.clone();
 
     view! {
         <section aria-labelledby="roster-heading">
@@ -116,6 +176,9 @@ pub fn ReplayRoster(snapshot: MatchSnapshot) -> impl IntoView {
             }}
             <div class="armies">
                 {move || snapshot.rounds.get(selected.get()).map(|round| round_roster(round, &snapshot))}
+            </div>
+            <div class="tech-counters">
+                {move || counter_snapshot.rounds.get(selected.get()).map(|round| tech_counters(round, &counter_snapshot))}
             </div>
         </section>
     }
