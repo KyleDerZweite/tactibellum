@@ -6,10 +6,12 @@
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use tb_board::{
-    BOUNDS, FLANK_OPENS_IN_ROUND, NORTH_FLANKS, NORTH_MAIN, Rect, SOUTH_FLANKS, SOUTH_MAIN,
-    TOWER_FOOTPRINT, TOWERS, TowerKind,
+    BOUNDS, FLANK_OPENS_IN_ROUND, NORTH_FLANKS, NORTH_MAIN, Rect, SOUTH_FLANKS, SOUTH_MAIN, Side,
+    TOWER_FOOTPRINT, TOWERS, TowerKind, board_side,
 };
 use tb_domain::{BoardUnit, Catalog, CatalogKind, MatchSnapshot, PatchData};
+
+pub(super) type UnitKey = (String, String);
 
 const TOKEN_SIZE: f64 = 28.0;
 const TOP: f64 = BOUNDS.y + BOUNDS.height;
@@ -48,13 +50,17 @@ fn abbreviation(name: &str) -> String {
 /// A unit on the board with its owner, identified by `(player_id, instance_id)`.
 #[derive(Debug, Clone, PartialEq)]
 struct PlacedUnit {
-    key: (String, String),
+    key: UnitKey,
     player_name: String,
     player_class: &'static str,
     unit: BoardUnit,
 }
 
-fn unit_token(placed: PlacedUnit, selection: RwSignal<Option<(String, String)>>) -> impl IntoView {
+fn unit_token(
+    placed: PlacedUnit,
+    selection: ReadSignal<Option<UnitKey>>,
+    on_select: Callback<(UnitKey, bool)>,
+) -> impl IntoView {
     let PlacedUnit {
         key,
         player_name,
@@ -70,22 +76,15 @@ fn unit_token(placed: PlacedUnit, selection: RwSignal<Option<(String, String)>>)
         let key = key.clone();
         Memo::new(move |_| selection.with(|s| s.as_ref() == Some(&key)))
     };
-    let select = {
-        let key = key.clone();
-        move || selection.set(Some(key.clone()))
-    };
     let on_key = {
-        let select = select.clone();
-        move |ev: KeyboardEvent| match ev.key().as_str() {
-            "Enter" => select(),
-            " " => {
+        let key = key.clone();
+        move |ev: KeyboardEvent| {
+            if matches!(ev.key().as_str(), "Enter" | " ") {
                 ev.prevent_default();
-                select();
+                on_select.run((key.clone(), true));
             }
-            _ => {}
         }
     };
-    let on_click = select.clone();
     let face = if PatchData::bundled().units.contains_key(&unit.unit_id) {
         view! {
             <image
@@ -101,6 +100,13 @@ fn unit_token(placed: PlacedUnit, selection: RwSignal<Option<(String, String)>>)
         view! { <text class="board-unit-abbr" x=cx y=cy + 4.0>{abbreviation(&name)}</text> }
             .into_any()
     };
+    let tech_names = tech_names(&unit);
+    let tech_label = if tech_names.is_empty() {
+        "No techs".to_owned()
+    } else {
+        tech_names.join(", ")
+    };
+    let tooltip = format!("{name} L{} — {tech_label}", unit.level);
     let techs = (!unit.tech_ids.is_empty()).then(|| {
         view! {
             <text class="board-badge" x=left + TOKEN_SIZE + 2.0 y=top + TOKEN_SIZE + 2.0>
@@ -121,9 +127,10 @@ fn unit_token(placed: PlacedUnit, selection: RwSignal<Option<(String, String)>>)
             tabindex="0"
             aria-label=label
             aria-pressed=move || is_selected.get().to_string()
-            on:click=move |_| on_click()
+            on:click=move |_| on_select.run((key.clone(), false))
             on:keydown=on_key
         >
+            {leptos::svg::title().child(tooltip)}
             <rect class="board-unit-back" x=left y=top width=TOKEN_SIZE height=TOKEN_SIZE />
             {face}
             <text class="board-badge" x=left + TOKEN_SIZE + 2.0 y=top + 2.0>
@@ -134,21 +141,23 @@ fn unit_token(placed: PlacedUnit, selection: RwSignal<Option<(String, String)>>)
     }
 }
 
-fn detail_card(placed: &PlacedUnit) -> impl IntoView + use<> {
-    let unit = &placed.unit;
+fn tech_names(unit: &BoardUnit) -> Vec<String> {
     let catalog = Catalog::bundled();
-    let techs = if unit.tech_ids.is_empty() {
-        vec!["None".to_owned()]
-    } else {
-        unit.tech_ids
-            .iter()
-            .map(|id| {
-                catalog
-                    .lookup(CatalogKind::Tech, id, Some(&unit.unit_id))
-                    .name
-            })
-            .collect()
-    };
+    unit.tech_ids
+        .iter()
+        .map(|id| {
+            catalog
+                .lookup(CatalogKind::Tech, id, Some(&unit.unit_id))
+                .name
+        })
+        .collect()
+}
+
+pub(super) fn detail_card(unit: &BoardUnit, player_name: &str) -> impl IntoView + use<> {
+    let mut techs = tech_names(unit);
+    if techs.is_empty() {
+        techs.push("None".to_owned());
+    }
     let roles = PatchData::bundled().unit(&unit.unit_id).map_or_else(
         || vec!["Unknown unit".to_owned()],
         |data| {
@@ -169,7 +178,7 @@ fn detail_card(placed: &PlacedUnit) -> impl IntoView + use<> {
         <h3>{unit_name(unit)}</h3>
         <dl>
             <dt>"Player"</dt>
-            <dd>{placed.player_name.clone()}</dd>
+            <dd>{player_name.to_owned()}</dd>
             <dt>"Level"</dt>
             <dd>{unit.level}</dd>
             <dt>"Position"</dt>
@@ -185,50 +194,78 @@ fn detail_card(placed: &PlacedUnit) -> impl IntoView + use<> {
 }
 
 #[component]
-pub fn TacticalBoard(snapshot: MatchSnapshot, round: ReadSignal<usize>) -> impl IntoView {
-    let selection = RwSignal::new(None::<(String, String)>);
-    let board_ref = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move |_| {
-        round.track();
-        selection.set(None);
+pub fn TacticalBoard(
+    snapshot: StoredValue<MatchSnapshot>,
+    round: ReadSignal<usize>,
+    selection: ReadSignal<Option<UnitKey>>,
+    on_select: Callback<(UnitKey, bool)>,
+) -> impl IntoView {
+    let players = snapshot.with_value(|snapshot| {
+        let players = &snapshot.meta.players;
+        let first_side = players
+            .first()
+            .map_or(Side::South, |player| board_side(snapshot, &player.id));
+        players
+            .iter()
+            .zip([
+                (first_side, "board-side--p1"),
+                (first_side.opposite(), "board-side--p2"),
+            ])
+            .map(|(player, (side, class))| (player.id.clone(), player.name.clone(), side, class))
+            .collect::<Vec<_>>()
     });
-
-    let units = {
-        let snapshot = snapshot.clone();
-        Memo::new(move |_| {
+    let player_bar = |side| {
+        let (id, name, _, class) = players
+            .iter()
+            .find(|(_, _, player_side, _)| *player_side == side)?;
+        let name = name.clone();
+        let id = id.clone();
+        let side_label = match side {
+            Side::North => "North",
+            Side::South => "South",
+        };
+        Some(view! {
+            <div class=format!("board-player {class}")>
+                <span>{side_label}</span>
+                <strong>{name}</strong>
+                {move || snapshot.with_value(|snapshot| {
+                    let state = snapshot.rounds.get(round.get())?.players.get(&id)?;
+                    state.reactor_hp.map(|hp| format!("{hp} reactor HP"))
+                })}
+            </div>
+        })
+    };
+    let north = player_bar(Side::North);
+    let south = player_bar(Side::South);
+    let units = Memo::new(move |_| {
+        snapshot.with_value(|snapshot| {
             let Some(r) = snapshot.rounds.get(round.get()) else {
                 return Vec::new();
             };
-            snapshot
-                .meta
-                .players
+            players
                 .iter()
-                .enumerate()
-                .flat_map(|(index, player)| {
-                    let class = if index == 0 {
-                        "board-unit--p1"
-                    } else {
-                        "board-unit--p2"
-                    };
+                .flat_map(|(id, name, _, class)| {
                     r.players
-                        .get(&player.id)
+                        .get(id)
                         .into_iter()
                         .flat_map(|s| &s.units)
                         .map(move |unit| PlacedUnit {
-                            key: (player.id.clone(), unit.instance_id.clone()),
-                            player_name: player.name.clone(),
+                            key: (id.clone(), unit.instance_id.clone()),
+                            player_name: name.clone(),
                             player_class: class,
                             unit: unit.clone(),
                         })
                 })
                 .collect::<Vec<_>>()
         })
-    };
+    });
     let flanks_closed = Memo::new(move |_| {
-        snapshot
-            .rounds
-            .get(round.get())
-            .is_some_and(|r| r.round_number < FLANK_OPENS_IN_ROUND)
+        snapshot.with_value(|snapshot| {
+            snapshot
+                .rounds
+                .get(round.get())
+                .is_some_and(|r| r.round_number < FLANK_OPENS_IN_ROUND)
+        })
     });
     let flank_class = move || {
         if flanks_closed.get() {
@@ -256,7 +293,7 @@ pub fn TacticalBoard(snapshot: MatchSnapshot, round: ReadSignal<usize>) -> impl 
             };
             view! {
                 <g class="board-tower">
-                    <title>{tower.kind.label()}</title>
+                    {leptos::svg::title().child(tower.kind.label())}
                     <rect x=cx - half y=cy - half width=TOWER_FOOTPRINT height=TOWER_FOOTPRINT />
                     <text x=cx y=cy + 4.0>{mark}</text>
                 </g>
@@ -271,26 +308,8 @@ pub fn TacticalBoard(snapshot: MatchSnapshot, round: ReadSignal<usize>) -> impl 
             .get()
             .into_iter()
             .filter(|p| p.unit.position_known)
-            .map(|p| unit_token(p, selection))
+            .map(|p| unit_token(p, selection, on_select))
             .collect_view()
-    };
-    let detail = move || {
-        let key = selection.get()?;
-        let placed = units.with(|u| u.iter().find(|p| p.key == key).cloned())?;
-        Some(view! {
-            {detail_card(&placed)}
-            <button
-                type="button"
-                on:click=move |_| {
-                    selection.set(None);
-                    if let Some(board) = board_ref.get() {
-                        let _ = board.focus();
-                    }
-                }
-            >
-                "Clear selection"
-            </button>
-        })
     };
     let unpositioned = move || {
         let items = units
@@ -314,33 +333,29 @@ pub fn TacticalBoard(snapshot: MatchSnapshot, round: ReadSignal<usize>) -> impl 
     };
 
     view! {
-        <div class="tactical-board-layout" tabindex="-1" node_ref=board_ref>
-            <div>
-                <svg
-                    class="tactical-board-svg"
-                    viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
-                    role="group"
-                    aria-label="Tactical board"
-                >
-                    <rect class="board-field" x=bx y=by width=bw height=bh />
-                    {zone(SOUTH_MAIN, "board-zone board-zone--main")}
-                    {zone(NORTH_MAIN, "board-zone board-zone--main")}
-                    {flanks}
-                    <line class="board-centre" x1=0 y1=centre x2=BOUNDS.width y2=centre />
-                    {towers}
-                    {tokens}
-                </svg>
-                {unpositioned}
+        <div class="tactical-board-layout">
+            {north}
+            <svg
+                class="tactical-board-svg"
+                viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
+                role="group"
+                aria-label="Tactical board"
+            >
+                <rect class="board-field" x=bx y=by width=bw height=bh />
+                {zone(SOUTH_MAIN, "board-zone board-zone--main")}
+                {zone(NORTH_MAIN, "board-zone board-zone--main")}
+                {flanks}
+                <line class="board-centre" x1=0 y1=centre x2=BOUNDS.width y2=centre />
+                {towers}
+                {tokens}
+            </svg>
+            {south}
+            <div class="board-legend" role="group" aria-label="Board legend">
+                <span>"E · Energy Tower"</span>
+                <span>"R · Research Center"</span>
+                <span>{format!("Dashed zones · Flanks open in round {FLANK_OPENS_IN_ROUND}")}</span>
             </div>
-            <aside class="unit-detail-card" aria-live="polite">
-                {move || {
-                    detail()
-                        .map_or_else(
-                            || view! { <p>"Select a unit to see its details."</p> }.into_any(),
-                            IntoAny::into_any,
-                        )
-                }}
-            </aside>
+            {unpositioned}
         </div>
     }
 }
