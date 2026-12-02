@@ -4,7 +4,7 @@ mod board;
 
 use std::collections::BTreeMap;
 
-use board::TacticalBoard;
+use board::{TacticalBoard, UnitKey, detail_card};
 use leptos::prelude::*;
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{Catalog, CatalogKind, FightResult, MatchSnapshot, PatchData, RoundSnapshot};
@@ -82,7 +82,7 @@ fn round_roster(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoVie
 }
 
 fn tech_counters(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoView + use<> {
-    snapshot
+    let reports = snapshot
         .meta
         .players
         .iter()
@@ -137,13 +137,20 @@ fn tech_counters(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoVi
                 </div>
             })
         })
-        .collect_view()
+        .collect::<Vec<_>>();
+    if reports.is_empty() {
+        view! { <p>"Tech-aware counters are only available for 1v1 rounds."</p> }.into_any()
+    } else {
+        reports.into_any()
+    }
 }
 
 #[component]
 fn ReplayRoundStage(
     snapshot: StoredValue<MatchSnapshot>,
     selected: RwSignal<usize>,
+    selection: ReadSignal<Option<UnitKey>>,
+    on_select: Callback<(UnitKey, bool)>,
 ) -> impl IntoView {
     let count = snapshot.with_value(|snapshot| snapshot.rounds.len());
     let last = count.saturating_sub(1);
@@ -268,13 +275,14 @@ fn ReplayRoundStage(
             })
             .collect_view()
     });
-    let board = snapshot.with_value(|snapshot| {
-        if tb_board::has_standard_board(snapshot) {
-            view! { <TacticalBoard snapshot=snapshot.clone() round=selected.read_only() /> }.into_any()
+    let board = {
+        if snapshot.with_value(tb_board::has_standard_board) {
+            view! { <TacticalBoard snapshot round=selected.read_only() selection on_select /> }
+                .into_any()
         } else {
             view! { <p class="board-note">"The tactical board is only shown for standard 1v1 maps."</p> }.into_any()
         }
-    });
+    };
 
     view! {
         <div class="replay-round-stage" role="group" aria-label="Board and round navigation"
@@ -296,9 +304,104 @@ pub fn MatchSummary(snapshot: MatchSnapshot) -> impl IntoView {
     view! { <ReplayWorkspace snapshot /> }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InspectorTab {
+    Counters,
+    Roster,
+    Findings,
+    Match,
+}
+
+impl InspectorTab {
+    const ALL: [Self; 4] = [Self::Counters, Self::Roster, Self::Findings, Self::Match];
+
+    fn labels(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Counters => ("counters", "Counters & Tags"),
+            Self::Roster => ("roster", "Unit / Roster"),
+            Self::Findings => ("findings", "Findings"),
+            Self::Match => ("match", "Match Info"),
+        }
+    }
+}
+
+#[component]
+fn InspectorPanel(
+    tab: InspectorTab,
+    active: ReadSignal<InspectorTab>,
+    #[prop(optional)] panel_ref: NodeRef<leptos::html::Div>,
+    children: Children,
+) -> impl IntoView {
+    let (id, _) = tab.labels();
+    view! {
+        <div class="inspector-panel" node_ref=panel_ref role="tabpanel" id=format!("inspector-{id}-panel")
+            aria-labelledby=format!("inspector-{id}-tab") tabindex="0"
+            hidden=move || active.get() != tab
+        >
+            {children()}
+        </div>
+    }
+}
+
 #[component]
 pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
     let selected = RwSignal::new(0_usize);
+    let active = RwSignal::new(InspectorTab::Counters);
+    let selection = RwSignal::new(None::<UnitKey>);
+    Effect::watch(
+        move || selected.get(),
+        move |_, _, _| selection.set(None),
+        false,
+    );
+    let roster_panel = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move |_| {
+        if selection.with(Option::is_some)
+            && active.get() == InspectorTab::Roster
+            && let Some(panel) = roster_panel.get()
+        {
+            panel.set_scroll_top(0);
+        }
+    });
+    let tab_refs = InspectorTab::ALL.map(|_| NodeRef::<leptos::html::Button>::new());
+    let roster_tab = tab_refs[InspectorTab::Roster as usize];
+    let on_select = Callback::new(move |(key, keyboard): (UnitKey, bool)| {
+        selection.set(Some(key));
+        active.set(InspectorTab::Roster);
+        if keyboard && let Some(button) = roster_tab.get() {
+            let _ = button.focus();
+        }
+    });
+    let tabs = InspectorTab::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(index, tab)| {
+            let (id, label) = tab.labels();
+            view! {
+                <button type="button" role="tab" id=format!("inspector-{id}-tab")
+                    aria-controls=format!("inspector-{id}-panel")
+                    aria-selected=move || (active.get() == tab).to_string()
+                    tabindex=move || if active.get() == tab { "0" } else { "-1" }
+                    node_ref=tab_refs[index]
+                    on:click=move |_| active.set(tab)
+                    on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                        let count = InspectorTab::ALL.len();
+                        let next = match ev.key().as_str() {
+                            "ArrowLeft" => (index + count - 1) % count,
+                            "ArrowRight" => (index + 1) % count,
+                            "Home" => 0,
+                            "End" => count - 1,
+                            _ => return,
+                        };
+                        ev.prevent_default();
+                        active.set(InspectorTab::ALL[next]);
+                        if let Some(button) = tab_refs[next].get() {
+                            let _ = button.focus();
+                        }
+                    }
+                >{label}</button>
+            }
+        })
+        .collect_view();
     let meta = &snapshot.meta;
     let name = |id: &str| {
         meta.players
@@ -352,21 +455,20 @@ pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
         .map(|p| view! { <li>{format!("{}: {}", p.code, p.detail)}</li> })
         .collect();
     let analysis = tb_analysis::analyze_match(&snapshot, PatchData::bundled());
-    let findings: Vec<_> = analysis
-        .findings
-        .iter()
-        .map(|f| {
-            let player = name(&f.player_id);
-            view! {
-                <li>
-                    <strong>{format!("Round {}, {player}: {}", f.round_number, f.title)}</strong>
-                    " "
-                    {f.message.clone()}
-                </li>
-            }
-        })
-        .collect();
-    let no_findings = findings.is_empty();
+    let findings = StoredValue::new(
+        analysis
+            .findings
+            .into_iter()
+            .map(|finding| {
+                let player = meta
+                    .players
+                    .iter()
+                    .find(|player| player.id == finding.player_id)
+                    .map_or_else(|| finding.player_id.clone(), |player| player.name.clone());
+                (finding, player)
+            })
+            .collect::<Vec<_>>(),
+    );
     let report = snapshot.unknown_id_report();
     let unknown = (!report.is_empty()).then(|| view! { <pre>{report.to_string()}</pre> });
 
@@ -382,10 +484,102 @@ pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
     let warnings = meta.warnings.len();
     let snapshot = StoredValue::new(snapshot);
 
+    let unit_detail = move || {
+        let (player_id, instance_id) = selection.get()?;
+        snapshot.with_value(|snapshot| {
+            let player = snapshot
+                .meta
+                .players
+                .iter()
+                .find(|player| player.id == player_id)?;
+            let round = snapshot.rounds.get(selected.get())?;
+            let unit = round
+                .players
+                .get(&player_id)?
+                .units
+                .iter()
+                .find(|unit| unit.instance_id == instance_id)?;
+            Some(detail_card(unit, &player.name))
+        })
+    };
+    let round_findings = move || {
+        let number = snapshot
+            .with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|r| r.round_number));
+        findings.with_value(|findings| {
+            let (current, others): (Vec<_>, Vec<_>) = findings.iter().partition(|(f, _)| Some(f.round_number) == number);
+            let list = |items: Vec<&(tb_analysis::RuleFinding, String)>| {
+                items.into_iter().map(|(f, player)| {
+                    view! {
+                        <li>
+                            <strong>{format!("Round {}, {player}: {}", f.round_number, f.title)}</strong>
+                            " "
+                            {f.message.clone()}
+                        </li>
+                    }
+                }).collect_view()
+            };
+            let current = if current.is_empty() {
+                view! { <p>"No rule findings for this round."</p> }.into_any()
+            } else {
+                view! { <ul>{list(current)}</ul> }.into_any()
+            };
+            if number.is_none() && others.is_empty() {
+                return view! { <p>"No rule findings for this match."</p> }.into_any();
+            }
+            view! {
+                {number.map(|number| view! {
+                    <h2>{format!("Active round · {number}")}</h2>
+                    {current}
+                })}
+                {(!others.is_empty()).then(|| view! {
+                    <h2>"Other rounds"</h2>
+                    <ul>{list(others)}</ul>
+                })}
+            }.into_any()
+        })
+    };
+
     view! {
         <div class="replay-workspace">
-            {(round_count > 0).then(|| view! { <ReplayRoundStage snapshot selected /> })}
-            <div class="replay-analysis" role="region" aria-label="Replay analysis" tabindex="0">
+            {(round_count > 0).then(|| view! {
+                <ReplayRoundStage snapshot selected selection=selection.read_only() on_select />
+            })}
+            <aside class="replay-analysis" aria-label="Replay inspector">
+                <div class="inspector-tabs" role="tablist" aria-label="Replay inspector">{tabs}</div>
+                <InspectorPanel tab=InspectorTab::Counters active=active.read_only()>
+                    <Show when=move || active.get() == InspectorTab::Counters>
+                        <div class="tech-counters">
+                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| tech_counters(round, snapshot)))}
+                            {(round_count == 0).then(|| view! { <p>"No rounds recorded."</p> })}
+                        </div>
+                    </Show>
+                </InspectorPanel>
+                <InspectorPanel tab=InspectorTab::Roster active=active.read_only() panel_ref=roster_panel>
+                    <Show when=move || active.get() == InspectorTab::Roster>
+                        {move || unit_detail().map(|detail| view! {
+                            <div class="unit-detail-card">
+                                {detail}
+                                <button type="button" on:click=move |_| {
+                                    if let Some(button) = roster_tab.get() {
+                                        let _ = button.focus();
+                                    }
+                                    selection.set(None);
+                                }>"Clear selection"</button>
+                            </div>
+                        })}
+                        <h2>"Deployment roster"</h2>
+                        <div class="armies">
+                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| round_roster(round, snapshot)))}
+                            {(round_count == 0).then(|| view! { <p>"No rounds recorded."</p> })}
+                        </div>
+                    </Show>
+                </InspectorPanel>
+                <InspectorPanel tab=InspectorTab::Findings active=active.read_only()>
+                    <Show when=move || active.get() == InspectorTab::Findings>
+                        {round_findings}
+                    </Show>
+                </InspectorPanel>
+                <InspectorPanel tab=InspectorTab::Match active=active.read_only()>
                 <section aria-labelledby="match-heading">
                     <h2 id="match-heading">{file_name}</h2>
                     <dl>
@@ -404,17 +598,10 @@ pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
                     </dl>
                     {(!problems.is_empty()).then(|| view! { <ul>{problems}</ul> })}
                 </section>
-                {(round_count > 0).then(|| view! {
-                    <section aria-labelledby="roster-heading">
-                        <h2 id="roster-heading">"Deployment roster"</h2>
-                        <div class="armies">
-                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| round_roster(round, snapshot)))}
-                        </div>
-                        <div class="tech-counters">
-                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| tech_counters(round, snapshot)))}
-                        </div>
-                    </section>
-                })}
+                <section aria-labelledby="unknown-heading">
+                    <h2 id="unknown-heading">"IDs missing from the catalog"</h2>
+                    {unknown.map_or_else(|| view! { <p>"None"</p> }.into_any(), IntoAny::into_any)}
+                </section>
                 <section aria-labelledby="rounds-heading">
                     <h2 id="rounds-heading">"Rounds"</h2>
                     <div class="table" tabindex="0" role="region" aria-labelledby="rounds-heading">
@@ -434,19 +621,8 @@ pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
                         </table>
                     </div>
                 </section>
-                <section aria-labelledby="findings-heading">
-                    <h2 id="findings-heading">"Findings"</h2>
-                    {if no_findings {
-                        view! { <p>"No rule findings for this match."</p> }.into_any()
-                    } else {
-                        view! { <ul>{findings}</ul> }.into_any()
-                    }}
-                </section>
-                <section aria-labelledby="unknown-heading">
-                    <h2 id="unknown-heading">"IDs missing from the catalog"</h2>
-                    {unknown.map_or_else(|| view! { <p>"None"</p> }.into_any(), IntoAny::into_any)}
-                </section>
-            </div>
+                </InspectorPanel>
+            </aside>
         </div>
     }
 }

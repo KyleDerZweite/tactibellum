@@ -248,6 +248,7 @@ pub(crate) fn DesktopShell(load: ReplayLoad) -> impl IntoView {
         listeners_pending: RwSignal::new(true),
         generation: RwSignal::new(0),
     };
+    let filter = RwSignal::new(String::new());
     let override_path = RwSignal::new(String::new());
     spawn_local(async move {
         // Rescan stays disabled until this finishes, so this discovery is the
@@ -416,10 +417,19 @@ pub(crate) fn DesktopShell(load: ReplayLoad) -> impl IntoView {
                     </form>
                 </div>
                 <h2 id="library-heading">"Local replays"</h2>
+                <input class="replay-filter" type="search" aria-label="Filter replays by filename"
+                    placeholder="Filter replays…" on:input=move |ev| filter.set(event_target_value(&ev))
+                />
                 {move || {
-                    let replays = panel.replays.get();
+                    let query = filter.with(|query| query.trim().to_lowercase());
+                    let replays: Vec<_> = panel.replays.with(|replays| {
+                        replays.iter().filter(|replay| {
+                            query.is_empty() || replay.file_name.to_lowercase().contains(&query)
+                        }).cloned().collect()
+                    });
                     if replays.is_empty() {
-                        return view! { <p class="ingest-status">"No replays found yet."</p> }.into_any();
+                        let message = if query.is_empty() { "No replays found yet." } else { "No matching replays" };
+                        return view! { <p class="ingest-status" role="status">{message}</p> }.into_any();
                     }
                     view! {
                         <ul class="replay-list">
