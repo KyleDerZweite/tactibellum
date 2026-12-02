@@ -5,8 +5,7 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
-- **Desktop client:** everything in the web client, plus replay and `Player.log` watching, automatic round labeling with a review queue, local SQLite storage, and dataset export for training an outcome model later.
-- **Out of scope for now:** model training, a battle simulator, reinforcement learning, LLM coaching, and anything that modifies the game or its memory. Ingest stays read-only.
+- **Desktop client (Linux-first):** everything in the web client, plus strictly read-only replay and `Player.log` watching (never modifying the game or its memory), automatic Steam/Proton path discovery, live board view, and local SQLite storage.
 
 ## Roadmap
 
@@ -29,8 +28,9 @@ The reader and catalog follow the current game build only (2.1.0.2.2379 as of 20
 | `crates/core/analysis` | `tb-analysis` | Round metrics, rule findings, counters, damage breakpoints, arrival timing, share links | Done |
 | `crates/tools` | `tb-tools` | Native: exports the installed game's data objects and generates the bundled catalog | Done |
 | `crates/core/ml_features` | | Deterministic feature vectors for an outcome model | Later |
-| `crates/ui` | | Shared Leptos interface with `web` and `desktop` features | Phase 2 |
-| `crates/storage`, `crates/ingest` | | Native SQLite storage, export, replay and log watching | Phase 3 |
+| `crates/ui` | `tb-ui` | Shared Leptos interface components for web and desktop | In progress |
+| `crates/ingest` | `tb-ingest` | Native: Linux Steam, Proton and Flatpak path discovery, replay scanning and loading, read-only `Player.log` tailing and file watching | Linux |
+| `crates/storage` | | Native SQLite storage and export | Phase 3 |
 | `crates/ml-inference` | | `OutcomePredictor` trait with a heuristic stand-in | Phase 3 |
 | `apps/web` | `tb-web` | Trunk build and Docker image, replay import, round roster, fight outcomes, rule findings and unknown IDs | Replay viewer |
 | `apps/desktop` | | Tauri v2 client | Phase 3 |
