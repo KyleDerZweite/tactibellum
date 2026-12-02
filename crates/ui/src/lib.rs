@@ -1,7 +1,10 @@
 //! Shared Leptos interface components for Tactibellum web and desktop clients.
 
+mod board;
+
 use std::collections::BTreeMap;
 
+use board::TacticalBoard;
 use leptos::prelude::*;
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{Catalog, CatalogKind, FightResult, MatchSnapshot, PatchData, RoundSnapshot};
@@ -103,6 +106,14 @@ pub fn ReplayRoster(snapshot: MatchSnapshot) -> impl IntoView {
                     }>{rounds}</select>
                 </label>
             </div>
+            {if tb_board::has_standard_board(&snapshot) {
+                view! { <TacticalBoard snapshot=snapshot.clone() round=selected /> }.into_any()
+            } else {
+                view! {
+                    <p class="board-note">"The tactical board is only shown for standard 1v1 maps."</p>
+                }
+                    .into_any()
+            }}
             <div class="armies">
                 {move || snapshot.rounds.get(selected.get()).map(|round| round_roster(round, &snapshot))}
             </div>
