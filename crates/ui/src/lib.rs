@@ -13,7 +13,7 @@ fn result_label(result: Option<FightResult>) -> (&'static str, &'static str) {
     match result {
         Some(FightResult::Win) => ("Win", "win"),
         Some(FightResult::Lose) => ("Loss", "lose"),
-        Some(FightResult::Draw) => ("Draw", ""),
+        Some(FightResult::Draw) => ("Draw", "round-draw"),
         None => ("Unknown", ""),
     }
 }
@@ -141,51 +141,164 @@ fn tech_counters(round: &RoundSnapshot, snapshot: &MatchSnapshot) -> impl IntoVi
 }
 
 #[component]
-pub fn ReplayRoster(snapshot: MatchSnapshot) -> impl IntoView {
-    let (selected, set_selected) = signal(0_usize);
-    let rounds = snapshot
-        .rounds
-        .iter()
-        .enumerate()
-        .map(|(index, round)| {
-            view! { <option value=index.to_string()>{format!("Round {}", round.round_number)}</option> }
-        })
-        .collect_view();
-    let counter_snapshot = snapshot.clone();
+fn ReplayRoundStage(
+    snapshot: StoredValue<MatchSnapshot>,
+    selected: RwSignal<usize>,
+) -> impl IntoView {
+    let count = snapshot.with_value(|snapshot| snapshot.rounds.len());
+    let last = count.saturating_sub(1);
+    let strip = NodeRef::<leptos::html::Div>::new();
+    let pill_at = move |index: usize| {
+        use leptos::wasm_bindgen::JsCast;
+
+        strip
+            .get()?
+            .query_selector(&format!("button:nth-child({})", index + 1))
+            .ok()?
+            .map(|pill| pill.unchecked_into::<leptos::web_sys::HtmlButtonElement>())
+    };
+    let reveal = move |index| {
+        let (Some(strip), Some(pill)) = (strip.get(), pill_at(index)) else {
+            return;
+        };
+        let left = pill.offset_left();
+        let right = left + pill.offset_width();
+        let start = strip.scroll_left();
+        let width = strip.client_width();
+        if width <= 0 {
+            return;
+        }
+        if left < start {
+            strip.set_scroll_left(left);
+        } else if right > start + width {
+            strip.set_scroll_left(right - width);
+        }
+    };
+    Effect::new(move |_| reveal(selected.get()));
+    strip.on_load(move |element| {
+        use leptos::wasm_bindgen::{JsCast, closure::Closure};
+        use send_wrapper::SendWrapper;
+        use web_sys::ResizeObserver;
+
+        let callback = Closure::<dyn FnMut()>::new(move || reveal(selected.get_untracked()));
+        if let Ok(observer) = ResizeObserver::new(callback.as_ref().unchecked_ref()) {
+            observer.observe(&element);
+            let observation = SendWrapper::new((observer, callback));
+            on_cleanup(move || observation.take().0.disconnect());
+        }
+    });
+    let adjacent = move |index: usize, forward| {
+        if forward {
+            index.saturating_add(1).min(last)
+        } else {
+            index.saturating_sub(1)
+        }
+    };
+    let select = move |index, move_focus| {
+        // Focus the pill before updating selection can disable the current button.
+        if move_focus && let Some(pill) = pill_at(index) {
+            let _ = pill.focus();
+        }
+        selected.set(index);
+    };
+    let step_button = move |forward| {
+        let index = adjacent(selected.get_untracked(), forward);
+        select(index, index == if forward { last } else { 0 });
+    };
+    let stage = NodeRef::<leptos::html::Div>::new();
+    let on_key = move |ev: leptos::ev::KeyboardEvent, pill_index: Option<usize>| {
+        let forward = match ev.key().as_str() {
+            "ArrowLeft" => false,
+            "ArrowRight" => true,
+            _ => return,
+        };
+        ev.prevent_default();
+        if let Some(index) = pill_index {
+            ev.stop_propagation();
+            select(adjacent(index, forward), true);
+            return;
+        }
+        if let Some(stage) = stage.get() {
+            // Board tokens can disappear and navigation buttons can become disabled.
+            let _ = stage.focus();
+        }
+        select(adjacent(selected.get_untracked(), forward), false);
+    };
+    let timeline_label = snapshot.with_value(|snapshot| {
+        snapshot.meta.players.first().map_or_else(
+            || "Rounds".to_owned(),
+            |player| format!("Rounds ({})", player.name),
+        )
+    });
+    let pills = snapshot.with_value(|snapshot| {
+        let player = snapshot.meta.players.first();
+        snapshot
+            .rounds
+            .iter()
+            .enumerate()
+            .map(|(index, round)| {
+                let outcome = round
+                    .outcome
+                    .as_ref()
+                    .and_then(|outcome| outcome.player(&player?.id));
+                let (label, class) = match outcome.and_then(|outcome| outcome.result) {
+                    Some(result) => result_label(Some(result)),
+                    None => ("–", ""),
+                };
+                let hp = snapshot
+                    .is_one_vs_one()
+                    .then(|| {
+                        let outcome = outcome?;
+                        let before = outcome.reactor_hp_before?;
+                        let after = outcome.reactor_hp_after?;
+                        Some(format!("{:+} HP", after.saturating_sub(before)))
+                    })
+                    .flatten();
+                view! {
+                    <button type="button" class="round-pill"
+                        aria-pressed=move || (selected.get() == index).to_string()
+                        on:click=move |_| selected.set(index)
+                        on:keydown=move |ev| on_key(ev, Some(index))
+                    >
+                        <strong>{format!("R{}", round.round_number)}</strong>
+                        <span class=class>{label}</span>
+                        {hp.map(|hp| view! { <span>{hp}</span> })}
+                    </button>
+                }
+            })
+            .collect_view()
+    });
+    let board = snapshot.with_value(|snapshot| {
+        if tb_board::has_standard_board(snapshot) {
+            view! { <TacticalBoard snapshot=snapshot.clone() round=selected.read_only() /> }.into_any()
+        } else {
+            view! { <p class="board-note">"The tactical board is only shown for standard 1v1 maps."</p> }.into_any()
+        }
+    });
 
     view! {
-        <section aria-labelledby="roster-heading">
-            <div class="section-header">
-                <h2 id="roster-heading">"Deployment roster"</h2>
-                <label>
-                    "Round "
-                    <select on:change=move |ev| {
-                        if let Ok(index) = event_target_value(&ev).parse() {
-                            set_selected.set(index);
-                        }
-                    }>{rounds}</select>
-                </label>
-            </div>
-            {if tb_board::has_standard_board(&snapshot) {
-                view! { <TacticalBoard snapshot=snapshot.clone() round=selected /> }.into_any()
-            } else {
-                view! {
-                    <p class="board-note">"The tactical board is only shown for standard 1v1 maps."</p>
-                }
-                    .into_any()
-            }}
-            <div class="armies">
-                {move || snapshot.rounds.get(selected.get()).map(|round| round_roster(round, &snapshot))}
-            </div>
-            <div class="tech-counters">
-                {move || counter_snapshot.rounds.get(selected.get()).map(|round| tech_counters(round, &counter_snapshot))}
-            </div>
-        </section>
+        <div class="replay-round-stage" role="group" aria-label="Board and round navigation"
+            tabindex="0" node_ref=stage on:keydown=move |ev| on_key(ev, None)
+        >
+            <nav class="round-timeline" aria-labelledby="round-timeline-label">
+                <span id="round-timeline-label" class="round-timeline-label">{timeline_label}</span>
+                <button type="button" disabled=move || selected.get() == 0 on:click=move |_| step_button(false)>"Previous"</button>
+                <div class="round-pills" node_ref=strip>{pills}</div>
+                <button type="button" disabled=move || selected.get() == last on:click=move |_| step_button(true)>"Next"</button>
+            </nav>
+            <div class="replay-board">{board}</div>
+        </div>
     }
 }
 
 #[component]
 pub fn MatchSummary(snapshot: MatchSnapshot) -> impl IntoView {
+    view! { <ReplayWorkspace snapshot /> }
+}
+
+#[component]
+pub fn ReplayWorkspace(snapshot: MatchSnapshot) -> impl IntoView {
+    let selected = RwSignal::new(0_usize);
     let meta = &snapshot.meta;
     let name = |id: &str| {
         meta.players
@@ -257,56 +370,83 @@ pub fn MatchSummary(snapshot: MatchSnapshot) -> impl IntoView {
     let report = snapshot.unknown_id_report();
     let unknown = (!report.is_empty()).then(|| view! { <pre>{report.to_string()}</pre> });
 
+    let file_name = meta.file_name.clone();
+    let game_version = or_dash(meta.game_version.clone());
+    let map = or_dash(meta.map_id.clone());
+    let round_count = snapshot.rounds.len();
+    let consistency = if meta.problems.is_empty() {
+        "No problems found".to_owned()
+    } else {
+        format!("{} problem(s)", meta.problems.len())
+    };
+    let warnings = meta.warnings.len();
+    let snapshot = StoredValue::new(snapshot);
+
     view! {
-        <section aria-labelledby="match-heading">
-            <h2 id="match-heading">{meta.file_name.clone()}</h2>
-            <dl>
-                <dt>"Game build"</dt>
-                <dd>{or_dash(meta.game_version.clone())}</dd>
-                <dt>"Map"</dt>
-                <dd>{or_dash(meta.map_id.clone())}</dd>
-                <dt>"Rounds"</dt>
-                <dd>{snapshot.rounds.len()}</dd>
-                <dt>"Winner"</dt>
-                <dd>{winners}</dd>
-                <dt>"Consistency"</dt>
-                <dd>{if meta.problems.is_empty() { "No problems found".to_owned() } else { format!("{} problem(s)", meta.problems.len()) }}</dd>
-                <dt>"Reader warnings"</dt>
-                <dd>{meta.warnings.len()}</dd>
-            </dl>
-            {(!problems.is_empty()).then(|| view! { <ul>{problems}</ul> })}
-        </section>
-        {(!snapshot.rounds.is_empty()).then(|| view! { <ReplayRoster snapshot=snapshot /> })}
-        <section aria-labelledby="rounds-heading">
-            <h2 id="rounds-heading">"Rounds"</h2>
-            <div class="table" tabindex="0" role="region" aria-labelledby="rounds-heading">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">"Round"</th>
-                            <th scope="col">"Player"</th>
-                            <th scope="col">"Fight"</th>
-                            <th scope="col">"Reactor HP"</th>
-                            <th scope="col">"Damage dealt"</th>
-                            <th scope="col">"Units"</th>
-                            <th scope="col">"Supply spent"</th>
-                        </tr>
-                    </thead>
-                    <tbody>{rows}</tbody>
-                </table>
+        <div class="replay-workspace">
+            {(round_count > 0).then(|| view! { <ReplayRoundStage snapshot selected /> })}
+            <div class="replay-analysis" role="region" aria-label="Replay analysis" tabindex="0">
+                <section aria-labelledby="match-heading">
+                    <h2 id="match-heading">{file_name}</h2>
+                    <dl>
+                        <dt>"Game build"</dt>
+                        <dd>{game_version}</dd>
+                        <dt>"Map"</dt>
+                        <dd>{map}</dd>
+                        <dt>"Rounds"</dt>
+                        <dd>{round_count}</dd>
+                        <dt>"Winner"</dt>
+                        <dd>{winners}</dd>
+                        <dt>"Consistency"</dt>
+                        <dd>{consistency}</dd>
+                        <dt>"Reader warnings"</dt>
+                        <dd>{warnings}</dd>
+                    </dl>
+                    {(!problems.is_empty()).then(|| view! { <ul>{problems}</ul> })}
+                </section>
+                {(round_count > 0).then(|| view! {
+                    <section aria-labelledby="roster-heading">
+                        <h2 id="roster-heading">"Deployment roster"</h2>
+                        <div class="armies">
+                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| round_roster(round, snapshot)))}
+                        </div>
+                        <div class="tech-counters">
+                            {move || snapshot.with_value(|snapshot| snapshot.rounds.get(selected.get()).map(|round| tech_counters(round, snapshot)))}
+                        </div>
+                    </section>
+                })}
+                <section aria-labelledby="rounds-heading">
+                    <h2 id="rounds-heading">"Rounds"</h2>
+                    <div class="table" tabindex="0" role="region" aria-labelledby="rounds-heading">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">"Round"</th>
+                                    <th scope="col">"Player"</th>
+                                    <th scope="col">"Fight"</th>
+                                    <th scope="col">"Reactor HP"</th>
+                                    <th scope="col">"Damage dealt"</th>
+                                    <th scope="col">"Units"</th>
+                                    <th scope="col">"Supply spent"</th>
+                                </tr>
+                            </thead>
+                            <tbody>{rows}</tbody>
+                        </table>
+                    </div>
+                </section>
+                <section aria-labelledby="findings-heading">
+                    <h2 id="findings-heading">"Findings"</h2>
+                    {if no_findings {
+                        view! { <p>"No rule findings for this match."</p> }.into_any()
+                    } else {
+                        view! { <ul>{findings}</ul> }.into_any()
+                    }}
+                </section>
+                <section aria-labelledby="unknown-heading">
+                    <h2 id="unknown-heading">"IDs missing from the catalog"</h2>
+                    {unknown.map_or_else(|| view! { <p>"None"</p> }.into_any(), IntoAny::into_any)}
+                </section>
             </div>
-        </section>
-        <section aria-labelledby="findings-heading">
-            <h2 id="findings-heading">"Findings"</h2>
-            {if no_findings {
-                view! { <p>"No rule findings for this match."</p> }.into_any()
-            } else {
-                view! { <ul>{findings}</ul> }.into_any()
-            }}
-        </section>
-        <section aria-labelledby="unknown-heading">
-            <h2 id="unknown-heading">"IDs missing from the catalog"</h2>
-            {unknown.map_or_else(|| view! { <p>"None"</p> }.into_any(), IntoAny::into_any)}
-        </section>
+        </div>
     }
 }

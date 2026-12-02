@@ -4679,9 +4679,11 @@ name = "tb-ui"
 version = "0.1.0"
 dependencies = [
  "leptos",
+ "send_wrapper",
  "tb-analysis",
  "tb-board",
  "tb-domain",
+ "web-sys",
 ]
 
 [[package]]
