@@ -180,6 +180,70 @@ section {
   gap: 1.25rem;
 }
 
+.tech-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.tech-counter {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  clip-path: var(--clip-bevel);
+}
+
+.tech-counter h3 {
+  margin-top: 0;
+}
+
+.threat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.threat-tag {
+  padding: 0.15rem 0.6rem;
+  background: var(--color-raised);
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent);
+  font-size: 0.85rem;
+}
+
+.suppressed-note {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.counter-recs {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.counter-recs li {
+  padding: 0.5rem 0.7rem;
+  background: var(--color-raised);
+  border-left: 3px solid var(--color-line);
+}
+
+.counter-recs p {
+  margin: 0.25rem 0 0;
+  color: var(--color-muted);
+}
+
+.counter-recs .pivot-warning {
+  color: var(--color-critical);
+}
+
 .army {
   min-width: 0;
 }

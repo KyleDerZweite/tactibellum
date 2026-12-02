@@ -2,6 +2,7 @@
 //!
 //! - [`analyze_match`]: per-round economy, composition and spatial metrics plus rule findings.
 //! - [`counters`]: rank responses to an enemy army from base stats and roles.
+//! - [`tech_counters`]: tag an opponent's tech threats and rank tech-aware answers.
 //! - [`combat`]: stationary damage breakpoints.
 //! - [`scenario`]: analysis boards, arrival estimates and share links.
 
@@ -13,6 +14,7 @@ pub mod report;
 pub mod rounds;
 pub mod rules;
 pub mod scenario;
+pub mod tech_counters;
 
 use std::collections::BTreeMap;
 
@@ -20,6 +22,10 @@ use tb_board::{board_side, has_standard_board};
 use tb_domain::{MatchSnapshot, PatchData};
 
 pub use report::*;
+pub use tech_counters::{
+    CounterRecommendation, TechCounterReport, TechThreatTag, analyze_opponent_tech,
+    analyze_round_tech_counters,
+};
 
 pub const REPORT_SCHEMA_VERSION: &str = "1.0.0";
 
