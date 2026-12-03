@@ -9,35 +9,35 @@
 :root {
   color-scheme: dark;
 
-  /* Modern Cool Anthracite Surfaces */
-  --bg-base: #101216;
-  --bg-surface: #181C23;
-  --bg-elevated: #222833;
+  /* Modern Dieselpunk Glass Surfaces */
+  --bg-base: #0E1014;
+  --bg-surface: rgba(20, 22, 27, 0.76);
+  --bg-elevated: rgba(31, 35, 44, 0.84);
 
-  /* Subtle Structural Lines */
+  /* Subtle Metallic Lines */
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-accent: rgba(122, 162, 255, 0.45);
+  --border-accent: rgba(212, 155, 84, 0.48);
 
   /* Typography */
-  --text-primary: #EDF1F7;
-  --text-muted: #8E99A8;
-  --text-on-accent: #0D1117;
+  --text-primary: #F0ECE6;
+  --text-muted: #98A0AC;
+  --text-on-accent: #12100E;
 
-  /* Modern Tactical Accents */
-  --accent-brass: #7AA2FF;
-  --accent-brass-hover: #9BB9FF;
-  --accent-ember: #7AA2FF;
+  /* Modern Brushed Brass & Tactical Accents */
+  --accent-brass: #D49B54;
+  --accent-brass-hover: #E6B573;
+  --accent-ember: #E88A3C;
   --accent-oxide: #FF827D;
 
-  /* Semantic Status (Mint / Coral / Slate Blue) */
+  /* Semantic Status (Mint / Coral / Steel Blue) */
   --status-ok: #5DD6AE;
   --status-info: #7AA2FF;
 
-  /* Clean Modern Geometry */
+  /* Clean Modern Geometry + Targeted Dieselpunk Chamfer */
   --radius-sm: 6px;
   --radius-md: 10px;
   --chamfer-sm: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  --metal-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --metal-bevel: inset 0 1px 0 rgba(255, 224, 180, 0.07);
 
   /* Typography Stacks */
   --font-display: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
@@ -63,6 +63,33 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Ambient Dieselpunk backdrop with dark vignette */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(212, 155, 84, 0.08), transparent 60%),
+    linear-gradient(180deg, rgba(14, 16, 20, 0.72), rgba(14, 16, 20, 0.92)),
+    url("art/replay.webp") center / cover no-repeat;
+  opacity: 0.9;
+}
+
+.topbar,
+.kpi-card,
+.match-card,
+.left-drawer,
+.right-drawer,
+.settings-modal,
+.live-card,
+.board-player-bar,
+.analytics-card {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 button,
