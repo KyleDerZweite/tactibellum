@@ -110,6 +110,7 @@ fn snapshot(rounds: Vec<RoundSnapshot>) -> MatchSnapshot {
         id: id.into(),
         name: id.into(),
         team: None,
+        mmr: None,
     };
     MatchSnapshot {
         schema_version: "test".into(),

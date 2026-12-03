@@ -6,6 +6,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
@@ -18,6 +19,7 @@ pub struct PlayerLogTailer {
     offset: u64,
     file_id: Option<(u64, u64)>,
     partial: Vec<u8>,
+    restarted: bool,
 }
 
 impl PlayerLogTailer {
@@ -28,6 +30,7 @@ impl PlayerLogTailer {
             offset: 0,
             file_id: None,
             partial: Vec::new(),
+            restarted: false,
         }
     }
 
@@ -59,6 +62,7 @@ impl PlayerLogTailer {
 
         let rotated = self.file_id.is_some() && self.file_id != current_id;
         if rotated || len < self.offset {
+            self.restarted = true;
             self.offset = 0;
             self.partial.clear();
         }
@@ -97,6 +101,7 @@ pub enum IngestEvent {
     ReplayChanged(PathBuf),
     /// New complete lines in `Player.log`.
     PlayerLogLines(Vec<String>),
+    PlayerLogRestarted,
     Error(String),
 }
 
@@ -108,8 +113,7 @@ pub struct IngestWatcher {
 }
 
 impl IngestWatcher {
-    /// Watch `paths.data_dir` recursively. Existing `Player.log` content is
-    /// sent as the first lines once the log changes.
+    /// Watch `paths.data_dir` recursively. Existing `Player.log` content is sent at startup.
     pub fn start(paths: &MechabellumPaths) -> Result<(Self, Receiver<IngestEvent>), IngestError> {
         let (tx, rx) = channel();
         let data_dir = fs::canonicalize(&paths.data_dir).unwrap_or_else(|_| paths.data_dir.clone());
@@ -119,12 +123,15 @@ impl IngestWatcher {
                 .file_name()
                 .unwrap_or_else(|| std::ffi::OsStr::new("Player.log")),
         );
-        let mut tailer = PlayerLogTailer::new(&player_log);
+        let tailer = Arc::new(Mutex::new(PlayerLogTailer::new(&player_log)));
+        let event_tailer = Arc::clone(&tailer);
         let watched_log = player_log.clone();
+        let event_tx = tx.clone();
         let mut watcher =
             notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
-                handle(result, &watched_log, &mut tailer, &tx);
+                handle(result, &watched_log, &event_tailer, &event_tx);
             })?;
+        let mut initial_reader = tailer.lock().unwrap();
         watcher.watch(&data_dir, RecursiveMode::Recursive)?;
         if let Some(replays) = &paths.replays_dir {
             let replays = fs::canonicalize(replays).unwrap_or_else(|_| replays.clone());
@@ -132,6 +139,7 @@ impl IngestWatcher {
                 watcher.watch(&replays, RecursiveMode::Recursive)?;
             }
         }
+        send_log_lines(&mut initial_reader, &tx);
         Ok((Self { _watcher: watcher }, rx))
     }
 }
@@ -139,7 +147,7 @@ impl IngestWatcher {
 fn handle(
     result: notify::Result<notify::Event>,
     player_log: &Path,
-    tailer: &mut PlayerLogTailer,
+    tailer: &Mutex<PlayerLogTailer>,
     tx: &Sender<IngestEvent>,
 ) {
     let event = match result {
@@ -165,13 +173,21 @@ fn handle(
         }
     }
     if log_changed {
-        let event = match tailer.read_new_lines() {
-            Ok(lines) if lines.is_empty() => return,
-            Ok(lines) => IngestEvent::PlayerLogLines(lines),
-            Err(e) => IngestEvent::Error(e.to_string()),
-        };
-        let _ = tx.send(event);
+        send_log_lines(&mut tailer.lock().unwrap(), tx);
     }
+}
+
+fn send_log_lines(tailer: &mut PlayerLogTailer, tx: &Sender<IngestEvent>) {
+    let result = tailer.read_new_lines();
+    if std::mem::take(&mut tailer.restarted) {
+        let _ = tx.send(IngestEvent::PlayerLogRestarted);
+    }
+    let event = match result {
+        Ok(lines) if lines.is_empty() => return,
+        Ok(lines) => IngestEvent::PlayerLogLines(lines),
+        Err(e) => IngestEvent::Error(e.to_string()),
+    };
+    let _ = tx.send(event);
 }
 
 #[cfg(test)]
@@ -276,6 +292,7 @@ mod tests {
                     saw_replay = true;
                 }
                 IngestEvent::Error(e) => panic!("{e}"),
+                IngestEvent::PlayerLogRestarted => panic!("unexpected log restart"),
             }
             if saw_lines && saw_replay {
                 break;

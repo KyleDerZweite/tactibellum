@@ -1,6 +1,7 @@
 //! Performance across the player's loaded replays.
 
 use leptos::prelude::*;
+use tb_analysis::{SurrogateEval, SurrogateModel};
 use tb_domain::PatchData;
 
 use crate::viewmodel::{MatchSummaryVM, compute_specialist_stats, compute_unit_stats, is_chaff};
@@ -8,6 +9,7 @@ use crate::viewmodel::{MatchSummaryVM, compute_specialist_stats, compute_unit_st
 #[component]
 pub fn AnalyticsView(
     matches: Signal<Vec<MatchSummaryVM>>,
+    surrogate: Signal<(SurrogateModel, SurrogateEval)>,
     on_inspect_unit: Callback<String>,
 ) -> impl IntoView {
     let show_chaff = RwSignal::new(true);
@@ -122,9 +124,29 @@ pub fn AnalyticsView(
 
                 <section class="kpi-card analytics-card" aria-labelledby="outcome-model">
                     <h2 class="section-heading" id="outcome-model">"Surrogate Win-Probability Model"</h2>
-                    <p class="panel-muted">
-                        "Planned. Once trained on local replays, the model will estimate win probability by round and show how hypothetical decisions could change it."
-                    </p>
+                    {move || surrogate.with(|(model, eval)| {
+                        let mut weights = model.feature_weights().collect::<Vec<_>>();
+                        weights.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+                        view! {
+                            <p class="mono">{format!("{} matches · {} rounds", eval.n_matches, eval.n_rounds)}</p>
+                            {eval.accuracy.zip(eval.brier_score).map_or_else(
+                                || view! { <p class="panel-muted">"Using baseline weights. Load a decided 1v1 replay to train locally."</p> }.into_any(),
+                                |(accuracy, brier)| view! {
+                                    <p class="mono">{format!("Training accuracy {:.1}% · Brier {:.3}", accuracy * 100.0, brier)}</p>
+                                }.into_any(),
+                            )}
+                            <table aria-label="Top model weights">
+                                <thead>
+                                    <tr><th scope="col">"Feature"</th><th scope="col">"Weight"</th></tr>
+                                </thead>
+                                <tbody>
+                                    {weights.into_iter().take(3).map(|(feature, weight)| view! {
+                                        <tr><th scope="row">{feature}</th><td class="mono">{format!("{weight:+.2}")}</td></tr>
+                                    }).collect_view()}
+                                </tbody>
+                            </table>
+                        }
+                    })}
                 </section>
             </div>
         </div>

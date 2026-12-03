@@ -7,6 +7,7 @@
 //! - [`wiki`]: project-authored unit notes and wiki links.
 
 pub mod catalog;
+pub mod live;
 pub mod privacy;
 pub mod snapshot;
 pub mod unknown;

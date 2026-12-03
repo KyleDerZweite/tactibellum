@@ -193,6 +193,7 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
                     id: p.id.clone(),
                     name: p.name.clone(),
                     team: p.team.clone(),
+                    mmr: None,
                 })
                 .collect(),
             result: outcomes.result,

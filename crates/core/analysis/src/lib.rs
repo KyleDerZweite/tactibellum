@@ -14,6 +14,7 @@ pub mod report;
 pub mod rounds;
 pub mod rules;
 pub mod scenario;
+pub mod surrogate;
 pub mod tech_counters;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ use tb_board::{board_side, has_standard_board};
 use tb_domain::{MatchSnapshot, PatchData};
 
 pub use report::*;
+pub use surrogate::{RoundFeatures, RoundPrediction, SurrogateEval, SurrogateModel};
 pub use tech_counters::{
     CounterAction, CounterRecommendation, TechCounterReport, TechThreatTag, analyze_matchup_tech,
     analyze_opponent_tech, analyze_round_tech_counters,

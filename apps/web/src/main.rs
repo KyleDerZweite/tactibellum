@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use tb_domain::{MatchSnapshot, PatchData};
+use tb_domain::live::{LivePhase, apply_match_ratings};
+use tb_domain::{MatchMode, MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
 use tb_ui::dashboard::DashboardView;
@@ -82,6 +83,16 @@ fn App() -> impl IntoView {
 
     // Loaded snapshots cache (key -> (modified_unix, MatchSnapshot)) + active match
     let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, MatchSnapshot)>::new());
+    let surrogate = Memo::new(move |_| {
+        snapshots.with(|map| {
+            let loaded = map
+                .values()
+                .map(|(_, snapshot)| snapshot)
+                .collect::<Vec<_>>();
+            tb_analysis::SurrogateModel::fit(&loaded)
+        })
+    });
+    let outcome_model = Signal::derive(move || surrogate.with(|(model, _)| model.clone()));
     let active_key = RwSignal::new(None::<String>);
     let load_error = RwSignal::new(None::<String>);
     let load_seq = RwSignal::new(0u64);
@@ -176,7 +187,12 @@ fn App() -> impl IntoView {
     let matches = Memo::new(move |_| {
         let now = now_unix_secs();
         let pref = effective_player.get();
-        let loaded = snapshots.get();
+        let mut loaded = snapshots.get();
+        runtime.ratings.with(|ratings| {
+            for (_, snapshot) in loaded.values_mut() {
+                apply_match_ratings(snapshot, ratings);
+            }
+        });
         let mut out = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
 
@@ -221,7 +237,11 @@ fn App() -> impl IntoView {
 
     let active_snapshot = Memo::new(move |_| {
         let key = active_key.get()?;
-        snapshots.with(|map| map.get(&key).map(|(_, s)| s.clone()))
+        let mut snapshot = snapshots.with(|map| map.get(&key).map(|(_, s)| s.clone()))?;
+        runtime
+            .ratings
+            .with(|ratings| apply_match_ratings(&mut snapshot, ratings));
+        Some(snapshot)
     });
 
     let breadcrumb_opponent = Memo::new(move |_| {
@@ -344,8 +364,16 @@ fn App() -> impl IntoView {
         }
     });
 
-    let live_pulse =
-        Memo::new(move |_| is_desktop && runtime.watching.get() && runtime.log_lines.get() > 0);
+    let live_pulse = Memo::new(move |_| {
+        is_desktop
+            && runtime.watching.get()
+            && runtime.live_session.with(|session| {
+                matches!(
+                    session.phase,
+                    LivePhase::Starting | LivePhase::Deploying | LivePhase::Fighting
+                )
+            })
+    });
     let empty_techs = Signal::derive(Vec::<String>::new);
 
     view! {
@@ -580,6 +608,7 @@ fn App() -> impl IntoView {
                         Some(snap) => view! {
                             <ReplayWorkspace
                                 snapshot=snap
+                                outcome_model=outcome_model
                                 matches=matches.into()
                                 active_match_key=active_key.read_only().into()
                                 preferred_player=effective_player.into()
@@ -602,7 +631,7 @@ fn App() -> impl IntoView {
                         }.into_any(),
                     },
                     ActiveView::Analytics => view! {
-                        <AnalyticsView matches=matches.into() on_inspect_unit=on_inspect_unit_global />
+                        <AnalyticsView matches=matches.into() surrogate=surrogate.into() on_inspect_unit=on_inspect_unit_global />
                     }.into_any(),
                     ActiveView::Armory => view! {
                         <section class="armory-stage" aria-labelledby="armory-heading">
@@ -612,55 +641,61 @@ fn App() -> impl IntoView {
                             </div>
                         </section>
                     }.into_any(),
-                    ActiveView::Live => {
-                        let latest_snap = matches.with(|list| {
-                            list.iter().find_map(|m| {
-                                snapshots.with(|s| s.get(&m.key).map(|(_, snap)| snap.clone()))
-                            })
-                        });
-                        match latest_snap {
-                            Some(snap) => view! {
-                                <ReplayWorkspace
-                                    snapshot=snap
-                                    matches=matches.into()
-                                    active_match_key=active_key.read_only().into()
-                                    preferred_player=effective_player.into()
-                                    default_flipped=default_flipped.read_only().into()
-                                    right_drawer_open=right_drawer_open
-                                    right_drawer_mode=right_drawer_mode
-                                    inspected_unit_id=inspected_unit_id
-                                    on_open_match=open_match
-                                />
-                            }.into_any(),
-                            None => view! {
-                                <div class="live-stage">
-                                    <div class="live-card">
-                                        <div class="live-card-head">
-                                            <h2 class="section-heading">"Live Workspace"</h2>
-                                            <span class=move || if live_pulse.get() { "live-badge is-active" } else { "live-badge" }>
-                                                {move || if !is_desktop {
-                                                    "DESKTOP ONLY"
-                                                } else if live_pulse.get() {
-                                                    "LIVE SESSION"
-                                                } else if runtime.watching.get() {
-                                                    "STANDBY"
-                                                } else {
-                                                    "PAUSED"
-                                                }}
-                                            </span>
-                                        </div>
-                                        <p class="panel-muted">
-                                            {if is_desktop {
-                                                "Waiting for a Mechabellum match. Start a game or load a replay from the Dashboard to open the live tactical workspace."
-                                            } else {
-                                                "Live session watching requires the Tactibellum Desktop App. Import a replay on the Dashboard to inspect it here."
-                                            }}
-                                        </p>
-                                    </div>
-                                </div>
-                            }.into_any(),
-                        }
-                    }
+                    ActiveView::Live => view! {
+                        <div class="live-stage">
+                            <div class="live-card" role="status">
+                                <h2 class="section-heading">"Live session"</h2>
+                                {move || {
+                                    let session = runtime.live_session.get();
+                                    let status = if !is_desktop {
+                                        "Live monitoring is available in the desktop app."
+                                    } else if !runtime.watching.get() {
+                                        "Monitoring paused"
+                                    } else {
+                                        match session.phase {
+                                            LivePhase::Idle => "Waiting for a match",
+                                            LivePhase::Starting => "Match starting",
+                                            LivePhase::Deploying => "Deployment",
+                                            LivePhase::Fighting => "Combat",
+                                            LivePhase::Finished => "Match finished",
+                                        }
+                                    };
+                                    let details = (is_desktop && runtime.watching.get()).then(|| {
+                                        let round = session.round.map(|round| format!("Round {round}"));
+                                        let opponent = session.opponent.map(|name| format!("vs. {name}"));
+                                        let mode = (session.mode == Some(MatchMode::OneVsOne)).then_some("1v1".to_owned());
+                                        [round, opponent, mode].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+                                    }).filter(|details| !details.is_empty());
+                                    view! {
+                                        <p class="panel-muted">{status}</p>
+                                        {details.map(|details| view! { <p class="mono">{details}</p> })}
+                                    }
+                                }}
+                            </div>
+                            {move || {
+                                let mut snapshot = matches.with(|list| {
+                                    snapshots.with(|map| {
+                                        list.iter().find_map(|m| map.get(&m.key).map(|(_, snap)| snap.clone()))
+                                    })
+                                })?;
+                                runtime.ratings.with(|ratings| apply_match_ratings(&mut snapshot, ratings));
+                                Some(view! {
+                                    <ReplayWorkspace
+                                        snapshot=snapshot
+                                        outcome_model=outcome_model
+                                        matches=matches.into()
+                                        active_match_key=active_key.read_only().into()
+                                        preferred_player=effective_player.into()
+                                        default_flipped=default_flipped.read_only().into()
+                                        right_drawer_open=right_drawer_open
+                                        right_drawer_mode=right_drawer_mode
+                                        inspected_unit_id=inspected_unit_id
+                                        on_open_match=open_match
+                                    />
+                                })
+                            }}
+                        </div>
+                    }.into_any(),
                 }}
 
             </main>
