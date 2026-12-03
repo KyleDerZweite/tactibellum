@@ -1,6 +1,7 @@
 //! Tactical counterplay in the replay drawer.
 
 use leptos::prelude::*;
+use tb_analysis::CounterAction;
 use tb_domain::MatchSnapshot;
 
 use crate::viewmodel::build_tactics_vm;
@@ -83,6 +84,10 @@ pub fn TacticsPanel(
                                 <ul class="counter-cards">
                                     {vm.counters.into_iter().map(|c| {
                                         let id = c.unit_id.clone();
+                                        let (action_label, upgrade) = match c.action {
+                                            CounterAction::Buy => ("BUY", false),
+                                            CounterAction::OnBoardTech => ("UPGRADE", true),
+                                        };
                                         view! {
                                             <li>
                                                 <button
@@ -100,6 +105,9 @@ pub fn TacticsPanel(
                                                             </span>
                                                         })}
                                                         <strong class="counter-unit-name">{c.unit_name}</strong>
+                                                        <span class="counter-action" class:is-upgrade=upgrade>
+                                                            {action_label}
+                                                        </span>
                                                         {c.suggested_tech.map(|tech| view! {
                                                             <span class="tech-pill">{tech}</span>
                                                         })}

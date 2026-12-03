@@ -5,7 +5,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use tb_analysis::{TechCounterReport, TechThreatTag, analyze_match, analyze_opponent_tech};
+use tb_analysis::{
+    CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
+};
 use tb_board::{Side, board_side};
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
@@ -160,6 +162,7 @@ pub struct CounterCardVM {
     pub unit_id: String,
     pub unit_name: String,
     pub suggested_tech: Option<String>,
+    pub action: CounterAction,
     pub reason: String,
     pub has_art: bool,
 }
@@ -1037,14 +1040,16 @@ pub fn build_tactics_vm(
         (own, opp)
     };
 
+    let defender_state = round.players.get(&defender.id)?;
     let attacker_state = round.players.get(&attacker.id)?;
-    let report = analyze_opponent_tech(attacker_state, PatchData::bundled());
+    let patch = PatchData::bundled();
+    let report = analyze_matchup_tech(defender_state, attacker_state, patch);
 
     Some(from_counter_report(
         &defender.name,
         &attacker.name,
         report,
-        PatchData::bundled(),
+        patch,
     ))
 }
 
@@ -1086,6 +1091,7 @@ fn from_counter_report(
                 unit_id: rec.unit_id,
                 unit_name: rec.unit_name,
                 suggested_tech: rec.suggested_tech,
+                action: rec.action,
                 reason: rec.reason,
                 has_art,
             });
@@ -1374,6 +1380,7 @@ mod tests {
                     unit_id: "16".to_owned(),
                     unit_name: format!("Unit {i}"),
                     suggested_tech: None,
+                    action: CounterAction::Buy,
                     tags: vec![TechThreatTag::HiddenAntiAir],
                     reason: "One line.".to_owned(),
                     pivot_warning: Some("Same AA warning".to_owned()),
