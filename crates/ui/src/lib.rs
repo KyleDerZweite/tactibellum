@@ -229,6 +229,7 @@ pub fn ReplayWorkspace(
                                 default_flipped=default_flipped
                                 selected_instance=selected_instance.read_only()
                                 on_select=on_board_select
+                                on_inspect_unit=on_inspect_unit
                             />
                         }.into_any()
                     } else {

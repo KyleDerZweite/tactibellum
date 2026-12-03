@@ -5,13 +5,15 @@
 //! proportional catalog unit footprints without overlap, mini tech badges,
 //! and North/South Commander HP bars.
 
+use std::collections::BTreeMap;
+
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
 use tb_board::{
     BOUNDS, FLANK_OPENS_IN_ROUND, NORTH_FLANKS, NORTH_MAIN, Rect, SOUTH_FLANKS, SOUTH_MAIN, Side,
     TOWER_FOOTPRINT, TOWERS, TowerKind, board_side,
 };
-use tb_domain::MatchSnapshot;
+use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
 
 use crate::icons::{Icon, IconKind};
 use crate::viewmodel::{BoardUnitVM, build_board_units, default_flip_for_own_south};
@@ -171,6 +173,54 @@ fn unit_token(
     }
 }
 
+fn roster_rows(
+    units: &[BoardUnitVM],
+    player_id: &str,
+    on_inspect_unit: Callback<String>,
+) -> impl IntoView + use<> {
+    let mut groups = BTreeMap::new();
+    for unit in units
+        .iter()
+        .filter(|unit| unit.position_known && unit.player_id == player_id)
+    {
+        let (count, level, _) = groups
+            .entry((unit.name.as_str(), unit.unit_id.as_str()))
+            .or_insert((0, 0, unit.has_art));
+        *count += 1;
+        *level = (*level).max(unit.level);
+    }
+
+    let empty = groups.is_empty();
+    let rows = groups
+        .into_iter()
+        .map(|((name, id), (count, level, has_art))| {
+            let id = id.to_owned();
+            let portrait = has_art.then(|| format!("art/units/{id}.webp"));
+            view! {
+                <li>
+                    <button
+                        type="button"
+                        class="board-roster-unit"
+                        on:click=move |_| on_inspect_unit.run(id.clone())
+                    >
+                        <span class="mono">{format!("{count}×")}</span>
+                        <span class="unit-portrait unit-thumb" aria-hidden="true">
+                            {portrait.map(|src| view! { <img src=src alt="" /> })}
+                        </span>
+                        <span class="board-roster-name" title=name.to_owned()>{name.to_owned()}</span>
+                        <span class="mono">{format!("L{level}")}</span>
+                    </button>
+                </li>
+            }
+        })
+        .collect_view();
+
+    view! {
+        {empty.then(|| view! { <p class="board-roster-empty">"No on-board units"</p> })}
+        <ul class="board-roster-list" aria-label="On-board units">{rows}</ul>
+    }
+}
+
 #[component]
 pub fn TacticalBoard(
     snapshot: StoredValue<MatchSnapshot>,
@@ -179,6 +229,7 @@ pub fn TacticalBoard(
     default_flipped: Signal<bool>,
     selected_instance: ReadSignal<Option<(String, String)>>,
     on_select: Callback<(UnitSelection, bool)>,
+    on_inspect_unit: Callback<String>,
 ) -> impl IntoView {
     let manual_flip = RwSignal::new(false);
     let flipped = Memo::new(move |_| {
@@ -214,14 +265,49 @@ pub fn TacticalBoard(
         })
     });
 
-    let render_player_bar = move |target_side: Side| {
+    let units = Memo::new(move |_| {
+        let r_idx = round.get();
+        let own_idx = own_player_idx.get();
+        snapshot.with_value(|snap| build_board_units(snap, r_idx, own_idx))
+    });
+
+    let render_player = move |target_side: Side| {
         move || {
-            let list = players.get();
-            let (id, name, _, is_own) = list
+            let (id, name, _, is_own) = players
+                .get()
                 .into_iter()
                 .find(|(_, _, side, _)| *side == target_side)?;
-            let hp = snapshot
-                .with_value(|snap| snap.rounds.get(round.get())?.players.get(&id)?.reactor_hp);
+            let (hp, tags) = snapshot.with_value(|snap| {
+                let Some(state) = snap
+                    .rounds
+                    .get(round.get())
+                    .and_then(|r| r.players.get(&id))
+                else {
+                    return (None, Vec::new());
+                };
+
+                let specialist = state.specialist_id.as_deref().map(|id| {
+                    let name = Catalog::bundled()
+                        .lookup(CatalogKind::Specialist, id, None)
+                        .name;
+                    ("Specialist", name)
+                });
+                let picks = state
+                    .actions
+                    .iter()
+                    .filter(|action| action.kind == ActionKind::Reinforcement && !action.undone)
+                    .filter_map(|action| action.reference.as_ref())
+                    .filter(|reference| reference.id != "0")
+                    .map(|reference| ("Pick", reference.name.clone()));
+                let spells = state
+                    .active_spells
+                    .iter()
+                    .map(|spell| ("Spell", spell.name.clone()));
+                (
+                    state.reactor_hp,
+                    specialist.into_iter().chain(picks).chain(spells).collect(),
+                )
+            });
             let hp_pct = hp
                 .map(|v| ((v.max(0) as f64 / MAX_COMMANDER_HP) * 100.0).clamp(0.0, 100.0))
                 .unwrap_or(0.0);
@@ -231,13 +317,15 @@ pub fn TacticalBoard(
                 "board-player-bar is-enemy"
             };
             let role_tag = if is_own { "YOU" } else { "OPPONENT" };
+            let roster = units.with(|units| roster_rows(units, &id, on_inspect_unit));
+            let player_name = name.clone();
             Some(view! {
                 <div class=cls>
                     <div class="player-bar-identity">
                         <span class="player-role-tag">{role_tag}</span>
-                        <strong class="player-bar-name">{name}</strong>
+                        <strong class="player-bar-name" title=name>{player_name}</strong>
                     </div>
-                    <div class="player-bar-hp">
+                    <div class="player-bar-hp" aria-label="Commander HP">
                         <div class="hp-track" aria-hidden="true">
                             <div class="hp-fill" style=format!("width: {hp_pct:.1}%")></div>
                         </div>
@@ -249,16 +337,18 @@ pub fn TacticalBoard(
                         <span class="tower-chip">"E"</span>
                         <span class="tower-chip">"R"</span>
                     </div>
+                    <div class="board-roster">
+                        <div class="board-roster-tags">
+                            {tags.into_iter().map(|(kind, name)| view! {
+                                <span class="board-roster-tag">{format!("{kind} · {name}")}</span>
+                            }).collect_view()}
+                        </div>
+                        {roster}
+                    </div>
                 </div>
             })
         }
     };
-
-    let units = Memo::new(move |_| {
-        let r_idx = round.get();
-        let own_idx = own_player_idx.get();
-        snapshot.with_value(|snap| build_board_units(snap, r_idx, own_idx))
-    });
 
     let flanks_closed = Memo::new(move |_| {
         snapshot.with_value(|snap| {
@@ -273,7 +363,7 @@ pub fn TacticalBoard(
     view! {
         <div class="tactical-board-layout">
             <div class="board-top-row">
-                {render_player_bar(Side::North)}
+                {render_player(Side::North)}
                 <button
                     type="button"
                     class="flip-board-btn"
@@ -359,7 +449,7 @@ pub fn TacticalBoard(
                 </svg>
             </div>
 
-            {render_player_bar(Side::South)}
+            <div class="board-bottom-row">{render_player(Side::South)}</div>
         </div>
     }
 }

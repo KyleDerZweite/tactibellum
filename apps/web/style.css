@@ -1214,6 +1214,124 @@ button:disabled {
   }
 }
 
+.board-roster {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .match-workspace:not(.left-open) .tactical-board-layout {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .match-workspace:not(.left-open) .board-svg-wrap {
+    grid-area: 1 / 2 / span 2;
+    justify-content: flex-start;
+  }
+
+  .match-workspace:not(.left-open) .board-top-row {
+    position: relative;
+    grid-area: 1 / 1;
+  }
+
+  .match-workspace:not(.left-open) .board-bottom-row {
+    grid-area: 2 / 1;
+  }
+
+  .match-workspace:not(.left-open) .board-top-row .flip-board-btn {
+    position: absolute;
+    top: 0.45rem;
+    right: 0.55rem;
+  }
+
+  .match-workspace:not(.left-open) .board-player-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100%;
+    padding: 0.5rem 0.65rem;
+    gap: 0.45rem;
+  }
+
+  .match-workspace:not(.left-open) .player-bar-identity {
+    grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    overflow: hidden;
+  }
+
+  .match-workspace:not(.left-open) .board-top-row .player-bar-identity {
+    padding-right: 4.25rem;
+  }
+
+  .match-workspace:not(.left-open) .player-bar-name {
+    max-width: 100%;
+  }
+
+  .match-workspace:not(.left-open) .board-roster {
+    display: block;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    overflow: auto;
+  }
+}
+
+.board-roster-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.board-roster-tag {
+  padding: 0.12rem 0.35rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.board-roster-empty {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.board-roster-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 0;
+}
+
+.board-roster-unit {
+  display: grid;
+  grid-template-columns: 3ch auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.2rem 0.25rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.board-roster-unit:hover,
+.board-roster-unit:focus-visible {
+  background: var(--bg-elevated);
+}
+
+.board-roster-unit:focus-visible {
+  outline-offset: -2px;
+}
+
+.board-roster-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .board-field {
   fill: #141820;
 }
