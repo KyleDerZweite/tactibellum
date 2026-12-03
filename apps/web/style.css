@@ -9,40 +9,42 @@
 }
 
 :root {
-  /* Surfaces (85%) */
-  --bg-base: #161210;
-  --bg-surface: #221C18;
-  --bg-elevated: #2E2722;
+  color-scheme: dark;
 
-  /* Borders (10%) */
-  --border-subtle: #3B312B;
-  --border-accent: #7A4E32;
+  /* Modern Cool Anthracite Surfaces */
+  --bg-base: #101216;
+  --bg-surface: #181C23;
+  --bg-elevated: #222833;
+
+  /* Subtle Structural Lines */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-accent: rgba(122, 162, 255, 0.45);
 
   /* Typography */
-  --text-primary: #EAE3DA;
-  --text-muted: #A3968B;
-  --text-on-accent: #161210;
+  --text-primary: #EDF1F7;
+  --text-muted: #8E99A8;
+  --text-on-accent: #0D1117;
 
-  /* Dieselpunk Accents (5%) */
-  --accent-brass: #C98A4B;
-  --accent-brass-hover: #E0A665;
-  --accent-ember: #E87A24;
-  --accent-oxide: #A83830;
+  /* Modern Tactical Accents */
+  --accent-brass: #7AA2FF;
+  --accent-brass-hover: #9BB9FF;
+  --accent-ember: #7AA2FF;
+  --accent-oxide: #FF827D;
 
-  /* Semantic Status */
-  --status-ok: #638A58;
-  --status-info: #5B7A8C;
+  /* Semantic Status (Mint / Coral / Slate Blue) */
+  --status-ok: #5DD6AE;
+  --status-info: #7AA2FF;
 
-  /* Industrial Geometry */
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --chamfer-sm: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  --chamfer-md: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  --metal-bevel: inset 0 1px 0 rgba(255, 220, 180, 0.06);
+  /* Clean Modern Geometry */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --chamfer-sm: none;
+  --chamfer-md: none;
+  --metal-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 
   /* Typography Stacks */
-  --font-display: 'Chakra Petch', 'Barlow Condensed', 'Space Grotesk', sans-serif;
-  --font-body: 'IBM Plex Sans', 'Inter', system-ui, sans-serif;
+  --font-display: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-body: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
 }
 
@@ -65,17 +67,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Subtle static 2.5% grain on canvas */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.025;
-  background-image: radial-gradient(rgba(234, 227, 218, 0.6) 0.5px, transparent 0.5px);
-  background-size: 4px 4px;
-}
+/* Clean flat canvas (no grain overlay) */
 
 button,
 input,
@@ -620,6 +612,23 @@ button:disabled {
   color: var(--text-primary);
 }
 
+.unit-filter-select {
+  color-scheme: dark;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--bg-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238E99A8' d='M2.5 4.5L6 8l3.5-3.5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  padding-right: 2rem;
+  cursor: pointer;
+}
+
+.unit-filter-select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
 .history-search {
   flex: 1 1 220px;
 }
@@ -1143,44 +1152,46 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .tactical-board-svg {
-  width: 100%;
-  height: 100%;
+  aspect-ratio: 720 / 620;
+  width: auto;
+  height: auto;
+  max-width: 100%;
   max-height: 100%;
+  display: block;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
-  background: #1b1613;
+  background: #141820;
 }
 
 .board-field {
-  fill: #1b1613;
+  fill: #141820;
 }
 
 .board-zone--main {
-  fill: rgba(46, 39, 34, 0.28);
-  stroke: var(--border-subtle);
+  fill: rgba(34, 40, 51, 0.32);
+  stroke: rgba(255, 255, 255, 0.06);
   stroke-width: 1;
 }
 
 .board-zone--flank {
-  fill: rgba(91, 122, 140, 0.08);
-  stroke: var(--status-info);
-  stroke-opacity: 0.45;
+  fill: rgba(122, 162, 255, 0.05);
+  stroke: rgba(122, 162, 255, 0.25);
   stroke-dasharray: 5 4;
   stroke-width: 1;
 }
 
 .board-zone--flank.is-closed {
-  fill: rgba(168, 56, 48, 0.06);
-  stroke: var(--accent-oxide);
-  stroke-opacity: 0.35;
+  fill: rgba(255, 130, 125, 0.04);
+  stroke: rgba(255, 130, 125, 0.2);
 }
 
 .board-centre {
-  stroke: var(--border-accent);
-  stroke-width: 1.5;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1.2;
   stroke-dasharray: 8 6;
 }
 
@@ -1190,17 +1201,17 @@ button:disabled {
   font-size: 7px;
   letter-spacing: 0.06em;
   text-anchor: middle;
-  opacity: 0.7;
+  opacity: 0.55;
 }
 
 .board-tower rect {
   fill: var(--bg-elevated);
-  stroke: var(--border-accent);
-  stroke-width: 1.2;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 1;
 }
 
 .board-tower text {
-  fill: var(--accent-brass);
+  fill: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
@@ -1212,23 +1223,27 @@ button:disabled {
 }
 
 .board-unit-back {
-  fill: var(--bg-surface);
-  stroke: var(--border-subtle);
-  stroke-width: 1.2;
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: none;
 }
 
 .board-unit.is-own .board-unit-back {
-  stroke: var(--accent-brass);
+  fill: rgba(93, 214, 174, 0.14);
 }
 
 .board-unit.is-enemy .board-unit-back {
-  stroke: var(--accent-oxide);
+  fill: rgba(255, 130, 125, 0.14);
+}
+
+.board-unit:hover .board-unit-back {
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 1.2;
 }
 
 .board-unit.is-selected .board-unit-back {
-  stroke: var(--accent-ember);
-  stroke-width: 2.2;
-  fill: var(--bg-elevated);
+  stroke: var(--accent-brass);
+  stroke-width: 2;
+  fill: rgba(122, 162, 255, 0.22);
 }
 
 .board-unit-abbr {
@@ -1438,6 +1453,25 @@ button:disabled {
 
 .threat-chip.is-ember .threat-dot { background: var(--accent-ember); }
 .threat-chip.is-oxide .threat-dot { background: var(--accent-oxide); }
+
+.change-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.52rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.change-chip.is-own {
+  border-left: 2px solid var(--status-ok);
+}
+
+.change-chip.is-enemy {
+  border-left: 2px solid var(--accent-oxide);
+}
 
 .counter-cards {
   list-style: none;

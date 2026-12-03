@@ -32,6 +32,8 @@ pub struct MatchSummaryVM {
     /// All distinct unit IDs deployed across every round (for accurate filtering & KPIs).
     pub all_player_unit_ids: Vec<(String, String)>,
     pub all_opponent_unit_ids: Vec<(String, String)>,
+    pub player_specialist: Option<String>,
+    pub opponent_specialist: Option<String>,
     pub mode_label: String,
 }
 
@@ -260,6 +262,109 @@ pub struct FindingVM {
     pub detail: String,
 }
 
+/// One notable board change in the active round (new unit, upgrade, or tech).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoundChangeVM {
+    pub is_own: bool,
+    pub badge: &'static str,
+    pub label: String,
+}
+
+/// Infer the local player's name by finding the most frequent player across matches.
+/// Returns `None` if fewer than 2 matches are available or there is a tie.
+pub fn infer_local_player_name<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<String> {
+    let mut counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    let mut total_matches = 0usize;
+    for (p1, p2) in pairs {
+        total_matches += 1;
+        for name in [p1, p2] {
+            let trimmed = name.trim();
+            if trimmed.is_empty() || trimmed == "Commander" || trimmed == "Opponent" {
+                continue;
+            }
+            let key = trimmed.to_lowercase();
+            counts
+                .entry(key)
+                .and_modify(|(_, c)| *c += 1)
+                .or_insert_with(|| (trimmed.to_owned(), 1));
+        }
+    }
+    if total_matches < 2 {
+        return None;
+    }
+    let mut ranked: Vec<(String, usize)> = counts.into_values().collect();
+    ranked.sort_by_key(|a| std::cmp::Reverse(a.1));
+    let (top_name, top_count) = ranked.first()?;
+    if *top_count < 2 {
+        return None;
+    }
+    if ranked.get(1).is_some_and(|(_, c)| *c == *top_count) {
+        return None;
+    }
+    Some(top_name.clone())
+}
+
+/// Summarize what changed on the board in `round_index` (new units, upgrades, techs).
+pub fn build_round_changes(
+    snapshot: &MatchSnapshot,
+    round_index: usize,
+    own_player_idx: usize,
+) -> Vec<RoundChangeVM> {
+    let Some(round) = snapshot.rounds.get(round_index) else {
+        return Vec::new();
+    };
+    let catalog = Catalog::bundled();
+    let own_id = snapshot
+        .meta
+        .players
+        .get(own_player_idx)
+        .map(|p| p.id.as_str());
+    let mut out = Vec::new();
+
+    for player in &snapshot.meta.players {
+        let is_own = own_id == Some(player.id.as_str());
+        let Some(state) = round.players.get(&player.id) else {
+            continue;
+        };
+        for unit in &state.units {
+            let uname = catalog.lookup(CatalogKind::Unit, &unit.unit_id, None).name;
+            match unit.status {
+                tb_domain::UnitStatus::New => out.push(RoundChangeVM {
+                    is_own,
+                    badge: "+",
+                    label: format!("{uname} L{}", unit.level),
+                }),
+                tb_domain::UnitStatus::Upgraded => out.push(RoundChangeVM {
+                    is_own,
+                    badge: "↑",
+                    label: format!("{uname} L{}", unit.level),
+                }),
+                tb_domain::UnitStatus::Teched => {
+                    let tech = unit
+                        .tech_ids
+                        .last()
+                        .map(|tid| {
+                            catalog
+                                .lookup(CatalogKind::Tech, tid, Some(&unit.unit_id))
+                                .name
+                        })
+                        .unwrap_or_else(|| "Tech".to_owned());
+                    out.push(RoundChangeVM {
+                        is_own,
+                        badge: "⚡",
+                        label: format!("{uname} · {tech}"),
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    out.truncate(12);
+    out
+}
+
 /// Resolve which player index is the user's own side (prefers configured name, else player 0).
 pub fn resolve_own_player_index(snapshot: &MatchSnapshot, preferred_name: &str) -> usize {
     let needle = preferred_name.trim().to_lowercase();
@@ -356,6 +461,8 @@ impl MatchSummaryVM {
             opponent_core_units: Vec::new(),
             all_player_unit_ids: Vec::new(),
             all_opponent_unit_ids: Vec::new(),
+            player_specialist: None,
+            opponent_specialist: None,
             mode_label: "1v1".to_owned(),
         }
     }
@@ -429,6 +536,20 @@ impl MatchSummaryVM {
         }
         .to_owned();
 
+        let catalog = Catalog::bundled();
+        let specialist_of = |player_id: &str| -> Option<String> {
+            let sid = snapshot
+                .rounds
+                .first()?
+                .players
+                .get(player_id)?
+                .specialist_id
+                .as_deref()?;
+            Some(catalog.lookup(CatalogKind::Specialist, sid, None).name)
+        };
+        let player_specialist = own.and_then(|p| specialist_of(&p.id));
+        let opponent_specialist = opp.and_then(|p| specialist_of(&p.id));
+
         Self {
             key,
             player_name,
@@ -444,6 +565,8 @@ impl MatchSummaryVM {
             opponent_core_units,
             all_player_unit_ids,
             all_opponent_unit_ids,
+            player_specialist,
+            opponent_specialist,
             mode_label,
         }
     }
@@ -1220,6 +1343,17 @@ mod tests {
         let vm = from_counter_report("You", "Enemy", report, PatchData::bundled());
         assert_eq!(vm.counters.len(), 4);
         assert_eq!(vm.pivot_risks, vec!["Same AA warning"]);
+    }
+
+    #[test]
+    fn infers_local_player_from_majority_of_matches() {
+        let pairs = [
+            ("Kyle", "TheGoonGoblin"),
+            ("yagogm100", "Kyle"),
+            ("Kyle", "Stormlight"),
+        ];
+        assert_eq!(infer_local_player_name(pairs), Some("Kyle".to_owned()));
+        assert_eq!(infer_local_player_name([("Kyle", "A")]), None);
     }
 
     #[test]

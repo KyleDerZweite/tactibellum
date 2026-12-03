@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use tb_domain::MatchSnapshot;
 
-use crate::viewmodel::{build_match_context, build_tactics_vm};
+use crate::viewmodel::{build_match_context, build_round_changes, build_tactics_vm};
 
 #[component]
 pub fn TacticsPanel(
@@ -23,6 +23,12 @@ pub fn TacticsPanel(
             let round = snap.rounds.get(r_idx)?;
             build_tactics_vm(snap, round, own_idx, own_weak)
         })
+    });
+
+    let changes = Memo::new(move |_| {
+        let r_idx = round_index.get();
+        let own_idx = own_player_idx.get();
+        snapshot.with_value(|snap| build_round_changes(snap, r_idx, own_idx))
     });
 
     let context = Memo::new(move |_| {
@@ -46,6 +52,27 @@ pub fn TacticsPanel(
                     on:click=move |_| inspect_own.set(true)
                 >"Own Weaknesses"</button>
             </div>
+
+            // This Round: What changed (new units, upgrades, techs)
+            {move || {
+                let items = changes.get();
+                (!items.is_empty()).then(|| view! {
+                    <section class="tactics-section">
+                        <h3 class="section-heading">"This Round"</h3>
+                        <ul class="threat-chips">
+                            {items.into_iter().map(|ch| {
+                                let cls = if ch.is_own { "change-chip is-own" } else { "change-chip is-enemy" };
+                                view! {
+                                    <li class=cls>
+                                        <span class="mono">{ch.badge}</span>
+                                        <span>{ch.label}</span>
+                                    </li>
+                                }
+                            }).collect_view()}
+                        </ul>
+                    </section>
+                })
+            }}
 
             {move || match tactics.get() {
                 None => view! {

@@ -15,7 +15,9 @@ use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::dashboard::DashboardView;
 use tb_ui::units::UnitsPanel;
-use tb_ui::viewmodel::{MatchSummaryVM, resolve_own_player_index};
+use tb_ui::viewmodel::{
+    MatchSummaryVM, infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
+};
 use tb_ui::{ReplayWorkspace, RightDrawerMode};
 
 const DEMO_KEY: &str = "__demo__";
@@ -140,10 +142,41 @@ fn App() -> impl IntoView {
         });
     }
 
+    // Auto-detect local player name from majority of replays when Settings field is blank.
+    let effective_player = Memo::new(move |_| {
+        let manual = preferred_player.get();
+        if !manual.trim().is_empty() {
+            return manual;
+        }
+        let mut owned_pairs: Vec<(String, String)> = Vec::new();
+        if is_desktop {
+            runtime.replays.with(|files| {
+                for f in files {
+                    owned_pairs.push(parse_players_from_filename(&f.file_name));
+                }
+            });
+        }
+        snapshots.with(|map| {
+            for (_, snap) in map.values() {
+                if snap.meta.players.len() >= 2 {
+                    owned_pairs.push((
+                        snap.meta.players[0].name.clone(),
+                        snap.meta.players[1].name.clone(),
+                    ));
+                }
+            }
+        });
+        let refs: Vec<(&str, &str)> = owned_pairs
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        infer_local_player_name(refs).unwrap_or_default()
+    });
+
     // Unified list of MatchSummaryVMs combining desktop replay entries and loaded snapshots.
     let matches = Memo::new(move |_| {
         let now = now_unix_secs();
-        let pref = preferred_player.get();
+        let pref = effective_player.get();
         let loaded = snapshots.get();
         let mut out = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
@@ -194,7 +227,7 @@ fn App() -> impl IntoView {
 
     let breadcrumb_opponent = Memo::new(move |_| {
         let snap = active_snapshot.get()?;
-        let pref = preferred_player.get();
+        let pref = effective_player.get();
         let own_idx = resolve_own_player_index(&snap, &pref);
         let opp = snap
             .meta
@@ -517,7 +550,7 @@ fn App() -> impl IntoView {
                                 snapshot=snap
                                 matches=matches.into()
                                 active_match_key=active_key.read_only().into()
-                                preferred_player=preferred_player.read_only().into()
+                                preferred_player=effective_player.into()
                                 default_flipped=default_flipped.read_only().into()
                                 right_drawer_open=right_drawer_open
                                 right_drawer_mode=right_drawer_mode
@@ -548,7 +581,7 @@ fn App() -> impl IntoView {
                                     snapshot=snap
                                     matches=matches.into()
                                     active_match_key=active_key.read_only().into()
-                                    preferred_player=preferred_player.read_only().into()
+                                    preferred_player=effective_player.into()
                                     default_flipped=default_flipped.read_only().into()
                                     right_drawer_open=right_drawer_open
                                     right_drawer_mode=right_drawer_mode
