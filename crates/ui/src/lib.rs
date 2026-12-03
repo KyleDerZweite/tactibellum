@@ -252,7 +252,9 @@ pub fn ReplayWorkspace(
                                                                     class="matchup-chip"
                                                                     on:click=move |_| on_inspect_unit.run(jump.clone())
                                                                 >
-                                                                    <img src=format!("art/units/{uid}.webp") alt="" />
+                                                                    <span class="unit-portrait">
+                                                                        <img src=format!("art/units/{uid}.webp") alt="" />
+                                                                    </span>
                                                                     <span>{format!("{uname} L{}", u.level)}</span>
                                                                 </button>
                                                             }

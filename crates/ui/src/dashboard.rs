@@ -150,11 +150,12 @@ pub fn DashboardView(
                                                         class="kpi-unit-btn"
                                                         on:click=move |_| on_inspect_unit.run(id.clone())
                                                     >
-                                                        <img
-                                                            class="unit-thumb"
-                                                            src=format!("art/units/{}.webp", u.unit_id)
-                                                            alt=""
-                                                        />
+                                                        <span class="unit-portrait unit-thumb">
+                                                            <img
+                                                                src=format!("art/units/{}.webp", u.unit_id)
+                                                                alt=""
+                                                            />
+                                                        </span>
                                                         <span class="kpi-unit-name">{u.name}</span>
                                                         <span class="kpi-unit-meta mono">{format!("{}% · {wr}", u.pick_rate_pct)}</span>
                                                     </button>
@@ -325,7 +326,9 @@ pub fn DashboardView(
                                                                 let title = format!("{} (L{})", u.name, u.max_level);
                                                                 view! {
                                                                     <span class="comp-chip" title=title>
-                                                                        <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        <span class="unit-portrait">
+                                                                            <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        </span>
                                                                         <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
                                                                     </span>
                                                                 }
@@ -335,7 +338,9 @@ pub fn DashboardView(
                                                                 let title = format!("{} (L{})", u.name, u.max_level);
                                                                 view! {
                                                                     <span class="comp-chip" title=title>
-                                                                        <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        <span class="unit-portrait">
+                                                                            <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        </span>
                                                                         <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
                                                                     </span>
                                                                 }

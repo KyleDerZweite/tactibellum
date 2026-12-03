@@ -91,14 +91,23 @@ fn unit_token(
 
     let face = if vm.has_art {
         view! {
-            <image
-                href=format!("art/units/{}.webp", vm.unit_id)
+            <svg
                 x=icon_x
                 y=icon_y
                 width=icon_size
                 height=icon_size
-                preserveAspectRatio="xMidYMid meet"
-            />
+                viewBox="0 0 100 100"
+                overflow="hidden"
+            >
+                <image
+                    href=format!("art/units/{}.webp", vm.unit_id)
+                    x="-12"
+                    y="-12"
+                    width="124"
+                    height="124"
+                    preserveAspectRatio="xMidYMid slice"
+                />
+            </svg>
         }
         .into_any()
     } else {

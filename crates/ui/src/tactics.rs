@@ -125,11 +125,12 @@ pub fn TacticsPanel(
                                                 >
                                                     <div class="counter-card-head">
                                                         {c.has_art.then(|| view! {
-                                                            <img
-                                                                class="unit-thumb"
-                                                                src=format!("art/units/{}.webp", c.unit_id)
-                                                                alt=""
-                                                            />
+                                                            <span class="unit-portrait unit-thumb">
+                                                                <img
+                                                                    src=format!("art/units/{}.webp", c.unit_id)
+                                                                    alt=""
+                                                                />
+                                                            </span>
                                                         })}
                                                         <strong class="counter-unit-name">{c.unit_name}</strong>
                                                         {c.suggested_tech.map(|tech| view! {

@@ -33,6 +33,33 @@ pub fn is_tauri() -> bool {
     tauri_global().is_some()
 }
 
+pub async fn minimize_window() -> Result<(), String> {
+    call_window_method("minimize").await
+}
+
+pub async fn toggle_maximize_window() -> Result<(), String> {
+    call_window_method("toggleMaximize").await
+}
+
+pub async fn close_window() -> Result<(), String> {
+    call_window_method("close").await
+}
+
+async fn call_window_method(name: &str) -> Result<(), String> {
+    let get_current_window = tauri_function("window", "getCurrentWindow")?;
+    let window = get_current_window
+        .call0(&JsValue::NULL)
+        .map_err(|e| error_text(&e))?;
+    let method = Reflect::get(&window, &JsValue::from_str(name))
+        .and_then(|value| value.dyn_into::<Function>())
+        .map_err(|e| error_text(&e))?;
+    let promise = method.call0(&window).map_err(|e| error_text(&e))?;
+    JsFuture::from(Promise::from(promise))
+        .await
+        .map_err(|e| error_text(&e))?;
+    Ok(())
+}
+
 fn to_js<A: Serialize>(value: &A) -> Result<JsValue, String> {
     let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
     JSON::parse(&json).map_err(|_| "The command arguments could not be encoded.".to_owned())

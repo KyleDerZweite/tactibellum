@@ -29,6 +29,8 @@ enum ActiveView {
     Dashboard,
     Match,
     Live,
+    Analytics,
+    Armory,
 }
 
 fn parse_bytes(bytes: &[u8], name: &str) -> Result<MatchSnapshot, String> {
@@ -69,7 +71,6 @@ fn App() -> impl IntoView {
     let active_view = RwSignal::new(ActiveView::Dashboard);
     let right_drawer_open = RwSignal::new(true);
     let right_drawer_mode = RwSignal::new(RightDrawerMode::Tactics);
-    let global_units_open = RwSignal::new(false);
     let inspected_unit_id = RwSignal::new(None::<String>);
     let watcher_popover_open = RwSignal::new(false);
     let settings_open = RwSignal::new(false);
@@ -247,7 +248,6 @@ fn App() -> impl IntoView {
         if snapshots.with_untracked(|m| m.contains_key(&key)) {
             active_key.set(Some(key));
             active_view.set(ActiveView::Match);
-            global_units_open.set(false);
             return;
         }
         if !is_desktop {
@@ -271,7 +271,6 @@ fn App() -> impl IntoView {
                     });
                     active_key.set(Some(key));
                     active_view.set(ActiveView::Match);
-                    global_units_open.set(false);
                 }
                 Err(msg) => load_error.set(Some(msg)),
             }
@@ -288,7 +287,6 @@ fn App() -> impl IntoView {
                 });
                 active_key.set(Some(DEMO_KEY.to_owned()));
                 active_view.set(ActiveView::Match);
-                global_units_open.set(false);
             }
             Err(msg) => load_error.set(Some(msg)),
         }
@@ -331,7 +329,6 @@ fn App() -> impl IntoView {
                     });
                     active_key.set(Some(key));
                     active_view.set(ActiveView::Match);
-                    global_units_open.set(false);
                 }
                 Err(msg) => load_error.set(Some(msg)),
             }
@@ -344,7 +341,8 @@ fn App() -> impl IntoView {
             right_drawer_mode.set(RightDrawerMode::Units);
             right_drawer_open.set(true);
         } else {
-            global_units_open.set(true);
+            load_seq.update(|s| *s += 1);
+            active_view.set(ActiveView::Armory);
         }
     });
 
@@ -368,12 +366,15 @@ fn App() -> impl IntoView {
                     <button
                         type="button"
                         class="brand-btn"
+                        aria-label="Tactibellum Dashboard"
                         on:click=move |_| {
                             load_seq.update(|s| *s += 1);
                             active_view.set(ActiveView::Dashboard);
                         }
                     >
-                        <span class="brand-mark" aria-hidden="true">"TB"</span>
+                        <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
+                            <path d="M2 7 7 2h7l-4 4H8L6 8v2l-4 4z M20 15l-5 5H8l4-4h2l2-2v-2l4-4z M11 7l4 4-4 4-4-4z" />
+                        </svg>
                         <span class="brand-name">"TACTIBELLUM"</span>
                     </button>
 
@@ -399,6 +400,22 @@ fn App() -> impl IntoView {
                             <span>"Live"</span>
                             {move || live_pulse.get().then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
                         </button>
+                        {[(ActiveView::Analytics, "Analytics"), (ActiveView::Armory, "Armory")]
+                            .into_iter()
+                            .map(|(target, label)| view! {
+                                <button
+                                    type="button"
+                                    class="nav-tab"
+                                    aria-current=move || (active_view.get() == target).then_some("page")
+                                    on:click=move |_| {
+                                        load_seq.update(|s| *s += 1);
+                                        if target == ActiveView::Armory {
+                                            inspected_unit_id.set(None);
+                                        }
+                                        active_view.set(target);
+                                    }
+                                >{label}</button>
+                            }).collect_view()}
                     </nav>
 
                     {move || (active_view.get() == ActiveView::Match).then(|| {
@@ -412,21 +429,15 @@ fn App() -> impl IntoView {
                     })}
                 </div>
 
-                <div class="topbar-center" aria-hidden="true"></div>
+                <div class="topbar-center" aria-hidden="true" data-tauri-drag-region=is_desktop.then_some("")></div>
 
                 <div class="topbar-right">
-                    <button
-                        type="button"
-                        class="utility-btn"
-                        aria-pressed=move || {
-                            if active_view.get() == ActiveView::Match {
-                                (right_drawer_open.get() && right_drawer_mode.get() == RightDrawerMode::Units).to_string()
-                            } else {
-                                global_units_open.get().to_string()
-                            }
-                        }
-                        on:click=move |_| {
-                            if active_view.get_untracked() == ActiveView::Match {
+                    {move || (active_view.get() == ActiveView::Match).then(|| view! {
+                        <button
+                            type="button"
+                            class="utility-btn"
+                            aria-pressed=move || (right_drawer_open.get() && right_drawer_mode.get() == RightDrawerMode::Units).to_string()
+                            on:click=move |_| {
                                 if right_drawer_open.get_untracked()
                                     && right_drawer_mode.get_untracked() == RightDrawerMode::Units
                                 {
@@ -435,11 +446,9 @@ fn App() -> impl IntoView {
                                     right_drawer_mode.set(RightDrawerMode::Units);
                                     right_drawer_open.set(true);
                                 }
-                            } else {
-                                global_units_open.update(|v| *v = !*v);
                             }
-                        }
-                    >"Units"</button>
+                        >"Units"</button>
+                    })}
 
                     {if is_desktop {
                         view! {
@@ -505,6 +514,31 @@ fn App() -> impl IntoView {
                         aria-expanded=move || settings_open.get().to_string()
                         on:click=move |_| settings_open.update(|v| *v = !*v)
                     >"⚙"</button>
+                    {is_desktop.then(|| view! {
+                        <div class="window-controls" role="group" aria-label="Window controls">
+                            <button type="button" aria-label="Minimize" title="Minimize"
+                                on:click=move |_| spawn_local(async move {
+                                    if let Err(message) = tauri_bridge::minimize_window().await {
+                                        runtime.error.set(Some(message));
+                                    }
+                                })
+                            >"─"</button>
+                            <button type="button" aria-label="Maximize or restore" title="Maximize or restore"
+                                on:click=move |_| spawn_local(async move {
+                                    if let Err(message) = tauri_bridge::toggle_maximize_window().await {
+                                        runtime.error.set(Some(message));
+                                    }
+                                })
+                            >"□"</button>
+                            <button type="button" class="window-close" aria-label="Close window" title="Close window"
+                                on:click=move |_| spawn_local(async move {
+                                    if let Err(message) = tauri_bridge::close_window().await {
+                                        runtime.error.set(Some(message));
+                                    }
+                                })
+                            >"×"</button>
+                        </div>
+                    })}
                 </div>
             </header>
 
@@ -569,6 +603,22 @@ fn App() -> impl IntoView {
                             </div>
                         }.into_any(),
                     },
+                    ActiveView::Analytics => view! {
+                        <section class="live-stage" aria-labelledby="analytics-heading">
+                            <div class="live-card">
+                                <h1 id="analytics-heading" class="section-heading">"Analytics"</h1>
+                                <p class="panel-muted">"Replay analytics are coming in a future update."</p>
+                            </div>
+                        </section>
+                    }.into_any(),
+                    ActiveView::Armory => view! {
+                        <section class="armory-stage" aria-labelledby="armory-heading">
+                            <div class="armory-content">
+                                <h1 id="armory-heading" class="section-heading">"Armory"</h1>
+                                <UnitsPanel selected_unit_id=inspected_unit_id active_tech_ids=empty_techs />
+                            </div>
+                        </section>
+                    }.into_any(),
                     ActiveView::Live => {
                         let latest_snap = matches.with(|list| {
                             list.iter().find_map(|m| {
@@ -620,26 +670,6 @@ fn App() -> impl IntoView {
                     }
                 }}
 
-                // Global Unit Library Drawer (accessible from Dashboard & Live views)
-                {move || (active_view.get() != ActiveView::Match && global_units_open.get()).then(|| view! {
-                    <aside class="global-units-drawer" aria-label="Unit Library">
-                        <div class="global-drawer-head">
-                            <h2 class="section-heading">"Unit Library"</h2>
-                            <button
-                                type="button"
-                                class="icon-btn"
-                                aria-label="Close Unit Library"
-                                on:click=move |_| global_units_open.set(false)
-                            >"×"</button>
-                        </div>
-                        <div class="drawer-scroll">
-                            <UnitsPanel
-                                selected_unit_id=inspected_unit_id
-                                active_tech_ids=empty_techs
-                            />
-                        </div>
-                    </aside>
-                })}
             </main>
 
             // Settings Modal

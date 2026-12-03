@@ -172,16 +172,18 @@ pub enum UnitRoleFilter {
     Frontline,
     Air,
     Giant,
+    Titan,
     LongRange,
 }
 
 impl UnitRoleFilter {
-    pub const ALL: [UnitRoleFilter; 6] = [
+    pub const ALL: [UnitRoleFilter; 7] = [
         Self::All,
         Self::Chaff,
         Self::Frontline,
         Self::Air,
         Self::Giant,
+        Self::Titan,
         Self::LongRange,
     ];
 
@@ -192,6 +194,7 @@ impl UnitRoleFilter {
             Self::Frontline => "Frontline",
             Self::Air => "Air",
             Self::Giant => "Giant",
+            Self::Titan => "Titan",
             Self::LongRange => "Long Range",
         }
     }
@@ -202,7 +205,8 @@ impl UnitRoleFilter {
             Self::Chaff => unit.has_role("chaff") || unit.tier <= 100,
             Self::Frontline => unit.has_role("frontline") || unit.has_role("tank"),
             Self::Air => unit.is_air,
-            Self::Giant => unit.has_role("giant") || unit.tier >= 400,
+            Self::Giant => (unit.has_role("giant") || unit.tier >= 400) && unit.tier < 800,
+            Self::Titan => unit.tier >= 800,
             Self::LongRange => {
                 unit.has_role("long_range")
                     || unit.has_role("sniper")
@@ -1171,10 +1175,12 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
 
     let active_set: BTreeSet<&str> = active_tech_ids.iter().map(String::as_str).collect();
 
-    let class_label = if unit.is_air {
-        "Air"
-    } else if unit.has_role("giant") || unit.tier >= 400 {
+    let class_label = if UnitRoleFilter::Titan.matches(unit) {
+        "Titan"
+    } else if unit.tier >= 400 {
         "Giant"
+    } else if unit.is_air {
+        "Air"
     } else if unit.has_role("chaff") || unit.tier <= 100 {
         "Chaff"
     } else {
@@ -1354,6 +1360,38 @@ mod tests {
         ];
         assert_eq!(infer_local_player_name(pairs), Some("Kyle".to_owned()));
         assert_eq!(infer_local_player_name([("Kyle", "A")]), None);
+    }
+
+    #[test]
+    fn titan_and_giant_classes_are_distinct() {
+        let patch = PatchData::bundled();
+        for (id, name, class) in [
+            ("17", "War Factory", "Titan"),
+            ("29", "Abyss", "Titan"),
+            ("2002", "Mountain", "Titan"),
+            ("2001", "Death Knell", "Titan"),
+            ("1", "Fortress", "Giant"),
+            ("3", "Vulcan", "Giant"),
+            ("4", "Melting Point", "Giant"),
+            ("11", "Overlord", "Giant"),
+            ("23", "Sandworm", "Giant"),
+            ("27", "Raiden", "Giant"),
+        ] {
+            let unit = patch.unit(id).unwrap();
+            let detail = build_unit_detail(id, &[]).unwrap();
+            assert_eq!(detail.name, name);
+            assert_eq!(detail.class_label, class, "{name}");
+            assert_eq!(
+                UnitRoleFilter::Giant.matches(unit),
+                class == "Giant",
+                "{name}"
+            );
+            assert_eq!(
+                UnitRoleFilter::Titan.matches(unit),
+                class == "Titan",
+                "{name}"
+            );
+        }
     }
 
     #[test]
