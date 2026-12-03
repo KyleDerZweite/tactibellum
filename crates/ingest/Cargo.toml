@@ -15,5 +15,6 @@ tb-grbr.workspace = true
 thiserror.workspace = true
 notify = "8"
 
-[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
 tempfile = "3"

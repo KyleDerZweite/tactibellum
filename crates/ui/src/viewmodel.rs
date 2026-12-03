@@ -84,6 +84,8 @@ pub struct DashboardKpisVM {
     pub losses: usize,
     pub win_rate_pct: Option<u32>,
     pub most_played_units: Vec<UnitStatVM>,
+    pub chaff_stats: Vec<UnitStatVM>,
+    pub chaff_pick_rate_pct: u32,
     pub recent_form: Vec<MatchOutcome>,
     pub avg_rounds: Option<f64>,
 }
@@ -697,15 +699,97 @@ fn extract_all_unit_ids(snapshot: &MatchSnapshot, player_id: &str) -> Vec<(Strin
         .collect()
 }
 
+pub fn is_chaff(unit_id: &str) -> bool {
+    matches!(unit_id, "10" | "6")
+}
+
+#[derive(Default)]
+struct PickCounts {
+    picks: usize,
+    wins: usize,
+    decided: usize,
+}
+
+impl PickCounts {
+    fn record(&mut self, outcome: MatchOutcome) {
+        self.picks += 1;
+        self.wins += usize::from(outcome == MatchOutcome::Win);
+        self.decided += usize::from(matches!(outcome, MatchOutcome::Win | MatchOutcome::Loss));
+    }
+
+    fn win_rate_pct(&self) -> Option<u32> {
+        (self.wins * 100)
+            .checked_div(self.decided)
+            .map(|pct| pct as u32)
+    }
+}
+
+fn pick_rate_pct(picks: usize, matches: usize) -> u32 {
+    (picks * 100).checked_div(matches).unwrap_or_default() as u32
+}
+
+pub fn compute_unit_stats(matches: &[MatchSummaryVM]) -> Vec<UnitStatVM> {
+    let mut unit_picks: BTreeMap<&str, (&str, PickCounts)> = BTreeMap::new();
+    let mut parsed_replays = 0;
+    for m in matches.iter().filter(|m| m.rounds_count.is_some()) {
+        parsed_replays += 1;
+        for (id, name) in &m.all_player_unit_ids {
+            unit_picks
+                .entry(id)
+                .or_insert_with(|| (name, PickCounts::default()))
+                .1
+                .record(m.outcome);
+        }
+    }
+
+    let mut stats: Vec<_> = unit_picks
+        .into_iter()
+        .map(|(id, (name, counts))| UnitStatVM {
+            unit_id: id.to_owned(),
+            name: name.to_owned(),
+            picks: counts.picks,
+            pick_rate_pct: pick_rate_pct(counts.picks, parsed_replays),
+            win_rate_pct: counts.win_rate_pct(),
+        })
+        .collect();
+    stats.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
+    stats
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecialistStatVM {
+    pub name: String,
+    pub picks: usize,
+    pub win_rate_pct: Option<u32>,
+}
+
+pub fn compute_specialist_stats(matches: &[MatchSummaryVM]) -> Vec<SpecialistStatVM> {
+    let mut picks: BTreeMap<&str, PickCounts> = BTreeMap::new();
+    for m in matches {
+        if let Some(name) = &m.player_specialist {
+            picks.entry(name).or_default().record(m.outcome);
+        }
+    }
+    let mut stats: Vec<_> = picks
+        .into_iter()
+        .map(|(name, counts)| SpecialistStatVM {
+            name: name.to_owned(),
+            picks: counts.picks,
+            win_rate_pct: counts.win_rate_pct(),
+        })
+        .collect();
+    stats.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
+    stats
+}
+
 /// Compute Dashboard KPIs from the current list of match summaries.
 pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
     let total_replays = matches.len();
-    let parsed_replays = matches.iter().filter(|m| m.rounds_count.is_some()).count();
     let mut wins = 0usize;
     let mut losses = 0usize;
     let mut rounds_sum = 0usize;
     let mut rounds_n = 0usize;
-    let mut unit_picks: BTreeMap<String, (String, usize, usize, usize)> = BTreeMap::new();
+    let mut chaff_matches = 0;
 
     for m in matches {
         match m.outcome {
@@ -716,18 +800,7 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         if let Some(r) = m.rounds_count {
             rounds_sum += r;
             rounds_n += 1;
-        }
-        for (unit_id, name) in &m.all_player_unit_ids {
-            let entry = unit_picks
-                .entry(unit_id.clone())
-                .or_insert_with(|| (name.clone(), 0, 0, 0));
-            entry.1 += 1;
-            if m.outcome == MatchOutcome::Win {
-                entry.2 += 1;
-                entry.3 += 1;
-            } else if m.outcome == MatchOutcome::Loss {
-                entry.3 += 1;
-            }
+            chaff_matches += usize::from(m.all_player_unit_ids.iter().any(|(id, _)| is_chaff(id)));
         }
     }
 
@@ -735,22 +808,9 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
     let win_rate_pct = (decided > 0).then(|| ((wins * 100) / decided) as u32);
     let avg_rounds = (rounds_n > 0).then(|| rounds_sum as f64 / rounds_n as f64);
 
-    let mut most_played_units: Vec<UnitStatVM> = unit_picks
+    let (chaff_stats, mut most_played_units): (Vec<_>, Vec<_>) = compute_unit_stats(matches)
         .into_iter()
-        .map(|(unit_id, (name, picks, unit_wins, unit_decided))| {
-            let pick_rate_pct = (picks * 100).checked_div(parsed_replays).unwrap_or(0) as u32;
-            let win_rate_pct =
-                (unit_decided > 0).then(|| ((unit_wins * 100) / unit_decided) as u32);
-            UnitStatVM {
-                unit_id,
-                name,
-                picks,
-                pick_rate_pct,
-                win_rate_pct,
-            }
-        })
-        .collect();
-    most_played_units.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
+        .partition(|unit| is_chaff(&unit.unit_id));
     most_played_units.truncate(3);
 
     let recent_form: Vec<MatchOutcome> = matches
@@ -770,6 +830,8 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         losses,
         win_rate_pct,
         most_played_units,
+        chaff_stats,
+        chaff_pick_rate_pct: pick_rate_pct(chaff_matches, rounds_n),
         recent_form,
         avg_rounds,
     }
@@ -1334,6 +1396,37 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dashboard_counts_chaff_separately_from_core_units() {
+        let mut both = MatchSummaryVM::from_file_entry("a".into(), "a.grbr", None, 0, "");
+        both.rounds_count = Some(3);
+        both.outcome = MatchOutcome::Win;
+        both.all_player_unit_ids = vec![
+            ("10".into(), "Crawler".into()),
+            ("6".into(), "Fang".into()),
+            ("2".into(), "Marksman".into()),
+        ];
+        let mut one = both.clone();
+        one.outcome = MatchOutcome::Loss;
+        one.all_player_unit_ids.retain(|(id, _)| id == "10");
+        let mut neither = one.clone();
+        neither.all_player_unit_ids.clear();
+        let kpis = compute_dashboard_kpis(&[both, one, neither]);
+
+        assert_eq!(kpis.most_played_units.len(), 1);
+        assert_eq!(kpis.most_played_units[0].name, "Marksman");
+        assert_eq!(kpis.chaff_pick_rate_pct, 66);
+        let chaff: Vec<_> = kpis
+            .chaff_stats
+            .iter()
+            .map(|u| (u.name.as_str(), u.picks, u.pick_rate_pct, u.win_rate_pct))
+            .collect();
+        assert_eq!(
+            chaff,
+            [("Crawler", 2, 66, Some(50)), ("Fang", 1, 33, Some(100))]
+        );
+    }
 
     #[test]
     fn parses_mechabellum_replay_filenames_without_leaking_extension() {

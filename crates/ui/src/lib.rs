@@ -1,6 +1,7 @@
 //! Shared Leptos UI components for Tactibellum (Web + Desktop).
 
 mod activity;
+pub mod analytics;
 pub mod board;
 pub mod dashboard;
 pub mod icons;

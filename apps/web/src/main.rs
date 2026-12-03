@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
+use tb_ui::analytics::AnalyticsView;
 use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::units::UnitsPanel;
@@ -605,12 +606,7 @@ fn App() -> impl IntoView {
                         }.into_any(),
                     },
                     ActiveView::Analytics => view! {
-                        <section class="live-stage" aria-labelledby="analytics-heading">
-                            <div class="live-card">
-                                <h1 id="analytics-heading" class="section-heading">"Analytics"</h1>
-                                <p class="panel-muted">"Replay analytics are coming in a future update."</p>
-                            </div>
-                        </section>
+                        <AnalyticsView matches=matches.into() on_inspect_unit=on_inspect_unit_global />
                     }.into_any(),
                     ActiveView::Armory => view! {
                         <section class="armory-stage" aria-labelledby="armory-heading">

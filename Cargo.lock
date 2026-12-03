@@ -4654,6 +4654,8 @@ name = "tb-ingest"
 version = "0.1.0"
 dependencies = [
  "notify",
+ "serde",
+ "serde_json",
  "tb-domain",
  "tb-grbr",
  "tempfile",

@@ -1,6 +1,7 @@
 //! Native, read-only ingest of Mechabellum game data on Linux: Steam, Proton and
 //! Flatpak path discovery, replay scanning and loading, and `Player.log` tailing.
 
+pub mod cache;
 pub mod discovery;
 pub mod replays;
 pub mod watcher;
