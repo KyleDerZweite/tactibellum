@@ -14,6 +14,7 @@ use leptos::task::spawn_local;
 use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::dashboard::DashboardView;
+use tb_ui::icons::{Icon, IconKind};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     MatchSummaryVM, infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
@@ -70,7 +71,7 @@ fn App() -> impl IntoView {
     // Navigation & global drawers/modals
     let active_view = RwSignal::new(ActiveView::Dashboard);
     let right_drawer_open = RwSignal::new(true);
-    let right_drawer_mode = RwSignal::new(RightDrawerMode::Tactics);
+    let right_drawer_mode = RwSignal::new(RightDrawerMode::Activity);
     let inspected_unit_id = RwSignal::new(None::<String>);
     let watcher_popover_open = RwSignal::new(false);
     let settings_open = RwSignal::new(false);
@@ -513,7 +514,7 @@ fn App() -> impl IntoView {
                         aria-label="Open Settings"
                         aria-expanded=move || settings_open.get().to_string()
                         on:click=move |_| settings_open.update(|v| *v = !*v)
-                    >"⚙"</button>
+                    ><Icon kind=IconKind::Settings /></button>
                     {is_desktop.then(|| view! {
                         <div class="window-controls" role="group" aria-label="Window controls">
                             <button type="button" aria-label="Minimize" title="Minimize"
@@ -522,21 +523,21 @@ fn App() -> impl IntoView {
                                         runtime.error.set(Some(message));
                                     }
                                 })
-                            >"─"</button>
+                            ><Icon kind=IconKind::Minimize /></button>
                             <button type="button" aria-label="Maximize or restore" title="Maximize or restore"
                                 on:click=move |_| spawn_local(async move {
                                     if let Err(message) = tauri_bridge::toggle_maximize_window().await {
                                         runtime.error.set(Some(message));
                                     }
                                 })
-                            >"□"</button>
+                            ><Icon kind=IconKind::Maximize /></button>
                             <button type="button" class="window-close" aria-label="Close window" title="Close window"
                                 on:click=move |_| spawn_local(async move {
                                     if let Err(message) = tauri_bridge::close_window().await {
                                         runtime.error.set(Some(message));
                                     }
                                 })
-                            >"×"</button>
+                            ><Icon kind=IconKind::Close /></button>
                         </div>
                     })}
                 </div>
@@ -561,7 +562,7 @@ fn App() -> impl IntoView {
                                     runtime.error.set(None);
                                 }
                             }
-                        >"×"</button>
+                        ><Icon kind=IconKind::Close /></button>
                     </div>
                 })
             }}
@@ -689,7 +690,7 @@ fn App() -> impl IntoView {
                                 class="icon-btn"
                                 aria-label="Close Settings"
                                 on:click=move |_| settings_open.set(false)
-                            >"×"</button>
+                            ><Icon kind=IconKind::Close /></button>
                         </header>
                         <div class="modal-body">
                             <div class="setting-field">

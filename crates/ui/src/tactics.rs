@@ -1,9 +1,9 @@
-//! Mode 1 of the Right Drawer: 3-Stage Counter Loop (`Tactics`) + Collapsible Match Context.
+//! Tactical counterplay in the replay drawer.
 
 use leptos::prelude::*;
 use tb_domain::MatchSnapshot;
 
-use crate::viewmodel::{build_match_context, build_round_changes, build_tactics_vm};
+use crate::viewmodel::build_tactics_vm;
 
 #[component]
 pub fn TacticsPanel(
@@ -13,7 +13,6 @@ pub fn TacticsPanel(
     on_inspect_unit: Callback<String>,
 ) -> impl IntoView {
     let inspect_own = RwSignal::new(false);
-    let context_open = RwSignal::new(false);
 
     let tactics = Memo::new(move |_| {
         let r_idx = round_index.get();
@@ -23,17 +22,6 @@ pub fn TacticsPanel(
             let round = snap.rounds.get(r_idx)?;
             build_tactics_vm(snap, round, own_idx, own_weak)
         })
-    });
-
-    let changes = Memo::new(move |_| {
-        let r_idx = round_index.get();
-        let own_idx = own_player_idx.get();
-        snapshot.with_value(|snap| build_round_changes(snap, r_idx, own_idx))
-    });
-
-    let context = Memo::new(move |_| {
-        let r_idx = round_index.get();
-        snapshot.with_value(|snap| build_match_context(snap, r_idx))
     });
 
     view! {
@@ -52,27 +40,6 @@ pub fn TacticsPanel(
                     on:click=move |_| inspect_own.set(true)
                 >"Own Weaknesses"</button>
             </div>
-
-            // This Round: What changed (new units, upgrades, techs)
-            {move || {
-                let items = changes.get();
-                (!items.is_empty()).then(|| view! {
-                    <section class="tactics-section">
-                        <h3 class="section-heading">"This Round"</h3>
-                        <ul class="threat-chips">
-                            {items.into_iter().map(|ch| {
-                                let cls = if ch.is_own { "change-chip is-own" } else { "change-chip is-enemy" };
-                                view! {
-                                    <li class=cls>
-                                        <span class="mono">{ch.badge}</span>
-                                        <span>{ch.label}</span>
-                                    </li>
-                                }
-                            }).collect_view()}
-                        </ul>
-                    </section>
-                })
-            }}
 
             {move || match tactics.get() {
                 None => view! {
@@ -164,61 +131,6 @@ pub fn TacticsPanel(
                 }.into_any(),
             }}
 
-            // Stage 4: Collapsible Match Context Footer (Findings + Match Info)
-            <section class="tactics-context">
-                <button
-                    type="button"
-                    class="accordion-toggle"
-                    aria-expanded=move || context_open.get().to_string()
-                    on:click=move |_| context_open.update(|v| *v = !*v)
-                >
-                    <span class="section-heading">"Match Context & Findings"</span>
-                    <span class="accordion-caret mono">{move || if context_open.get() { "−" } else { "+" }}</span>
-                </button>
-                {move || context_open.get().then(|| {
-                    let ctx = context.get();
-                    view! {
-                        <div class="context-body">
-                            <div class="context-meta mono">
-                                <span>{format!("{} · {} · {} rounds", ctx.mode, ctx.map_label, ctx.round_count)}</span>
-                                <span>{format!("Patch {}", ctx.catalog_version)}</span>
-                            </div>
-                            {ctx.round_supply_summary.map(|s| view! {
-                                <p class="context-supply mono">{s}</p>
-                            })}
-                            {(!ctx.unit_drops.is_empty()).then(|| view! {
-                                <p class="context-supply">{format!("Drops: {}", ctx.unit_drops.join(" · "))}</p>
-                            })}
-                            {(!ctx.diagnostics.is_empty()).then(|| view! {
-                                <ul class="risk-list">
-                                    {ctx.diagnostics.into_iter().map(|d| view! {
-                                        <li class="risk-item is-suppressed">{d}</li>
-                                    }).collect_view()}
-                                </ul>
-                            })}
-                            {if ctx.findings.is_empty() {
-                                view! { <p class="panel-muted">"No notable economy or positioning flags."</p> }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="findings-compact">
-                                        {ctx.findings.into_iter().map(|f| view! {
-                                            <li>
-                                                <span class="finding-round mono">{format!("R{}", f.round_number)}</span>
-                                                <div>
-                                                    <span class="finding-who">{f.player_name}</span>
-                                                    " · "
-                                                    <span>{f.summary}</span>
-                                                    <div class="finding-text">{f.detail}</div>
-                                                </div>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
-                        </div>
-                    }
-                })}
-            </section>
         </div>
     }
 }

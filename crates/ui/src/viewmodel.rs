@@ -9,8 +9,8 @@ use tb_analysis::{TechCounterReport, TechThreatTag, analyze_match, analyze_oppon
 use tb_board::{Side, board_side};
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
-    BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData, PatchUnit,
-    RoundSnapshot,
+    ActionKind, BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData,
+    PatchUnit, RoundSnapshot,
 };
 
 /// One match entry for the Dashboard list and Quick-Replay-Switcher.
@@ -254,7 +254,6 @@ pub struct MatchContextVM {
     pub round_count: usize,
     pub findings: Vec<FindingVM>,
     pub round_supply_summary: Option<String>,
-    pub unit_drops: Vec<String>,
     pub diagnostics: Vec<String>,
 }
 
@@ -266,10 +265,15 @@ pub struct FindingVM {
     pub detail: String,
 }
 
-/// One notable board change in the active round (new unit, upgrade, or tech).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerActivityVM {
+    pub heading: String,
+    pub entries: Vec<RoundChangeVM>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundChangeVM {
-    pub is_own: bool,
+    pub kind: &'static str,
     pub badge: &'static str,
     pub label: String,
 }
@@ -310,63 +314,119 @@ pub fn infer_local_player_name<'a>(
     Some(top_name.clone())
 }
 
-/// Summarize what changed on the board in `round_index` (new units, upgrades, techs).
+/// Summarize recorded deployment activity for each player in the selected round.
 pub fn build_round_changes(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,
-) -> Vec<RoundChangeVM> {
+) -> Vec<PlayerActivityVM> {
     let Some(round) = snapshot.rounds.get(round_index) else {
         return Vec::new();
     };
     let catalog = Catalog::bundled();
-    let own_id = snapshot
-        .meta
-        .players
-        .get(own_player_idx)
-        .map(|p| p.id.as_str());
-    let mut out = Vec::new();
+    let unit_name = |id: &str| catalog.lookup(CatalogKind::Unit, id, None).name;
+    let players = &snapshot.meta.players;
+    let mut groups = Vec::new();
 
-    for player in &snapshot.meta.players {
-        let is_own = own_id == Some(player.id.as_str());
-        let Some(state) = round.players.get(&player.id) else {
-            continue;
+    for (index, player) in players.iter().enumerate() {
+        let heading = if index == own_player_idx {
+            "You".to_owned()
+        } else if players.len() == 2 {
+            "Opponent".to_owned()
+        } else {
+            player.name.clone()
         };
-        for unit in &state.units {
-            let uname = catalog.lookup(CatalogKind::Unit, &unit.unit_id, None).name;
-            match unit.status {
-                tb_domain::UnitStatus::New => out.push(RoundChangeVM {
-                    is_own,
-                    badge: "+",
-                    label: format!("{uname} L{}", unit.level),
-                }),
-                tb_domain::UnitStatus::Upgraded => out.push(RoundChangeVM {
-                    is_own,
-                    badge: "↑",
-                    label: format!("{uname} L{}", unit.level),
-                }),
-                tb_domain::UnitStatus::Teched => {
-                    let tech = unit
-                        .tech_ids
-                        .last()
-                        .map(|tid| {
-                            catalog
-                                .lookup(CatalogKind::Tech, tid, Some(&unit.unit_id))
-                                .name
-                        })
-                        .unwrap_or_else(|| "Tech".to_owned());
-                    out.push(RoundChangeVM {
-                        is_own,
-                        badge: "⚡",
-                        label: format!("{uname} · {tech}"),
-                    });
-                }
-                _ => {}
+
+        let mut entries = Vec::new();
+        if let Some(state) = round.players.get(&player.id) {
+            let actions = || state.actions.iter().filter(|action| !action.undone);
+            let bought: BTreeSet<_> = actions()
+                .filter(|action| action.kind == ActionKind::Buy)
+                .filter_map(|action| action.instance_id.as_deref())
+                .collect();
+            let mut upgrades = BTreeMap::<_, u8>::new();
+            for id in actions()
+                .filter(|action| action.kind == ActionKind::Upgrade)
+                .filter_map(|action| action.instance_id.as_deref())
+            {
+                let count = upgrades.entry(id).or_default();
+                *count = count.saturating_add(1);
             }
+
+            let mut buys = BTreeMap::new();
+            let mut upgraded = BTreeMap::new();
+            let mut sold = BTreeMap::new();
+            for unit in state.units.iter().chain(&state.removed_units) {
+                let unit_id = unit.unit_id.as_str();
+                let id = unit.instance_id.as_str();
+                let upgrade_count = upgrades.get(id).copied().unwrap_or_default();
+                if bought.contains(id) {
+                    let level = unit.level.saturating_sub(upgrade_count).max(1);
+                    *buys.entry((unit_id, level)).or_insert(0) += 1;
+                }
+                if upgrade_count > 0 {
+                    *upgraded.entry((unit_id, unit.level)).or_insert(0) += 1;
+                }
+            }
+            for unit in &state.removed_units {
+                *sold.entry((unit.unit_id.as_str(), unit.level)).or_insert(0) += 1;
+            }
+            for (kind, badge, counts) in [
+                ("Buy", "+", buys),
+                ("Upgrade", "↑", upgraded),
+                ("Sell", "−", sold),
+            ] {
+                entries.extend(counts.into_iter().map(|((id, level), count)| {
+                    let name = unit_name(id);
+                    let label = if count > 1 {
+                        format!("{count}× {name} L{level}")
+                    } else {
+                        format!("{name} L{level}")
+                    };
+                    RoundChangeVM { kind, badge, label }
+                }));
+            }
+
+            let mut techs = BTreeSet::new();
+            for action in actions() {
+                let Some(reference) = &action.reference else {
+                    continue;
+                };
+                match (action.kind, action.unit_id.as_deref()) {
+                    (ActionKind::Tech, Some(id)) if techs.insert((id, &reference.id)) => {
+                        entries.push(RoundChangeVM {
+                            kind: "Tech unlock",
+                            badge: "⚡",
+                            label: format!("{} · {}", unit_name(id), reference.name),
+                        });
+                    }
+                    (ActionKind::Reinforcement, _) if reference.id != "0" => {
+                        entries.push(RoundChangeVM {
+                            kind: "Reinforcement",
+                            badge: "Drop",
+                            label: reference.name.clone(),
+                        });
+                    }
+                    (ActionKind::Specialist, _) => entries.push(RoundChangeVM {
+                        kind: "Specialist",
+                        badge: "Specialist",
+                        label: reference.name.clone(),
+                    }),
+                    _ => {}
+                }
+            }
+            entries.extend(state.active_spells.iter().map(|spell| RoundChangeVM {
+                kind: "Active spell",
+                badge: "Spell",
+                label: spell.name.clone(),
+            }));
         }
+        groups.push(PlayerActivityVM { heading, entries });
     }
-    out.truncate(12);
-    out
+    if own_player_idx < groups.len() {
+        groups[..=own_player_idx].rotate_right(1);
+    }
+    groups
 }
 
 /// Resolve which player index is the user's own side (prefers configured name, else player 0).
@@ -1119,31 +1179,6 @@ pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> Matc
         diagnostics.push(format!("Unknown {} #{id} (R{round_num})", kind.label()));
     }
 
-    let unit_drops = snapshot
-        .rounds
-        .get(round_index)
-        .map(|round| {
-            let mut drops = Vec::new();
-            for p in &snapshot.meta.players {
-                if let Some(state) = round.players.get(&p.id) {
-                    for action in &state.actions {
-                        if !action.undone
-                            && matches!(
-                                action.kind,
-                                tb_domain::ActionKind::Reinforcement
-                                    | tb_domain::ActionKind::Specialist
-                            )
-                            && let Some(r) = &action.reference
-                        {
-                            drops.push(format!("{}: {}", p.name, r.name));
-                        }
-                    }
-                }
-            }
-            drops
-        })
-        .unwrap_or_default();
-
     let map_label = snapshot
         .meta
         .map_id
@@ -1161,7 +1196,6 @@ pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> Matc
         round_count: snapshot.rounds.len(),
         findings,
         round_supply_summary,
-        unit_drops,
         diagnostics,
     }
 }

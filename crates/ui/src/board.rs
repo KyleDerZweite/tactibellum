@@ -13,6 +13,7 @@ use tb_board::{
 };
 use tb_domain::MatchSnapshot;
 
+use crate::icons::{Icon, IconKind};
 use crate::viewmodel::{BoardUnitVM, build_board_units, default_flip_for_own_south};
 
 pub type UnitSelection = (String, String, String, Vec<String>);
@@ -279,7 +280,7 @@ pub fn TacticalBoard(
                     title="Flip Board Orientation"
                     aria-label="Flip Board Orientation"
                     on:click=move |_| manual_flip.update(|f| *f = !*f)
-                >"⇅ Flip"</button>
+                ><Icon kind=IconKind::Flip /> "Flip"</button>
             </div>
 
             <div class="board-svg-wrap">
