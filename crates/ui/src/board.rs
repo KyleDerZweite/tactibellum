@@ -21,7 +21,7 @@ use crate::viewmodel::{BoardUnitVM, build_board_units, default_flip_for_own_sout
 pub type UnitSelection = (String, String, String, Vec<String>);
 
 const TOP: f64 = BOUNDS.y + BOUNDS.height;
-const MAX_COMMANDER_HP: f64 = 3500.0;
+const FALLBACK_MAX_COMMANDER_HP: f64 = 5500.0;
 
 /// Maps replay metres to SVG coordinates, optionally rotated 180° when flipped.
 fn project_point(x: f64, y: f64, flipped: bool) -> (f64, f64) {
@@ -308,8 +308,17 @@ pub fn TacticalBoard(
                     specialist.into_iter().chain(picks).chain(spells).collect(),
                 )
             });
+            let max_hp = snapshot.with_value(|snap| {
+                snap.rounds
+                    .iter()
+                    .flat_map(|r| r.players.values())
+                    .filter_map(|s| s.reactor_hp)
+                    .max()
+                    .filter(|&v| v > 0)
+                    .map_or(FALLBACK_MAX_COMMANDER_HP, |v| v as f64)
+            });
             let hp_pct = hp
-                .map(|v| ((v.max(0) as f64 / MAX_COMMANDER_HP) * 100.0).clamp(0.0, 100.0))
+                .map(|v| ((v.max(0) as f64 / max_hp) * 100.0).clamp(0.0, 100.0))
                 .unwrap_or(0.0);
             let cls = if is_own {
                 "board-player-bar is-own"
