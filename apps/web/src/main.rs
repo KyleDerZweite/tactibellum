@@ -83,6 +83,16 @@ fn App() -> impl IntoView {
 
     // Loaded snapshots cache (key -> (modified_unix, MatchSnapshot)) + active match
     let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, MatchSnapshot)>::new());
+    let surrogate = Memo::new(move |_| {
+        snapshots.with(|map| {
+            let loaded = map
+                .values()
+                .map(|(_, snapshot)| snapshot)
+                .collect::<Vec<_>>();
+            tb_analysis::SurrogateModel::fit(&loaded)
+        })
+    });
+    let outcome_model = Signal::derive(move || surrogate.with(|(model, _)| model.clone()));
     let active_key = RwSignal::new(None::<String>);
     let load_error = RwSignal::new(None::<String>);
     let load_seq = RwSignal::new(0u64);
@@ -598,6 +608,7 @@ fn App() -> impl IntoView {
                         Some(snap) => view! {
                             <ReplayWorkspace
                                 snapshot=snap
+                                outcome_model=outcome_model
                                 matches=matches.into()
                                 active_match_key=active_key.read_only().into()
                                 preferred_player=effective_player.into()
@@ -620,7 +631,7 @@ fn App() -> impl IntoView {
                         }.into_any(),
                     },
                     ActiveView::Analytics => view! {
-                        <AnalyticsView matches=matches.into() on_inspect_unit=on_inspect_unit_global />
+                        <AnalyticsView matches=matches.into() surrogate=surrogate.into() on_inspect_unit=on_inspect_unit_global />
                     }.into_any(),
                     ActiveView::Armory => view! {
                         <section class="armory-stage" aria-labelledby="armory-heading">
@@ -671,6 +682,7 @@ fn App() -> impl IntoView {
                                 Some(view! {
                                     <ReplayWorkspace
                                         snapshot=snapshot
+                                        outcome_model=outcome_model
                                         matches=matches.into()
                                         active_match_key=active_key.read_only().into()
                                         preferred_player=effective_player.into()

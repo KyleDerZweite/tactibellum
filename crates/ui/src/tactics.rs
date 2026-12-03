@@ -1,14 +1,15 @@
 //! Tactical counterplay in the replay drawer.
 
 use leptos::prelude::*;
-use tb_analysis::CounterAction;
-use tb_domain::MatchSnapshot;
+use tb_analysis::{CounterAction, SurrogateModel};
+use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::viewmodel::build_tactics_vm;
 
 #[component]
 pub fn TacticsPanel(
     snapshot: StoredValue<MatchSnapshot>,
+    outcome_model: Signal<SurrogateModel>,
     round_index: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
     on_inspect_unit: Callback<String>,
@@ -88,6 +89,15 @@ pub fn TacticsPanel(
                                             CounterAction::Buy => ("BUY", false),
                                             CounterAction::OnBoardTech => ("UPGRADE", true),
                                         };
+                                        let delta = if upgrade {
+                                            None
+                                        } else {
+                                            let own = own_player_idx.get();
+                                            let buyer = if inspect_own.get() { 1 - own } else { own };
+                                            outcome_model.with(|model| snapshot.with_value(|snap| {
+                                                model.what_if_add_unit(snap, round_index.get(), buyer, &id, PatchData::bundled())
+                                            }))
+                                        };
                                         view! {
                                             <li>
                                                 <button
@@ -108,6 +118,10 @@ pub fn TacticsPanel(
                                                         })}
                                                     </div>
                                                     <p class="counter-reason">{c.reason}</p>
+                                                    {delta.map(|delta| view! {
+                                                        <span class="mono">{format!("{:+.1}% {} win chance", delta * 100.0,
+                                                            if inspect_own.get() { "enemy" } else { "your" })}</span>
+                                                    })}
                                                 </button>
                                             </li>
                                         }

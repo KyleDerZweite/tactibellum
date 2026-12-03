@@ -11,6 +11,7 @@ pub mod viewmodel;
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
+use tb_analysis::SurrogateModel;
 use tb_board::has_standard_board;
 use tb_domain::MatchSnapshot;
 
@@ -34,6 +35,7 @@ pub enum RightDrawerMode {
 #[component]
 pub fn ReplayWorkspace(
     snapshot: MatchSnapshot,
+    outcome_model: Signal<SurrogateModel>,
     matches: Signal<Vec<MatchSummaryVM>>,
     active_match_key: Signal<Option<String>>,
     preferred_player: Signal<String>,
@@ -280,6 +282,13 @@ pub fn ReplayWorkspace(
                     }}
                 </div>
 
+                <WinProbabilityCurve
+                    snapshot=snapshot
+                    outcome_model=outcome_model
+                    own_player_idx=own_player_idx.into()
+                    round_index=round_index.read_only()
+                />
+
                 // Compact Round Timeline (with architectural hook for P2 Playback)
                 {(round_count > 0).then(|| view! {
                     <nav class="round-timeline" aria-label="Round Timeline">
@@ -367,6 +376,7 @@ pub fn ReplayWorkspace(
                             RightDrawerMode::Counters => view! {
                                 <TacticsPanel
                                     snapshot=snapshot
+                                    outcome_model=outcome_model
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()
                                     on_inspect_unit=on_inspect_unit
@@ -383,5 +393,59 @@ pub fn ReplayWorkspace(
                 </div>
             </aside>
         </div>
+    }
+}
+
+#[component]
+fn WinProbabilityCurve(
+    snapshot: StoredValue<MatchSnapshot>,
+    outcome_model: Signal<SurrogateModel>,
+    own_player_idx: Signal<usize>,
+    round_index: ReadSignal<usize>,
+) -> impl IntoView {
+    let curve = Memo::new(move |_| {
+        let own = own_player_idx.get();
+        outcome_model.with(|model| snapshot.with_value(|snap| model.predict_match_curve(snap, own)))
+    });
+
+    move || {
+        let current =
+            snapshot.with_value(|snap| snap.rounds.get(round_index.get()).map(|r| r.round_number));
+        curve.with(|points| {
+            let (first, _) = points.first()?;
+            let (last, _) = points.last()?;
+            let coordinates = |round: u32, probability: f64| {
+                let x = if first == last {
+                    60.0
+                } else {
+                    4.0 + 112.0 * f64::from(round - first) / f64::from(last - first)
+                };
+                (x, 4.0 + 24.0 * (1.0 - probability))
+            };
+            let path = points.iter().map(|&(round, p)| {
+                let (x, y) = coordinates(round, p);
+                format!("{x:.2},{y:.2}")
+            }).collect::<Vec<_>>().join(" ");
+            let selected = points.iter().find(|&&(round, _)| Some(round) == current);
+            let label = selected.map_or_else(
+                || "Estimate unavailable".to_owned(),
+                |&(_, p)| format!("{:.0}% Win", p * 100.0),
+            );
+            Some(view! {
+                <div class="win-probability-curve">
+                    <span>"Win probability"</span>
+                    <svg viewBox="0 0 120 32" width="120" height="32" role="img"
+                        aria-label=format!("Win probability from R{first} to R{last}")>
+                        <line x1="4" x2="116" y1="16" y2="16" stroke="currentColor" opacity="0.35" />
+                        <polyline points=path fill="none" stroke="currentColor" stroke-width="2" />
+                        {selected.map(|&(round, p)| {
+                            let (x, y) = coordinates(round, p);
+                            view! { <circle cx=x cy=y r="3" fill="currentColor" /> }
+                        })}
+                    </svg>
+                    <span class="mono" aria-live="polite">{label}</span>
+                </div>
+            })
+        })
     }
 }

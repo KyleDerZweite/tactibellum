@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 tb-domain.workspace = true
+tb-analysis.workspace = true
 tb-grbr.workspace = true
 tb-ui.workspace = true
 leptos.workspace = true
