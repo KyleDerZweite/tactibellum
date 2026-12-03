@@ -4,12 +4,13 @@
 
 pub mod commands;
 
-use commands::WatcherState;
+use commands::{ReplayCacheState, WatcherState};
 
 /// Build and run the Tauri application.
 pub fn run() {
     tauri::Builder::default()
         .manage(WatcherState::default())
+        .manage(ReplayCacheState::default())
         .invoke_handler(tauri::generate_handler![
             commands::discover_installs,
             commands::list_replays,

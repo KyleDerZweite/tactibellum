@@ -23,8 +23,8 @@ use tb_domain::{MatchSnapshot, PatchData};
 
 pub use report::*;
 pub use tech_counters::{
-    CounterRecommendation, TechCounterReport, TechThreatTag, analyze_opponent_tech,
-    analyze_round_tech_counters,
+    CounterAction, CounterRecommendation, TechCounterReport, TechThreatTag, analyze_matchup_tech,
+    analyze_opponent_tech, analyze_round_tech_counters,
 };
 
 pub const REPORT_SCHEMA_VERSION: &str = "1.0.0";

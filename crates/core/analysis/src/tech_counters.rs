@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot};
+use tb_domain::{BoardUnit, PatchData, PlayerRoundState, RoundSnapshot};
 
 /// One mechanic the opponent's board relies on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -45,6 +45,14 @@ impl TechThreatTag {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CounterAction {
+    #[default]
+    Buy,
+    OnBoardTech,
+}
+
 /// One suggested unit, optionally with a tech, and the threats it answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CounterRecommendation {
@@ -52,6 +60,8 @@ pub struct CounterRecommendation {
     pub unit_name: String,
     /// Display name of the suggested tech.
     pub suggested_tech: Option<String>,
+    #[serde(default)]
+    pub action: CounterAction,
     pub tags: Vec<TechThreatTag>,
     pub reason: String,
     pub pivot_warning: Option<String>,
@@ -253,9 +263,65 @@ fn answer_hits_air(answer: &Answer, patch: &PatchData) -> bool {
             .is_some_and(|t| t.added_roles.iter().any(|r| r == "anti-air"))
 }
 
+/// Count only capabilities already deployed, including purchased tech.
+fn squad_covers(
+    unit: &BoardUnit,
+    threat: TechThreatTag,
+    air_only: bool,
+    patch: &PatchData,
+) -> bool {
+    let id = unit.unit_id.as_str();
+    let Some(catalog_unit) = patch.unit(id) else {
+        return false;
+    };
+    if air_only {
+        let hits_air = catalog_unit.can_target_air
+            || unit.tech_ids.iter().any(|tech| {
+                HIDDEN_AA.contains(&(id, tech.as_str()))
+                    || patch
+                        .tech(id, tech)
+                        .is_some_and(|t| t.added_roles.iter().any(|role| role == "anti-air"))
+            });
+        if !hits_air {
+            return false;
+        }
+        if threat == TechThreatTag::SwarmAndShields {
+            return true;
+        }
+    } else if threat == TechThreatTag::SwarmAndShields
+        && (has(&SPLASH_UNITS, id) || unit.tech_ids.iter().any(|tech| has(&SPLASH_TECHS, tech)))
+    {
+        return true;
+    }
+    ANSWERS.iter().any(|answer| {
+        answer.threat == threat
+            && answer.unit == id
+            && answer
+                .tech
+                .is_none_or(|tech| unit.tech_ids.iter().any(|owned| owned == tech))
+    })
+}
+
+/// Rank counters for the opponent's board given the player's deployed squads.
+pub fn analyze_matchup_tech(
+    own: &PlayerRoundState,
+    opponent: &PlayerRoundState,
+    patch: &PatchData,
+) -> TechCounterReport {
+    analyze_tech(Some(own), opponent, patch)
+}
+
 /// Tag the opponent's board, suppress punished units and rank answers.
 pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> TechCounterReport {
-    let mut threats = BTreeSet::new();
+    analyze_tech(None, opponent, patch)
+}
+
+fn analyze_tech(
+    own: Option<&PlayerRoundState>,
+    opponent: &PlayerRoundState,
+    patch: &PatchData,
+) -> TechCounterReport {
+    let mut threats = BTreeMap::<TechThreatTag, u32>::new();
     // Threats triggered by at least one ground unit; the others come only from air units.
     let mut ground_threats = BTreeSet::new();
     let mut culling_mustang = false;
@@ -311,11 +377,13 @@ pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> 
         if !is_air {
             ground_threats.extend(tags.iter().copied());
         }
-        threats.extend(tags);
+        for tag in tags {
+            *threats.entry(tag).or_default() += 1;
+        }
     }
 
     let mut suppressed_units = Vec::new();
-    if threats.contains(&TechThreatTag::AntiChaffSplash) || culling_mustang {
+    if threats.contains_key(&TechThreatTag::AntiChaffSplash) || culling_mustang {
         let why = if culling_mustang {
             "Mustang with High-Explosive Ammo and Culling Rounds"
         } else {
@@ -349,9 +417,27 @@ pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> 
     }
     let warning = (!warning_parts.is_empty()).then(|| warning_parts.join(" "));
 
+    let air_only =
+        |threat| threat != TechThreatTag::DebuffHeavy && !ground_threats.contains(&threat);
+    let covered: BTreeSet<_> = threats
+        .keys()
+        .copied()
+        .filter(|&threat| {
+            own.is_some_and(|player| {
+                player
+                    .units
+                    .iter()
+                    .filter(|unit| squad_covers(unit, threat, air_only(threat), patch))
+                    .nth(1)
+                    .is_some()
+            })
+        })
+        .collect();
+
     // Merge answers per (unit, tech), keeping the strongest reason.
     struct Draft {
         score: u32,
+        action: CounterAction,
         best: u32,
         reason: &'static str,
         tags: BTreeSet<TechThreatTag>,
@@ -360,32 +446,62 @@ pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> 
     for answer in &ANSWERS {
         // Defensive answers (Photon Coating) protect against the threat itself, so they
         // need not reach the threat's domain.
-        let air_only =
-            answer.threat != TechThreatTag::DebuffHeavy && !ground_threats.contains(&answer.threat);
-        if !threats.contains(&answer.threat)
-            || patch.unit(answer.unit).is_none()
+        let Some(&squad_count) = threats.get(&answer.threat) else {
+            continue;
+        };
+        if patch.unit(answer.unit).is_none()
             || suppressed_units.iter().any(|(id, _)| id == answer.unit)
-            || (air_only && !answer_hits_air(answer, patch))
+            || (air_only(answer.threat) && !answer_hits_air(answer, patch))
         {
             continue;
         }
+        let mut action = CounterAction::Buy;
+        let mut score = answer.weight;
+        if let Some(player) = own {
+            // Reserve half steps for covered threats, keeping them eligible at low weights.
+            score *= squad_count * 2;
+            if let Some(tech) = answer.tech {
+                if patch.tech(answer.unit, tech).is_none() {
+                    continue;
+                }
+                let mut deployed = player
+                    .units
+                    .iter()
+                    .filter(|unit| unit.unit_id == answer.unit);
+                if let Some(first) = deployed.next() {
+                    if std::iter::once(first)
+                        .chain(deployed)
+                        .any(|unit| unit.tech_ids.iter().any(|owned| owned == tech))
+                    {
+                        continue;
+                    }
+                    action = CounterAction::OnBoardTech;
+                    score *= 2;
+                }
+            }
+            if action == CounterAction::Buy && covered.contains(&answer.threat) {
+                score /= 2;
+            }
+        }
         let draft = drafts.entry((answer.unit, answer.tech)).or_insert(Draft {
             score: 0,
+            action,
             best: 0,
             reason: "",
             tags: BTreeSet::new(),
         });
-        draft.score += answer.weight;
+        draft.score += score;
         draft.tags.insert(answer.threat);
-        if answer.weight > draft.best {
-            draft.best = answer.weight;
+        if score > draft.best {
+            draft.best = score;
             draft.reason = answer.reason;
         }
     }
     if !active.is_empty() {
+        let penalty = ACTIVE_AA_PENALTY * if own.is_some() { 2 } else { 1 };
         for ((id, _), draft) in &mut drafts {
             if patch.unit(id).is_some_and(|u| u.is_air) {
-                draft.score = draft.score.saturating_sub(ACTIVE_AA_PENALTY);
+                draft.score = draft.score.saturating_sub(penalty);
             }
         }
     }
@@ -401,6 +517,7 @@ pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> 
                 unit_id: id.to_owned(),
                 unit_name: unit.name.clone(),
                 suggested_tech: tech.and_then(|t| unit.techs.get(t)).map(|t| t.name.clone()),
+                action: draft.action,
                 tags: draft.tags.into_iter().collect(),
                 reason: draft.reason.to_owned(),
                 pivot_warning: warning.clone().filter(|_| unit.is_air),
@@ -409,7 +526,7 @@ pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> 
         .collect();
 
     TechCounterReport {
-        threats: threats.into_iter().collect(),
+        threats: threats.into_keys().collect(),
         suppressed_units,
         recommendations,
     }
@@ -431,7 +548,7 @@ pub fn analyze_round_tech_counters(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tb_domain::{BoardUnit, UnitStatus};
+    use tb_domain::UnitStatus;
 
     fn unit(unit_id: &str, techs: &[&str]) -> BoardUnit {
         BoardUnit {
@@ -471,6 +588,112 @@ mod tests {
 
     fn rec<'a>(report: &'a TechCounterReport, id: &str) -> Option<&'a CounterRecommendation> {
         report.recommendations.iter().find(|r| r.unit_id == id)
+    }
+
+    #[test]
+    fn deployed_unit_moves_its_tech_ahead_of_new_purchases() {
+        let patch = PatchData::bundled();
+        let enemy = opponent(vec![unit("13", &["3013"])]);
+        let baseline = analyze_matchup_tech(&opponent(vec![]), &enemy, patch);
+        assert_eq!(baseline.recommendations[0].unit_id, "13");
+        assert_eq!(baseline.recommendations[0].action, CounterAction::Buy);
+
+        let own = opponent(vec![unit("15", &[])]);
+        let report = analyze_matchup_tech(&own, &enemy, patch);
+        assert_eq!(report.recommendations[0].unit_id, "15");
+        assert_eq!(report.recommendations[0].action, CounterAction::OnBoardTech);
+        assert_eq!(
+            report.recommendations[0].suggested_tech.as_deref(),
+            Some("Charged Shot")
+        );
+    }
+
+    #[test]
+    fn purchased_tech_is_skipped_without_hiding_other_techs_for_the_unit() {
+        let patch = PatchData::bundled();
+        let enemy = opponent(vec![unit("13", &["3013"]), unit(MUSTANG, &[])]);
+        let own = opponent(vec![unit("13", &["10613"]), unit("13", &[])]);
+        let report = analyze_matchup_tech(&own, &enemy, patch);
+
+        let sledgehammer: Vec<_> = report
+            .recommendations
+            .iter()
+            .filter(|r| r.unit_id == "13")
+            .collect();
+        assert_eq!(sledgehammer.len(), 1);
+        assert_eq!(
+            sledgehammer[0].suggested_tech.as_deref(),
+            Some("Armor Enhancement")
+        );
+        assert_eq!(sledgehammer[0].action, CounterAction::OnBoardTech);
+    }
+
+    #[test]
+    fn existing_splash_coverage_prioritizes_unanswered_armor() {
+        let patch = PatchData::bundled();
+        let enemy = opponent(vec![
+            unit(CRAWLER, &[]),
+            unit(CRAWLER, &[]),
+            unit("13", &["3013"]),
+        ]);
+        let one_splash = opponent(vec![unit("18", &[])]);
+        let two_splash = opponent(vec![unit("18", &[]), unit("18", &[])]);
+
+        let baseline = analyze_matchup_tech(&one_splash, &enemy, patch);
+        assert_eq!(
+            baseline.recommendations[0].tags,
+            [TechThreatTag::SwarmAndShields]
+        );
+        let report = analyze_matchup_tech(&two_splash, &enemy, patch);
+        assert_eq!(
+            report.recommendations[0].tags,
+            [TechThreatTag::ArmorOrRegen]
+        );
+    }
+
+    #[test]
+    fn deployed_anti_air_tech_counts_as_coverage_against_wasps() {
+        let patch = PatchData::bundled();
+        let enemy = opponent(vec![unit("6", &[]), unit("6", &[]), unit("13", &["3013"])]);
+        let ground_only = opponent(vec![unit("1", &[]), unit("1", &[])]);
+        let anti_air = opponent(vec![unit("1", &["1105"]), unit("1", &["1105"])]);
+
+        let baseline = analyze_matchup_tech(&ground_only, &enemy, patch);
+        assert_eq!(
+            baseline.recommendations[0].tags,
+            [TechThreatTag::SwarmAndShields]
+        );
+        let report = analyze_matchup_tech(&anti_air, &enemy, patch);
+        assert_eq!(
+            report.recommendations[0].tags,
+            [TechThreatTag::ArmorOrRegen]
+        );
+    }
+
+    #[test]
+    fn threat_weight_tracks_squads_that_actually_carry_it() {
+        let patch = PatchData::bundled();
+        let own = opponent(vec![]);
+        let mut enemy = opponent(vec![
+            unit(CRAWLER, &[]),
+            unit(CRAWLER, &[]),
+            unit("13", &["3013"]),
+        ]);
+        enemy.units.extend((0..3).map(|_| unit("13", &[])));
+        let report = analyze_matchup_tech(&own, &enemy, patch);
+        assert_eq!(
+            report.recommendations[0].tags,
+            [TechThreatTag::SwarmAndShields]
+        );
+
+        for squad in &mut enemy.units[3..] {
+            squad.tech_ids.push("3013".to_owned());
+        }
+        let report = analyze_matchup_tech(&own, &enemy, patch);
+        assert_eq!(
+            report.recommendations[0].tags,
+            [TechThreatTag::ArmorOrRegen]
+        );
     }
 
     #[test]

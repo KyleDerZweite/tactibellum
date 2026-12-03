@@ -1,9 +1,10 @@
-//! Mode 1 of the Right Drawer: 3-Stage Counter Loop (`Tactics`) + Collapsible Match Context.
+//! Tactical counterplay in the replay drawer.
 
 use leptos::prelude::*;
+use tb_analysis::CounterAction;
 use tb_domain::MatchSnapshot;
 
-use crate::viewmodel::{build_match_context, build_tactics_vm};
+use crate::viewmodel::build_tactics_vm;
 
 #[component]
 pub fn TacticsPanel(
@@ -13,7 +14,6 @@ pub fn TacticsPanel(
     on_inspect_unit: Callback<String>,
 ) -> impl IntoView {
     let inspect_own = RwSignal::new(false);
-    let context_open = RwSignal::new(false);
 
     let tactics = Memo::new(move |_| {
         let r_idx = round_index.get();
@@ -23,11 +23,6 @@ pub fn TacticsPanel(
             let round = snap.rounds.get(r_idx)?;
             build_tactics_vm(snap, round, own_idx, own_weak)
         })
-    });
-
-    let context = Memo::new(move |_| {
-        let r_idx = round_index.get();
-        snapshot.with_value(|snap| build_match_context(snap, r_idx))
     });
 
     view! {
@@ -89,6 +84,10 @@ pub fn TacticsPanel(
                                 <ul class="counter-cards">
                                     {vm.counters.into_iter().map(|c| {
                                         let id = c.unit_id.clone();
+                                        let (action_label, upgrade) = match c.action {
+                                            CounterAction::Buy => ("BUY", false),
+                                            CounterAction::OnBoardTech => ("UPGRADE", true),
+                                        };
                                         view! {
                                             <li>
                                                 <button
@@ -97,14 +96,13 @@ pub fn TacticsPanel(
                                                     on:click=move |_| on_inspect_unit.run(id.clone())
                                                 >
                                                     <div class="counter-card-head">
-                                                        {c.has_art.then(|| view! {
-                                                            <img
-                                                                class="unit-thumb"
-                                                                src=format!("art/units/{}.webp", c.unit_id)
-                                                                alt=""
-                                                            />
-                                                        })}
+                                                        <span class="unit-portrait unit-thumb">
+                                                            <img src=format!("art/units/{}.webp", c.unit_id) alt="" />
+                                                        </span>
                                                         <strong class="counter-unit-name">{c.unit_name}</strong>
+                                                        <span class="counter-action" class:is-upgrade=upgrade>
+                                                            {action_label}
+                                                        </span>
                                                         {c.suggested_tech.map(|tech| view! {
                                                             <span class="tech-pill">{tech}</span>
                                                         })}
@@ -136,61 +134,6 @@ pub fn TacticsPanel(
                 }.into_any(),
             }}
 
-            // Stage 4: Collapsible Match Context Footer (Findings + Match Info)
-            <section class="tactics-context">
-                <button
-                    type="button"
-                    class="accordion-toggle"
-                    aria-expanded=move || context_open.get().to_string()
-                    on:click=move |_| context_open.update(|v| *v = !*v)
-                >
-                    <span class="section-heading">"Match Context & Findings"</span>
-                    <span class="accordion-caret mono">{move || if context_open.get() { "−" } else { "+" }}</span>
-                </button>
-                {move || context_open.get().then(|| {
-                    let ctx = context.get();
-                    view! {
-                        <div class="context-body">
-                            <div class="context-meta mono">
-                                <span>{format!("{} · {} · {} rounds", ctx.mode, ctx.map_label, ctx.round_count)}</span>
-                                <span>{format!("Patch {}", ctx.catalog_version)}</span>
-                            </div>
-                            {ctx.round_supply_summary.map(|s| view! {
-                                <p class="context-supply mono">{s}</p>
-                            })}
-                            {(!ctx.unit_drops.is_empty()).then(|| view! {
-                                <p class="context-supply">{format!("Drops: {}", ctx.unit_drops.join(" · "))}</p>
-                            })}
-                            {(!ctx.diagnostics.is_empty()).then(|| view! {
-                                <ul class="risk-list">
-                                    {ctx.diagnostics.into_iter().map(|d| view! {
-                                        <li class="risk-item is-suppressed">{d}</li>
-                                    }).collect_view()}
-                                </ul>
-                            })}
-                            {if ctx.findings.is_empty() {
-                                view! { <p class="panel-muted">"No notable economy or positioning flags."</p> }.into_any()
-                            } else {
-                                view! {
-                                    <ul class="findings-compact">
-                                        {ctx.findings.into_iter().map(|f| view! {
-                                            <li>
-                                                <span class="finding-round mono">{format!("R{}", f.round_number)}</span>
-                                                <div>
-                                                    <span class="finding-who">{f.player_name}</span>
-                                                    " · "
-                                                    <span>{f.summary}</span>
-                                                    <div class="finding-text">{f.detail}</div>
-                                                </div>
-                                            </li>
-                                        }).collect_view()}
-                                    </ul>
-                                }.into_any()
-                            }}
-                        </div>
-                    }
-                })}
-            </section>
         </div>
     }
 }

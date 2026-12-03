@@ -1,7 +1,10 @@
 //! Shared Leptos UI components for Tactibellum (Web + Desktop).
 
+mod activity;
+pub mod analytics;
 pub mod board;
 pub mod dashboard;
+pub mod icons;
 pub mod tactics;
 pub mod units;
 pub mod viewmodel;
@@ -11,19 +14,22 @@ use leptos::prelude::*;
 use tb_board::has_standard_board;
 use tb_domain::MatchSnapshot;
 
+use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
+use crate::icons::{Icon, IconKind};
 use crate::tactics::TacticsPanel;
 use crate::units::UnitsPanel;
 use crate::viewmodel::{MatchOutcome, MatchSummaryVM, build_round_vms, resolve_own_player_index};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RightDrawerMode {
-    Tactics,
+    Activity,
+    Counters,
     Units,
 }
 
 /// View 2: Match Viewer with Dual-Drawer Ergonomics (Left Quick-Replay-Switcher
-/// default collapsed, Center True-Grid Board + Round Timeline, Right Tactics/Units
+/// default collapsed, Center True-Grid Board + Round Timeline, Right Activity/Counters/Units
 /// Drawer default open).
 #[component]
 pub fn ReplayWorkspace(
@@ -150,7 +156,10 @@ pub fn ReplayWorkspace(
                     title="Toggle Quick Replay Switcher"
                     on:click=move |_| left_open.update(|v| *v = !*v)
                 >
-                    <span>{move || if left_open.get() { "‹" } else { "›" }}</span>
+                    {move || {
+                        let kind = if left_open.get() { IconKind::ChevronLeft } else { IconKind::ChevronRight };
+                        view! { <Icon kind=kind /> }
+                    }}
                 </button>
                 <div class="left-drawer-inner" hidden=move || !left_open.get()>
                     <div class="drawer-header">
@@ -220,6 +229,7 @@ pub fn ReplayWorkspace(
                                 default_flipped=default_flipped
                                 selected_instance=selected_instance.read_only()
                                 on_select=on_board_select
+                                on_inspect_unit=on_inspect_unit
                             />
                         }.into_any()
                     } else {
@@ -252,7 +262,9 @@ pub fn ReplayWorkspace(
                                                                     class="matchup-chip"
                                                                     on:click=move |_| on_inspect_unit.run(jump.clone())
                                                                 >
-                                                                    <img src=format!("art/units/{uid}.webp") alt="" />
+                                                                    <span class="unit-portrait">
+                                                                        <img src=format!("art/units/{uid}.webp") alt="" />
+                                                                    </span>
                                                                     <span>{format!("{uname} L{}", u.level)}</span>
                                                                 </button>
                                                             }
@@ -274,9 +286,9 @@ pub fn ReplayWorkspace(
                         <button
                             type="button"
                             class="timeline-nav-btn"
-                            disabled=move || round_index.get() == 0
-                            on:click=move |_| select_round(round_index.get_untracked().saturating_sub(1))
-                        >"← Prev"</button>
+                            disabled={move || round_index.get() == 0}
+                            on:click={move |_| select_round(round_index.get_untracked().saturating_sub(1))}
+                        ><Icon kind=IconKind::ChevronLeft /> "Prev"</button>
 
                         <div class="timeline-strip" node_ref=timeline_strip role="tablist" aria-label="Rounds">
                             {move || rounds.get().into_iter().map(|r| {
@@ -306,44 +318,53 @@ pub fn ReplayWorkspace(
                         <button
                             type="button"
                             class="timeline-nav-btn"
-                            disabled=move || round_index.get() + 1 >= round_count
-                            on:click=move |_| select_round(round_index.get_untracked() + 1)
-                        >"Next →"</button>
+                            disabled={move || round_index.get() + 1 >= round_count}
+                            on:click={move |_| select_round(round_index.get_untracked() + 1)}
+                        >"Next" <Icon kind=IconKind::ChevronRight /></button>
                     </nav>
                 })}
             </section>
 
-            // Right Drawer: 2-Mode Panel (Tactics | Units), default open
-            <aside class="right-drawer" aria-label="Tactics and Unit Inspector">
+            // Right drawer starts open.
+            <aside class="right-drawer" aria-label="Match Details">
                 <button
                     type="button"
                     class="drawer-edge-tab drawer-edge-tab--right"
                     aria-expanded=move || right_drawer_open.get().to_string()
-                    title="Toggle Tactics & Units Drawer"
+                    title="Toggle Match Details Drawer"
                     on:click=move |_| right_drawer_open.update(|v| *v = !*v)
                 >
-                    <span>{move || if right_drawer_open.get() { "›" } else { "‹" }}</span>
+                    {move || {
+                        let kind = if right_drawer_open.get() { IconKind::ChevronRight } else { IconKind::ChevronLeft };
+                        view! { <Icon kind=kind /> }
+                    }}
                 </button>
                 <div class="right-drawer-inner" hidden=move || !right_drawer_open.get()>
                     <div class="drawer-mode-tabs" role="tablist" aria-label="Inspector Mode">
-                        <button
-                            type="button"
-                            role="tab"
-                            class="mode-tab"
-                            aria-selected=move || (right_drawer_mode.get() == RightDrawerMode::Tactics).to_string()
-                            on:click=move |_| right_drawer_mode.set(RightDrawerMode::Tactics)
-                        >"Tactics"</button>
-                        <button
-                            type="button"
-                            role="tab"
-                            class="mode-tab"
-                            aria-selected=move || (right_drawer_mode.get() == RightDrawerMode::Units).to_string()
-                            on:click=move |_| right_drawer_mode.set(RightDrawerMode::Units)
-                        >"Units"</button>
+                        {[
+                            (RightDrawerMode::Activity, "Activity"),
+                            (RightDrawerMode::Counters, "Counters"),
+                            (RightDrawerMode::Units, "Units"),
+                        ].into_iter().map(|(mode, label)| view! {
+                            <button
+                                type="button"
+                                role="tab"
+                                class="mode-tab"
+                                aria-selected=move || (right_drawer_mode.get() == mode).to_string()
+                                on:click=move |_| right_drawer_mode.set(mode)
+                            >{label}</button>
+                        }).collect_view()}
                     </div>
                     <div class="drawer-scroll">
                         {move || match right_drawer_mode.get() {
-                            RightDrawerMode::Tactics => view! {
+                            RightDrawerMode::Activity => view! {
+                                <ActivityPanel
+                                    snapshot=snapshot
+                                    round_index=round_index.read_only()
+                                    own_player_idx=own_player_idx.into()
+                                />
+                            }.into_any(),
+                            RightDrawerMode::Counters => view! {
                                 <TacticsPanel
                                     snapshot=snapshot
                                     round_index=round_index.read_only()

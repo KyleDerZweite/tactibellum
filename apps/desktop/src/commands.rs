@@ -6,8 +6,9 @@ use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tb_domain::MatchSnapshot;
+use tb_ingest::cache::ReplayCache;
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
 
 pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
@@ -212,9 +213,27 @@ pub fn list_replays(scan_root: String) -> Result<Vec<ReplayEntryDto>, String> {
         .map_err(|e| e.to_string())
 }
 
+#[derive(Debug)]
+pub struct ReplayCacheState(Mutex<ReplayCache>);
+
+impl Default for ReplayCacheState {
+    fn default() -> Self {
+        Self(Mutex::new(ReplayCache::open(ReplayCache::default_path())))
+    }
+}
+
 #[tauri::command]
-pub fn load_replay(path: String) -> Result<MatchSnapshot, String> {
-    tb_ingest::load_replay(Path::new(&path)).map_err(|e| e.to_string())
+pub async fn load_replay(path: String, app: AppHandle) -> Result<MatchSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<ReplayCacheState>()
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .load(Path::new(&path))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

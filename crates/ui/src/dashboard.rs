@@ -127,18 +127,17 @@ pub fn DashboardView(
                         </div>
                     </article>
 
-                    // KPI 3: Most Played Units
+                    // KPI 3: Unit picks
                     <article class="kpi-card">
                         <header class="kpi-header">
-                            <span class="kpi-label">"Most Played Units"</span>
+                            <span class="kpi-label">"Most Played Core Units"</span>
                         </header>
                         <div class="kpi-body">
                             {move || {
-                                let units = kpis.get().most_played_units;
-                                if units.is_empty() {
-                                    return view! { <p class="kpi-empty">"Open a replay to track unit stats."</p> }.into_any();
-                                }
+                                let k = kpis.get();
+                                let units = k.most_played_units;
                                 view! {
+                                    {units.is_empty().then(|| view! { <p class="kpi-empty">"No core units played yet."</p> })}
                                     <ul class="kpi-unit-list">
                                         {units.into_iter().map(|u| {
                                             let id = u.unit_id.clone();
@@ -150,11 +149,12 @@ pub fn DashboardView(
                                                         class="kpi-unit-btn"
                                                         on:click=move |_| on_inspect_unit.run(id.clone())
                                                     >
-                                                        <img
-                                                            class="unit-thumb"
-                                                            src=format!("art/units/{}.webp", u.unit_id)
-                                                            alt=""
-                                                        />
+                                                        <span class="unit-portrait unit-thumb">
+                                                            <img
+                                                                src=format!("art/units/{}.webp", u.unit_id)
+                                                                alt=""
+                                                            />
+                                                        </span>
                                                         <span class="kpi-unit-name">{u.name}</span>
                                                         <span class="kpi-unit-meta mono">{format!("{}% · {wr}", u.pick_rate_pct)}</span>
                                                     </button>
@@ -162,6 +162,17 @@ pub fn DashboardView(
                                             }
                                         }).collect_view()}
                                     </ul>
+                                    {(!k.chaff_stats.is_empty()).then(|| view! {
+                                        <details class="kpi-chaff">
+                                            <summary>{format!("Chaff (Crawler / Fang) · {}% of matches", k.chaff_pick_rate_pct)}</summary>
+                                            <ul class="kpi-unit-list">
+                                                {k.chaff_stats.into_iter().map(|u| {
+                                                    let win_rate = u.win_rate_pct.map_or_else(|| "—".to_owned(), |rate| format!("{rate}%"));
+                                                    view! { <li>{format!("{} · {}% picks · {win_rate} WR", u.name, u.pick_rate_pct)}</li> }
+                                                }).collect_view()}
+                                            </ul>
+                                        </details>
+                                    })}
                                 }.into_any()
                             }}
                         </div>
@@ -325,7 +336,9 @@ pub fn DashboardView(
                                                                 let title = format!("{} (L{})", u.name, u.max_level);
                                                                 view! {
                                                                     <span class="comp-chip" title=title>
-                                                                        <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        <span class="unit-portrait">
+                                                                            <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        </span>
                                                                         <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
                                                                     </span>
                                                                 }
@@ -335,7 +348,9 @@ pub fn DashboardView(
                                                                 let title = format!("{} (L{})", u.name, u.max_level);
                                                                 view! {
                                                                     <span class="comp-chip" title=title>
-                                                                        <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        <span class="unit-portrait">
+                                                                            <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
+                                                                        </span>
                                                                         <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
                                                                     </span>
                                                                 }

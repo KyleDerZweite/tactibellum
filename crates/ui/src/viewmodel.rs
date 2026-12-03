@@ -5,12 +5,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use tb_analysis::{TechCounterReport, TechThreatTag, analyze_match, analyze_opponent_tech};
+use tb_analysis::{
+    CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
+};
 use tb_board::{Side, board_side};
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
-    BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData, PatchUnit,
-    RoundSnapshot,
+    ActionKind, BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData,
+    PatchUnit, RoundSnapshot,
 };
 
 /// One match entry for the Dashboard list and Quick-Replay-Switcher.
@@ -32,6 +34,7 @@ pub struct MatchSummaryVM {
     /// All distinct unit IDs deployed across every round (for accurate filtering & KPIs).
     pub all_player_unit_ids: Vec<(String, String)>,
     pub all_opponent_unit_ids: Vec<(String, String)>,
+    pub player_specialist: Option<String>,
     pub mode_label: String,
 }
 
@@ -80,6 +83,8 @@ pub struct DashboardKpisVM {
     pub losses: usize,
     pub win_rate_pct: Option<u32>,
     pub most_played_units: Vec<UnitStatVM>,
+    pub chaff_stats: Vec<UnitStatVM>,
+    pub chaff_pick_rate_pct: u32,
     pub recent_form: Vec<MatchOutcome>,
     pub avg_rounds: Option<f64>,
 }
@@ -134,10 +139,9 @@ pub struct BoardUnitVM {
     pub has_art: bool,
 }
 
-/// Deduplicated 3-stage Tactics ViewModel for the right drawer.
+/// Counter recommendations and warnings for the replay drawer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TacticsVM {
-    pub target_name: String,
     pub opponent_name: String,
     pub threats: Vec<ThreatChipVM>,
     pub counters: Vec<CounterCardVM>,
@@ -147,7 +151,6 @@ pub struct TacticsVM {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreatChipVM {
-    pub tag: TechThreatTag,
     pub label: String,
     pub summary: String,
     pub severity: &'static str,
@@ -158,8 +161,8 @@ pub struct CounterCardVM {
     pub unit_id: String,
     pub unit_name: String,
     pub suggested_tech: Option<String>,
+    pub action: CounterAction,
     pub reason: String,
-    pub has_art: bool,
 }
 
 /// Unit Library role filter.
@@ -170,16 +173,18 @@ pub enum UnitRoleFilter {
     Frontline,
     Air,
     Giant,
+    Titan,
     LongRange,
 }
 
 impl UnitRoleFilter {
-    pub const ALL: [UnitRoleFilter; 6] = [
+    pub const ALL: [UnitRoleFilter; 7] = [
         Self::All,
         Self::Chaff,
         Self::Frontline,
         Self::Air,
         Self::Giant,
+        Self::Titan,
         Self::LongRange,
     ];
 
@@ -190,6 +195,7 @@ impl UnitRoleFilter {
             Self::Frontline => "Frontline",
             Self::Air => "Air",
             Self::Giant => "Giant",
+            Self::Titan => "Titan",
             Self::LongRange => "Long Range",
         }
     }
@@ -200,7 +206,8 @@ impl UnitRoleFilter {
             Self::Chaff => unit.has_role("chaff") || unit.tier <= 100,
             Self::Frontline => unit.has_role("frontline") || unit.has_role("tank"),
             Self::Air => unit.is_air,
-            Self::Giant => unit.has_role("giant") || unit.tier >= 400,
+            Self::Giant => (unit.has_role("giant") || unit.tier >= 400) && unit.tier < 800,
+            Self::Titan => unit.tier >= 800,
             Self::LongRange => {
                 unit.has_role("long_range")
                     || unit.has_role("sniper")
@@ -248,7 +255,6 @@ pub struct MatchContextVM {
     pub round_count: usize,
     pub findings: Vec<FindingVM>,
     pub round_supply_summary: Option<String>,
-    pub unit_drops: Vec<String>,
     pub diagnostics: Vec<String>,
 }
 
@@ -258,6 +264,170 @@ pub struct FindingVM {
     pub player_name: String,
     pub summary: String,
     pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerActivityVM {
+    pub heading: String,
+    pub entries: Vec<RoundChangeVM>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoundChangeVM {
+    pub kind: &'static str,
+    pub badge: &'static str,
+    pub label: String,
+}
+
+/// Infer the local player's name by finding the most frequent player across matches.
+/// Returns `None` if fewer than 2 matches are available or there is a tie.
+pub fn infer_local_player_name<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<String> {
+    let mut counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    let mut total_matches = 0usize;
+    for (p1, p2) in pairs {
+        total_matches += 1;
+        for name in [p1, p2] {
+            let trimmed = name.trim();
+            if trimmed.is_empty() || trimmed == "Commander" || trimmed == "Opponent" {
+                continue;
+            }
+            let key = trimmed.to_lowercase();
+            counts
+                .entry(key)
+                .and_modify(|(_, c)| *c += 1)
+                .or_insert_with(|| (trimmed.to_owned(), 1));
+        }
+    }
+    if total_matches < 2 {
+        return None;
+    }
+    let mut ranked: Vec<(String, usize)> = counts.into_values().collect();
+    ranked.sort_by_key(|a| std::cmp::Reverse(a.1));
+    let (top_name, top_count) = ranked.first()?;
+    if *top_count < 2 {
+        return None;
+    }
+    if ranked.get(1).is_some_and(|(_, c)| *c == *top_count) {
+        return None;
+    }
+    Some(top_name.clone())
+}
+
+/// Summarize recorded deployment activity for each player in the selected round.
+pub fn build_round_changes(
+    snapshot: &MatchSnapshot,
+    round_index: usize,
+    own_player_idx: usize,
+) -> Vec<PlayerActivityVM> {
+    let Some(round) = snapshot.rounds.get(round_index) else {
+        return Vec::new();
+    };
+    let catalog = Catalog::bundled();
+    let unit_name = |id: &str| catalog.lookup(CatalogKind::Unit, id, None).name;
+    let players = &snapshot.meta.players;
+    let mut groups = Vec::new();
+
+    for (index, player) in players.iter().enumerate() {
+        let heading = if index == own_player_idx {
+            "You".to_owned()
+        } else if players.len() == 2 {
+            "Opponent".to_owned()
+        } else {
+            player.name.clone()
+        };
+
+        let mut entries = Vec::new();
+        if let Some(state) = round.players.get(&player.id) {
+            let actions = || state.actions.iter().filter(|action| !action.undone);
+            let bought: BTreeSet<_> = actions()
+                .filter(|action| action.kind == ActionKind::Buy)
+                .filter_map(|action| action.instance_id.as_deref())
+                .collect();
+            let mut upgrades = BTreeMap::<_, u8>::new();
+            for id in actions()
+                .filter(|action| action.kind == ActionKind::Upgrade)
+                .filter_map(|action| action.instance_id.as_deref())
+            {
+                let count = upgrades.entry(id).or_default();
+                *count = count.saturating_add(1);
+            }
+
+            let mut buys = BTreeMap::new();
+            let mut upgraded = BTreeMap::new();
+            let mut sold = BTreeMap::new();
+            for unit in state.units.iter().chain(&state.removed_units) {
+                let unit_id = unit.unit_id.as_str();
+                let id = unit.instance_id.as_str();
+                let upgrade_count = upgrades.get(id).copied().unwrap_or_default();
+                if bought.contains(id) {
+                    let level = unit.level.saturating_sub(upgrade_count).max(1);
+                    *buys.entry((unit_id, level)).or_insert(0) += 1;
+                }
+                if upgrade_count > 0 {
+                    *upgraded.entry((unit_id, unit.level)).or_insert(0) += 1;
+                }
+            }
+            for unit in &state.removed_units {
+                *sold.entry((unit.unit_id.as_str(), unit.level)).or_insert(0) += 1;
+            }
+            for (kind, badge, counts) in [
+                ("Buy", "+", buys),
+                ("Upgrade", "↑", upgraded),
+                ("Sell", "−", sold),
+            ] {
+                entries.extend(counts.into_iter().map(|((id, level), count)| {
+                    let name = unit_name(id);
+                    let label = if count > 1 {
+                        format!("{count}× {name} L{level}")
+                    } else {
+                        format!("{name} L{level}")
+                    };
+                    RoundChangeVM { kind, badge, label }
+                }));
+            }
+
+            let mut techs = BTreeSet::new();
+            for action in actions() {
+                let Some(reference) = &action.reference else {
+                    continue;
+                };
+                match (action.kind, action.unit_id.as_deref()) {
+                    (ActionKind::Tech, Some(id)) if techs.insert((id, &reference.id)) => {
+                        entries.push(RoundChangeVM {
+                            kind: "Tech unlock",
+                            badge: "⚡",
+                            label: format!("{} · {}", unit_name(id), reference.name),
+                        });
+                    }
+                    (ActionKind::Reinforcement, _) if reference.id != "0" => {
+                        entries.push(RoundChangeVM {
+                            kind: "Reinforcement",
+                            badge: "Drop",
+                            label: reference.name.clone(),
+                        });
+                    }
+                    (ActionKind::Specialist, _) => entries.push(RoundChangeVM {
+                        kind: "Specialist",
+                        badge: "Specialist",
+                        label: reference.name.clone(),
+                    }),
+                    _ => {}
+                }
+            }
+            entries.extend(state.active_spells.iter().map(|spell| RoundChangeVM {
+                kind: "Active spell",
+                badge: "Spell",
+                label: spell.name.clone(),
+            }));
+        }
+        groups.push(PlayerActivityVM { heading, entries });
+    }
+    if own_player_idx < groups.len() {
+        groups[..=own_player_idx].rotate_right(1);
+    }
+    groups
 }
 
 /// Resolve which player index is the user's own side (prefers configured name, else player 0).
@@ -356,6 +526,7 @@ impl MatchSummaryVM {
             opponent_core_units: Vec::new(),
             all_player_unit_ids: Vec::new(),
             all_opponent_unit_ids: Vec::new(),
+            player_specialist: None,
             mode_label: "1v1".to_owned(),
         }
     }
@@ -429,6 +600,19 @@ impl MatchSummaryVM {
         }
         .to_owned();
 
+        let catalog = Catalog::bundled();
+        let specialist_of = |player_id: &str| -> Option<String> {
+            let sid = snapshot
+                .rounds
+                .first()?
+                .players
+                .get(player_id)?
+                .specialist_id
+                .as_deref()?;
+            Some(catalog.lookup(CatalogKind::Specialist, sid, None).name)
+        };
+        let player_specialist = own.and_then(|p| specialist_of(&p.id));
+
         Self {
             key,
             player_name,
@@ -444,6 +628,7 @@ impl MatchSummaryVM {
             opponent_core_units,
             all_player_unit_ids,
             all_opponent_unit_ids,
+            player_specialist,
             mode_label,
         }
     }
@@ -507,15 +692,97 @@ fn extract_all_unit_ids(snapshot: &MatchSnapshot, player_id: &str) -> Vec<(Strin
         .collect()
 }
 
+pub fn is_chaff(unit_id: &str) -> bool {
+    matches!(unit_id, "10" | "9")
+}
+
+#[derive(Default)]
+struct PickCounts {
+    picks: usize,
+    wins: usize,
+    decided: usize,
+}
+
+impl PickCounts {
+    fn record(&mut self, outcome: MatchOutcome) {
+        self.picks += 1;
+        self.wins += usize::from(outcome == MatchOutcome::Win);
+        self.decided += usize::from(matches!(outcome, MatchOutcome::Win | MatchOutcome::Loss));
+    }
+
+    fn win_rate_pct(&self) -> Option<u32> {
+        (self.wins * 100)
+            .checked_div(self.decided)
+            .map(|pct| pct as u32)
+    }
+}
+
+fn pick_rate_pct(picks: usize, matches: usize) -> u32 {
+    (picks * 100).checked_div(matches).unwrap_or_default() as u32
+}
+
+pub fn compute_unit_stats(matches: &[MatchSummaryVM]) -> Vec<UnitStatVM> {
+    let mut unit_picks: BTreeMap<&str, (&str, PickCounts)> = BTreeMap::new();
+    let mut parsed_replays = 0;
+    for m in matches.iter().filter(|m| m.rounds_count.is_some()) {
+        parsed_replays += 1;
+        for (id, name) in &m.all_player_unit_ids {
+            unit_picks
+                .entry(id)
+                .or_insert_with(|| (name, PickCounts::default()))
+                .1
+                .record(m.outcome);
+        }
+    }
+
+    let mut stats: Vec<_> = unit_picks
+        .into_iter()
+        .map(|(id, (name, counts))| UnitStatVM {
+            unit_id: id.to_owned(),
+            name: name.to_owned(),
+            picks: counts.picks,
+            pick_rate_pct: pick_rate_pct(counts.picks, parsed_replays),
+            win_rate_pct: counts.win_rate_pct(),
+        })
+        .collect();
+    stats.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
+    stats
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecialistStatVM {
+    pub name: String,
+    pub picks: usize,
+    pub win_rate_pct: Option<u32>,
+}
+
+pub fn compute_specialist_stats(matches: &[MatchSummaryVM]) -> Vec<SpecialistStatVM> {
+    let mut picks: BTreeMap<&str, PickCounts> = BTreeMap::new();
+    for m in matches {
+        if let Some(name) = &m.player_specialist {
+            picks.entry(name).or_default().record(m.outcome);
+        }
+    }
+    let mut stats: Vec<_> = picks
+        .into_iter()
+        .map(|(name, counts)| SpecialistStatVM {
+            name: name.to_owned(),
+            picks: counts.picks,
+            win_rate_pct: counts.win_rate_pct(),
+        })
+        .collect();
+    stats.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
+    stats
+}
+
 /// Compute Dashboard KPIs from the current list of match summaries.
 pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
     let total_replays = matches.len();
-    let parsed_replays = matches.iter().filter(|m| m.rounds_count.is_some()).count();
     let mut wins = 0usize;
     let mut losses = 0usize;
     let mut rounds_sum = 0usize;
     let mut rounds_n = 0usize;
-    let mut unit_picks: BTreeMap<String, (String, usize, usize, usize)> = BTreeMap::new();
+    let mut chaff_matches = 0;
 
     for m in matches {
         match m.outcome {
@@ -526,18 +793,7 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         if let Some(r) = m.rounds_count {
             rounds_sum += r;
             rounds_n += 1;
-        }
-        for (unit_id, name) in &m.all_player_unit_ids {
-            let entry = unit_picks
-                .entry(unit_id.clone())
-                .or_insert_with(|| (name.clone(), 0, 0, 0));
-            entry.1 += 1;
-            if m.outcome == MatchOutcome::Win {
-                entry.2 += 1;
-                entry.3 += 1;
-            } else if m.outcome == MatchOutcome::Loss {
-                entry.3 += 1;
-            }
+            chaff_matches += usize::from(m.all_player_unit_ids.iter().any(|(id, _)| is_chaff(id)));
         }
     }
 
@@ -545,22 +801,9 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
     let win_rate_pct = (decided > 0).then(|| ((wins * 100) / decided) as u32);
     let avg_rounds = (rounds_n > 0).then(|| rounds_sum as f64 / rounds_n as f64);
 
-    let mut most_played_units: Vec<UnitStatVM> = unit_picks
+    let (chaff_stats, mut most_played_units): (Vec<_>, Vec<_>) = compute_unit_stats(matches)
         .into_iter()
-        .map(|(unit_id, (name, picks, unit_wins, unit_decided))| {
-            let pick_rate_pct = (picks * 100).checked_div(parsed_replays).unwrap_or(0) as u32;
-            let win_rate_pct =
-                (unit_decided > 0).then(|| ((unit_wins * 100) / unit_decided) as u32);
-            UnitStatVM {
-                unit_id,
-                name,
-                picks,
-                pick_rate_pct,
-                win_rate_pct,
-            }
-        })
-        .collect();
-    most_played_units.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
+        .partition(|unit| is_chaff(&unit.unit_id));
     most_played_units.truncate(3);
 
     let recent_form: Vec<MatchOutcome> = matches
@@ -580,6 +823,8 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         losses,
         win_rate_pct,
         most_played_units,
+        chaff_stats,
+        chaff_pick_rate_pct: pick_rate_pct(chaff_matches, rounds_n),
         recent_form,
         avg_rounds,
     }
@@ -850,28 +1095,19 @@ pub fn build_tactics_vm(
         (own, opp)
     };
 
+    let defender_state = round.players.get(&defender.id)?;
     let attacker_state = round.players.get(&attacker.id)?;
-    let report = analyze_opponent_tech(attacker_state, PatchData::bundled());
+    let patch = PatchData::bundled();
+    let report = analyze_matchup_tech(defender_state, attacker_state, patch);
 
-    Some(from_counter_report(
-        &defender.name,
-        &attacker.name,
-        report,
-        PatchData::bundled(),
-    ))
+    Some(from_counter_report(&attacker.name, report))
 }
 
-fn from_counter_report(
-    target_name: &str,
-    opponent_name: &str,
-    report: TechCounterReport,
-    patch: &PatchData,
-) -> TacticsVM {
+fn from_counter_report(opponent_name: &str, report: TechCounterReport) -> TacticsVM {
     let threats = report
         .threats
         .into_iter()
         .map(|tag| ThreatChipVM {
-            tag,
             label: tag.label().to_owned(),
             summary: tag.summary().to_owned(),
             severity: match tag {
@@ -894,13 +1130,12 @@ fn from_counter_report(
             pivot_risks.push(warning);
         }
         if counters.len() < 4 {
-            let has_art = patch.units.contains_key(&rec.unit_id);
             counters.push(CounterCardVM {
                 unit_id: rec.unit_id,
                 unit_name: rec.unit_name,
                 suggested_tech: rec.suggested_tech,
+                action: rec.action,
                 reason: rec.reason,
-                has_art,
             });
         }
     }
@@ -912,7 +1147,6 @@ fn from_counter_report(
         .collect();
 
     TacticsVM {
-        target_name: target_name.to_owned(),
         opponent_name: opponent_name.to_owned(),
         threats,
         counters,
@@ -921,7 +1155,7 @@ fn from_counter_report(
     }
 }
 
-/// Build the collapsible `MatchContextVM` for the Tactics footer.
+/// Build the match context shown with round activity.
 pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> MatchContextVM {
     let report = analyze_match(snapshot, PatchData::bundled());
     let name_of = |id: &str| {
@@ -992,31 +1226,6 @@ pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> Matc
         diagnostics.push(format!("Unknown {} #{id} (R{round_num})", kind.label()));
     }
 
-    let unit_drops = snapshot
-        .rounds
-        .get(round_index)
-        .map(|round| {
-            let mut drops = Vec::new();
-            for p in &snapshot.meta.players {
-                if let Some(state) = round.players.get(&p.id) {
-                    for action in &state.actions {
-                        if !action.undone
-                            && matches!(
-                                action.kind,
-                                tb_domain::ActionKind::Reinforcement
-                                    | tb_domain::ActionKind::Specialist
-                            )
-                            && let Some(r) = &action.reference
-                        {
-                            drops.push(format!("{}: {}", p.name, r.name));
-                        }
-                    }
-                }
-            }
-            drops
-        })
-        .unwrap_or_default();
-
     let map_label = snapshot
         .meta
         .map_id
@@ -1034,7 +1243,6 @@ pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> Matc
         round_count: snapshot.rounds.len(),
         findings,
         round_supply_summary,
-        unit_drops,
         diagnostics,
     }
 }
@@ -1048,10 +1256,12 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
 
     let active_set: BTreeSet<&str> = active_tech_ids.iter().map(String::as_str).collect();
 
-    let class_label = if unit.is_air {
-        "Air"
-    } else if unit.has_role("giant") || unit.tier >= 400 {
+    let class_label = if UnitRoleFilter::Titan.matches(unit) {
+        "Titan"
+    } else if unit.tier >= 400 {
         "Giant"
+    } else if unit.is_air {
+        "Air"
     } else if unit.has_role("chaff") || unit.tier <= 100 {
         "Chaff"
     } else {
@@ -1167,6 +1377,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dashboard_counts_chaff_separately_from_core_units() {
+        let mut both = MatchSummaryVM::from_file_entry("a".into(), "a.grbr", None, 0, "");
+        both.rounds_count = Some(3);
+        both.outcome = MatchOutcome::Win;
+        let patch = PatchData::bundled();
+        both.all_player_unit_ids = ["10", "9", "6"]
+            .map(|id| (id.to_owned(), patch.unit(id).unwrap().name.clone()))
+            .to_vec();
+        let mut one = both.clone();
+        one.outcome = MatchOutcome::Loss;
+        one.all_player_unit_ids.retain(|(id, _)| id == "10");
+        let mut neither = one.clone();
+        neither.all_player_unit_ids.clear();
+        let kpis = compute_dashboard_kpis(&[both, one, neither]);
+
+        assert_eq!(kpis.most_played_units.len(), 1);
+        assert_eq!(kpis.most_played_units[0].name, "Wasp");
+        assert_eq!(kpis.chaff_pick_rate_pct, 66);
+        let chaff: Vec<_> = kpis
+            .chaff_stats
+            .iter()
+            .map(|u| (u.name.as_str(), u.picks, u.pick_rate_pct, u.win_rate_pct))
+            .collect();
+        assert_eq!(
+            chaff,
+            [("Crawler", 2, 66, Some(50)), ("Fang", 1, 33, Some(100))]
+        );
+    }
+
+    #[test]
     fn parses_mechabellum_replay_filenames_without_leaking_extension() {
         let (p1, p2) =
             parse_players_from_filename("2379_20261203--68178406_[Kyle]VS[TheGoonGoblin].grbr");
@@ -1211,15 +1451,59 @@ mod tests {
                     unit_id: "16".to_owned(),
                     unit_name: format!("Unit {i}"),
                     suggested_tech: None,
+                    action: CounterAction::Buy,
                     tags: vec![TechThreatTag::HiddenAntiAir],
                     reason: "One line.".to_owned(),
                     pivot_warning: Some("Same AA warning".to_owned()),
                 })
                 .collect(),
         };
-        let vm = from_counter_report("You", "Enemy", report, PatchData::bundled());
+        let vm = from_counter_report("Enemy", report);
         assert_eq!(vm.counters.len(), 4);
         assert_eq!(vm.pivot_risks, vec!["Same AA warning"]);
+    }
+
+    #[test]
+    fn infers_local_player_from_majority_of_matches() {
+        let pairs = [
+            ("Kyle", "TheGoonGoblin"),
+            ("yagogm100", "Kyle"),
+            ("Kyle", "Stormlight"),
+        ];
+        assert_eq!(infer_local_player_name(pairs), Some("Kyle".to_owned()));
+        assert_eq!(infer_local_player_name([("Kyle", "A")]), None);
+    }
+
+    #[test]
+    fn titan_and_giant_classes_are_distinct() {
+        let patch = PatchData::bundled();
+        for (id, name, class) in [
+            ("17", "War Factory", "Titan"),
+            ("29", "Abyss", "Titan"),
+            ("2002", "Mountain", "Titan"),
+            ("2001", "Death Knell", "Titan"),
+            ("1", "Fortress", "Giant"),
+            ("3", "Vulcan", "Giant"),
+            ("4", "Melting Point", "Giant"),
+            ("11", "Overlord", "Giant"),
+            ("23", "Sandworm", "Giant"),
+            ("27", "Raiden", "Giant"),
+        ] {
+            let unit = patch.unit(id).unwrap();
+            let detail = build_unit_detail(id, &[]).unwrap();
+            assert_eq!(detail.name, name);
+            assert_eq!(detail.class_label, class, "{name}");
+            assert_eq!(
+                UnitRoleFilter::Giant.matches(unit),
+                class == "Giant",
+                "{name}"
+            );
+            assert_eq!(
+                UnitRoleFilter::Titan.matches(unit),
+                class == "Titan",
+                "{name}"
+            );
+        }
     }
 
     #[test]

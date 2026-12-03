@@ -1,4 +1,4 @@
-//! Mode 2 of the Right Drawer (and Global Unit Drawer): Searchable Unit Library & Detail Inspector.
+//! Searchable unit library and detail inspector for the Armory and replay drawer.
 
 use leptos::prelude::*;
 use tb_domain::PatchData;
@@ -39,11 +39,12 @@ pub fn UnitsPanel(
 
                                 <div class="unit-detail-header">
                                     {detail.has_art.then(|| view! {
-                                        <img
-                                            class="unit-detail-art"
-                                            src=format!("art/units/{}.webp", detail.unit_id)
-                                            alt=detail.name.clone()
-                                        />
+                                        <span class="unit-portrait unit-detail-art">
+                                            <img
+                                                src=format!("art/units/{}.webp", detail.unit_id)
+                                                alt=detail.name.clone()
+                                            />
+                                        </span>
                                     })}
                                     <div class="unit-detail-title">
                                         <h3>{detail.name}</h3>
@@ -107,7 +108,9 @@ pub fn UnitsPanel(
                                                         title=title
                                                         on:click=move |_| selected_unit_id.set(Some(jump.clone()))
                                                     >
-                                                        <img src=format!("art/units/{id}.webp") alt="" />
+                                                        <span class="unit-portrait">
+                                                            <img src=format!("art/units/{id}.webp") alt="" />
+                                                        </span>
                                                         <span>{name}</span>
                                                     </button>
                                                 }
@@ -130,7 +133,9 @@ pub fn UnitsPanel(
                                                         title=title
                                                         on:click=move |_| selected_unit_id.set(Some(jump.clone()))
                                                     >
-                                                        <img src=format!("art/units/{id}.webp") alt="" />
+                                                        <span class="unit-portrait">
+                                                            <img src=format!("art/units/{id}.webp") alt="" />
+                                                        </span>
                                                         <span>{name}</span>
                                                     </button>
                                                 }
@@ -197,11 +202,12 @@ pub fn UnitsPanel(
                                                         class="unit-lib-card"
                                                         on:click=move |_| selected_unit_id.set(Some(open_id.clone()))
                                                     >
-                                                        <img
-                                                            class="unit-lib-art"
-                                                            src=format!("art/units/{id}.webp")
-                                                            alt=""
-                                                        />
+                                                        <span class="unit-portrait unit-lib-art">
+                                                            <img
+                                                                src=format!("art/units/{id}.webp")
+                                                                alt=""
+                                                            />
+                                                        </span>
                                                         <span class="unit-lib-name">{name.clone()}</span>
                                                         <span class="unit-lib-cost mono">{*cost}</span>
                                                     </button>
