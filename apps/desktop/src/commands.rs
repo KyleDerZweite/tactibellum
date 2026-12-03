@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tb_domain::MatchSnapshot;
 use tb_ingest::cache::ReplayCache;
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
@@ -223,16 +223,17 @@ impl Default for ReplayCacheState {
 }
 
 #[tauri::command]
-pub fn load_replay(
-    path: String,
-    cache: State<'_, ReplayCacheState>,
-) -> Result<MatchSnapshot, String> {
-    cache
-        .0
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .load(Path::new(&path))
-        .map_err(|e| e.to_string())
+pub async fn load_replay(path: String, app: AppHandle) -> Result<MatchSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<ReplayCacheState>()
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .load(Path::new(&path))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -35,7 +35,6 @@ pub struct MatchSummaryVM {
     pub all_player_unit_ids: Vec<(String, String)>,
     pub all_opponent_unit_ids: Vec<(String, String)>,
     pub player_specialist: Option<String>,
-    pub opponent_specialist: Option<String>,
     pub mode_label: String,
 }
 
@@ -140,10 +139,9 @@ pub struct BoardUnitVM {
     pub has_art: bool,
 }
 
-/// Deduplicated 3-stage Tactics ViewModel for the right drawer.
+/// Counter recommendations and warnings for the replay drawer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TacticsVM {
-    pub target_name: String,
     pub opponent_name: String,
     pub threats: Vec<ThreatChipVM>,
     pub counters: Vec<CounterCardVM>,
@@ -153,7 +151,6 @@ pub struct TacticsVM {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreatChipVM {
-    pub tag: TechThreatTag,
     pub label: String,
     pub summary: String,
     pub severity: &'static str,
@@ -166,7 +163,6 @@ pub struct CounterCardVM {
     pub suggested_tech: Option<String>,
     pub action: CounterAction,
     pub reason: String,
-    pub has_art: bool,
 }
 
 /// Unit Library role filter.
@@ -531,7 +527,6 @@ impl MatchSummaryVM {
             all_player_unit_ids: Vec::new(),
             all_opponent_unit_ids: Vec::new(),
             player_specialist: None,
-            opponent_specialist: None,
             mode_label: "1v1".to_owned(),
         }
     }
@@ -617,7 +612,6 @@ impl MatchSummaryVM {
             Some(catalog.lookup(CatalogKind::Specialist, sid, None).name)
         };
         let player_specialist = own.and_then(|p| specialist_of(&p.id));
-        let opponent_specialist = opp.and_then(|p| specialist_of(&p.id));
 
         Self {
             key,
@@ -635,7 +629,6 @@ impl MatchSummaryVM {
             all_player_unit_ids,
             all_opponent_unit_ids,
             player_specialist,
-            opponent_specialist,
             mode_label,
         }
     }
@@ -700,7 +693,7 @@ fn extract_all_unit_ids(snapshot: &MatchSnapshot, player_id: &str) -> Vec<(Strin
 }
 
 pub fn is_chaff(unit_id: &str) -> bool {
-    matches!(unit_id, "10" | "6")
+    matches!(unit_id, "10" | "9")
 }
 
 #[derive(Default)]
@@ -1107,25 +1100,14 @@ pub fn build_tactics_vm(
     let patch = PatchData::bundled();
     let report = analyze_matchup_tech(defender_state, attacker_state, patch);
 
-    Some(from_counter_report(
-        &defender.name,
-        &attacker.name,
-        report,
-        patch,
-    ))
+    Some(from_counter_report(&attacker.name, report))
 }
 
-fn from_counter_report(
-    target_name: &str,
-    opponent_name: &str,
-    report: TechCounterReport,
-    patch: &PatchData,
-) -> TacticsVM {
+fn from_counter_report(opponent_name: &str, report: TechCounterReport) -> TacticsVM {
     let threats = report
         .threats
         .into_iter()
         .map(|tag| ThreatChipVM {
-            tag,
             label: tag.label().to_owned(),
             summary: tag.summary().to_owned(),
             severity: match tag {
@@ -1148,14 +1130,12 @@ fn from_counter_report(
             pivot_risks.push(warning);
         }
         if counters.len() < 4 {
-            let has_art = patch.units.contains_key(&rec.unit_id);
             counters.push(CounterCardVM {
                 unit_id: rec.unit_id,
                 unit_name: rec.unit_name,
                 suggested_tech: rec.suggested_tech,
                 action: rec.action,
                 reason: rec.reason,
-                has_art,
             });
         }
     }
@@ -1167,7 +1147,6 @@ fn from_counter_report(
         .collect();
 
     TacticsVM {
-        target_name: target_name.to_owned(),
         opponent_name: opponent_name.to_owned(),
         threats,
         counters,
@@ -1176,7 +1155,7 @@ fn from_counter_report(
     }
 }
 
-/// Build the collapsible `MatchContextVM` for the Tactics footer.
+/// Build the match context shown with round activity.
 pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> MatchContextVM {
     let report = analyze_match(snapshot, PatchData::bundled());
     let name_of = |id: &str| {
@@ -1402,11 +1381,10 @@ mod tests {
         let mut both = MatchSummaryVM::from_file_entry("a".into(), "a.grbr", None, 0, "");
         both.rounds_count = Some(3);
         both.outcome = MatchOutcome::Win;
-        both.all_player_unit_ids = vec![
-            ("10".into(), "Crawler".into()),
-            ("6".into(), "Fang".into()),
-            ("2".into(), "Marksman".into()),
-        ];
+        let patch = PatchData::bundled();
+        both.all_player_unit_ids = ["10", "9", "6"]
+            .map(|id| (id.to_owned(), patch.unit(id).unwrap().name.clone()))
+            .to_vec();
         let mut one = both.clone();
         one.outcome = MatchOutcome::Loss;
         one.all_player_unit_ids.retain(|(id, _)| id == "10");
@@ -1415,7 +1393,7 @@ mod tests {
         let kpis = compute_dashboard_kpis(&[both, one, neither]);
 
         assert_eq!(kpis.most_played_units.len(), 1);
-        assert_eq!(kpis.most_played_units[0].name, "Marksman");
+        assert_eq!(kpis.most_played_units[0].name, "Wasp");
         assert_eq!(kpis.chaff_pick_rate_pct, 66);
         let chaff: Vec<_> = kpis
             .chaff_stats
@@ -1480,7 +1458,7 @@ mod tests {
                 })
                 .collect(),
         };
-        let vm = from_counter_report("You", "Enemy", report, PatchData::bundled());
+        let vm = from_counter_report("Enemy", report);
         assert_eq!(vm.counters.len(), 4);
         assert_eq!(vm.pivot_risks, vec!["Same AA warning"]);
     }

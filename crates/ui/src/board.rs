@@ -86,7 +86,7 @@ fn unit_token(
         }
     };
 
-    let icon_size = (w.min(h) * 0.94).clamp(22.0, 46.0);
+    let icon_size = (w.min(h) * 0.94).min(46.0);
     let icon_x = cx - icon_size / 2.0;
     let icon_y = cy - icon_size / 2.0;
 

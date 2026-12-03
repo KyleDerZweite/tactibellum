@@ -96,14 +96,9 @@ pub fn TacticsPanel(
                                                     on:click=move |_| on_inspect_unit.run(id.clone())
                                                 >
                                                     <div class="counter-card-head">
-                                                        {c.has_art.then(|| view! {
-                                                            <span class="unit-portrait unit-thumb">
-                                                                <img
-                                                                    src=format!("art/units/{}.webp", c.unit_id)
-                                                                    alt=""
-                                                                />
-                                                            </span>
-                                                        })}
+                                                        <span class="unit-portrait unit-thumb">
+                                                            <img src=format!("art/units/{}.webp", c.unit_id) alt="" />
+                                                        </span>
                                                         <strong class="counter-unit-name">{c.unit_name}</strong>
                                                         <span class="counter-action" class:is-upgrade=upgrade>
                                                             {action_label}

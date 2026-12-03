@@ -1,8 +1,4 @@
 //! Tactibellum Companion App (Desktop via Tauri + Web parity).
-//!
-//! Unified App Shell with slim 50px Dieselpunk Top-Bar, Dashboard landing view,
-//! Dual-Drawer Match Viewer, Live Watcher view, global Unit Library Drawer,
-//! Watcher Popover (desktop-gated), and Settings Modal.
 
 mod desktop;
 mod tauri_bridge;
@@ -151,29 +147,29 @@ fn App() -> impl IntoView {
         if !manual.trim().is_empty() {
             return manual;
         }
-        let mut owned_pairs: Vec<(String, String)> = Vec::new();
-        if is_desktop {
-            runtime.replays.with(|files| {
-                for f in files {
-                    owned_pairs.push(parse_players_from_filename(&f.file_name));
-                }
-            });
-        }
         snapshots.with(|map| {
-            for (_, snap) in map.values() {
-                if snap.meta.players.len() >= 2 {
-                    owned_pairs.push((
-                        snap.meta.players[0].name.clone(),
-                        snap.meta.players[1].name.clone(),
-                    ));
-                }
-            }
-        });
-        let refs: Vec<(&str, &str)> = owned_pairs
-            .iter()
-            .map(|(a, b)| (a.as_str(), b.as_str()))
-            .collect();
-        infer_local_player_name(refs).unwrap_or_default()
+            let from_snapshots = map.iter().filter_map(|(key, (_, snap))| {
+                let [first, second, ..] = snap.meta.players.as_slice() else {
+                    return None;
+                };
+                (key != DEMO_KEY).then_some((first.name.as_str(), second.name.as_str()))
+            });
+            let from_filenames = if is_desktop {
+                runtime.replays.with(|files| {
+                    files
+                        .iter()
+                        .filter(|file| !map.contains_key(&file.path))
+                        .map(|file| parse_players_from_filename(&file.file_name))
+                        .collect::<Vec<_>>()
+                })
+            } else {
+                Vec::new()
+            };
+            let from_filenames = from_filenames
+                .iter()
+                .map(|(first, second)| (first.as_str(), second.as_str()));
+            infer_local_player_name(from_snapshots.chain(from_filenames)).unwrap_or_default()
+        })
     });
 
     // Unified list of MatchSummaryVMs combining desktop replay entries and loaded snapshots.

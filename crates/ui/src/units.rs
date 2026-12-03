@@ -1,4 +1,4 @@
-//! Mode 2 of the Right Drawer (and Global Unit Drawer): Searchable Unit Library & Detail Inspector.
+//! Searchable unit library and detail inspector for the Armory and replay drawer.
 
 use leptos::prelude::*;
 use tb_domain::PatchData;

@@ -1,6 +1,7 @@
 //! Performance across the player's loaded replays.
 
 use leptos::prelude::*;
+use tb_domain::PatchData;
 
 use crate::viewmodel::{MatchSummaryVM, compute_specialist_stats, compute_unit_stats, is_chaff};
 
@@ -15,7 +16,7 @@ pub fn AnalyticsView(
 
     view! {
         <div class="dashboard-scroll">
-            <div class="dashboard-container analytics">
+            <div class="dashboard-container">
                 <h1 class="section-heading">"Analytics"</h1>
 
                 <section class="kpi-card analytics-card" aria-labelledby="unit-performance">
@@ -57,11 +58,17 @@ pub fn AnalyticsView(
                                         view! {
                                             <tr>
                                                 <th scope="row">
-                                                    <button type="button" class="kpi-unit-btn"
-                                                        on:click=move |_| on_inspect_unit.run(id.clone())>
-                                                        <span class="unit-portrait unit-thumb"><img src=portrait alt="" /></span>
-                                                        {unit.name}
-                                                    </button>
+                                                    {if PatchData::bundled().unit(&id).is_some() {
+                                                        view! {
+                                                            <button type="button" class="kpi-unit-btn"
+                                                                on:click=move |_| on_inspect_unit.run(id.clone())>
+                                                                <span class="unit-portrait unit-thumb"><img src=portrait alt="" /></span>
+                                                                {unit.name}
+                                                            </button>
+                                                        }.into_any()
+                                                    } else {
+                                                        unit.name.into_any()
+                                                    }}
                                                 </th>
                                                 <td class="mono">{unit.picks}</td>
                                                 <td class="mono">{percentage(Some(unit.pick_rate_pct))}</td>
