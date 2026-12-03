@@ -1,6 +1,8 @@
 //! Tauri IPC commands. Each command is a thin wrapper over `tb-ingest`; the
 //! conversion to serializable DTOs is plain Rust so it can be unit tested.
 
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
@@ -8,11 +10,13 @@ use std::sync::mpsc::Receiver;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tb_domain::MatchSnapshot;
+use tb_domain::live::{LiveSession, MatchRatings};
 use tb_ingest::cache::ReplayCache;
+use tb_ingest::live_log::LiveLogParser;
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
 
 pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
-pub const EVENT_PLAYER_LOG_LINES: &str = "ingest://player-log-lines";
+pub const EVENT_LIVE_SESSION: &str = "ingest://live-session";
 pub const EVENT_ERROR: &str = "ingest://error";
 
 /// One discovered game install, as sent to the frontend.
@@ -68,9 +72,10 @@ pub struct ReplayChangedPayload {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PlayerLogLinesPayload {
+pub struct LiveSessionPayload<'a> {
     pub watch_id: u64,
-    pub lines: Vec<String>,
+    pub session: &'a LiveSession,
+    pub ratings: MatchRatings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -88,26 +93,32 @@ pub struct FrontendEvent {
 }
 
 impl FrontendEvent {
-    /// Map `event` from the watcher identified by `watch_id`.
-    pub fn new(watch_id: u64, event: IngestEvent) -> Self {
-        let (name, payload) = match event {
-            IngestEvent::ReplayChanged(path) => (
-                EVENT_REPLAY_CHANGED,
-                serde_json::json!(ReplayChangedPayload {
-                    watch_id,
-                    path: display(&path)
-                }),
-            ),
-            IngestEvent::PlayerLogLines(lines) => (
-                EVENT_PLAYER_LOG_LINES,
-                serde_json::json!(PlayerLogLinesPayload { watch_id, lines }),
-            ),
-            IngestEvent::Error(message) => (
-                EVENT_ERROR,
-                serde_json::json!(ErrorPayload { watch_id, message }),
-            ),
-        };
-        Self { name, payload }
+    fn live(watch_id: u64, session: &LiveSession, ratings: MatchRatings) -> Self {
+        Self {
+            name: EVENT_LIVE_SESSION,
+            payload: serde_json::json!(LiveSessionPayload {
+                watch_id,
+                session,
+                ratings
+            }),
+        }
+    }
+
+    fn replay_changed(watch_id: u64, path: &Path) -> Self {
+        Self {
+            name: EVENT_REPLAY_CHANGED,
+            payload: serde_json::json!(ReplayChangedPayload {
+                watch_id,
+                path: display(path)
+            }),
+        }
+    }
+
+    fn error(watch_id: u64, message: String) -> Self {
+        Self {
+            name: EVENT_ERROR,
+            payload: serde_json::json!(ErrorPayload { watch_id, message }),
+        }
     }
 }
 
@@ -180,16 +191,56 @@ pub fn start_forwarding(
     mut emit: impl FnMut(FrontendEvent) + Send + 'static,
 ) -> Result<IngestWatcher, String> {
     let (watcher, rx) = IngestWatcher::start(paths).map_err(|e| e.to_string())?;
+    let previous_log = paths.player_log.with_file_name("Player-prev.log");
     std::thread::Builder::new()
         .name("ingest-events".to_owned())
-        .spawn(move || forward(rx, watch_id, &mut emit))
+        .spawn(move || forward(rx, watch_id, &previous_log, &mut emit))
         .map_err(|e| e.to_string())?;
     Ok(watcher)
 }
 
-fn forward(rx: Receiver<IngestEvent>, watch_id: u64, emit: &mut impl FnMut(FrontendEvent)) {
+fn forward(
+    rx: Receiver<IngestEvent>,
+    watch_id: u64,
+    previous_log: &Path,
+    emit: &mut impl FnMut(FrontendEvent),
+) {
+    let mut parser = LiveLogParser::default();
+    if let Ok(file) = File::open(previous_log) {
+        let mut previous = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        for line in BufReader::new(file).lines().map_while(Result::ok) {
+            previous.push_line(&line, &mut ratings);
+        }
+        if !ratings.is_empty() {
+            emit(FrontendEvent::live(watch_id, parser.session(), ratings));
+        }
+    }
     for event in rx {
-        emit(FrontendEvent::new(watch_id, event));
+        match event {
+            IngestEvent::ReplayChanged(path) => {
+                emit(FrontendEvent::replay_changed(watch_id, &path))
+            }
+            IngestEvent::PlayerLogRestarted => {
+                parser = LiveLogParser::default();
+                emit(FrontendEvent::live(
+                    watch_id,
+                    parser.session(),
+                    MatchRatings::new(),
+                ));
+            }
+            IngestEvent::PlayerLogLines(lines) => {
+                let mut ratings = MatchRatings::new();
+                let previous = parser.session().clone();
+                for line in lines {
+                    parser.push_line(&line, &mut ratings);
+                }
+                if previous != *parser.session() || !ratings.is_empty() {
+                    emit(FrontendEvent::live(watch_id, parser.session(), ratings));
+                }
+            }
+            IngestEvent::Error(message) => emit(FrontendEvent::error(watch_id, message)),
+        }
     }
 }
 
@@ -307,21 +358,21 @@ mod tests {
 
     #[test]
     fn ingest_events_map_to_named_payloads() {
-        let event = FrontendEvent::new(3, IngestEvent::ReplayChanged(PathBuf::from("/r/b.grbr")));
+        let event = FrontendEvent::replay_changed(3, Path::new("/r/b.grbr"));
         assert_eq!(event.name, EVENT_REPLAY_CHANGED);
         assert_eq!(
             event.payload,
             serde_json::json!({"watchId": 3, "path": "/r/b.grbr"})
         );
 
-        let event = FrontendEvent::new(3, IngestEvent::PlayerLogLines(vec!["x".to_owned()]));
-        assert_eq!(event.name, EVENT_PLAYER_LOG_LINES);
+        let event = FrontendEvent::live(3, &LiveSession::default(), MatchRatings::new());
+        assert_eq!(event.name, EVENT_LIVE_SESSION);
         assert_eq!(
             event.payload,
-            serde_json::json!({"watchId": 3, "lines": ["x"]})
+            serde_json::json!({"watchId": 3, "session": {"phase": "idle", "round": null, "opponent": null, "mode": null}, "ratings": {}})
         );
 
-        let event = FrontendEvent::new(3, IngestEvent::Error("bad".to_owned()));
+        let event = FrontendEvent::error(3, "bad".to_owned());
         assert_eq!(event.name, EVENT_ERROR);
         assert_eq!(
             event.payload,
@@ -339,7 +390,7 @@ mod tests {
         let (first, rx) = IngestWatcher::start(&paths).unwrap();
         let (done_tx, done_rx) = channel();
         std::thread::spawn(move || {
-            forward(rx, 1, &mut |_| {});
+            forward(rx, 1, Path::new("missing.log"), &mut |_| {});
             done_tx.send(()).unwrap();
         });
         state.replace(first);

@@ -2041,42 +2041,34 @@ button:disabled {
 /* Live Stage */
 .live-stage {
   flex: 1 1 auto;
-  padding: 2rem 1.25rem;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 
 .live-card {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 1.25rem;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.25rem;
   background: var(--bg-surface);
-  border-radius: var(--radius-md);
-  box-shadow: var(--metal-bevel);
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.live-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.live-card p {
+  margin: 0;
 }
 
-.live-badge {
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  padding: 0.2rem 0.5rem;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
+.player-mmr {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
-.live-badge.is-active {
-  background: rgba(232, 122, 36, 0.2);
-  color: var(--accent-ember);
+.player-bar-identity .player-mmr {
+  white-space: nowrap;
 }
 
 /* Settings Modal */

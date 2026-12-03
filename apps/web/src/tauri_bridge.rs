@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
-pub const EVENT_PLAYER_LOG_LINES: &str = "ingest://player-log-lines";
+pub const EVENT_LIVE_SESSION: &str = "ingest://live-session";
 pub const EVENT_ERROR: &str = "ingest://error";
 
 fn tauri_global() -> Option<JsValue> {

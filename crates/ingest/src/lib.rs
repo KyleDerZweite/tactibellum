@@ -3,6 +3,7 @@
 
 pub mod cache;
 pub mod discovery;
+pub mod live_log;
 pub mod replays;
 pub mod watcher;
 

@@ -259,7 +259,7 @@ pub fn TacticalBoard(
                     } else {
                         raw_side
                     };
-                    (p.id.clone(), p.name.clone(), visual_side, idx == own_idx)
+                    (p.clone(), visual_side, idx == own_idx)
                 })
                 .collect::<Vec<_>>()
         })
@@ -273,10 +273,12 @@ pub fn TacticalBoard(
 
     let render_player = move |target_side: Side| {
         move || {
-            let (id, name, _, is_own) = players
+            let (player, _, is_own) = players
                 .get()
                 .into_iter()
-                .find(|(_, _, side, _)| *side == target_side)?;
+                .find(|(_, side, _)| *side == target_side)?;
+            let id = player.id;
+            let name = player.name;
             let (hp, tags) = snapshot.with_value(|snap| {
                 let Some(state) = snap
                     .rounds
@@ -333,6 +335,7 @@ pub fn TacticalBoard(
                     <div class="player-bar-identity">
                         <span class="player-role-tag">{role_tag}</span>
                         <strong class="player-bar-name" title=name>{player_name}</strong>
+                        {player.mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}
                     </div>
                     <div class="player-bar-hp" aria-label="Commander HP">
                         <div class="hp-track" aria-hidden="true">

@@ -326,6 +326,8 @@ pub fn DashboardView(
                                                     <span class=badge_cls>{m.outcome.badge()}</span>
                                                     <div class="match-names">
                                                         <strong class="match-opponent">{format!("vs. {}", m.opponent_name)}</strong>
+                                                        {m.opponent_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}
+                                                        {m.player_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{} · {mmr} MMR", m.player_name)}</span> })}
                                                         <span class="match-date" title=m.played_tooltip>{m.played_label}</span>
                                                     </div>
                                                 </div>

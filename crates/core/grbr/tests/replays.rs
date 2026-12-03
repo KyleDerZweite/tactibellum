@@ -29,6 +29,40 @@ fn rebuild(raw: &RawReplay) -> MatchSnapshot {
     reconstruct(raw, Some(PatchData::bundled()))
 }
 
+#[test]
+fn ranked_replay_has_no_embedded_mmr() {
+    let snapshot = rebuild(&raw(&fixture(RANKED)));
+    assert_eq!(snapshot.meta.players.len(), 2);
+    assert!(
+        snapshot
+            .meta
+            .players
+            .iter()
+            .all(|player| player.mmr.is_none())
+    );
+}
+
+#[test]
+fn ranked_replay_joins_log_ratings_by_battle_and_player() {
+    use tb_domain::live::{MatchRatings, apply_match_ratings};
+
+    let mut snapshot = rebuild(&raw(&fixture(RANKED)));
+    let mut ratings = MatchRatings::from([(
+        "different-battle".to_owned(),
+        [("900101".to_owned(), 1900)].into(),
+    )]);
+    apply_match_ratings(&mut snapshot, &ratings);
+    assert_eq!(snapshot.meta.players[0].mmr, None);
+
+    ratings.insert(
+        "20260101--00000001".to_owned(),
+        [("900102".to_owned(), 1530), ("900101".to_owned(), 1420)].into(),
+    );
+    apply_match_ratings(&mut snapshot, &ratings);
+    assert_eq!(snapshot.meta.players[0].mmr, Some(1420));
+    assert_eq!(snapshot.meta.players[1].mmr, Some(1530));
+}
+
 fn results(round: &RoundSnapshot) -> Vec<Option<FightResult>> {
     round
         .outcome

@@ -5,13 +5,13 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 use tb_domain::MatchSnapshot;
+use tb_domain::live::{LiveSession, MatchRatings};
 
 use crate::tauri_bridge::{self as bridge, invoke};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct Install {
     pub data_dir: String,
-    pub player_log_exists: bool,
     pub replays_dir: Option<String>,
     pub replay_scan_root: String,
     pub source: String,
@@ -28,9 +28,10 @@ pub(crate) struct ReplayFile {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LogLines {
+struct LiveSessionUpdate {
     watch_id: u64,
-    lines: Vec<String>,
+    session: LiveSession,
+    ratings: MatchRatings,
 }
 
 #[derive(Debug, Deserialize)]
@@ -80,8 +81,8 @@ pub(crate) struct DesktopRuntime {
     pub replays: RwSignal<Vec<ReplayFile>>,
     pub watching: RwSignal<bool>,
     pub active_watch_id: RwSignal<Option<u64>>,
-    pub log_lines: RwSignal<usize>,
-    pub last_line: RwSignal<Option<String>>,
+    pub live_session: RwSignal<LiveSession>,
+    pub ratings: RwSignal<MatchRatings>,
     pub error: RwSignal<Option<String>>,
     pub listen_error: RwSignal<Option<String>>,
     pub listeners_ready: RwSignal<bool>,
@@ -96,8 +97,8 @@ impl DesktopRuntime {
             replays: RwSignal::new(Vec::new()),
             watching: RwSignal::new(false),
             active_watch_id: RwSignal::new(None),
-            log_lines: RwSignal::new(0),
-            last_line: RwSignal::new(None),
+            live_session: RwSignal::new(LiveSession::default()),
+            ratings: RwSignal::new(MatchRatings::new()),
             error: RwSignal::new(None),
             listen_error: RwSignal::new(None),
             listeners_ready: RwSignal::new(false),
@@ -121,6 +122,7 @@ impl DesktopRuntime {
         if self.watching.get_untracked() {
             self.watching.set(false);
             self.active_watch_id.set(None);
+            self.live_session.set(LiveSession::default());
             spawn_local(async move {
                 if let Err(msg) = invoke::<(), _>("stop_watching", &NoArgs {}).await {
                     self.error.set(Some(msg));
@@ -205,8 +207,8 @@ impl DesktopRuntime {
         self.install.set(install.clone());
         self.watching.set(false);
         self.active_watch_id.set(None);
-        self.log_lines.set(0);
-        self.last_line.set(None);
+        self.live_session.set(LiveSession::default());
+        self.ratings.set(MatchRatings::new());
         let Some(install) = install else {
             self.replays.set(Vec::new());
             if let Err(message) = invoke::<(), _>("stop_watching", &NoArgs {}).await
@@ -252,24 +254,27 @@ impl DesktopRuntime {
                 },
             )
             .await,
-            bridge::listen(bridge::EVENT_PLAYER_LOG_LINES, move |payload: LogLines| {
-                if !self.accepts_events(payload.watch_id) {
-                    return;
-                }
-                self.install.update(|install| {
-                    if let Some(install) = install {
-                        install.player_log_exists = true;
+            bridge::listen(
+                bridge::EVENT_LIVE_SESSION,
+                move |payload: LiveSessionUpdate| {
+                    if !self.accepts_events(payload.watch_id) {
+                        return;
                     }
-                });
-                self.log_lines.update(|count| *count += payload.lines.len());
-                if let Some(line) = payload
-                    .lines
-                    .into_iter()
-                    .rfind(|line| !line.trim().is_empty())
-                {
-                    self.last_line.set(Some(line));
-                }
-            })
+                    if self
+                        .live_session
+                        .with_untracked(|session| *session != payload.session)
+                    {
+                        self.live_session.set(payload.session);
+                    }
+                    if !payload.ratings.is_empty() {
+                        self.ratings.update(|ratings| {
+                            for (battle, players) in payload.ratings {
+                                ratings.entry(battle).or_default().extend(players);
+                            }
+                        });
+                    }
+                },
+            )
             .await,
             bridge::listen(bridge::EVENT_ERROR, move |payload: IngestErrorMessage| {
                 if self.accepts_events(payload.watch_id) {
