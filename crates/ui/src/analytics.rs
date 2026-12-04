@@ -18,7 +18,7 @@ pub fn AnalyticsView(
 
     view! {
         <div class="dashboard-scroll">
-            <div class="dashboard-container">
+            <div class="analytics-container">
                 <h1 class="section-heading">"Analytics"</h1>
 
                 <section class="kpi-card analytics-card" aria-labelledby="unit-performance">
@@ -122,7 +122,7 @@ pub fn AnalyticsView(
                     }}
                 </section>
 
-                <section class="kpi-card analytics-card" aria-labelledby="outcome-model">
+                <section class="kpi-card analytics-card analytics-model" aria-labelledby="outcome-model">
                     <h2 class="section-heading" id="outcome-model">"Surrogate Win-Probability Model"</h2>
                     {move || surrogate.with(|(model, eval)| {
                         let mut weights = model.feature_weights().collect::<Vec<_>>();
