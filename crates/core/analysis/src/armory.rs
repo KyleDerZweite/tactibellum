@@ -23,6 +23,51 @@ impl ArmoryUnit<'_> {
         }
     }
 
+    fn reaches_with_techs(&self, target: &Self, active_tech_ids: &[String]) -> bool {
+        self.reaches(target)
+            || (target.unit.is_air
+                && active_tech_ids.iter().any(|id| {
+                    self.unit
+                        .techs
+                        .get(id)
+                        .is_some_and(|tech| tech.added_roles.iter().any(|role| role == "anti-air"))
+                }))
+    }
+
+    /// Rank targeting advantages ahead of role and damage advantages.
+    pub fn matchup_strength(
+        &self,
+        target: &Self,
+        active_tech_ids: &[String],
+        target_tech_ids: &[String],
+    ) -> u8 {
+        if !self.reaches_with_techs(target, active_tech_ids) {
+            return 0;
+        }
+        if !target.reaches_with_techs(self, target_tech_ids) {
+            return 3;
+        }
+
+        let splash = self
+            .reference
+            .is_some_and(|reference| reference.splash_radius > 0.0);
+        if (self.has_role("chaff-clear") || splash) && target.has_role("chaff") {
+            return 2;
+        }
+
+        let damage = self.reference.map_or(0.0, |reference| reference.damage);
+        let hp = target.hp();
+        let splash_kills_in_one_hit = splash
+            && target
+                .reference
+                .is_some_and(|reference| reference.members > 1)
+            && hp > 0
+            && damage >= f64::from(hp);
+        let concentrated_fire =
+            self.has_role("single-target") && damage > 0.0 && target.unit.tier >= 400;
+        u8::from(splash_kills_in_one_hit || concentrated_fire)
+    }
+
     pub fn hp(&self) -> u32 {
         self.unit.combat.as_ref().map_or(0, |c| c.hp)
     }
