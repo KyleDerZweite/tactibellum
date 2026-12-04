@@ -1,7 +1,8 @@
-//! Native tools for rebuilding the catalog from a local game installation.
+//! Native tools for rebuilding the catalog and training the outcome model.
 
 mod catalog;
 mod export;
+mod train_surrogate;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -16,6 +17,12 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Train a baseline outcome model from a directory of build-compatible replays.
+    TrainSurrogate {
+        replay_dir: PathBuf,
+        #[arg(long, default_value = "data/models/surrogate-baseline.json")]
+        out: PathBuf,
+    },
     /// Build the patch catalog and unit reference from an export.
     Catalog {
         #[arg(long)]
@@ -40,6 +47,7 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::TrainSurrogate { replay_dir, out } => train_surrogate::run(&replay_dir, &out),
         Command::Catalog {
             export,
             previous,

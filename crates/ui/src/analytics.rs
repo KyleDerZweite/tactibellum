@@ -127,12 +127,20 @@ pub fn AnalyticsView(
                     {move || surrogate.with(|(model, eval)| {
                         let mut weights = model.feature_weights().collect::<Vec<_>>();
                         weights.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+                        let checkpoint = model.checkpoint();
+                        let status = match eval.n_matches {
+                            0 => "Bundled Baseline".to_owned(),
+                            1 => "Baseline + 1 local match".to_owned(),
+                            n => format!("Baseline + {n} local matches"),
+                        };
+                        let cv_label = if eval.n_matches == 0 { "Bundled training CV" } else { "Local replay CV from fixed seed" };
                         view! {
-                            <p class="mono">{format!("{} matches · {} rounds", eval.n_matches, eval.n_rounds)}</p>
-                            {eval.accuracy.zip(eval.brier_score).map_or_else(
-                                || view! { <p class="panel-muted">"Using baseline weights. Load a decided 1v1 replay to train locally."</p> }.into_any(),
+                            <p>{status}</p>
+                            <p class="mono">{format!("{} training matches · {} rounds", checkpoint.trained_matches, checkpoint.trained_rounds)}</p>
+                            {checkpoint.cv_accuracy.zip(checkpoint.cv_brier).map_or_else(
+                                || view! { <p class="panel-muted">"Held-out match CV requires at least two training matches."</p> }.into_any(),
                                 |(accuracy, brier)| view! {
-                                    <p class="mono">{format!("Training accuracy {:.1}% · Brier {:.3}", accuracy * 100.0, brier)}</p>
+                                    <p class="mono">{format!("{cv_label} · Accuracy {:.1}% · Brier {:.3}", accuracy * 100.0, brier)}</p>
                                 }.into_any(),
                             )}
                             <table aria-label="Top model weights">
