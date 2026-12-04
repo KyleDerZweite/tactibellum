@@ -13,7 +13,7 @@ workspace = true
 clap = { version = "4", features = ["derive"] }
 hex.workspace = true
 regex = "1"
-scraper = "0.24"
+scraper = "0.29"
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
 tempfile = "3"
