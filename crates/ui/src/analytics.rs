@@ -4,7 +4,10 @@ use leptos::prelude::*;
 use tb_analysis::{SurrogateEval, SurrogateModel};
 use tb_domain::PatchData;
 
-use crate::viewmodel::{MatchSummaryVM, compute_specialist_stats, compute_unit_stats, is_chaff};
+use crate::viewmodel::{
+    MatchSummaryVM, TIER_MIN_DECIDED, Tier, compute_specialist_stats, compute_unit_stats,
+    compute_unit_tiers, is_chaff,
+};
 
 #[component]
 pub fn AnalyticsView(
@@ -20,6 +23,59 @@ pub fn AnalyticsView(
         <div class="dashboard-scroll">
             <div class="analytics-container">
                 <h1 class="section-heading">"Analytics"</h1>
+
+                <section class="kpi-card analytics-card" aria-labelledby="unit-tiers">
+                    <h2 class="section-heading" id="unit-tiers">"Unit Tier List"</h2>
+                    {move || {
+                        let stats: Vec<_> = units.get().into_iter()
+                            .filter(|unit| show_chaff.get() || !is_chaff(&unit.unit_id))
+                            .collect();
+                        let tiers = compute_unit_tiers(&stats);
+                        if tiers.is_empty() {
+                            return view! {
+                                <p class="panel-muted">{format!("Units need {TIER_MIN_DECIDED} decided matches to be ranked.")}</p>
+                            }.into_any();
+                        }
+                        view! {
+                            <p class="panel-muted">"Smoothed win rate with a small pick-rate bonus. Units with fewer than 2 decided matches are not ranked."</p>
+                            <ul class="tier-list">
+                                {Tier::ALL.into_iter().map(|tier| {
+                                    let entries: Vec<_> = tiers.iter().filter(|e| e.tier == tier).cloned().collect();
+                                    view! {
+                                        <li class="tier-row">
+                                            <span class="tier-badge" data-tier=tier.label() aria-label=format!("Tier {}", tier.label())>{tier.label()}</span>
+                                            <div class="tier-units">
+                                                {if entries.is_empty() {
+                                                    view! { <span class="panel-muted">"—"</span> }.into_any()
+                                                } else {
+                                                    entries.into_iter().map(|entry| {
+                                                        let id = entry.unit_id;
+                                                        let name = entry.name;
+                                                        let label = format!("Inspect {name}");
+                                                        let title = name.clone();
+                                                        let portrait = format!("art/units/{id}.webp");
+                                                        if PatchData::bundled().unit(&id).is_some() {
+                                                            view! {
+                                                                <button type="button" class="tier-chip" title=title
+                                                                    aria-label=label
+                                                                    on:click=move |_| on_inspect_unit.run(id.clone())>
+                                                                    <span class="unit-portrait unit-thumb"><img src=portrait alt="" /></span>
+                                                                    {name}
+                                                                </button>
+                                                            }.into_any()
+                                                        } else {
+                                                            view! { <span class="tier-chip">{name}</span> }.into_any()
+                                                        }
+                                                    }).collect_view().into_any()
+                                                }}
+                                            </div>
+                                        </li>
+                                    }
+                                }).collect_view()}
+                            </ul>
+                        }.into_any()
+                    }}
+                </section>
 
                 <section class="kpi-card analytics-card" aria-labelledby="unit-performance">
                     <header class="analytics-header">
