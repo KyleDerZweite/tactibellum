@@ -5,10 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use tb_analysis::armory::{ArmoryUnit, roster};
 use tb_analysis::{
     CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
 };
 use tb_board::{Side, board_side};
+use tb_domain::TechNotesData;
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
     ActionKind, BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData,
@@ -205,16 +207,16 @@ impl UnitRoleFilter {
     pub fn matches(self, unit: &PatchUnit) -> bool {
         match self {
             Self::All => true,
-            Self::Chaff => unit.has_role("chaff") || unit.tier <= 100,
-            Self::Frontline => unit.has_role("frontline") || unit.has_role("tank"),
+            Self::Chaff => unit.has_role("chaff"),
+            Self::Frontline => {
+                !unit.is_air
+                    && !Self::Chaff.matches(unit)
+                    && unit.range.is_some_and(|range| range <= 60.0)
+            }
             Self::Air => unit.is_air,
             Self::Giant => (unit.has_role("giant") || unit.tier >= 400) && unit.tier < 800,
             Self::Titan => unit.tier >= 800,
-            Self::LongRange => {
-                unit.has_role("long_range")
-                    || unit.has_role("sniper")
-                    || unit.range.is_some_and(|r| r >= 120.0)
-            }
+            Self::LongRange => unit.range.is_some_and(|range| range >= 120.0),
         }
     }
 }
@@ -246,6 +248,8 @@ pub struct UnitTechDetailVM {
     pub cost: Option<u32>,
     pub summary: String,
     pub active: bool,
+    pub best_when: Option<String>,
+    pub tradeoff: Option<String>,
 }
 
 /// Match context summary for the collapsible accordion in Tactics.
@@ -1264,11 +1268,11 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
 
     let class_label = if UnitRoleFilter::Titan.matches(unit) {
         "Titan"
-    } else if unit.tier >= 400 {
+    } else if UnitRoleFilter::Giant.matches(unit) {
         "Giant"
     } else if unit.is_air {
         "Air"
-    } else if unit.has_role("chaff") || unit.tier <= 100 {
+    } else if UnitRoleFilter::Chaff.matches(unit) {
         "Chaff"
     } else {
         "Ground"
@@ -1310,7 +1314,10 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
             } else {
                 parts.join(" · ")
             };
+            let note = TechNotesData::bundled().note(unit_id, id);
             UnitTechDetailVM {
+                best_when: note.map(|n| n.best_when.clone()),
+                tradeoff: note.map(|n| n.tradeoff.clone()),
                 id: id.clone(),
                 name: tech.name.clone(),
                 cost: tech.cost.map(|c| c.round() as u32),
@@ -1321,38 +1328,31 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         .collect();
     techs.sort_by(|a, b| b.active.cmp(&a.active).then_with(|| a.name.cmp(&b.name)));
 
-    // Derive Strong Against / Weak Against from deterministic targeting & role counters.
+    let inspected = ArmoryUnit {
+        unit,
+        reference: unit_ref,
+    };
     let mut strong_against = Vec::new();
     let mut weak_against = Vec::new();
-    for (other_id, other_unit) in &patch.units {
-        if other_id == unit_id {
+    for other in roster(patch, refs) {
+        if other.unit.id == unit_id {
             continue;
         }
-        let we_hit = if other_unit.is_air {
-            unit.can_target_air
-        } else {
-            unit.can_target_ground
-        };
-        let they_hit = if unit.is_air {
-            other_unit.can_target_air
-        } else {
-            other_unit.can_target_ground
-        };
-        let we_counter_chaff = unit.has_role("chaff_clear") && other_unit.has_role("chaff");
-        let they_counter_chaff = other_unit.has_role("chaff_clear") && unit.has_role("chaff");
-        let we_counter_giant = unit.has_role("single_target") && other_unit.tier >= 400;
-        let they_counter_giant = other_unit.has_role("single_target") && unit.tier >= 400;
-
-        if (we_hit && !they_hit) || we_counter_chaff || we_counter_giant {
-            strong_against.push((other_id.clone(), other_unit.name.clone()));
-        } else if (they_hit && !we_hit) || they_counter_chaff || they_counter_giant {
-            weak_against.push((other_id.clone(), other_unit.name.clone()));
+        let advantage = inspected.matchup_strength(&other, active_tech_ids, &[]);
+        let disadvantage = other.matchup_strength(&inspected, &[], active_tech_ids);
+        let entry = (other.unit.id.clone(), other.unit.name.clone());
+        match advantage.cmp(&disadvantage) {
+            std::cmp::Ordering::Greater => strong_against.push((advantage, entry)),
+            std::cmp::Ordering::Less => weak_against.push((disadvantage, entry)),
+            std::cmp::Ordering::Equal => {}
         }
     }
-    strong_against.sort_by(|a, b| a.1.cmp(&b.1));
-    weak_against.sort_by(|a, b| a.1.cmp(&b.1));
-    strong_against.truncate(5);
-    weak_against.truncate(5);
+    for matchups in [&mut strong_against, &mut weak_against] {
+        matchups.sort_by(|(strength_a, (_, name_a)), (strength_b, (_, name_b))| {
+            strength_b.cmp(strength_a).then_with(|| name_a.cmp(name_b))
+        });
+        matchups.truncate(5);
+    }
 
     let mut roles = unit.roles.clone();
     if unit.is_air && !roles.iter().any(|r| r == "air") {
@@ -1372,8 +1372,8 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         speed: unit.speed.map(|s| s.round() as u32),
         roles,
         techs,
-        strong_against,
-        weak_against,
+        strong_against: strong_against.into_iter().map(|(_, entry)| entry).collect(),
+        weak_against: weak_against.into_iter().map(|(_, entry)| entry).collect(),
         has_art: true,
     })
 }
@@ -1478,6 +1478,57 @@ mod tests {
         ];
         assert_eq!(infer_local_player_name(pairs), Some("Kyle".to_owned()));
         assert_eq!(infer_local_player_name([("Kyle", "A")]), None);
+    }
+
+    #[test]
+    fn armory_filters_match_the_bundled_catalog() {
+        let patch = PatchData::bundled();
+        for filter in UnitRoleFilter::ALL {
+            let count = patch
+                .units
+                .values()
+                .filter(|unit| filter.matches(unit))
+                .count();
+            assert!(count >= 3, "{} matched {count} units", filter.label());
+        }
+        assert!(!UnitRoleFilter::Chaff.matches(patch.unit("15").unwrap()));
+    }
+
+    #[test]
+    fn arclight_matchups_respect_splash_damage_and_anti_air_tech() {
+        let base = build_unit_detail("15", &[]).unwrap();
+        assert_ne!(base.class_label, "Chaff");
+        for name in ["Crawler", "Fang", "Mustang"] {
+            assert!(
+                base.strong_against.iter().any(|(_, target)| target == name),
+                "{name}"
+            );
+        }
+        assert!(
+            base.weak_against
+                .iter()
+                .any(|(_, target)| target == "Abyss")
+        );
+        assert!(
+            !base
+                .strong_against
+                .iter()
+                .any(|(_, target)| target == "Wasp")
+        );
+
+        let upgraded = build_unit_detail("15", &["3115".to_owned()]).unwrap();
+        assert!(
+            upgraded
+                .strong_against
+                .iter()
+                .any(|(_, target)| target == "Wasp")
+        );
+        assert!(
+            !upgraded
+                .weak_against
+                .iter()
+                .any(|(_, target)| target == "Wasp")
+        );
     }
 
     #[test]

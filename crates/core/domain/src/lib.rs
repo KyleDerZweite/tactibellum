@@ -16,3 +16,4 @@ pub mod wiki;
 pub use catalog::{Catalog, CatalogKind, CatalogRef, PatchData, PatchTech, PatchUnit};
 pub use snapshot::*;
 pub use unknown::{UnknownIdEntry, UnknownIdReport};
+pub use wiki::{TechNote, TechNotesData};
