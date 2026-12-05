@@ -35,7 +35,7 @@ docker run --rm -p 8080:80 tactibellum
 
 ## Replays and fixtures
 
-The reader supports game build 2379 (version 2.1.0.2.2379) only and rejects replays from other builds. It accepts BattleRecord XML and native files that wrap UTF-8 XML, up to 8 MiB, and rejects DTDs and entity declarations. Fixtures in [fixtures/replays](fixtures/replays) are anonymized with the reader's `anonymize` example, which keeps only the XML and replaces player IDs, player names, the match ID and the start time. Keep your own replays outside the repository.
+The reader supports game builds 2379 (version 2.1.0.2.2379) and 2386, which kept the same replay format, and rejects replays from other builds. Both use the 2.1.0.2.2379 catalog. It accepts BattleRecord XML and native files that wrap UTF-8 XML, up to 8 MiB, and rejects DTDs and entity declarations. Fixtures in [fixtures/replays](fixtures/replays) are anonymized with the reader's `anonymize` example, which keeps only the XML and replaces player IDs, player names, the match ID and the start time. Keep your own replays outside the repository.
 
 ```sh
 cargo run -p tb-grbr --example anonymize -- <replay.grbr> fixtures/replays/<name>.grbr
@@ -51,3 +51,7 @@ Tactibellum is an unofficial fan project. It has no affiliation with or endorsem
 - [mechcore](https://github.com/qbisi/mechcore)
 - [mechabellum-rs](https://github.com/jtk18/mechabellum-rs)
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
+
+## Acknowledgments
+
+Thanks to [jtk18/mechabellum-rs](https://github.com/jtk18/mechabellum-rs) for replay parser and mechanics insights, to [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum) for its analytics and win-probability modeling ideas, and to mechabellum-companion for its community ecosystem work and inspiration.

@@ -27,6 +27,6 @@ pub enum ReplayError {
     IdentifierRemains,
     #[error("The replay has no readable game version.")]
     MissingVersion,
-    #[error("The replay is from game build {0}. Tactibellum reads build {min}.", min = crate::raw::SUPPORTED_BUILD)]
+    #[error("The replay is from game build {0}. Tactibellum reads builds 2379 and 2386.")]
     UnsupportedBuild(u64),
 }

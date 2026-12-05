@@ -2,10 +2,10 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use tb_analysis::SurrogateModel;
+use tb_analysis::{SurrogateModel, benchmark_models};
 use tb_domain::PatchData;
 
-pub fn run(replay_dir: &Path, out: &Path) -> super::Result<()> {
+pub fn run(replay_dir: &Path, out: &Path, benchmark: bool) -> super::Result<()> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(replay_dir)? {
         let path = entry?.path();
@@ -30,6 +30,34 @@ pub fn run(replay_dir: &Path, out: &Path) -> super::Result<()> {
         }
     }
     let snapshots = snapshots.iter().collect::<Vec<_>>();
+    if benchmark {
+        let rows = benchmark_models(&snapshots);
+        let Some(first) = rows.first() else {
+            return Err("benchmark requires at least two decided 1v1 matches".into());
+        };
+        println!(
+            "Parsed {} replays (skipped {}). Match-grouped CV over {} matches and {} rounds.",
+            snapshots.len(),
+            skipped,
+            first.n_matches,
+            first.n_rounds
+        );
+        println!(
+            "{:<16} {:>12} {:>9} {:>12} {:>12}",
+            "Model", "CV accuracy", "CV Brier", "CV log-loss", "Train Brier"
+        );
+        for row in &rows {
+            println!(
+                "{:<16} {:>11.1}% {:>9.4} {:>12.4} {:>12.4}",
+                row.model,
+                100.0 * row.cv_accuracy,
+                row.cv_brier,
+                row.cv_log_loss,
+                row.train_brier
+            );
+        }
+        return Ok(());
+    }
     let model = SurrogateModel::train_baseline(&snapshots);
     let checkpoint = model.checkpoint();
     if checkpoint.trained_matches == 0 {

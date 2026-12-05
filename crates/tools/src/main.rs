@@ -22,6 +22,9 @@ enum Command {
         replay_dir: PathBuf,
         #[arg(long, default_value = "data/models/surrogate-baseline.json")]
         out: PathBuf,
+        /// Compare linear, MLP and GBDT models on match-grouped 5-fold CV without writing a checkpoint.
+        #[arg(long)]
+        benchmark: bool,
     },
     /// Build the patch catalog and unit reference from an export.
     Catalog {
@@ -47,7 +50,11 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::TrainSurrogate { replay_dir, out } => train_surrogate::run(&replay_dir, &out),
+        Command::TrainSurrogate {
+            replay_dir,
+            out,
+            benchmark,
+        } => train_surrogate::run(&replay_dir, &out, benchmark),
         Command::Catalog {
             export,
             previous,
