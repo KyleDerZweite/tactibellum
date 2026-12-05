@@ -2575,3 +2575,56 @@ button.tier-chip:hover,
 button.tier-chip:focus-visible {
   border-color: var(--border-accent);
 }
+
+.heatmap-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.placement-heatmap {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  height: auto;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.placement-heatmap .heatmap-board {
+  fill: rgba(255, 255, 255, 0.02);
+  stroke: var(--border-subtle);
+  stroke-width: 2;
+}
+
+.placement-heatmap .heatmap-zone {
+  fill: none;
+  stroke: rgba(93, 214, 174, 0.35);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+}
+
+.placement-heatmap .heatmap-midline {
+  stroke: var(--border-subtle);
+  stroke-width: 2;
+}
+
+.placement-heatmap .heatmap-cell {
+  fill: var(--accent-brass);
+  stroke: rgba(14, 16, 20, 0.6);
+  stroke-width: 1;
+}
+
+.placement-heatmap .heatmap-tower circle {
+  fill: var(--bg-elevated);
+  stroke: var(--status-ok);
+  stroke-width: 2;
+}
+
+.placement-heatmap .heatmap-tower text {
+  fill: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 20px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}

@@ -92,6 +92,9 @@ fn App() -> impl IntoView {
             tb_analysis::SurrogateModel::fit(&loaded)
         })
     });
+    let loaded_snapshots = Memo::new(move |_| {
+        snapshots.with(|map| map.values().map(|(_, s)| s.clone()).collect::<Vec<_>>())
+    });
     let outcome_model = Signal::derive(move || surrogate.with(|(model, _)| model.clone()));
     let active_key = RwSignal::new(None::<String>);
     let load_error = RwSignal::new(None::<String>);
@@ -631,7 +634,7 @@ fn App() -> impl IntoView {
                         }.into_any(),
                     },
                     ActiveView::Analytics => view! {
-                        <AnalyticsView matches=matches.into() surrogate=surrogate.into() on_inspect_unit=on_inspect_unit_global />
+                        <AnalyticsView matches=matches.into() surrogate=surrogate.into() snapshots=loaded_snapshots.into() on_inspect_unit=on_inspect_unit_global />
                     }.into_any(),
                     ActiveView::Armory => view! {
                         <section class="armory-stage" aria-labelledby="armory-heading">
