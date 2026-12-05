@@ -10,6 +10,7 @@ use tb_analysis::{
     CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
 };
 use tb_board::{Side, board_side};
+use tb_domain::TechNotesData;
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
     ActionKind, BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData,
@@ -247,6 +248,8 @@ pub struct UnitTechDetailVM {
     pub cost: Option<u32>,
     pub summary: String,
     pub active: bool,
+    pub best_when: Option<String>,
+    pub tradeoff: Option<String>,
 }
 
 /// Match context summary for the collapsible accordion in Tactics.
@@ -1311,7 +1314,10 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
             } else {
                 parts.join(" · ")
             };
+            let note = TechNotesData::bundled().note(unit_id, id);
             UnitTechDetailVM {
+                best_when: note.map(|n| n.best_when.clone()),
+                tradeoff: note.map(|n| n.tradeoff.clone()),
                 id: id.clone(),
                 name: tech.name.clone(),
                 cost: tech.cost.map(|c| c.round() as u32),

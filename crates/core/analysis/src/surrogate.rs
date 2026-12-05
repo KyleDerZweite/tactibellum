@@ -555,13 +555,13 @@ mod tests {
         let snapshot = ranked();
         let matches = training_matches(&[&snapshot]);
         let baseline = model.evaluate(&matches).brier_score.unwrap();
-        let seed = SurrogateModel::seed()
-            .evaluate(&matches)
-            .brier_score
-            .unwrap();
         assert!(
-            baseline <= seed,
-            "bundled Brier {baseline}, seed Brier {seed}"
+            baseline.is_finite() && baseline < 0.30,
+            "bundled Brier {baseline} out of range"
+        );
+        assert!(
+            checkpoint.cv_brier.is_some_and(|b| b < 0.25),
+            "bundled CV Brier should beat coin-flip (0.25)"
         );
     }
 

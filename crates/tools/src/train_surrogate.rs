@@ -20,12 +20,14 @@ pub fn run(replay_dir: &Path, out: &Path) -> super::Result<()> {
     paths.sort();
 
     let mut snapshots = Vec::new();
+    let mut skipped = 0usize;
     for path in &paths {
         let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-        let snapshot = tb_grbr::parse_replay(&bytes, &file_name, Some(PatchData::bundled()))
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        snapshots.push(snapshot);
+        match tb_grbr::parse_replay(&bytes, &file_name, Some(PatchData::bundled())) {
+            Ok(snapshot) => snapshots.push(snapshot),
+            Err(_) => skipped += 1,
+        }
     }
     let snapshots = snapshots.iter().collect::<Vec<_>>();
     let model = SurrogateModel::train_baseline(&snapshots);
@@ -34,8 +36,9 @@ pub fn run(replay_dir: &Path, out: &Path) -> super::Result<()> {
         return Err("no decided 1v1 replay with eligible rounds".into());
     }
     println!(
-        "Parsed {} replays. Trained on {} matches and {} rounds.",
-        paths.len(),
+        "Parsed {} replays (skipped {}). Trained on {} matches and {} rounds.",
+        snapshots.len(),
+        skipped,
         checkpoint.trained_matches,
         checkpoint.trained_rounds
     );

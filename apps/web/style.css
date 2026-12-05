@@ -2016,6 +2016,29 @@ h1.section-heading {
   color: var(--text-muted);
 }
 
+.tech-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.tech-note-label {
+  margin-right: 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tech-note-label.is-best {
+  color: var(--status-ok);
+}
+
+.tech-note-label.is-tradeoff {
+  color: var(--accent-ember);
+}
+
 .matchup-chips {
   display: flex;
   flex-wrap: wrap;
