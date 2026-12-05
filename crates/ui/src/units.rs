@@ -88,6 +88,8 @@ pub fn UnitsPanel(
                                                         {t.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c}")}</span> })}
                                                     </div>
                                                     <span class="tech-detail-summary">{t.summary}</span>
+                                                    {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">"Best when"</span>{b}</p> })}
+                                                    {t.tradeoff.map(|r| view! { <p class="tech-note"><span class="tech-note-label is-tradeoff">"Trade-off"</span>{r}</p> })}
                                                 </li>
                                             }
                                         }).collect_view()}
