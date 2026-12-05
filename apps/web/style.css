@@ -2052,6 +2052,46 @@ h1.section-heading {
   font-weight: 700;
 }
 
+.tech-upgrades-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.loadout-count {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.equip-toggle {
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color var(--control-transition), color var(--control-transition);
+}
+
+.equip-toggle:hover:not(:disabled),
+.equip-toggle:focus-visible {
+  border-color: var(--border-accent);
+  color: var(--text-primary);
+}
+
+.equip-toggle[aria-pressed="true"] {
+  border-color: var(--border-accent);
+  color: var(--accent-brass);
+}
+
+.equip-toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .tech-cost {
   margin-left: auto;
   font-size: 0.74rem;

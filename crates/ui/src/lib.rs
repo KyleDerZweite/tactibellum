@@ -20,7 +20,9 @@ use crate::board::{TacticalBoard, UnitSelection};
 use crate::icons::{Icon, IconKind};
 use crate::tactics::TacticsPanel;
 use crate::units::UnitsPanel;
-use crate::viewmodel::{MatchOutcome, MatchSummaryVM, build_round_vms, resolve_own_player_index};
+use crate::viewmodel::{
+    HangarLoadout, MatchOutcome, MatchSummaryVM, build_round_vms, resolve_own_player_index,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RightDrawerMode {
@@ -43,6 +45,7 @@ pub fn ReplayWorkspace(
     right_drawer_open: RwSignal<bool>,
     right_drawer_mode: RwSignal<RightDrawerMode>,
     inspected_unit_id: RwSignal<Option<String>>,
+    loadout: RwSignal<HangarLoadout>,
     on_open_match: Callback<String>,
 ) -> impl IntoView {
     let snapshot = StoredValue::new(snapshot);
@@ -395,6 +398,7 @@ pub fn ReplayWorkspace(
                                     outcome_model=outcome_model
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()
+                                    loadout=loadout.into()
                                     on_inspect_unit=on_inspect_unit
                                 />
                             }.into_any(),
@@ -402,6 +406,7 @@ pub fn ReplayWorkspace(
                                 <UnitsPanel
                                     selected_unit_id=inspected_unit_id
                                     active_tech_ids=active_tech_ids.read_only().into()
+                                    loadout=loadout
                                 />
                             }.into_any(),
                         }}

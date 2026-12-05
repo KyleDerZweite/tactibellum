@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use tb_analysis::{CounterAction, SurrogateModel};
 use tb_domain::{MatchSnapshot, PatchData};
 
-use crate::viewmodel::build_tactics_vm;
+use crate::viewmodel::{HangarLoadout, build_tactics_vm};
 
 #[component]
 pub fn TacticsPanel(
@@ -12,6 +12,7 @@ pub fn TacticsPanel(
     outcome_model: Signal<SurrogateModel>,
     round_index: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
+    loadout: Signal<HangarLoadout>,
     on_inspect_unit: Callback<String>,
 ) -> impl IntoView {
     let inspect_own = RwSignal::new(false);
@@ -20,9 +21,11 @@ pub fn TacticsPanel(
         let r_idx = round_index.get();
         let own_idx = own_player_idx.get();
         let own_weak = inspect_own.get();
-        snapshot.with_value(|snap| {
-            let round = snap.rounds.get(r_idx)?;
-            build_tactics_vm(snap, round, own_idx, own_weak)
+        loadout.with(|loadout| {
+            snapshot.with_value(|snap| {
+                let round = snap.rounds.get(r_idx)?;
+                build_tactics_vm(snap, round, own_idx, own_weak, loadout)
+            })
         })
     });
 
