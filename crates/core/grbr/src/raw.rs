@@ -7,8 +7,9 @@ use serde::Serialize;
 use crate::xml::{Element, index, parse_document};
 use crate::{ReplayError, envelope};
 
-/// The game build whose format the reader supports. Other builds are rejected.
-pub const SUPPORTED_BUILD: u64 = 2379;
+/// The game builds whose format the reader supports, oldest first. Other builds are rejected.
+/// Build 2386 kept the 2379 replay format.
+pub const SUPPORTED_BUILDS: &[u64] = &[2379, 2386];
 
 /// One deployment action as recorded.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -184,7 +185,7 @@ pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, Repl
     let version = root.field("Version").map(str::to_owned);
     match version.as_deref().and_then(|v| index(v.rsplit('.').next())) {
         None => return Err(ReplayError::MissingVersion),
-        Some(build) if build != SUPPORTED_BUILD => {
+        Some(build) if !SUPPORTED_BUILDS.contains(&build) => {
             return Err(ReplayError::UnsupportedBuild(build));
         }
         Some(_) => {}
@@ -313,6 +314,7 @@ mod tests {
         };
         assert_eq!(build("2379"), Ok(Some(2379)));
         assert_eq!(build("2.1.0.2.2379"), Ok(Some(2379)));
+        assert_eq!(build("2386"), Ok(Some(2386)));
         assert_eq!(
             build("2.0.0.5.2340"),
             Err(ReplayError::UnsupportedBuild(2340))
