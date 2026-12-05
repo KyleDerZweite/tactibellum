@@ -1,0 +1,494 @@
+//! Deterministic 2D fight simulator.
+//!
+//! Each board unit becomes one [`SimSquad`]. Squads pick the nearest enemy they can hit,
+//! walk into range and fire on a fixed timestep. All shots of a tick are computed from the
+//! state at the start of the tick and applied together, so the result does not depend on
+//! which player is listed first.
+//!
+//! The model is deliberately coarse: no pathing, collisions, abilities, spells, towers or
+//! officer cards. Members of a squad share one position.
+
+use tb_domain::catalog::UnitReferenceData;
+use tb_domain::{BoardUnit, PatchData, RoundSnapshot};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SimConfig {
+    pub dt: f64,
+    pub max_seconds: f64,
+}
+
+impl Default for SimConfig {
+    fn default() -> Self {
+        Self {
+            dt: 0.25,
+            max_seconds: 120.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SimSquad {
+    pub unit_id: String,
+    /// 0 or 1.
+    pub side: usize,
+    pub level: u8,
+    pub x: f64,
+    pub y: f64,
+    pub members: u32,
+    pub members_alive: u32,
+    pub hp_per_member: f64,
+    pub current_lead_hp: f64,
+    pub damage: f64,
+    pub attack_interval: f64,
+    pub range: f64,
+    pub speed: f64,
+    pub splash_radius: f64,
+    /// Members one splash hit reaches, at least 1.
+    pub splash_members: u32,
+    /// Flat damage reduction per incoming hit.
+    pub armor: f64,
+    pub is_air: bool,
+    pub can_target_air: bool,
+    pub can_target_ground: bool,
+    pub cooldown: f64,
+    /// Supply value of the full squad.
+    pub value: f64,
+}
+
+impl SimSquad {
+    /// Build a squad from a board unit. `None` when the catalog lacks combat stats for it.
+    pub fn from_board(
+        unit: &BoardUnit,
+        side: usize,
+        patch: &PatchData,
+        refs: &UnitReferenceData,
+    ) -> Option<Self> {
+        let info = patch.unit(&unit.unit_id)?;
+        let combat = info.combat.as_ref()?;
+        let reference = refs.units.get(&unit.unit_id)?;
+        let members = reference.members.max(1);
+        let level = unit.level.max(1);
+        let lvl = f64::from(level);
+
+        let (mut hp_rate, mut damage_rate, mut armor_per_level) = (0.0, 0.0, 0u32);
+        let (mut range, mut speed) = (info.range.unwrap_or(0.0), info.speed.unwrap_or(0.0));
+        let mut can_target_air = info.can_target_air;
+        let modifiers = unit
+            .tech_ids
+            .iter()
+            .filter_map(|id| info.techs.get(id))
+            .map(|tech| {
+                range += tech.stat_modifiers.get("range").copied().unwrap_or(0.0);
+                speed += tech.stat_modifiers.get("speed").copied().unwrap_or(0.0);
+                can_target_air |= tech.added_roles.iter().any(|r| r == "anti_air");
+                tech.combat_modifier.as_ref()
+            })
+            .chain(
+                unit.item_id
+                    .iter()
+                    .filter_map(|id| patch.items.get(id))
+                    .map(|item| item.combat_modifier.as_ref()),
+            )
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>();
+        for m in modifiers {
+            hp_rate += m.hp_rate.unwrap_or(0.0);
+            damage_rate += m.damage_rate.unwrap_or(0.0);
+            armor_per_level += m.armor_per_level.unwrap_or(0);
+        }
+
+        // `linear-1-to-9`: HP and damage scale with level.
+        let hp_per_member = (f64::from(combat.hp) * lvl * (1.0 + hp_rate))
+            .floor()
+            .max(1.0);
+        let damage = (reference.damage * lvl * (1.0 + damage_rate)).floor();
+        let area_per_member = info.footprint.width * info.footprint.height / f64::from(members);
+        let splash_members = if reference.splash_radius > 0.0 && area_per_member > 0.0 {
+            let covered = std::f64::consts::PI * reference.splash_radius.powi(2) / area_per_member;
+            (covered.ceil() as u32).max(1)
+        } else {
+            1
+        };
+        Some(Self {
+            unit_id: unit.unit_id.clone(),
+            side,
+            level,
+            x: unit.x,
+            y: unit.y,
+            members,
+            members_alive: members,
+            hp_per_member,
+            current_lead_hp: hp_per_member,
+            damage,
+            attack_interval: reference.interval_seconds.max(0.01),
+            range,
+            speed,
+            splash_radius: reference.splash_radius,
+            splash_members,
+            armor: f64::from(armor_per_level) * lvl,
+            is_air: info.is_air,
+            can_target_air,
+            can_target_ground: info.can_target_ground,
+            cooldown: 0.0,
+            value: info.cost * lvl,
+        })
+    }
+
+    pub fn alive(&self) -> bool {
+        self.members_alive > 0
+    }
+
+    fn can_hit(&self, target: &SimSquad) -> bool {
+        if target.is_air {
+            self.can_target_air
+        } else {
+            self.can_target_ground
+        }
+    }
+
+    fn remaining_value(&self) -> f64 {
+        let hp = f64::from(self.members_alive.saturating_sub(1)) * self.hp_per_member
+            + if self.alive() {
+                self.current_lead_hp
+            } else {
+                0.0
+            };
+        self.value * hp / (f64::from(self.members) * self.hp_per_member)
+    }
+
+    /// Apply `hits` shots of `damage` each. Overkill on one member is lost.
+    fn take(&mut self, damage: f64, hits: u32) {
+        let per_hit = if damage > 0.0 {
+            (damage - self.armor).max(1.0)
+        } else {
+            return;
+        };
+        for _ in 0..hits {
+            if !self.alive() {
+                return;
+            }
+            self.current_lead_hp -= per_hit;
+            if self.current_lead_hp <= 0.0 {
+                self.members_alive -= 1;
+                self.current_lead_hp = self.hp_per_member;
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SimOutcome {
+    /// `None` for a mutual wipe or a timeout.
+    pub winner: Option<usize>,
+    pub elapsed_seconds: f64,
+    pub p0_remaining_members: u32,
+    pub p1_remaining_members: u32,
+    pub p0_remaining_value: f64,
+    pub p1_remaining_value: f64,
+}
+
+/// A running fight between two sides.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Battle {
+    pub sides: [Vec<SimSquad>; 2],
+    pub elapsed: f64,
+}
+
+impl Battle {
+    pub fn new(p0: Vec<SimSquad>, p1: Vec<SimSquad>) -> Self {
+        Self {
+            sides: [p0, p1],
+            elapsed: 0.0,
+        }
+    }
+
+    fn side_alive(&self, side: usize) -> bool {
+        self.sides[side].iter().any(SimSquad::alive)
+    }
+
+    pub fn finished(&self) -> bool {
+        !self.side_alive(0) || !self.side_alive(1)
+    }
+
+    /// Nearest living enemy `squad` can hit; ties go to the lower index.
+    fn target(&self, squad: &SimSquad) -> Option<usize> {
+        let mut best: Option<(f64, usize)> = None;
+        for (i, enemy) in self.sides[1 - squad.side].iter().enumerate() {
+            if !enemy.alive() || !squad.can_hit(enemy) {
+                continue;
+            }
+            let d2 = (enemy.x - squad.x).powi(2) + (enemy.y - squad.y).powi(2);
+            if best.is_none_or(|(b, _)| d2 < b) {
+                best = Some((d2, i));
+            }
+        }
+        best.map(|(_, i)| i)
+    }
+
+    /// Advance one fixed timestep.
+    pub fn step(&mut self, dt: f64) {
+        // Incoming hits per target, ordered by attacker index within its side.
+        let mut incoming: [Vec<(usize, f64, u32)>; 2] = [Vec::new(), Vec::new()];
+        let mut moves: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
+        let mut cooldowns: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
+        for side in 0..2 {
+            for squad in &self.sides[side] {
+                let (mut x, mut y, mut cooldown) = (squad.x, squad.y, squad.cooldown);
+                if squad.alive()
+                    && let Some(t) = self.target(squad)
+                {
+                    let enemy = &self.sides[1 - side][t];
+                    let (dx, dy) = (enemy.x - squad.x, enemy.y - squad.y);
+                    let distance = (dx * dx + dy * dy).sqrt();
+                    if distance <= squad.range {
+                        cooldown -= dt;
+                        if cooldown <= 0.0 {
+                            cooldown += squad.attack_interval;
+                            let hits =
+                                squad.splash_members.min(enemy.members_alive) * squad.members_alive;
+                            incoming[1 - side].push((t, squad.damage, hits));
+                        }
+                    } else {
+                        let step = (squad.speed * dt).min(distance - squad.range);
+                        x += dx / distance * step;
+                        y += dy / distance * step;
+                        cooldown = (cooldown - dt).max(0.0);
+                    }
+                }
+                moves[side].push((x, y));
+                cooldowns[side].push(cooldown);
+            }
+        }
+        for side in 0..2 {
+            for (squad, ((x, y), cooldown)) in self.sides[side]
+                .iter_mut()
+                .zip(moves[side].iter().zip(&cooldowns[side]))
+            {
+                squad.x = *x;
+                squad.y = *y;
+                squad.cooldown = *cooldown;
+            }
+            for &(target, damage, hits) in &incoming[side] {
+                self.sides[side][target].take(damage, hits);
+            }
+        }
+        self.elapsed += dt;
+    }
+
+    pub fn run(&mut self, config: SimConfig) -> SimOutcome {
+        let dt = config.dt.max(1e-3);
+        while !self.finished() && self.elapsed + 1e-9 < config.max_seconds {
+            self.step(dt);
+        }
+        self.outcome()
+    }
+
+    pub fn outcome(&self) -> SimOutcome {
+        let winner = match (self.side_alive(0), self.side_alive(1)) {
+            (true, false) => Some(0),
+            (false, true) => Some(1),
+            _ => None,
+        };
+        let members = |s: usize| self.sides[s].iter().map(|q| q.members_alive).sum();
+        let value = |s: usize| self.sides[s].iter().map(SimSquad::remaining_value).sum();
+        SimOutcome {
+            winner,
+            elapsed_seconds: self.elapsed,
+            p0_remaining_members: members(0),
+            p1_remaining_members: members(1),
+            p0_remaining_value: value(0),
+            p1_remaining_value: value(1),
+        }
+    }
+}
+
+/// Squads for one player's board. Units without combat stats are left out.
+pub fn squads(
+    round: &RoundSnapshot,
+    player_id: &str,
+    side: usize,
+    patch: &PatchData,
+    refs: &UnitReferenceData,
+) -> Vec<SimSquad> {
+    round
+        .players
+        .get(player_id)
+        .map(|state| {
+            state
+                .units
+                .iter()
+                .filter_map(|u| SimSquad::from_board(u, side, patch, refs))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Simulate a round's fight from the boards at its start. Side 0 is `p0_id`.
+pub fn simulate_round(
+    round: &RoundSnapshot,
+    p0_id: &str,
+    p1_id: &str,
+    patch: &PatchData,
+    refs: &UnitReferenceData,
+    config: SimConfig,
+) -> SimOutcome {
+    Battle::new(
+        squads(round, p0_id, 0, patch, refs),
+        squads(round, p1_id, 1, patch, refs),
+    )
+    .run(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use tb_domain::{PlayerRoundState, UnitStatus};
+
+    use super::*;
+
+    fn unit_id(name: &str) -> String {
+        let patch = PatchData::bundled();
+        patch
+            .units
+            .values()
+            .find(|u| u.name == name)
+            .unwrap_or_else(|| panic!("{name} in catalog"))
+            .id
+            .clone()
+    }
+
+    fn board(name: &str, level: u8, x: f64, y: f64) -> BoardUnit {
+        BoardUnit {
+            instance_id: format!("{name}-{x}-{y}"),
+            unit_id: unit_id(name),
+            level,
+            x,
+            y,
+            orientation: None,
+            position_known: true,
+            tech_ids: Vec::new(),
+            item_id: None,
+            status: UnitStatus::New,
+        }
+    }
+
+    fn state(id: &str, units: Vec<BoardUnit>) -> PlayerRoundState {
+        PlayerRoundState {
+            player_id: id.into(),
+            specialist_id: None,
+            active_officer_ids: Vec::new(),
+            supply_spent: 0.0,
+            checkpoint_supply: None,
+            supply_available: None,
+            estimated_army_value: 0.0,
+            deployments_used: 0,
+            reactor_hp: None,
+            unlocked_units: Vec::new(),
+            active_spells: Vec::new(),
+            tower_upgrades: Vec::new(),
+            devices: Vec::new(),
+            units,
+            removed_units: Vec::new(),
+            actions: Vec::new(),
+        }
+    }
+
+    fn round(a: Vec<BoardUnit>, b: Vec<BoardUnit>) -> RoundSnapshot {
+        RoundSnapshot {
+            round_number: 1,
+            players: BTreeMap::from([("a".into(), state("a", a)), ("b".into(), state("b", b))]),
+            outcome: None,
+        }
+    }
+
+    fn sim(round: &RoundSnapshot, p0: &str, p1: &str) -> SimOutcome {
+        simulate_round(
+            round,
+            p0,
+            p1,
+            PatchData::bundled(),
+            UnitReferenceData::bundled(),
+            SimConfig::default(),
+        )
+    }
+
+    #[test]
+    fn swapping_players_mirrors_the_outcome() {
+        let r = round(
+            vec![
+                board("Fang", 2, -40.0, -120.0),
+                board("Crawler", 1, 30.0, -100.0),
+            ],
+            vec![
+                board("Marksman", 1, 0.0, 130.0),
+                board("Arclight", 2, 50.0, 110.0),
+            ],
+        );
+        let ab = sim(&r, "a", "b");
+        let ba = sim(&r, "b", "a");
+        assert_eq!(ab.winner.map(|w| 1 - w), ba.winner);
+        assert_eq!(ab.p0_remaining_members, ba.p1_remaining_members);
+        assert_eq!(ab.p1_remaining_members, ba.p0_remaining_members);
+        assert_eq!(ab.p0_remaining_value, ba.p1_remaining_value);
+        assert_eq!(ab.elapsed_seconds, ba.elapsed_seconds);
+
+        // Point-mirroring the board swaps the roles of the two sides exactly.
+        let mirror = |units: &[BoardUnit]| {
+            units
+                .iter()
+                .map(|u| BoardUnit {
+                    x: -u.x,
+                    y: -u.y,
+                    ..u.clone()
+                })
+                .collect::<Vec<_>>()
+        };
+        let flipped = round(mirror(&r.players["b"].units), mirror(&r.players["a"].units));
+        let mirrored = sim(&flipped, "a", "b");
+        assert_eq!(mirrored.winner, ab.winner.map(|w| 1 - w));
+        assert_eq!(mirrored.p0_remaining_members, ab.p1_remaining_members);
+        assert_eq!(mirrored.p1_remaining_members, ab.p0_remaining_members);
+    }
+
+    #[test]
+    fn air_beats_ground_only_unit() {
+        let r = round(
+            vec![board("Phoenix", 1, 0.0, -100.0)],
+            vec![board("Crawler", 1, 0.0, 100.0)],
+        );
+        let out = sim(&r, "a", "b");
+        assert_eq!(out.winner, Some(0));
+        assert_eq!(out.p0_remaining_members, 2);
+        assert_eq!(out.p1_remaining_members, 0);
+    }
+
+    #[test]
+    fn splash_beats_crawlers() {
+        let r = round(
+            vec![board("Vulcan", 1, 0.0, -100.0)],
+            vec![board("Crawler", 1, 0.0, 100.0)],
+        );
+        let out = sim(&r, "a", "b");
+        assert_eq!(out.winner, Some(0), "{out:?}");
+        assert_eq!(out.p1_remaining_members, 0);
+        assert!(out.p0_remaining_value > 0.0);
+    }
+
+    #[test]
+    fn runs_on_a_real_replay() {
+        let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
+        let snapshot = tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled()))
+            .expect("fixture parses");
+        let [p0, p1] = [&snapshot.meta.players[0].id, &snapshot.meta.players[1].id];
+        let mut fought = 0;
+        for round in snapshot.rounds.iter().filter(|r| r.round_number > 0) {
+            let out = sim(round, p0, p1);
+            assert!(out.elapsed_seconds <= SimConfig::default().max_seconds + 1e-6);
+            assert!(out.p0_remaining_value.is_finite() && out.p1_remaining_value.is_finite());
+            fought += 1;
+        }
+        assert!(fought > 0);
+    }
+}

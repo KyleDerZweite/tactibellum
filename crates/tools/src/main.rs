@@ -1,6 +1,7 @@
 //! Native tools for rebuilding the catalog and training the outcome model.
 
 mod catalog;
+mod eval_sim;
 mod export;
 mod train_surrogate;
 
@@ -26,6 +27,8 @@ enum Command {
         #[arg(long)]
         benchmark: bool,
     },
+    /// Measure how often the fight simulator predicts the recorded round winner.
+    EvalSim { replay_dir: PathBuf },
     /// Build the patch catalog and unit reference from an export.
     Catalog {
         #[arg(long)]
@@ -55,6 +58,7 @@ fn main() -> Result<()> {
             out,
             benchmark,
         } => train_surrogate::run(&replay_dir, &out, benchmark),
+        Command::EvalSim { replay_dir } => eval_sim::run(&replay_dir),
         Command::Catalog {
             export,
             previous,
