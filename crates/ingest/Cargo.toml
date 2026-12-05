@@ -13,7 +13,7 @@ workspace = true
 tb-domain.workspace = true
 tb-grbr.workspace = true
 thiserror.workspace = true
-notify = "8"
+notify = "9"
 
 serde.workspace = true
 serde_json.workspace = true
