@@ -100,6 +100,8 @@ pub struct UnitStatVM {
     pub picks: usize,
     pub pick_rate_pct: u32,
     pub win_rate_pct: Option<u32>,
+    pub wins: usize,
+    pub decided: usize,
 }
 
 /// Formatted round pill for the Round Timeline.
@@ -770,10 +772,78 @@ pub fn compute_unit_stats(matches: &[MatchSummaryVM]) -> Vec<UnitStatVM> {
             picks: counts.picks,
             pick_rate_pct: pick_rate_pct(counts.picks, parsed_replays),
             win_rate_pct: counts.win_rate_pct(),
+            wins: counts.wins,
+            decided: counts.decided,
         })
         .collect();
     stats.sort_by(|a, b| b.picks.cmp(&a.picks).then_with(|| a.name.cmp(&b.name)));
     stats
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tier {
+    S,
+    A,
+    B,
+    C,
+}
+
+impl Tier {
+    pub const ALL: [Tier; 4] = [Tier::S, Tier::A, Tier::B, Tier::C];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Tier::S => "S",
+            Tier::A => "A",
+            Tier::B => "B",
+            Tier::C => "C",
+        }
+    }
+}
+
+/// Units need at least this many decided matches to be ranked.
+pub const TIER_MIN_DECIDED: usize = 2;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TierEntryVM {
+    pub unit_id: String,
+    pub name: String,
+    pub tier: Tier,
+    pub score: f64,
+}
+
+/// Ranks units into S/A/B/C tiers. The score is the Laplace-smoothed win rate
+/// `(wins + 2) / (decided + 4)` plus a small pick-rate bonus, so one lucky win
+/// cannot reach S. Units below [`TIER_MIN_DECIDED`] are left out.
+/// Returns entries sorted by tier, then score descending, then name.
+pub fn compute_unit_tiers(stats: &[UnitStatVM]) -> Vec<TierEntryVM> {
+    let mut tiers: Vec<_> = stats
+        .iter()
+        .filter(|unit| unit.decided >= TIER_MIN_DECIDED)
+        .map(|unit| {
+            let smoothed = (unit.wins as f64 + 2.0) / (unit.decided as f64 + 4.0);
+            let score = smoothed + 0.1 * f64::from(unit.pick_rate_pct) / 100.0;
+            let tier = match score {
+                s if s >= 0.62 => Tier::S,
+                s if s >= 0.54 => Tier::A,
+                s if s >= 0.46 => Tier::B,
+                _ => Tier::C,
+            };
+            TierEntryVM {
+                unit_id: unit.unit_id.clone(),
+                name: unit.name.clone(),
+                tier,
+                score,
+            }
+        })
+        .collect();
+    tiers.sort_by(|a, b| {
+        a.tier
+            .cmp(&b.tier)
+            .then_with(|| b.score.total_cmp(&a.score))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    tiers
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1448,6 +1518,43 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn unit_stat(id: &str, wins: usize, decided: usize, pick_rate_pct: u32) -> UnitStatVM {
+        UnitStatVM {
+            unit_id: id.to_owned(),
+            name: format!("Unit {id}"),
+            picks: decided,
+            pick_rate_pct,
+            win_rate_pct: (wins * 100).checked_div(decided).map(|p| p as u32),
+            wins,
+            decided,
+        }
+    }
+
+    #[test]
+    fn tiers_use_laplace_smoothing_and_skip_low_samples() {
+        let stats = [
+            unit_stat("lucky", 1, 1, 10),
+            unit_stat("strong", 9, 10, 80),
+            unit_stat("solid", 6, 10, 40),
+            unit_stat("tied_b", 5, 10, 0),
+            unit_stat("tied_a", 5, 10, 0),
+            unit_stat("weak", 1, 10, 50),
+        ];
+        let tiers = compute_unit_tiers(&stats);
+        let order: Vec<_> = tiers.iter().map(|t| (t.unit_id.as_str(), t.tier)).collect();
+        assert_eq!(
+            order,
+            [
+                ("strong", Tier::S),
+                ("solid", Tier::A),
+                ("tied_a", Tier::B),
+                ("tied_b", Tier::B),
+                ("weak", Tier::C),
+            ]
+        );
+        assert_eq!(compute_unit_tiers(&stats), tiers);
+    }
 
     #[test]
     fn dashboard_counts_chaff_separately_from_core_units() {
