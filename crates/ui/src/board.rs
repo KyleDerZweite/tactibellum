@@ -16,7 +16,7 @@ use tb_board::{
 use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
 
 use crate::icons::{Icon, IconKind};
-use crate::viewmodel::{BoardUnitVM, build_board_units, default_flip_for_own_south};
+use crate::viewmodel::{BoardUnitVM, UnitKindKey, build_board_units, default_flip_for_own_south};
 
 pub type UnitSelection = (String, String, String, Vec<String>);
 
@@ -54,6 +54,7 @@ fn unit_token(
     vm: BoardUnitVM,
     flipped: bool,
     selected_instance: ReadSignal<Option<(String, String)>>,
+    highlighted_unit: ReadSignal<Option<UnitKindKey>>,
     on_select: Callback<(UnitSelection, bool)>,
 ) -> impl IntoView {
     let (cx, cy) = project_point(vm.x, vm.y, flipped);
@@ -71,6 +72,9 @@ fn unit_token(
         let key = inst_key.clone();
         Memo::new(move |_| selected_instance.with(|s| s.as_ref() == Some(&key)))
     };
+
+    let unit_key = (vm.player_id.clone(), vm.unit_id.clone());
+    let is_highlighted = move || highlighted_unit.with(|key| key.as_ref() == Some(&unit_key));
 
     let sel_payload: UnitSelection = (
         vm.player_id.clone(),
@@ -148,11 +152,17 @@ fn unit_token(
     view! {
         <g
             class=move || {
-                if is_selected.get() {
-                    format!("{side_cls} is-selected")
-                } else {
-                    side_cls.to_owned()
+                let mut classes = side_cls.to_owned();
+                if vm.is_changed_this_round {
+                    classes.push_str(" is-changed");
                 }
+                if is_selected.get() {
+                    classes.push_str(" is-selected");
+                }
+                if is_highlighted() {
+                    classes.push_str(" is-activity-highlighted");
+                }
+                classes
             }
             role="button"
             tabindex="0"
@@ -164,6 +174,7 @@ fn unit_token(
             {leptos::svg::title().child(vm.tooltip)}
             <rect class="board-unit-back" x=left y=top width=w height=h rx="2" />
             {face}
+            <rect class="board-unit-highlight" x=left y=top width=w height=h rx="2" />
             <g class="board-lvl-badge">
                 <rect x=left + w - 13.0 y=top - 2.0 width="15" height="9" rx="1.5" />
                 <text x=left + w - 5.5 y=top + 5.0>{format!("L{}", vm.level)}</text>
@@ -228,6 +239,7 @@ pub fn TacticalBoard(
     own_player_idx: Signal<usize>,
     default_flipped: Signal<bool>,
     selected_instance: ReadSignal<Option<(String, String)>>,
+    highlighted_unit: ReadSignal<Option<UnitKindKey>>,
     on_select: Callback<(UnitSelection, bool)>,
     on_inspect_unit: Callback<String>,
 ) -> impl IntoView {
@@ -270,6 +282,17 @@ pub fn TacticalBoard(
         let own_idx = own_player_idx.get();
         snapshot.with_value(|snap| build_board_units(snap, r_idx, own_idx))
     });
+
+    let show_changed = RwSignal::new(false);
+    let changed_count = Memo::new(move |_| {
+        units.with(|units| {
+            units
+                .iter()
+                .filter(|u| u.position_known && u.is_changed_this_round)
+                .count()
+        })
+    });
+    let changes_active = move || show_changed.get() && changed_count.get() > 0;
 
     let render_player = move |target_side: Side| {
         move || {
@@ -375,19 +398,29 @@ pub fn TacticalBoard(
     view! {
         <div class="tactical-board-layout">
             <div class="board-top-row">
+                <div class="board-controls">
+                    <button
+                        type="button"
+                        class="board-control-btn"
+                        disabled=move || changed_count.get() == 0
+                        aria-pressed=move || changes_active().to_string()
+                        on:click=move |_| show_changed.update(|value| *value = !*value)
+                    >{move || format!("New this round ({})", changed_count.get())}</button>
+                    <button
+                        type="button"
+                        class="board-control-btn"
+                        title="Flip Board Orientation"
+                        aria-label="Flip Board Orientation"
+                        on:click=move |_| manual_flip.update(|f| *f = !*f)
+                    ><Icon kind=IconKind::Flip /> "Flip"</button>
+                </div>
                 {render_player(Side::North)}
-                <button
-                    type="button"
-                    class="flip-board-btn"
-                    title="Flip Board Orientation"
-                    aria-label="Flip Board Orientation"
-                    on:click=move |_| manual_flip.update(|f| *f = !*f)
-                ><Icon kind=IconKind::Flip /> "Flip"</button>
             </div>
 
             <div class="board-svg-wrap">
                 <svg
                     class="tactical-board-svg"
+                    class:show-round-changes=changes_active
                     viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
                     role="group"
                     aria-label="Mechabellum Tactical Board"
@@ -441,7 +474,7 @@ pub fn TacticalBoard(
                             .get()
                             .into_iter()
                             .filter(|u| u.position_known)
-                            .map(|u| unit_token(u, fl, selected_instance, on_select))
+                            .map(|u| unit_token(u, fl, selected_instance, highlighted_unit, on_select))
                             .collect_view();
                         view! {
                             <rect class="board-zone board-zone--main" x=sx y=sy width=sw height=sh />

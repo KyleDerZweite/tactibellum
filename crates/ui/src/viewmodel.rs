@@ -14,7 +14,7 @@ use tb_domain::TechNotesData;
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
     ActionKind, BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData,
-    PatchUnit, RoundSnapshot,
+    PatchUnit, RoundSnapshot, UnitStatus,
 };
 
 /// One match entry for the Dashboard list and Quick-Replay-Switcher.
@@ -110,6 +110,7 @@ pub struct RoundVM {
     pub outcome: MatchOutcome,
     /// Concise delta label, e.g. `W · +340 DMG`, `L · -276 HP`, `W · 0 DMG taken`.
     pub delta_label: String,
+    pub is_turning_point: bool,
     pub aria_label: String,
 }
 
@@ -138,6 +139,7 @@ pub struct BoardUnitVM {
     /// Footprint height in replay metres (orientation-adjusted).
     pub height_m: f64,
     pub position_known: bool,
+    pub is_changed_this_round: bool,
     pub techs: Vec<TechBadgeVM>,
     pub tooltip: String,
     pub has_art: bool,
@@ -278,11 +280,14 @@ pub struct PlayerActivityVM {
     pub entries: Vec<RoundChangeVM>,
 }
 
+pub type UnitKindKey = (String, String);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundChangeVM {
     pub kind: &'static str,
     pub badge: &'static str,
     pub label: String,
+    pub unit_key: Option<UnitKindKey>,
 }
 
 /// Infer the local player's name by finding the most frequent player across matches.
@@ -390,7 +395,12 @@ pub fn build_round_changes(
                     } else {
                         format!("{name} L{level}")
                     };
-                    RoundChangeVM { kind, badge, label }
+                    RoundChangeVM {
+                        kind,
+                        badge,
+                        label,
+                        unit_key: Some((player.id.clone(), id.to_owned())),
+                    }
                 }));
             }
 
@@ -405,6 +415,7 @@ pub fn build_round_changes(
                             kind: "Tech unlock",
                             badge: "⚡",
                             label: format!("{} · {}", unit_name(id), reference.name),
+                            unit_key: Some((player.id.clone(), id.to_owned())),
                         });
                     }
                     (ActionKind::Reinforcement, _) if reference.id != "0" => {
@@ -412,12 +423,17 @@ pub fn build_round_changes(
                             kind: "Reinforcement",
                             badge: "Drop",
                             label: reference.name.clone(),
+                            unit_key: action
+                                .unit_id
+                                .as_ref()
+                                .map(|id| (player.id.clone(), id.clone())),
                         });
                     }
                     (ActionKind::Specialist, _) => entries.push(RoundChangeVM {
                         kind: "Specialist",
                         badge: "Specialist",
                         label: reference.name.clone(),
+                        unit_key: None,
                     }),
                     _ => {}
                 }
@@ -426,6 +442,7 @@ pub fn build_round_changes(
                 kind: "Active spell",
                 badge: "Spell",
                 label: spell.name.clone(),
+                unit_key: None,
             }));
         }
         groups.push(PlayerActivityVM { heading, entries });
@@ -864,13 +881,54 @@ fn build_sparkline(matches: &[MatchSummaryVM]) -> Vec<usize> {
 
 /// Build clean `RoundVM` entries for the Round Timeline, eliminating `Win +0 HP`
 /// and ensuring the final round always carries a consistent outcome badge.
-pub fn build_round_vms(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<RoundVM> {
+pub fn build_round_vms(
+    snapshot: &MatchSnapshot,
+    own_player_idx: usize,
+    curve: &[(u32, f64)],
+) -> Vec<RoundVM> {
     let own_id = snapshot
         .meta
         .players
         .get(own_player_idx)
         .map(|p| p.id.as_str());
     let total = snapshot.rounds.len();
+    let turning_point = (total >= 3)
+        .then(|| {
+            curve
+                .windows(2)
+                .rev()
+                .filter_map(|pair| {
+                    let [(before_round, before), (round, after)] = pair else {
+                        return None;
+                    };
+                    let swing = (after - before).abs();
+                    (before_round.checked_add(1) == Some(*round)
+                        && swing.is_finite()
+                        && swing > 0.0)
+                        .then_some((*round, swing))
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(round, _)| round)
+                .or_else(|| {
+                    snapshot
+                        .rounds
+                        .iter()
+                        .rev()
+                        .filter_map(|round| {
+                            let outcome = round.outcome.as_ref()?.player(own_id?)?;
+                            let damage = outcome.damage_dealt.unwrap_or_default().unsigned_abs();
+                            let hp_loss = outcome
+                                .reactor_hp_after
+                                .zip(outcome.reactor_hp_before)
+                                .map_or(0, |(after, before)| after.abs_diff(before));
+                            let swing = damage.max(hp_loss);
+                            (swing > 0).then_some((round.round_number, swing))
+                        })
+                        .max_by_key(|&(_, swing)| swing)
+                        .map(|(round, _)| round)
+                })
+        })
+        .flatten();
 
     snapshot
         .rounds
@@ -933,13 +991,18 @@ pub fn build_round_vms(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<R
                 MatchOutcome::Unknown => format!("R{}", round.round_number),
             };
 
-            let aria_label = format!("Round {}: {}", round.round_number, delta_label);
+            let is_turning_point = turning_point == Some(round.round_number);
+            let mut aria_label = format!("Round {}: {}", round.round_number, delta_label);
+            if is_turning_point {
+                aria_label.push_str(", Key turning point");
+            }
 
             RoundVM {
                 index,
                 round_number: round.round_number,
                 outcome,
                 delta_label,
+                is_turning_point,
                 aria_label,
             }
         })
@@ -1064,6 +1127,10 @@ fn to_board_unit_vm(
         width_m,
         height_m,
         position_known: unit.position_known,
+        is_changed_this_round: matches!(
+            unit.status,
+            UnitStatus::New | UnitStatus::Upgraded | UnitStatus::Teched | UnitStatus::Moved
+        ),
         techs,
         tooltip,
         has_art,
@@ -1425,7 +1492,7 @@ mod tests {
         let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
         let snapshot =
             tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled())).unwrap();
-        let rounds = build_round_vms(&snapshot, 0);
+        let rounds = build_round_vms(&snapshot, 0, &[]);
         assert!(!rounds.is_empty());
         for r in &rounds {
             assert!(
