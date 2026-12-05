@@ -15,7 +15,8 @@ use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
-    MatchSummaryVM, infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
+    HangarLoadout, MatchSummaryVM, infer_local_player_name, parse_players_from_filename,
+    resolve_own_player_index,
 };
 use tb_ui::{ReplayWorkspace, RightDrawerMode};
 
@@ -378,6 +379,8 @@ fn App() -> impl IntoView {
             })
     });
     let empty_techs = Signal::derive(Vec::<String>::new);
+    let loadout = RwSignal::new(load_hangar_loadout());
+    Effect::new(move |_| loadout.with(save_hangar_loadout));
 
     view! {
         <div class="app-shell">
@@ -619,6 +622,7 @@ fn App() -> impl IntoView {
                                 right_drawer_open=right_drawer_open
                                 right_drawer_mode=right_drawer_mode
                                 inspected_unit_id=inspected_unit_id
+                                loadout=loadout
                                 on_open_match=open_match
                             />
                         }.into_any(),
@@ -640,7 +644,7 @@ fn App() -> impl IntoView {
                         <section class="armory-stage" aria-labelledby="armory-heading">
                             <div class="armory-content">
                                 <h1 id="armory-heading" class="section-heading">"Armory"</h1>
-                                <UnitsPanel selected_unit_id=inspected_unit_id active_tech_ids=empty_techs />
+                                <UnitsPanel selected_unit_id=inspected_unit_id active_tech_ids=empty_techs loadout=loadout />
                             </div>
                         </section>
                     }.into_any(),
@@ -693,6 +697,7 @@ fn App() -> impl IntoView {
                                         right_drawer_open=right_drawer_open
                                         right_drawer_mode=right_drawer_mode
                                         inspected_unit_id=inspected_unit_id
+                                        loadout=loadout
                                         on_open_match=open_match
                                     />
                                 })
@@ -806,5 +811,26 @@ fn App() -> impl IntoView {
                 </div>
             })}
         </div>
+    }
+}
+
+const HANGAR_LOADOUT_KEY: &str = "tactibellum.hangar_loadout.v1";
+
+fn local_storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok().flatten()
+}
+
+/// Read the saved Hangar Loadout; missing or unreadable storage yields an empty loadout.
+fn load_hangar_loadout() -> HangarLoadout {
+    local_storage()
+        .and_then(|s| s.get_item(HANGAR_LOADOUT_KEY).ok().flatten())
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
+}
+
+/// Persist the Hangar Loadout; storage errors are ignored.
+fn save_hangar_loadout(loadout: &HangarLoadout) {
+    if let (Some(storage), Ok(json)) = (local_storage(), serde_json::to_string(loadout)) {
+        let _ = storage.set_item(HANGAR_LOADOUT_KEY, &json);
     }
 }

@@ -3,12 +3,15 @@
 use leptos::prelude::*;
 use tb_domain::PatchData;
 
-use crate::viewmodel::{UnitRoleFilter, build_unit_detail};
+use crate::viewmodel::{
+    HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail, toggle_loadout_tech,
+};
 
 #[component]
 pub fn UnitsPanel(
     selected_unit_id: RwSignal<Option<String>>,
     active_tech_ids: Signal<Vec<String>>,
+    loadout: RwSignal<HangarLoadout>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -76,9 +79,33 @@ pub fn UnitsPanel(
                                 </dl>
 
                                 <section class="unit-detail-section">
-                                    <h4 class="section-heading">"Tech Upgrades"</h4>
+                                    <div class="tech-upgrades-head">
+                                        <h4 class="section-heading">"Tech Upgrades"</h4>
+                                        <span class="loadout-count mono">
+                                            {
+                                                let unit_id = unit_id.clone();
+                                                move || format!(
+                                                    "Equipped ({}/{MAX_EQUIPPED_TECHS})",
+                                                    loadout.with(|l| l.get(&unit_id).map_or(0, Vec::len)),
+                                                )
+                                            }
+                                        </span>
+                                    </div>
                                     <ul class="tech-detail-list">
                                         {detail.techs.into_iter().map(|t| {
+                                            let equipped = {
+                                                let (unit_id, tech_id) = (unit_id.clone(), t.id.clone());
+                                                Signal::derive(move || loadout.with(|l| {
+                                                    l.get(&unit_id).is_some_and(|v| v.contains(&tech_id))
+                                                }))
+                                            };
+                                            let full = {
+                                                let unit_id = unit_id.clone();
+                                                Signal::derive(move || loadout.with(|l| {
+                                                    l.get(&unit_id).is_some_and(|v| v.len() >= MAX_EQUIPPED_TECHS)
+                                                }))
+                                            };
+                                            let (toggle_unit, toggle_tech) = (unit_id.clone(), t.id.clone());
                                             let cls = if t.active { "tech-detail-row is-active" } else { "tech-detail-row" };
                                             view! {
                                                 <li class=cls>
@@ -86,6 +113,15 @@ pub fn UnitsPanel(
                                                         <strong>{t.name}</strong>
                                                         {t.active.then(|| view! { <span class="tech-active-badge">"ACTIVE"</span> })}
                                                         {t.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c}")}</span> })}
+                                                        <button
+                                                            type="button"
+                                                            class="equip-toggle"
+                                                            aria-pressed=move || equipped.get().to_string()
+                                                            disabled=move || full.get() && !equipped.get()
+                                                            on:click=move |_| loadout.update(|l| {
+                                                                toggle_loadout_tech(l, &toggle_unit, &toggle_tech);
+                                                            })
+                                                        >{move || if equipped.get() { "Equipped" } else { "Equip" }}</button>
                                                     </div>
                                                     <span class="tech-detail-summary">{t.summary}</span>
                                                     {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">"Best when"</span>{b}</p> })}
