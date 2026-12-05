@@ -24,7 +24,8 @@ use tb_domain::{MatchSnapshot, PatchData};
 
 pub use report::*;
 pub use surrogate::{
-    RoundFeatures, RoundPrediction, SurrogateCheckpoint, SurrogateEval, SurrogateModel,
+    BenchmarkRow, Gbdt, Mlp, RoundFeatures, RoundPrediction, SurrogateCheckpoint, SurrogateEval,
+    SurrogateModel, benchmark_models,
 };
 pub use tech_counters::{
     CounterAction, CounterRecommendation, TechCounterReport, TechThreatTag, analyze_matchup_tech,

@@ -265,19 +265,27 @@ fn training_matches(snapshots: &[&MatchSnapshot]) -> Vec<Vec<Sample>> {
     matches
 }
 
+/// Anti-symmetric log-odds: `score(-x) == -score(x)` keeps swapped players complementary.
+trait Scorer {
+    fn score(&self, x: Predictors) -> f64;
+}
+
 #[derive(Default)]
 struct Scores {
     rounds: usize,
     brier: f64,
+    log_loss: f64,
     correct: f64,
 }
 
 impl Scores {
-    fn add(&mut self, model: &SurrogateModel, samples: &[Sample]) {
+    fn add(&mut self, model: &impl Scorer, samples: &[Sample]) {
         for &(x, target) in samples {
             let p = sigmoid(model.score(x));
             self.rounds += 1;
             self.brier += (p - target).powi(2);
+            let q = p.clamp(1e-12, 1.0 - 1e-12);
+            self.log_loss -= target * q.ln() + (1.0 - target) * (1.0 - q).ln();
             self.correct += if p == 0.5 {
                 0.5
             } else {
@@ -294,6 +302,12 @@ impl Scores {
             brier_score: (self.rounds > 0).then(|| self.brier / n),
             accuracy: (self.rounds > 0).then(|| self.correct / n),
         }
+    }
+}
+
+impl Scorer for SurrogateModel {
+    fn score(&self, x: Predictors) -> f64 {
+        self.0.weights.iter().zip(x).map(|(w, v)| w * v).sum()
     }
 }
 
@@ -435,10 +449,6 @@ impl SurrogateModel {
         model
     }
 
-    fn score(&self, x: Predictors) -> f64 {
-        self.0.weights.iter().zip(x).map(|(w, v)| w * v).sum()
-    }
-
     fn round_predictors(
         snapshot: &MatchSnapshot,
         round_index: usize,
@@ -523,6 +533,311 @@ impl SurrogateModel {
         let delta = probability(&augmented) - before;
         delta.is_finite().then_some(delta)
     }
+}
+
+/// Held-out and in-fold metrics for one model family under match-grouped CV.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchmarkRow {
+    pub model: &'static str,
+    pub n_matches: usize,
+    pub n_rounds: usize,
+    pub cv_accuracy: f64,
+    pub cv_brier: f64,
+    pub cv_log_loss: f64,
+    /// Mean Brier score on each fold's own training matches.
+    pub train_brier: f64,
+}
+
+/// Compare the linear, MLP and GBDT surrogates on identical folds.
+/// Every round of a match lands in exactly one validation fold.
+/// Returns an empty list when fewer than two eligible matches exist.
+pub fn benchmark_models(snapshots: &[&MatchSnapshot]) -> Vec<BenchmarkRow> {
+    let matches = training_matches(snapshots);
+    let folds = matches.len().min(5);
+    if folds < 2 {
+        return Vec::new();
+    }
+    type Trainer = fn(&[&[Sample]]) -> Box<dyn Fn(Predictors) -> f64>;
+    let trainers: [(&'static str, Trainer); 3] = [
+        ("Linear logistic", |m| {
+            let model = SurrogateModel::seed().fit_matches(m.iter().copied());
+            Box::new(move |x| model.score(x))
+        }),
+        ("MLP 12-8-1", |m| {
+            let model = Mlp::train(m);
+            Box::new(move |x| model.score(x))
+        }),
+        ("GBDT depth 2", |m| {
+            let model = Gbdt::train(m);
+            Box::new(move |x| model.score(x))
+        }),
+    ];
+    trainers
+        .into_iter()
+        .map(|(name, train)| {
+            let mut held_out = Scores::default();
+            let mut train_brier = 0.0;
+            for fold in 0..folds {
+                let (training, validation): (Vec<_>, Vec<_>) = matches
+                    .iter()
+                    .enumerate()
+                    .partition(|(index, _)| index % folds != fold);
+                let training = training
+                    .iter()
+                    .map(|(_, m)| m.as_slice())
+                    .collect::<Vec<_>>();
+                let score = Closure(train(&training));
+                let mut in_fold = Scores::default();
+                for samples in &training {
+                    in_fold.add(&score, samples);
+                }
+                train_brier += in_fold.brier / in_fold.rounds as f64;
+                for (_, samples) in validation {
+                    held_out.add(&score, samples);
+                }
+            }
+            let n = held_out.rounds as f64;
+            BenchmarkRow {
+                model: name,
+                n_matches: matches.len(),
+                n_rounds: held_out.rounds,
+                cv_accuracy: held_out.correct / n,
+                cv_brier: held_out.brier / n,
+                cv_log_loss: held_out.log_loss / n,
+                train_brier: train_brier / folds as f64,
+            }
+        })
+        .collect()
+}
+
+struct Closure(Box<dyn Fn(Predictors) -> f64>);
+
+impl Scorer for Closure {
+    fn score(&self, x: Predictors) -> f64 {
+        (self.0)(x)
+    }
+}
+
+fn flatten(matches: &[&[Sample]]) -> Vec<Sample> {
+    matches.iter().flat_map(|m| m.iter().copied()).collect()
+}
+
+fn negate(x: Predictors) -> Predictors {
+    x.map(|v| -v)
+}
+
+const HIDDEN: usize = 8;
+
+/// `12 -> 8 (tanh) -> 1` without biases, so the network is an odd function.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mlp {
+    hidden: [[f64; FEATURE_COUNT]; HIDDEN],
+    output: [f64; HIDDEN],
+}
+
+impl Scorer for Mlp {
+    fn score(&self, x: Predictors) -> f64 {
+        self.hidden
+            .iter()
+            .zip(self.output)
+            .map(|(row, out)| out * dot(row, &x).tanh())
+            .sum()
+    }
+}
+
+fn dot(a: &Predictors, b: &Predictors) -> f64 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+impl Mlp {
+    const EPOCHS: usize = 1500;
+    const LEARNING_RATE: f64 = 0.01;
+    const WEIGHT_DECAY: f64 = 0.01;
+
+    /// Full-batch Adam from a fixed pseudo-random start.
+    fn train(matches: &[&[Sample]]) -> Self {
+        let samples = flatten(matches);
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut uniform = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let mut model = Self {
+            hidden: [[0.0; FEATURE_COUNT]; HIDDEN],
+            output: [0.0; HIDDEN],
+        };
+        for row in &mut model.hidden {
+            row.iter_mut().for_each(|w| *w = uniform());
+        }
+        model.output.iter_mut().for_each(|w| *w = uniform());
+        if samples.is_empty() {
+            return model;
+        }
+        let n = samples.len() as f64;
+        const PARAMS: usize = HIDDEN * (FEATURE_COUNT + 1);
+        let (mut m, mut v) = ([0.0; PARAMS], [0.0; PARAMS]);
+        for epoch in 1..=Self::EPOCHS {
+            let mut grad = [0.0; PARAMS];
+            for (x, target) in &samples {
+                let activations = model.hidden.map(|row| dot(&row, x).tanh());
+                let score: f64 = activations
+                    .iter()
+                    .zip(model.output)
+                    .map(|(a, o)| a * o)
+                    .sum();
+                let error = (sigmoid(score) - target) / n;
+                for j in 0..HIDDEN {
+                    grad[HIDDEN * FEATURE_COUNT + j] += error * activations[j];
+                    let back = error * model.output[j] * (1.0 - activations[j].powi(2));
+                    for (k, value) in x.iter().enumerate() {
+                        grad[j * FEATURE_COUNT + k] += back * value;
+                    }
+                }
+            }
+            let (b1, b2) = (0.9_f64, 0.999_f64);
+            let correction = Self::LEARNING_RATE * (1.0 - b2.powi(epoch as i32)).sqrt()
+                / (1.0 - b1.powi(epoch as i32));
+            let params = model
+                .hidden
+                .iter_mut()
+                .flat_map(|row| row.iter_mut())
+                .chain(model.output.iter_mut());
+            for (i, w) in params.enumerate() {
+                let g = grad[i] + Self::WEIGHT_DECAY * *w;
+                m[i] = b1 * m[i] + (1.0 - b1) * g;
+                v[i] = b2 * v[i] + (1.0 - b2) * g * g;
+                *w -= correction * m[i] / (v[i].sqrt() + 1e-8);
+            }
+        }
+        model
+    }
+}
+
+/// Depth-2 tree over nodes `[root, left, right]` and four leaves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Tree {
+    feature: [usize; 3],
+    threshold: [f64; 3],
+    /// Leaf values already scaled by the learning rate.
+    leaf: [f64; 4],
+}
+
+impl Tree {
+    fn leaf_index(&self, x: &Predictors) -> usize {
+        let right = |node: usize| usize::from(x[self.feature[node]] > self.threshold[node]);
+        let side = right(0);
+        2 * side + right(1 + side)
+    }
+}
+
+/// Gradient-boosted depth-2 trees scored as `0.5 * (raw(x) - raw(-x))`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gbdt {
+    trees: Vec<Tree>,
+}
+
+impl Scorer for Gbdt {
+    fn score(&self, x: Predictors) -> f64 {
+        0.5 * (self.raw(&x) - self.raw(&negate(x)))
+    }
+}
+
+impl Gbdt {
+    const TREES: usize = 150;
+    const LEARNING_RATE: f64 = 0.05;
+    const MIN_LEAF_SAMPLES: usize = 20;
+    const LAMBDA: f64 = 1.0;
+
+    fn raw(&self, x: &Predictors) -> f64 {
+        self.trees.iter().map(|t| t.leaf[t.leaf_index(x)]).sum()
+    }
+
+    /// Newton boosting on the logistic loss over both player perspectives.
+    fn train(matches: &[&[Sample]]) -> Self {
+        let samples = flatten(matches)
+            .into_iter()
+            .flat_map(|(x, y)| [(x, y), (negate(x), 1.0 - y)])
+            .collect::<Vec<_>>();
+        let mut raw = vec![0.0; samples.len()];
+        let mut trees = Vec::with_capacity(Self::TREES);
+        for _ in 0..Self::TREES {
+            let (grad, hess): (Vec<_>, Vec<_>) = samples
+                .iter()
+                .zip(&raw)
+                .map(|((_, y), r)| {
+                    let p = sigmoid(*r);
+                    (p - y, (p * (1.0 - p)).max(1e-6))
+                })
+                .unzip();
+            let all = (0..samples.len()).collect::<Vec<_>>();
+            let no_split = (0, f64::MAX, all.clone(), Vec::new());
+            let (f0, t0, left, right) =
+                best_split(&samples, &grad, &hess, &all).unwrap_or(no_split);
+            let mut tree = Tree {
+                feature: [f0, 0, 0],
+                threshold: [t0, f64::MAX, f64::MAX],
+                leaf: [0.0; 4],
+            };
+            for (side, indices) in [left, right].into_iter().enumerate() {
+                let (f, t, low, high) = best_split(&samples, &grad, &hess, &indices).unwrap_or((
+                    0,
+                    f64::MAX,
+                    indices,
+                    Vec::new(),
+                ));
+                tree.feature[1 + side] = f;
+                tree.threshold[1 + side] = t;
+                for (child, members) in [low, high].iter().enumerate() {
+                    let g: f64 = members.iter().map(|&i| grad[i]).sum();
+                    let h: f64 = members.iter().map(|&i| hess[i]).sum();
+                    tree.leaf[2 * side + child] = -Self::LEARNING_RATE * g / (h + Self::LAMBDA);
+                }
+            }
+            for ((x, _), r) in samples.iter().zip(&mut raw) {
+                *r += tree.leaf[tree.leaf_index(x)];
+            }
+            trees.push(tree);
+        }
+        Self { trees }
+    }
+}
+
+type Split = (usize, f64, Vec<usize>, Vec<usize>);
+
+fn best_split(samples: &[Sample], grad: &[f64], hess: &[f64], indices: &[usize]) -> Option<Split> {
+    let gain = |g: f64, h: f64| g * g / (h + Gbdt::LAMBDA);
+    let total_g: f64 = indices.iter().map(|&i| grad[i]).sum();
+    let total_h: f64 = indices.iter().map(|&i| hess[i]).sum();
+    let parent = gain(total_g, total_h);
+    let mut best: Option<(f64, usize, f64)> = None;
+    let mut sorted = indices.to_vec();
+    for feature in 0..FEATURE_COUNT {
+        sorted.sort_by(|&a, &b| samples[a].0[feature].total_cmp(&samples[b].0[feature]));
+        let (mut g, mut h) = (0.0, 0.0);
+        for (count, pair) in sorted.windows(2).enumerate() {
+            g += grad[pair[0]];
+            h += hess[pair[0]];
+            let (low, high) = (samples[pair[0]].0[feature], samples[pair[1]].0[feature]);
+            let left = count + 1;
+            if low == high
+                || left < Gbdt::MIN_LEAF_SAMPLES
+                || sorted.len() - left < Gbdt::MIN_LEAF_SAMPLES
+            {
+                continue;
+            }
+            let improvement = gain(g, h) + gain(total_g - g, total_h - h) - parent;
+            if improvement > 1e-12 && best.is_none_or(|(b, _, _)| improvement > b) {
+                best = Some((improvement, feature, 0.5 * (low + high)));
+            }
+        }
+    }
+    let (_, feature, threshold) = best?;
+    let (left, right) = indices
+        .iter()
+        .partition(|&&i| samples[i].0[feature] <= threshold);
+    Some((feature, threshold, left, right))
 }
 
 #[cfg(test)]
@@ -704,5 +1019,77 @@ mod tests {
         own.units.push(squad);
         let after = model.predict_round(&snapshot, 0, 0).unwrap().win_prob;
         assert!((after - before - delta).abs() < 1e-12);
+    }
+
+    fn ranked_matches() -> Vec<Vec<Sample>> {
+        training_matches(&[&ranked()])
+    }
+
+    fn assert_symmetric(model: &impl Scorer, matches: &[Vec<Sample>]) {
+        for &(x, _) in matches.iter().flatten() {
+            let p = sigmoid(model.score(x));
+            let q = sigmoid(model.score(negate(x)));
+            assert!((p + q - 1.0).abs() < 1e-12, "{p} + {q} != 1");
+        }
+    }
+
+    /// JSON may round the last bit of a float, so compare scores instead.
+    fn assert_same_scores(a: &impl Scorer, b: &impl Scorer, matches: &[Vec<Sample>]) {
+        for &(x, _) in matches.iter().flatten() {
+            assert!((a.score(x) - b.score(x)).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn mlp_is_symmetric_deterministic_and_round_trips() {
+        let matches = ranked_matches();
+        let slices = matches.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let model = Mlp::train(&slices);
+        assert_eq!(model, Mlp::train(&slices));
+        assert_symmetric(&model, &matches);
+        let json = serde_json::to_string(&model).unwrap();
+        assert_same_scores(
+            &serde_json::from_str::<Mlp>(&json).unwrap(),
+            &model,
+            &matches,
+        );
+    }
+
+    #[test]
+    fn gbdt_is_symmetric_deterministic_and_round_trips() {
+        let matches = ranked_matches();
+        let slices = matches.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let model = Gbdt::train(&slices);
+        assert_eq!(model, Gbdt::train(&slices));
+        assert_eq!(model.trees.len(), Gbdt::TREES);
+        assert_symmetric(&model, &matches);
+        let json = serde_json::to_string(&model).unwrap();
+        assert_same_scores(
+            &serde_json::from_str::<Gbdt>(&json).unwrap(),
+            &model,
+            &matches,
+        );
+    }
+
+    #[test]
+    fn benchmark_uses_match_grouped_folds_for_all_models() {
+        let first = ranked();
+        let second = tb_grbr::parse_replay(
+            include_bytes!("../../../../fixtures/replays/draw-final-2379.grbr"),
+            "draw-final-2379.grbr",
+            Some(PatchData::bundled()),
+        )
+        .unwrap();
+        assert!(benchmark_models(&[&first]).is_empty());
+        let rows = benchmark_models(&[&first, &second]);
+        let linear = SurrogateModel::evaluate_cv(&[&first, &second]);
+        assert_eq!(rows.len(), 3);
+        assert!((rows[0].cv_brier - linear.brier_score.unwrap()).abs() < 1e-12);
+        for row in rows {
+            assert_eq!(row.n_matches, 2);
+            assert_eq!(row.n_rounds, first.rounds.len() + second.rounds.len());
+            assert!(row.cv_brier.is_finite() && row.cv_log_loss.is_finite());
+            assert!((0.0..=1.0).contains(&row.cv_accuracy));
+        }
     }
 }
