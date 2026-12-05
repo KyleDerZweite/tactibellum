@@ -3,13 +3,14 @@
 use leptos::prelude::*;
 use tb_domain::MatchSnapshot;
 
-use crate::viewmodel::{build_match_context, build_round_changes};
+use crate::viewmodel::{UnitKindKey, build_match_context, build_round_changes};
 
 #[component]
 pub fn ActivityPanel(
     snapshot: StoredValue<MatchSnapshot>,
     round_index: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
+    #[prop(default = None)] highlighted_unit: Option<RwSignal<Option<UnitKindKey>>>,
 ) -> impl IntoView {
     let context_open = RwSignal::new(false);
     let changes = Memo::new(move |_| {
@@ -32,11 +33,31 @@ pub fn ActivityPanel(
                     } else {
                         view! {
                             <ul class="activity-list">
-                                {player.entries.into_iter().map(|entry| view! {
-                                    <li>
+                                {player.entries.into_iter().map(|entry| {
+                                    let content = view! {
                                         <span class="mono" aria-label=entry.kind>{entry.badge}</span>
                                         <span>{entry.label}</span>
-                                    </li>
+                                    };
+                                    let row = if let (Some(key), Some(highlighted)) =
+                                        (entry.unit_key, highlighted_unit)
+                                    {
+                                        let pressed_key = key.clone();
+                                        view! {
+                                            <button
+                                                type="button"
+                                                class="activity-unit"
+                                                aria-pressed=move || highlighted.with(|value| {
+                                                    value.as_ref() == Some(&pressed_key)
+                                                }).to_string()
+                                                on:click=move |_| highlighted.update(|value| {
+                                                    *value = (value.as_ref() != Some(&key)).then(|| key.clone());
+                                                })
+                                            >{content}</button>
+                                        }.into_any()
+                                    } else {
+                                        content.into_any()
+                                    };
+                                    view! { <li>{row}</li> }
                                 }).collect_view()}
                             </ul>
                         }.into_any()

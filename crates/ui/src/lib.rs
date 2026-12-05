@@ -55,6 +55,7 @@ pub fn ReplayWorkspace(
 
     // Board unit selection (player_id, instance_id) + active tech IDs for Unit Inspector.
     let selected_instance = RwSignal::new(None::<(String, String)>);
+    let highlighted_unit = RwSignal::new(None);
     let active_tech_ids = RwSignal::new(Vec::<String>::new());
 
     let own_player_idx = Memo::new(move |_| {
@@ -62,9 +63,14 @@ pub fn ReplayWorkspace(
         snapshot.with_value(|s| resolve_own_player_index(s, &pref))
     });
 
+    let curve = Memo::new(move |_| {
+        let own = own_player_idx.get();
+        outcome_model.with(|model| snapshot.with_value(|snap| model.predict_match_curve(snap, own)))
+    });
+
     let rounds = Memo::new(move |_| {
         let own_idx = own_player_idx.get();
-        snapshot.with_value(|s| build_round_vms(s, own_idx))
+        curve.with(|points| snapshot.with_value(|s| build_round_vms(s, own_idx, points)))
     });
 
     let standard_board = snapshot.with_value(has_standard_board);
@@ -81,6 +87,9 @@ pub fn ReplayWorkspace(
 
     let select_round = move |next: usize| {
         if next < round_count {
+            if round_index.get_untracked() != next {
+                highlighted_unit.set(None);
+            }
             round_index.set(next);
             selected_instance.set(None);
             active_tech_ids.set(Vec::new());
@@ -230,6 +239,7 @@ pub fn ReplayWorkspace(
                                 own_player_idx=own_player_idx.into()
                                 default_flipped=default_flipped
                                 selected_instance=selected_instance.read_only()
+                                highlighted_unit=highlighted_unit.read_only()
                                 on_select=on_board_select
                                 on_inspect_unit=on_inspect_unit
                             />
@@ -284,8 +294,7 @@ pub fn ReplayWorkspace(
 
                 <WinProbabilityCurve
                     snapshot=snapshot
-                    outcome_model=outcome_model
-                    own_player_idx=own_player_idx.into()
+                    curve=curve
                     round_index=round_index.read_only()
                 />
 
@@ -315,9 +324,15 @@ pub fn ReplayWorkspace(
                                         class=outcome_cls
                                         aria-selected=move || (round_index.get() == idx).to_string()
                                         aria-label=r.aria_label
+                                        title=r.is_turning_point.then_some("Key turning point")
                                         on:click=move |_| select_round(idx)
                                     >
-                                        <span class="pill-round mono">{format!("R{}", r.round_number)}</span>
+                                        <span class="pill-round mono">
+                                            {format!("R{}", r.round_number)}
+                                            {r.is_turning_point.then(|| view! {
+                                                <span class="turning-point-star" aria-hidden="true">"★"</span>
+                                            })}
+                                        </span>
                                         <span class="pill-delta mono">{r.delta_label}</span>
                                     </button>
                                 }
@@ -369,6 +384,7 @@ pub fn ReplayWorkspace(
                             RightDrawerMode::Activity => view! {
                                 <ActivityPanel
                                     snapshot=snapshot
+                                    highlighted_unit=standard_board.then_some(highlighted_unit)
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()
                                 />
@@ -399,15 +415,9 @@ pub fn ReplayWorkspace(
 #[component]
 fn WinProbabilityCurve(
     snapshot: StoredValue<MatchSnapshot>,
-    outcome_model: Signal<SurrogateModel>,
-    own_player_idx: Signal<usize>,
+    curve: Memo<Vec<(u32, f64)>>,
     round_index: ReadSignal<usize>,
 ) -> impl IntoView {
-    let curve = Memo::new(move |_| {
-        let own = own_player_idx.get();
-        outcome_model.with(|model| snapshot.with_value(|snap| model.predict_match_curve(snap, own)))
-    });
-
     move || {
         let current =
             snapshot.with_value(|snap| snap.rounds.get(round_index.get()).map(|r| r.round_number));
