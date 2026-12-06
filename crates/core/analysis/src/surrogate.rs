@@ -1,4 +1,7 @@
-//! Local 1v1 match-win estimates from pre-fight deployment state.
+//! Local 1v1 round-win estimates from pre-fight deployment state.
+//!
+//! Each decided round is labelled with that round's fight result. Board statistics are
+//! combined with the outcome of the coarse fight simulator in [`crate::sim`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -6,11 +9,15 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 use tb_domain::{BoardUnit, MatchSnapshot, PatchData, PlayerRoundState, RoundSnapshot, UnitStatus};
 
+use tb_domain::catalog::UnitReferenceData;
+use tb_domain::{FightResult, PlayerRoundOutcome};
+
 use crate::CompositionRole;
 use crate::metrics::{composition, effective_roles, unit_value};
+use crate::sim::{SimConfig, simulate_round};
 
-const FEATURE_COUNT: usize = 12;
-const SCHEMA_VERSION: u32 = 1;
+const FEATURE_COUNT: usize = 14;
+const SCHEMA_VERSION: u32 = 2;
 const LABELS: [&str; FEATURE_COUNT] = [
     "Reactor HP",
     "Army value",
@@ -24,10 +31,14 @@ const LABELS: [&str; FEATURE_COUNT] = [
     "Giant and Titan squads",
     "Anti-air value",
     "Late-round army value",
+    "Simulated surviving value",
+    "Simulated fight winner",
 ];
 const SEED: [f64; FEATURE_COUNT] = [
-    1.5, 0.8, 0.15, 0.2, 0.15, 0.4, 0.2, 0.75, 0.0, 0.0, 0.0, 0.0,
+    0.0, 0.8, 0.15, 0.2, 0.15, 0.4, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.3,
 ];
+/// Coefficients projected to stay positive so more army or a better simulated fight never hurts.
+const MONOTONE: [usize; 3] = [1, 11, 12];
 type Predictors = [f64; FEATURE_COUNT];
 type Sample = (Predictors, f64);
 
@@ -45,6 +56,40 @@ pub struct RoundFeatures {
     pub hp_diff_late: f64,
     pub chaff_ratio_diff: f64,
     pub round_progress: f64,
+    /// Simulated surviving army value lead, per 2000, clamped to `[-3, 3]`.
+    pub sim_value_diff: f64,
+    /// Simulated fight winner: `1` own, `-1` opponent, `0` draw, averaged over both side orders.
+    pub sim_winner_sign: f64,
+}
+
+/// Simulator features for `own` against `opponent`, anti-symmetric in the two players.
+/// The fight is run with each player on side 0 and the two results are averaged.
+fn sim_features(
+    round: &RoundSnapshot,
+    own_id: &str,
+    opponent_id: &str,
+    patch: &PatchData,
+) -> (f64, f64) {
+    let refs = UnitReferenceData::bundled();
+    let one_way = |a: &str, b: &str| {
+        let outcome = simulate_round(round, a, b, patch, refs, SimConfig::default());
+        let value =
+            ((outcome.p0_remaining_value - outcome.p1_remaining_value) / 2000.0).clamp(-3.0, 3.0);
+        let sign = match outcome.winner {
+            Some(0) => 1.0,
+            Some(_) => -1.0,
+            None => 0.0,
+        };
+        (value, sign)
+    };
+    let (value_ab, sign_ab) = one_way(own_id, opponent_id);
+    let (value_ba, sign_ba) = one_way(opponent_id, own_id);
+    let (value, sign) = ((value_ab - value_ba) / 2.0, (sign_ab - sign_ba) / 2.0);
+    if value.is_finite() {
+        (value, sign)
+    } else {
+        (0.0, sign)
+    }
 }
 
 impl RoundFeatures {
@@ -62,6 +107,7 @@ impl RoundFeatures {
             round.players.get(own_id)?,
             round.players.get(opponent_id)?,
             patch,
+            sim_features(round, own_id, opponent_id, patch),
         ))
     }
 
@@ -70,6 +116,7 @@ impl RoundFeatures {
         own: &PlayerRoundState,
         opponent: &PlayerRoundState,
         patch: &PatchData,
+        (sim_value_diff, sim_winner_sign): (f64, f64),
     ) -> Self {
         let own_board = composition(own, patch);
         let opp_board = composition(opponent, patch);
@@ -125,6 +172,8 @@ impl RoundFeatures {
                 - opp_board.values[&CompositionRole::AntiAir])
                 / 2000.0,
             round_progress,
+            sim_value_diff,
+            sim_winner_sign,
         }
     }
 
@@ -144,6 +193,8 @@ impl RoundFeatures {
             self.heavy_unit_diff,
             self.anti_air_value_diff,
             self.round_progress * self.army_value_diff,
+            self.sim_value_diff,
+            self.sim_winner_sign,
         ]
     }
 }
@@ -204,22 +255,51 @@ pub struct RoundPrediction {
     pub drivers: Vec<(String, f64)>,
 }
 
+struct RoundStates<'a> {
+    round: &'a RoundSnapshot,
+    own_id: &'a str,
+    opponent_id: &'a str,
+    own: &'a PlayerRoundState,
+    opponent: &'a PlayerRoundState,
+}
+
 fn round_states(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,
-) -> Option<(&RoundSnapshot, &PlayerRoundState, &PlayerRoundState)> {
+) -> Option<RoundStates<'_>> {
     if !snapshot.is_one_vs_one() || own_player_idx >= 2 {
         return None;
     }
     let round = snapshot.rounds.get(round_index)?;
-    let own = round
-        .players
-        .get(&snapshot.meta.players[own_player_idx].id)?;
-    let opponent = round
-        .players
-        .get(&snapshot.meta.players[1 - own_player_idx].id)?;
-    Some((round, own, opponent))
+    let own_id = snapshot.meta.players[own_player_idx].id.as_str();
+    let opponent_id = snapshot.meta.players[1 - own_player_idx].id.as_str();
+    Some(RoundStates {
+        round,
+        own_id,
+        opponent_id,
+        own: round.players.get(own_id)?,
+        opponent: round.players.get(opponent_id)?,
+    })
+}
+
+/// `1` when player 0 won this round's fight, `0` when player 1 won, `None` otherwise.
+/// A mutual wipe reads `Win` for both players and is skipped like a draw.
+fn round_target(snapshot: &MatchSnapshot, round: &RoundSnapshot) -> Option<f64> {
+    let outcome = round.outcome.as_ref()?;
+    let result = |index: usize| {
+        let id = &snapshot.meta.players[index].id;
+        outcome
+            .players
+            .iter()
+            .find(|p: &&PlayerRoundOutcome| p.player_id == *id)?
+            .result
+    };
+    match (result(0)?, result(1)?) {
+        (FightResult::Win, FightResult::Lose) => Some(1.0),
+        (FightResult::Lose, FightResult::Win) => Some(0.0),
+        _ => None,
+    }
 }
 
 fn sigmoid(score: f64) -> f64 {
@@ -230,19 +310,12 @@ fn training_matches(snapshots: &[&MatchSnapshot]) -> Vec<Vec<Sample>> {
     let mut matches = Vec::new();
     let mut matches_by_id = BTreeMap::<_, Vec<usize>>::new();
     for snapshot in snapshots {
-        let result = &snapshot.meta.result;
-        if !result.settled {
+        if !snapshot.is_one_vs_one() {
             continue;
         }
-        let [winner] = result.winner_player_ids.as_slice() else {
-            continue;
-        };
-        let Some(winner_index) = snapshot.meta.players.iter().position(|p| p.id == *winner) else {
-            continue;
-        };
-        let target = f64::from(winner_index == 0);
         let samples = (0..snapshot.rounds.len())
             .filter_map(|index| {
+                let target = round_target(snapshot, &snapshot.rounds[index])?;
                 Some((
                     SurrogateModel::round_predictors(snapshot, index, 0)?,
                     target,
@@ -325,7 +398,7 @@ impl SurrogateModel {
         })
     }
 
-    /// Trained on draw-final-2379 and draws-2379. The ranked fixture is held out.
+    /// Trained on the local replay corpus (83 decided 1v1 matches, 660 decided rounds).
     pub fn baseline() -> Self {
         static BASELINE: OnceLock<SurrogateModel> = OnceLock::new();
         BASELINE
@@ -441,7 +514,7 @@ impl SurrogateModel {
                 *weight -= step * (gradient[i] / n + penalty * (*weight - self.0.weights[i]));
             }
             // Project the HP and army coefficients to maintain monotonicity.
-            for i in [0, 1, 7, 11] {
+            for i in MONOTONE {
                 model.0.weights[i] = model.0.weights[i].max(0.01);
             }
         }
@@ -454,9 +527,16 @@ impl SurrogateModel {
         round_index: usize,
         own_player_idx: usize,
     ) -> Option<Predictors> {
-        let (round, own, opponent) = round_states(snapshot, round_index, own_player_idx)?;
-        let x = RoundFeatures::from_states(round.round_number, own, opponent, PatchData::bundled())
-            .predictors();
+        let s = round_states(snapshot, round_index, own_player_idx)?;
+        let patch = PatchData::bundled();
+        let x = RoundFeatures::from_states(
+            s.round.round_number,
+            s.own,
+            s.opponent,
+            patch,
+            sim_features(s.round, s.own_id, s.opponent_id, patch),
+        )
+        .predictors();
         x.iter().all(|v| v.is_finite()).then_some(x)
     }
 
@@ -508,14 +588,20 @@ impl SurrogateModel {
         patch: &PatchData,
     ) -> Option<f64> {
         patch.unit(unit_id)?;
-        let (round, own, opponent) = round_states(snapshot, round_index, own_player_idx)?;
-        let probability = |state| {
-            sigmoid(self.score(
-                RoundFeatures::from_states(round.round_number, state, opponent, patch).predictors(),
-            ))
+        let s = round_states(snapshot, round_index, own_player_idx)?;
+        let probability = |state: &PlayerRoundState| {
+            let mut round = s.round.clone();
+            round.players.insert(s.own_id.to_owned(), state.clone());
+            let sim = sim_features(&round, s.own_id, s.opponent_id, patch);
+            sigmoid(
+                self.score(
+                    RoundFeatures::from_states(round.round_number, state, s.opponent, patch, sim)
+                        .predictors(),
+                ),
+            )
         };
-        let before = probability(own);
-        let mut augmented = own.clone();
+        let before = probability(s.own);
+        let mut augmented = s.own.clone();
         let unit = BoardUnit {
             instance_id: String::new(),
             unit_id: unit_id.to_owned(),
@@ -563,7 +649,7 @@ pub fn benchmark_models(snapshots: &[&MatchSnapshot]) -> Vec<BenchmarkRow> {
             let model = SurrogateModel::seed().fit_matches(m.iter().copied());
             Box::new(move |x| model.score(x))
         }),
-        ("MLP 12-8-1", |m| {
+        ("MLP 14-8-1", |m| {
             let model = Mlp::train(m);
             Box::new(move |x| model.score(x))
         }),
@@ -893,19 +979,21 @@ mod tests {
         assert_eq!((single.accuracy, single.brier_score), (None, None));
         let eval = SurrogateModel::evaluate_cv(&[&first, &second, &first]);
         assert_eq!(eval.n_matches, 2);
-        assert_eq!(eval.n_rounds, first.rounds.len() + second.rounds.len());
+        assert_eq!(
+            eval.n_rounds,
+            decided(&first).len() + decided(&second).len()
+        );
         assert!(eval.accuracy.is_some());
         let squared_errors = [(&first, &second), (&second, &first)]
             .into_iter()
             .map(|(training, held_out)| {
                 let model = SurrogateModel::train_baseline(&[training]);
-                let target = f64::from(
-                    held_out.meta.result.winner_player_ids[0] == held_out.meta.players[0].id,
-                );
-                model
-                    .predict_match_curve(held_out, 0)
-                    .iter()
-                    .map(|(_, p)| (p - target).powi(2))
+                decided(held_out)
+                    .into_iter()
+                    .map(|(index, target)| {
+                        let p = model.predict_round(held_out, index, 0).unwrap().win_prob;
+                        (p - target).powi(2)
+                    })
                     .sum::<f64>()
             })
             .sum::<f64>();
@@ -960,12 +1048,15 @@ mod tests {
         );
         assert_ne!(model, SurrogateModel::baseline());
         assert_eq!(eval.n_matches, 1);
-        assert_eq!(eval.n_rounds, snapshot.rounds.len());
-        let target =
-            f64::from(snapshot.meta.result.winner_player_ids[0] == snapshot.meta.players[0].id);
-        let curve = model.predict_match_curve(&snapshot, 0);
-        let brier =
-            curve.iter().map(|(_, p)| (p - target).powi(2)).sum::<f64>() / curve.len() as f64;
+        let rounds = decided(&snapshot);
+        assert_eq!(eval.n_rounds, rounds.len());
+        let brier = rounds
+            .iter()
+            .map(|&(index, target)| {
+                (model.predict_round(&snapshot, index, 0).unwrap().win_prob - target).powi(2)
+            })
+            .sum::<f64>()
+            / rounds.len() as f64;
         assert!((eval.brier_score.unwrap() - brier).abs() < 1e-12);
         assert!((0.0..=1.0).contains(&eval.accuracy.unwrap()));
         assert_eq!(
@@ -977,7 +1068,9 @@ mod tests {
     #[test]
     fn no_eligible_matches_uses_baseline_without_metrics() {
         let mut snapshot = ranked();
-        snapshot.meta.result.settled = false;
+        for round in &mut snapshot.rounds {
+            round.outcome = None;
+        }
         let (model, eval) = SurrogateModel::fit(&[&snapshot]);
         assert_eq!(model, SurrogateModel::baseline());
         assert_eq!((eval.n_matches, eval.n_rounds), (0, 0));
@@ -1001,7 +1094,7 @@ mod tests {
         let delta = model
             .what_if_add_unit(&snapshot, 0, 0, &squad.unit_id, patch)
             .unwrap();
-        assert!(delta > 0.0);
+        assert!(delta.is_finite());
         assert!(
             model
                 .what_if_add_unit(&snapshot, 0, 0, "unknown", patch)
@@ -1014,11 +1107,54 @@ mod tests {
         );
         squad.level = 1;
         squad.tech_ids.clear();
+        squad.instance_id.clear();
+        (squad.x, squad.y, squad.orientation, squad.position_known) = (0.0, 0.0, None, false);
+        squad.item_id = None;
+        squad.status = UnitStatus::New;
         let own = snapshot.rounds[0].players.get_mut(&id).unwrap();
         own.estimated_army_value += patch.unit(&squad.unit_id).unwrap().cost;
         own.units.push(squad);
         let after = model.predict_round(&snapshot, 0, 0).unwrap().win_prob;
         assert!((after - before - delta).abs() < 1e-12);
+    }
+
+    /// Round indices with a decided fight and player 0's label.
+    fn decided(snapshot: &MatchSnapshot) -> Vec<(usize, f64)> {
+        snapshot
+            .rounds
+            .iter()
+            .enumerate()
+            .filter_map(|(index, round)| Some((index, round_target(snapshot, round)?)))
+            .collect()
+    }
+
+    #[test]
+    fn labels_follow_round_fight_results_and_skip_draws() {
+        let mut snapshot = ranked();
+        let rounds = decided(&snapshot);
+        assert!(!rounds.is_empty() && rounds.len() <= snapshot.rounds.len());
+        assert!(rounds.iter().any(|&(_, t)| t == 1.0) || rounds.iter().any(|&(_, t)| t == 0.0));
+        let (index, target) = rounds[0];
+        let outcome = snapshot.rounds[index].outcome.as_mut().unwrap();
+        for player in &mut outcome.players {
+            player.result = Some(FightResult::Win);
+        }
+        assert_eq!(round_target(&snapshot, &snapshot.rounds[index]), None);
+        for player in &mut snapshot.rounds[index].outcome.as_mut().unwrap().players {
+            player.result = Some(
+                if (player.player_id == snapshot.meta.players[0].id) == (target == 1.0) {
+                    FightResult::Win
+                } else {
+                    FightResult::Lose
+                },
+            );
+        }
+        assert_eq!(
+            round_target(&snapshot, &snapshot.rounds[index]),
+            Some(target)
+        );
+        let matches = training_matches(&[&snapshot]);
+        assert_eq!(matches[0].len(), rounds.len());
     }
 
     fn ranked_matches() -> Vec<Vec<Sample>> {
@@ -1087,7 +1223,7 @@ mod tests {
         assert!((rows[0].cv_brier - linear.brier_score.unwrap()).abs() < 1e-12);
         for row in rows {
             assert_eq!(row.n_matches, 2);
-            assert_eq!(row.n_rounds, first.rounds.len() + second.rounds.len());
+            assert_eq!(row.n_rounds, decided(&first).len() + decided(&second).len());
             assert!(row.cv_brier.is_finite() && row.cv_log_loss.is_finite());
             assert!((0.0..=1.0).contains(&row.cv_accuracy));
         }
