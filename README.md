@@ -7,15 +7,42 @@ Tactibellum is a Mechabellum replay analyzer written in Rust. It reads `.grbr` r
 
 The web client currently reads one replay and shows each round's fight result, reactor HP, damage dealt, units and supply spent. It also reports consistency problems and IDs missing from the bundled catalog. Replay files never leave the browser. The analysis crate computes round metrics, rule findings, counter recommendations, damage breakpoints and shareable analysis boards; the interface for them follows in Phase 2.
 
-## Development
+## Run locally
 
-The workspace uses the toolchain pinned in [rust-toolchain.toml](rust-toolchain.toml). The web client needs [Trunk](https://trunkrs.dev/).
+Install Rust with rustup and install [Trunk](https://trunkrs.dev/). Rustup selects the Rust version and WebAssembly target pinned in [rust-toolchain.toml](rust-toolchain.toml).
+
+### Web app
+
+From the repository root, start the development server and open <http://localhost:8080/>.
 
 ```sh
+cd apps/web
+trunk serve
+```
+
+In the app, open [fixtures/replays/ranked-2379.grbr](fixtures/replays/ranked-2379.grbr) or one of your own replays.
+
+### Desktop app
+
+Install the Tauri 2 CLI with `cargo install tauri-cli --version '^2' --locked`. On Linux, install the WebKitGTK 4.1, GTK 3 and librsvg development packages. On Debian and Ubuntu, these packages are `libwebkit2gtk-4.1-dev`, `libgtk-3-dev` and `librsvg2-dev`.
+
+From the repository root, run the following commands. Tauri starts Trunk on port 1420 and opens the desktop window.
+
+```sh
+cd apps/desktop
+cargo tauri dev
+```
+
+## Development
+
+Build the web app before running workspace checks. The desktop crate embeds the web build.
+
+```sh
+(cd apps/web && trunk build --release)
+cargo fmt --all -- --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cargo clippy --workspace --target wasm32-unknown-unknown -- -D warnings
-cd apps/web && trunk serve
+cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
 ```
 
 Print a replay summary with the reader's example:
