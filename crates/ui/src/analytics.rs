@@ -183,7 +183,7 @@ pub fn AnalyticsView(
                 </section>
 
                 <section class="kpi-card analytics-card analytics-model" aria-labelledby="outcome-model">
-                    <h2 class="section-heading" id="outcome-model">"Surrogate Win-Probability Model"</h2>
+                    <h2 class="section-heading" id="outcome-model">"Surrogate Round-Win Model"</h2>
                     {move || surrogate.with(|(model, eval)| {
                         let mut weights = model.feature_weights().collect::<Vec<_>>();
                         weights.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));

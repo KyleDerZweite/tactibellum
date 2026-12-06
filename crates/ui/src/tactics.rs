@@ -122,7 +122,7 @@ pub fn TacticsPanel(
                                                     </div>
                                                     <p class="counter-reason">{c.reason}</p>
                                                     {delta.map(|delta| view! {
-                                                        <span class="mono">{format!("{:+.1}% {} win chance", delta * 100.0,
+                                                        <span class="mono">{format!("{:+.1}% {} round win chance", delta * 100.0,
                                                             if inspect_own.get() { "enemy" } else { "your" })}</span>
                                                     })}
                                                 </button>

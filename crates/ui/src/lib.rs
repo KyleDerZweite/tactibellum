@@ -448,9 +448,9 @@ fn WinProbabilityCurve(
             );
             Some(view! {
                 <div class="win-probability-curve">
-                    <span>"Win probability"</span>
+                    <span>"Round win probability"</span>
                     <svg viewBox="0 0 120 32" width="120" height="32" role="img"
-                        aria-label=format!("Win probability from R{first} to R{last}")>
+                        aria-label=format!("Round win probability from R{first} to R{last}")>
                         <line x1="4" x2="116" y1="16" y2="16" stroke="currentColor" opacity="0.35" />
                         <polyline points=path fill="none" stroke="currentColor" stroke-width="2" />
                         {selected.map(|&(round, p)| {
