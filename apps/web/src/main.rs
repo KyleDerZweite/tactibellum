@@ -678,30 +678,10 @@ fn App() -> impl IntoView {
                                         {details.map(|details| view! { <p class="mono">{details}</p> })}
                                     }
                                 }}
+                                {is_desktop.then(|| view! {
+                                    <p class="panel-muted">"The live board and counters are unavailable. Open a replay from Dashboard to see its board and counters."</p>
+                                })}
                             </div>
-                            {move || {
-                                let mut snapshot = matches.with(|list| {
-                                    snapshots.with(|map| {
-                                        list.iter().find_map(|m| map.get(&m.key).map(|(_, snap)| snap.clone()))
-                                    })
-                                })?;
-                                runtime.ratings.with(|ratings| apply_match_ratings(&mut snapshot, ratings));
-                                Some(view! {
-                                    <ReplayWorkspace
-                                        snapshot=snapshot
-                                        outcome_model=outcome_model
-                                        matches=matches.into()
-                                        active_match_key=active_key.read_only().into()
-                                        preferred_player=effective_player.into()
-                                        default_flipped=default_flipped.read_only().into()
-                                        right_drawer_open=right_drawer_open
-                                        right_drawer_mode=right_drawer_mode
-                                        inspected_unit_id=inspected_unit_id
-                                        loadout=loadout
-                                        on_open_match=open_match
-                                    />
-                                })
-                            }}
                         </div>
                     }.into_any(),
                 }}
