@@ -5,7 +5,7 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
-- **Desktop client (Linux-first):** everything in the web client, plus strictly read-only replay and `Player.log` watching (never modifying the game or its memory), automatic Steam/Proton path discovery, live board view, and local SQLite storage.
+- **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, and a local replay cache. The live board is planned.
 
 ## Roadmap
 
@@ -63,7 +63,13 @@ These facts hold for all 50 local build 2379 replays checked on 2026-12-01 (48 1
 
 A player who sends `PAD_GiveUp` before finishing deployment in the last round loses, and that round has no fight. No local replay contains one yet.
 
-Outcomes are the primary label source for datasets. `Player.log` will add live state and rating in Phase 3.
+Outcomes are the primary label source for datasets.
+
+## Live monitoring
+
+The desktop Live view shows the monitoring status, match phase, round, opponent and 1v1 indicator as available. Open a replay from Dashboard to see its board and counters. The browser Live view directs users to the desktop app.
+
+The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts, and the stage response contained starting HP. The logs recorded purchases, moves and tech upgrades, with most opponent actions arriving in batches near the end of deployment. These logs contained no complete starting board. The game saved the `.grbr` replay after the match.
 
 ## Board and augmentation
 
