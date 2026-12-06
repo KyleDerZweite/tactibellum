@@ -8,8 +8,8 @@ use crate::xml::{Element, index, parse_document};
 use crate::{ReplayError, envelope};
 
 /// The game builds whose format the reader supports, oldest first. Other builds are rejected.
-/// Build 2386 kept the 2379 replay format.
-pub const SUPPORTED_BUILDS: &[u64] = &[2379, 2386];
+/// Builds 2367 and 2386 share the 2379 replay format.
+pub const SUPPORTED_BUILDS: &[u64] = &[2367, 2379, 2386];
 
 /// One deployment action as recorded.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -315,6 +315,7 @@ mod tests {
         assert_eq!(build("2379"), Ok(Some(2379)));
         assert_eq!(build("2.1.0.2.2379"), Ok(Some(2379)));
         assert_eq!(build("2386"), Ok(Some(2386)));
+        assert_eq!(build("2367"), Ok(Some(2367)));
         assert_eq!(
             build("2.0.0.5.2340"),
             Err(ReplayError::UnsupportedBuild(2340))
