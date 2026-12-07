@@ -67,9 +67,9 @@ Outcomes are the primary label source for datasets.
 
 ## Live monitoring
 
-The Live counter calculator works on web and desktop. Build both armies to estimate the fight with base stats and default formations. The calculator uses available loadouts to rank counters and show which tech upgrades can be bought.
+The Counter tab works on web and desktop. Select unit portraits to build each army, and edit counts and levels in the selected squads. The round estimate uses base stats and default formations. During a live match the calculator uses the available match loadouts to rank counters and show which tech upgrades can be bought.
 
-On desktop, the Live HUD shows the match phase, round, ratings, reactor HP and equipped techs when the game log provides them. Load Last Round replaces both calculator armies with observed squads. The enemy summary captures purchases visible in that round, so add surviving squads and starters manually.
+On desktop, the Live tab shows the match phase, round, ratings, reactor HP, equipped techs and observed last-round squads when the game log provides them. Its Counter & Sim panel shows the top results from the shared calculator. In Counter, Load Last Round replaces both armies with observed squads. The enemy summary captures purchases visible in that round. Add surviving squads and starters manually.
 
 The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts, and the stage response contained starting HP. The logs recorded purchases, moves and tech upgrades, with most opponent actions arriving in batches near the end of deployment. These logs contained no complete starting board. The game saved the `.grbr` replay after the match.
 

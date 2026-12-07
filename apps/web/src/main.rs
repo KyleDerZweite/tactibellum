@@ -11,9 +11,10 @@ use tb_domain::live::{LivePhase, apply_match_ratings};
 use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
+use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
-use tb_ui::live::LiveView;
+use tb_ui::live::{LiveView, reactor_hp_peaks};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     HangarLoadout, MatchSummaryVM, infer_local_player_name, parse_players_from_filename,
@@ -30,6 +31,7 @@ enum ActiveView {
     Dashboard,
     Match,
     Live,
+    Counter,
     Analytics,
     Armory,
 }
@@ -381,8 +383,16 @@ fn App() -> impl IntoView {
     });
     let empty_techs = Signal::derive(Vec::<String>::new);
     let loadout = RwSignal::new(load_hangar_loadout());
-    let live_enemy = RwSignal::new(BTreeMap::new());
-    let live_own = RwSignal::new(BTreeMap::new());
+    let calculator = CounterCalculator::new(
+        runtime.live_session.into(),
+        live_pulse.into(),
+        loadout.read_only(),
+    );
+    let peak_hp = reactor_hp_peaks(runtime.live_session.into());
+    let open_counter = Callback::new(move |()| {
+        load_seq.update(|seq| *seq += 1);
+        active_view.set(ActiveView::Counter);
+    });
     Effect::new(move |_| loadout.with(save_hangar_loadout));
 
     view! {
@@ -435,7 +445,11 @@ fn App() -> impl IntoView {
                             <span>"Live"</span>
                             {move || live_pulse.get().then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
                         </button>
-                        {[(ActiveView::Analytics, "Analytics"), (ActiveView::Armory, "Armory")]
+                        {[
+                            (ActiveView::Counter, "Counter"),
+                            (ActiveView::Analytics, "Analytics"),
+                            (ActiveView::Armory, "Armory"),
+                        ]
                             .into_iter()
                             .map(|(target, label)| view! {
                                 <button
@@ -654,11 +668,18 @@ fn App() -> impl IntoView {
                     ActiveView::Live => view! {
                         <LiveView
                             session=runtime.live_session.into()
+                            peak_hp=peak_hp
                             watching=runtime.watching.into()
                             is_desktop=is_desktop
-                            hangar=loadout.read_only()
-                            enemy=live_enemy
-                            own=live_own
+                            calculator=calculator
+                            on_open_counter=open_counter
+                        />
+                    }.into_any(),
+                    ActiveView::Counter => view! {
+                        <CounterView
+                            session=runtime.live_session.into()
+                            watching=runtime.watching.into()
+                            calculator=calculator
                         />
                     }.into_any(),
                 }}

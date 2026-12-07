@@ -1,117 +1,16 @@
-//! Live match status and standalone counter calculator.
+//! Live match HUD and compact tactical summary.
 
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use tb_analysis::CounterAction;
-use tb_analysis::armory::roster;
-use tb_analysis::counters::MAX_SQUADS;
-use tb_analysis::live_calc::{
-    LiveArmy, LiveEvaluation, LiveLoadout, SIM_SQUADS_PER_SIDE, UnitId, evaluate_live_calculator,
-    is_air_counter_tech,
-};
-use tb_domain::catalog::UnitReferenceData;
+use tb_analysis::live_calc::is_air_counter_tech;
 use tb_domain::live::{LivePhase, LivePlayerInfo, LiveSession, LiveUnitSummary};
 use tb_domain::{MatchMode, PatchData};
 
-use crate::viewmodel::HangarLoadout;
+use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
 
-pub type CalculatorArmy = BTreeMap<(UnitId, u8), u32>;
-
-#[component]
-pub fn LiveView(
-    session: Signal<LiveSession>,
-    watching: Signal<bool>,
-    is_desktop: bool,
-    hangar: ReadSignal<HangarLoadout>,
-    enemy: RwSignal<CalculatorArmy>,
-    own: RwSignal<CalculatorArmy>,
-) -> impl IntoView {
-    // Match status can change without altering either loadout. Keep the simulation independent
-    // of reactor damage and phase updates.
-    let loadouts = Memo::new(move |_| {
-        session.with(|session| {
-            let from_player = |player: &LivePlayerInfo| {
-                (!player.equipped_techs.is_empty()).then(|| player.equipped_techs.clone())
-            };
-            let local = session.players.iter().find(|player| player.is_local);
-            let opponent = local
-                .filter(|_| session.players.len() == 2)
-                .and_then(|_| session.players.iter().find(|player| !player.is_local));
-            (
-                opponent.and_then(from_player),
-                local.and_then(from_player).or_else(|| {
-                    hangar.with(|hangar| {
-                        let map: LiveLoadout = hangar
-                            .iter()
-                            .filter_map(|(id, techs)| {
-                                Some((
-                                    id.parse().ok()?,
-                                    techs.iter().filter_map(|t| t.parse().ok()).collect(),
-                                ))
-                            })
-                            .collect();
-                        (!map.is_empty()).then_some(map)
-                    })
-                }),
-            )
-        })
-    });
-    let evaluate = Memo::new(move |_| {
-        let as_entries = |army: &CalculatorArmy| -> LiveArmy {
-            army.iter()
-                .map(|(&(id, level), &count)| (id, count, level))
-                .collect()
-        };
-        let enemy = enemy.with(as_entries);
-        let own = own.with(as_entries);
-        loadouts.with(|(enemy_loadout, own_loadout)| {
-            evaluate_live_calculator(&enemy, &own, enemy_loadout.as_ref(), own_loadout.as_ref())
-        })
-    });
-    let skipped_unknown = move || {
-        let patch = PatchData::bundled();
-        [enemy, own].iter().any(|army| {
-            army.with(|army| {
-                army.keys()
-                    .any(|(id, _)| patch.unit(&id.to_string()).is_none())
-            })
-        })
-    };
-    view! {
-        <section class="live-stage" aria-labelledby="live-heading">
-            <LiveHud session=session watching=watching is_desktop=is_desktop own=own enemy=enemy />
-            <div class="live-calculator">
-                <h1 class="section-heading" id="live-heading">"Live counter calculator"</h1>
-                <div class="live-calculator-grid">
-                    <ArmyBuilder label="Enemy army" army=enemy />
-                    <ArmyBuilder label="My army" army=own />
-                    <TacticalOutput evaluation=evaluate has_enemy=Signal::derive(move || !enemy.with(BTreeMap::is_empty)) />
-                </div>
-                {move || skipped_unknown().then(|| view! {
-                    <p class="panel-muted">"The estimate omits squads with unknown catalog IDs."</p>
-                })}
-            </div>
-        </section>
-    }
-}
-
-fn last_round_army(summaries: &[LiveUnitSummary]) -> CalculatorArmy {
-    summaries
-        .iter()
-        .filter(|squad| squad.count > 0)
-        .map(|squad| ((squad.unit_id, squad.level.clamp(1, 9) as u8), squad.count))
-        .collect()
-}
-
-#[component]
-fn LiveHud(
-    session: Signal<LiveSession>,
-    watching: Signal<bool>,
-    is_desktop: bool,
-    own: RwSignal<CalculatorArmy>,
-    enemy: RwSignal<CalculatorArmy>,
-) -> impl IntoView {
+/// Keep the reactor scale across Live and Counter navigation.
+pub fn reactor_hp_peaks(session: Signal<LiveSession>) -> Memo<BTreeMap<String, u32>> {
     let peak_hp = Memo::new(move |previous: Option<&BTreeMap<String, u32>>| {
         session.with(|session| {
             let mut hp = BTreeMap::new();
@@ -128,26 +27,46 @@ fn LiveHud(
             hp
         })
     });
+    Effect::new(move |_| peak_hp.with(|_| ()));
+    peak_hp
+}
+
+#[component]
+pub fn LiveView(
+    session: Signal<LiveSession>,
+    peak_hp: Memo<BTreeMap<String, u32>>,
+    watching: Signal<bool>,
+    is_desktop: bool,
+    calculator: CounterCalculator,
+    on_open_counter: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <section class="live-stage" aria-labelledby="live-heading">
+            <div class="live-content">
+                <div class="live-page-heading">
+                    <h1 class="section-heading" id="live-heading">"Live battle"</h1>
+                </div>
+                <div class="live-layout">
+                    <LiveHud session=session peak_hp=peak_hp watching=watching is_desktop=is_desktop />
+                    <TacticalOutput calculator=calculator on_open_counter=on_open_counter />
+                </div>
+            </div>
+        </section>
+    }
+}
+
+#[component]
+fn LiveHud(
+    session: Signal<LiveSession>,
+    peak_hp: Memo<BTreeMap<String, u32>>,
+    watching: Signal<bool>,
+    is_desktop: bool,
+) -> impl IntoView {
     let has_players = Memo::new(move |_| watching.get() && session.with(|s| !s.players.is_empty()));
-    let has_last_round = move || {
-        watching.get()
-            && session.with(|s| {
-                !s.last_round_enemy_units.is_empty() || !s.last_round_own_units.is_empty()
-            })
-    };
-    let load_last_round = move |_| {
-        let (last_own, last_enemy) = session.with_untracked(|session| {
-            (
-                last_round_army(&session.last_round_own_units),
-                last_round_army(&session.last_round_enemy_units),
-            )
-        });
-        own.set(last_own);
-        enemy.set(last_enemy);
-    };
     view! {
         <section class="live-card live-hud" aria-label="Live session">
             <div class="live-panel-heading">
+                <h2>"Match status"</h2>
                 <div class="live-session-status" role="status">
                     {move || {
                         if !is_desktop {
@@ -177,11 +96,6 @@ fn LiveHud(
                         })
                     }}
                 </div>
-                <Show when=has_last_round>
-                    <button class="btn-primary" type="button"
-                        title="Replace both armies with squads observed in the last round"
-                        on:click=load_last_round>"Load Last Round"</button>
-                </Show>
             </div>
             <Show when=move || has_players.get()>
                 <div class="live-player-grid">
@@ -214,8 +128,9 @@ fn LiveHud(
                         }).collect_view()
                     })}
                 </div>
+                <ObservedArmies session=session />
                 <details class="live-loadouts">
-                    <summary>"Unit modifications"</summary>
+                    <summary>"Equipped unit techs"</summary>
                     <LoadoutComparison session=session />
                 </details>
             </Show>
@@ -291,217 +206,50 @@ fn LoadoutComparison(session: Signal<LiveSession>) -> impl IntoView {
     }
 }
 
-fn add_squad(army: &mut CalculatorArmy, id: UnitId, level: u8) {
-    if unit_count(army, id) < MAX_SQUADS {
-        *army.entry((id, level)).or_default() += 1;
-    }
-}
-
-fn unit_count(army: &CalculatorArmy, id: UnitId) -> u32 {
-    army.range((id, 1)..=(id, 9)).map(|(_, count)| count).sum()
-}
-
 #[component]
-fn ArmyBuilder(label: &'static str, army: RwSignal<CalculatorArmy>) -> impl IntoView {
-    let patch = PatchData::bundled();
-    let mut units: Vec<_> = roster(patch, UnitReferenceData::bundled())
-        .into_iter()
-        .filter_map(|entry| {
-            Some((
-                entry.unit.id.parse::<UnitId>().ok()?,
-                entry.unit.name.as_str(),
-            ))
-        })
-        .collect();
-    units.sort_by_key(|(_, name)| *name);
-    let units = StoredValue::new(units);
-    let query = RwSignal::new(String::new());
-    let picked = RwSignal::new(None::<UnitId>);
-    let level = RwSignal::new(1u8);
-    let matches = Memo::new(move |_| {
-        let text = query.get().trim().to_lowercase();
-        units.with_value(|units| {
-            units
-                .iter()
-                .copied()
-                .filter(|(_, name)| name.to_lowercase().contains(&text))
-                .collect::<Vec<_>>()
+fn ObservedArmies(session: Signal<LiveSession>) -> impl IntoView {
+    let armies = Memo::new(move |_| {
+        session.with(|session| {
+            (
+                session.last_round_own_units.clone(),
+                session.last_round_enemy_units.clone(),
+            )
         })
     });
-    let selected = Memo::new(move |_| {
-        matches.with(|matches| {
-            let picked = picked.get();
-            picked
-                .filter(|id| matches.iter().any(|(candidate, _)| candidate == id))
-                .or_else(|| matches.first().map(|(id, _)| *id))
-        })
-    });
-    let can_add = move || {
-        selected
-            .get()
-            .is_some_and(|id| army.with(|army| unit_count(army, id) < MAX_SQUADS))
-    };
-    let search_label = format!("Search {label}");
-    let unit_label = format!("Unit for {label}");
-    let level_label = format!("Level for {label}");
     view! {
-        <section class="live-card live-panel" aria-label=label>
-            <div class="live-panel-heading">
-                <h2>{label}</h2>
-                <button class="live-control" type="button" aria-label=format!("Clear {label}")
-                    disabled=move || army.with(BTreeMap::is_empty)
-                    on:click=move |_| army.update(BTreeMap::clear)>"Clear"</button>
-            </div>
-            <form class="live-picker" on:submit=move |ev| {
-                ev.prevent_default();
-                if let Some(id) = selected.get_untracked() {
-                    army.update(|army| add_squad(army, id, level.get_untracked()));
-                }
-            }>
-                <input type="search" aria-label=search_label placeholder="Search units"
-                    on:input=move |ev| {
-                        picked.set(None);
-                        query.set(event_target_value(&ev));
-                    } />
-                <div class="live-picker-controls">
-                    <select aria-label=unit_label disabled=move || selected.get().is_none()
-                        on:change=move |ev| picked.set(event_target_value(&ev).parse().ok())>
-                        {move || matches.with(|items| {
-                            if items.is_empty() {
-                                return view! { <option>"No matching units"</option> }.into_any();
-                            }
-                            items.iter().map(|&(id, name)| view! {
-                                <option value=id prop:selected=move || selected.get() == Some(id)>{name}</option>
-                            }).collect_view().into_any()
-                        })}
-                    </select>
-                    <select aria-label=level_label on:change=move |ev| {
-                        if let Ok(value) = event_target_value(&ev).parse() {
-                            level.set(value);
-                        }
-                    }>
-                        {(1..=9).map(|level| view! { <option value=level>{format!("Lv {level}")}</option> }).collect_view()}
-                    </select>
-                    <button class="btn-primary" type="submit" disabled=move || !can_add()>"Add"</button>
-                </div>
-            </form>
-            <p class="panel-muted live-empty-army" hidden=move || !army.with(BTreeMap::is_empty)>"No squads added."</p>
-            <ul class="live-army-list">
-                <For each=move || army.with(|army| army.keys().copied().collect::<Vec<_>>())
-                    key=|key| *key
-                    children=move |key @ (id, level)| {
-                        let name = patch.unit(&id.to_string()).map_or_else(|| format!("Unknown unit #{id}"), |unit| unit.name.clone());
-                        let label = format!("{name}, level {level}, {label}");
-                        let count = Memo::new(move |_| army.with(|army| army.get(&key).copied().unwrap_or(0)));
-                        view! {
-                            <li>
-                                <span class="live-army-name">{name}<small class="mono panel-muted">{format!("Lv {level}")}</small></span>
-                                <div class="live-count-controls">
-                                    <button type="button" class="live-control" aria-label=format!("Remove one {label}")
-                                        on:click=move |_| army.update(|army| {
-                                            if let Some(count) = army.get_mut(&key) {
-                                                *count -= 1;
-                                                if *count == 0 {
-                                                    army.remove(&key);
-                                                }
-                                            }
-                                        })>"−"</button>
-                                    <span class="mono" aria-live="polite">{move || count.get()}</span>
-                                    <button type="button" class="live-control" aria-label=format!("Add one {label}")
-                                        disabled=move || army.with(|army| unit_count(army, id) >= MAX_SQUADS)
-                                        on:click=move |_| army.update(|army| add_squad(army, id, level))>"+"</button>
-                                </div>
-                            </li>
-                        }
-                    }
-                />
-            </ul>
-        </section>
-    }
-}
-
-#[component]
-fn TacticalOutput(evaluation: Memo<LiveEvaluation>, has_enemy: Signal<bool>) -> impl IntoView {
-    view! {
-        <section class="live-card live-panel live-output" aria-label="Tactical analysis">
-            <h2>"Tactical analysis"</h2>
-            <div>
-                {move || evaluation.with(|result| {
-                    let estimate = if let (Some(probability), Some(value_diff)) = (result.round_win_prob, result.sim_value_diff) {
-                        let percentage = probability * 100.0;
-                        let winner = match result.sim_winner {
-                            Some(0) => "Your army wins",
-                            Some(_) => "Enemy army wins",
-                            None => "Fight unresolved",
-                        };
-                        view! {
-                            <div class="live-panel-heading">
-                                <h3>"Round win probability"</h3>
-                                <strong class="mono live-probability">{format!("{percentage:.0}%")}</strong>
-                            </div>
-                            <meter min="0" max="1" value=probability aria-label="Round win probability"></meter>
-                            <p>{format!("Battle sim · {winner} · {value_diff:+.0} surviving value")}</p>
-                            <p class="panel-muted">"Estimate uses base stats and default formations."</p>
-                        }.into_any()
-                    } else {
-                        let hint = if result.simulation_over_limit {
-                            format!("Estimate supports up to {SIM_SQUADS_PER_SIDE} squads per army.")
-                        } else {
-                            "Add supported squads to both armies for a round estimate.".to_owned()
-                        };
-                        view! { <p class="panel-muted">{hint}</p> }.into_any()
-                    };
-                    view! {
-                        <div class="live-estimate" role="status">{estimate}</div>
-                        {(!result.enemy_techs.is_empty()).then(|| view! {
-                            <ul class="live-tech-notes">
-                                {result.enemy_techs.iter().map(|tech| view! {
-                                    <li class:live-tech-gap=!tech.equipped class:live-tech-key=tech.equipped>{tech.note()}</li>
-                                }).collect_view()}
-                            </ul>
-                        })}
-                        <div class="live-recommendations">
-                            <h3>"Recommended counters"</h3>
-                            {result.counters.is_empty().then(|| {
-                                let hint = if has_enemy.get() { "No clear counter for this army." } else { "Add enemy squads to find counters." };
-                                view! { <p class="panel-muted">{hint}</p> }
-                            })}
-                            <ul>
-                                {result.counters.iter().take(5).map(|counter| view! {
-                                    <li><strong>{counter.unit_name.clone()}</strong><p class="panel-muted">{counter.reason.clone()}</p></li>
-                                }).collect_view()}
-                            </ul>
-                        </div>
-                        {(!result.tech_recommendations.is_empty()).then(|| view! {
-                            <div class="live-recommendations">
-                                <h3>"Tech upgrades"</h3>
-                                <ul>
-                                    {result.tech_recommendations.iter().map(|tech| {
-                                        let rec = &tech.recommendation;
-                                        let label = if rec.action == CounterAction::OnBoardTech {
-                                            format!("Upgrade {}", rec.unit_name)
-                                        } else {
-                                            rec.unit_name.clone()
-                                        };
-                                        let status = match tech.equipped {
-                                            Some(true) => "Equipped",
-                                            Some(false) => "Outside your loadout",
-                                            None => "Loadout unknown",
-                                        };
-                                        view! {
-                                            <li>
-                                                <strong>{label}" · "{rec.suggested_tech.clone()}</strong>
-                                                <span class="live-tech-status" class:live-tech-key=tech.equipped==Some(true)>{status}</span>
-                                                <p class="panel-muted">{rec.reason.clone()}</p>
-                                            </li>
-                                        }
-                                    }).collect_view()}
-                                </ul>
-                            </div>
-                        })}
-                    }
+        <section class="live-observed">
+            <h3>"Last round observed"</h3>
+            <div class="live-player-grid">
+                {move || armies.with(|(own, enemy)| view! {
+                    <ObservedArmy label="My army" squads=own.clone() />
+                    <ObservedArmy label="Enemy purchases" squads=enemy.clone() />
                 })}
             </div>
         </section>
+    }
+}
+
+#[component]
+fn ObservedArmy(label: &'static str, squads: Vec<LiveUnitSummary>) -> impl IntoView {
+    let patch = PatchData::bundled();
+    view! {
+        <div>
+            <h4>{label}</h4>
+            {squads.is_empty().then(|| view! { <p class="panel-muted">"No squads observed."</p> })}
+            <ul class="live-observed-units">
+                {squads.into_iter().map(|squad| {
+                    let id = squad.unit_id.to_string();
+                    let unit = patch.unit(&id);
+                    let name = unit.map_or_else(|| format!("Unknown unit #{id}"), |unit| unit.name.clone());
+                    view! {
+                        <li>
+                            {unit.map(|_| view! { <UnitPortrait id=id /> })}
+                            <span>{name}</span>
+                            <small class="mono panel-muted">{format!("{} × L{}", squad.count, squad.level)}</small>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+        </div>
     }
 }
