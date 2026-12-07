@@ -10,6 +10,7 @@
 pub mod armory;
 pub mod combat;
 pub mod counters;
+pub mod live_calc;
 pub mod metrics;
 pub mod report;
 pub mod rounds;

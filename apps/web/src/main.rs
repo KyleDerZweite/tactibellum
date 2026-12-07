@@ -8,11 +8,12 @@ use std::collections::BTreeMap;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tb_domain::live::{LivePhase, apply_match_ratings};
-use tb_domain::{MatchMode, MatchSnapshot, PatchData};
+use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
 use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
+use tb_ui::live::LiveView;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     HangarLoadout, MatchSummaryVM, infer_local_player_name, parse_players_from_filename,
@@ -380,6 +381,8 @@ fn App() -> impl IntoView {
     });
     let empty_techs = Signal::derive(Vec::<String>::new);
     let loadout = RwSignal::new(load_hangar_loadout());
+    let live_enemy = RwSignal::new(BTreeMap::new());
+    let live_own = RwSignal::new(BTreeMap::new());
     Effect::new(move |_| loadout.with(save_hangar_loadout));
 
     view! {
@@ -649,40 +652,14 @@ fn App() -> impl IntoView {
                         </section>
                     }.into_any(),
                     ActiveView::Live => view! {
-                        <div class="live-stage">
-                            <div class="live-card" role="status">
-                                <h2 class="section-heading">"Live session"</h2>
-                                {move || {
-                                    let session = runtime.live_session.get();
-                                    let status = if !is_desktop {
-                                        "Live monitoring is available in the desktop app."
-                                    } else if !runtime.watching.get() {
-                                        "Monitoring paused"
-                                    } else {
-                                        match session.phase {
-                                            LivePhase::Idle => "Waiting for a match",
-                                            LivePhase::Starting => "Match starting",
-                                            LivePhase::Deploying => "Deployment",
-                                            LivePhase::Fighting => "Combat",
-                                            LivePhase::Finished => "Match finished",
-                                        }
-                                    };
-                                    let details = (is_desktop && runtime.watching.get()).then(|| {
-                                        let round = session.round.map(|round| format!("Round {round}"));
-                                        let opponent = session.opponent.map(|name| format!("vs. {name}"));
-                                        let mode = (session.mode == Some(MatchMode::OneVsOne)).then_some("1v1".to_owned());
-                                        [round, opponent, mode].into_iter().flatten().collect::<Vec<_>>().join(" · ")
-                                    }).filter(|details| !details.is_empty());
-                                    view! {
-                                        <p class="panel-muted">{status}</p>
-                                        {details.map(|details| view! { <p class="mono">{details}</p> })}
-                                    }
-                                }}
-                                {is_desktop.then(|| view! {
-                                    <p class="panel-muted">"The live board and counters are unavailable. Open a replay from Dashboard to see its board and counters."</p>
-                                })}
-                            </div>
-                        </div>
+                        <LiveView
+                            session=runtime.live_session.into()
+                            watching=runtime.watching.into()
+                            is_desktop=is_desktop
+                            hangar=loadout.read_only()
+                            enemy=live_enemy
+                            own=live_own
+                        />
                     }.into_any(),
                 }}
 
