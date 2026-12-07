@@ -3,7 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use tb_domain::catalog::UnitReferenceData;
-use tb_domain::{BoardUnit, PatchData, PatchTech, PlayerRoundState, RoundSnapshot, UnitStatus};
+use tb_domain::{
+    BoardUnit, FightResult, MatchSnapshot, PatchData, PatchTech, PlayerRoundState, RoundSnapshot,
+    UnitStatus,
+};
 
 use crate::armory::{ArmoryUnit, roster};
 use crate::counter_matrix::{CounterMatrix, MAX_SCORE, Placement, Timing};
@@ -85,6 +88,104 @@ pub struct LiveEvaluation {
     pub sim_winner: Option<usize>,
     pub sim_value_diff: Option<f64>,
     pub simulation_over_limit: bool,
+}
+
+/// Fewest decided rounds before a replay matchup is shown.
+pub const MIN_EMPIRICAL_ROUNDS: u32 = 3;
+
+/// Round results of one unit against a set of enemy units in loaded replays.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EmpiricalMatchup {
+    /// Laplace-smoothed round win rate, 0 to 1.
+    pub win_rate: f64,
+    /// `win_rate` minus 50%, in percentage points.
+    pub delta_pct: f64,
+    pub rounds: u32,
+}
+
+/// Unit types on each side of decided 1v1 rounds in loaded replays.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReplayMatchupIndex {
+    /// (winner unit types, loser unit types), each sorted and deduplicated.
+    rounds: Vec<(Vec<UnitId>, Vec<UnitId>)>,
+}
+
+impl ReplayMatchupIndex {
+    pub fn from_snapshots<'a>(snapshots: impl IntoIterator<Item = &'a MatchSnapshot>) -> Self {
+        let mut index = Self::default();
+        for snapshot in snapshots {
+            if !snapshot.is_one_vs_one() {
+                continue;
+            }
+            let ids = [&snapshot.meta.players[0].id, &snapshot.meta.players[1].id];
+            for round in &snapshot.rounds {
+                let Some(outcome) = &round.outcome else {
+                    continue;
+                };
+                let result = |id: &str| outcome.player(id).and_then(|p| p.result);
+                let (winner, loser) = match (result(ids[0]), result(ids[1])) {
+                    (Some(FightResult::Win), Some(FightResult::Lose)) => (ids[0], ids[1]),
+                    (Some(FightResult::Lose), Some(FightResult::Win)) => (ids[1], ids[0]),
+                    _ => continue,
+                };
+                let units = |id: &str| -> Vec<UnitId> {
+                    round.players.get(id).map_or_else(Vec::new, |state| {
+                        state
+                            .units
+                            .iter()
+                            .filter_map(|unit| unit.unit_id.parse().ok())
+                            .collect()
+                    })
+                };
+                index.record_round(units(winner), units(loser));
+            }
+        }
+        index
+    }
+
+    /// Add one decided round. Each unit type counts once per side.
+    pub fn record_round(&mut self, mut winner: Vec<UnitId>, mut loser: Vec<UnitId>) {
+        for side in [&mut winner, &mut loser] {
+            side.sort_unstable();
+            side.dedup();
+        }
+        if !winner.is_empty() && !loser.is_empty() {
+            self.rounds.push((winner, loser));
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rounds.is_empty()
+    }
+
+    /// Rounds where `candidate` fought any of `enemy_units`, or `None` below
+    /// [`MIN_EMPIRICAL_ROUNDS`].
+    pub fn empirical_delta(
+        &self,
+        candidate: UnitId,
+        enemy_units: &[UnitId],
+    ) -> Option<EmpiricalMatchup> {
+        let faces = |side: &[UnitId]| enemy_units.iter().any(|id| side.binary_search(id).is_ok());
+        let has = |side: &[UnitId]| side.binary_search(&candidate).is_ok();
+        let (mut wins, mut rounds) = (0u32, 0u32);
+        for (winner, loser) in &self.rounds {
+            if has(winner) && faces(loser) {
+                wins += 1;
+                rounds += 1;
+            } else if has(loser) && faces(winner) {
+                rounds += 1;
+            }
+        }
+        if rounds < MIN_EMPIRICAL_ROUNDS {
+            return None;
+        }
+        let win_rate = (f64::from(wins) + 1.0) / (f64::from(rounds) + 2.0);
+        Some(EmpiricalMatchup {
+            win_rate,
+            delta_pct: (win_rate - 0.5) * 100.0,
+            rounds,
+        })
+    }
 }
 
 /// Catalog anti-air upgrades and the specialized air damage upgrade, which retains base targeting.
