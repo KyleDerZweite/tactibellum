@@ -1,0 +1,2316 @@
+{
+  "version": 1,
+  "game_build": "2.1.0.3.2386",
+  "units": {
+    "1": {
+      "name": "Fortress",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Giants",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 5,
+          "reason": "Ramping beam shreds high-HP",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam out-trades a Giant",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "2002",
+          "score": 5,
+          "reason": "Titan HP and damage overpower it",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "29",
+          "score": 4,
+          "reason": "Fortress cannot fire back at air",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "11",
+          "score": 4,
+          "reason": "Untouchable air damage on a slow target",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Air focus fire it cannot answer",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "14",
+          "score": 3,
+          "reason": "Takes control of a high-value Giant",
+          "placement": "Backline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Out-statted & outranged"
+        },
+        {
+          "unit": "19",
+          "reason": "Out-statted at equal supply"
+        },
+        {
+          "unit": "23",
+          "reason": "Burst down before closing"
+        },
+        {
+          "unit": "13",
+          "reason": "Splash & HP disadvantage"
+        }
+      ]
+    },
+    "2": {
+      "name": "Marksman",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 4,
+          "reason": "Swarms absorb single shots and reach it",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Many cheap targets waste each shot",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 3,
+          "reason": "Fast chaff closes the range gap",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges and splashes clumped Marksmen",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "15",
+          "score": 3,
+          "reason": "Chain damage clears fragile squads",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 3,
+          "reason": "Flanking swarm overwhelms single shots",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "8",
+          "reason": "Sniped before it closes"
+        },
+        {
+          "unit": "5",
+          "reason": "Focused down on approach"
+        }
+      ]
+    },
+    "3": {
+      "name": "Vulcan",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Outranges and melts the Giant",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam kills it from range",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam cuts through its HP",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "11",
+          "score": 4,
+          "reason": "Vulcan cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Vulcan cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Vulcan cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "12",
+          "score": 3,
+          "reason": "Bombards from outside flame range",
+          "placement": "Backline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Burned in groups"
+        },
+        {
+          "unit": "9",
+          "reason": "Burned in groups"
+        },
+        {
+          "unit": "28",
+          "reason": "Burned in groups"
+        },
+        {
+          "unit": "15",
+          "reason": "Flames outtrade its splash"
+        }
+      ]
+    },
+    "4": {
+      "name": "Melting Point",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 5,
+          "reason": "Chaff resets the ramping beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Cheap targets waste the beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 4,
+          "reason": "Chaff resets the ramping beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Air swarm resets the beam",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges and bombards it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "15",
+          "score": 3,
+          "reason": "Chain damage while chaff screens",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "13",
+          "score": 3,
+          "reason": "Splash tank soaks while chaff screens",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "1",
+          "reason": "Melted by the ramping beam"
+        },
+        {
+          "unit": "11",
+          "reason": "Melted by the ramping beam"
+        },
+        {
+          "unit": "23",
+          "reason": "Melted by the ramping beam"
+        },
+        {
+          "unit": "3",
+          "reason": "Outranged and melted"
+        }
+      ]
+    },
+    "5": {
+      "name": "Rhino",
+      "countered_by": [
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Out-damages it at close range",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "4",
+          "score": 4,
+          "reason": "Beam ramps on the charging Rhino",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "21",
+          "score": 4,
+          "reason": "Focus fire breaks the charge",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "19",
+          "score": 4,
+          "reason": "Out-statted at equal supply",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "10",
+          "score": 3,
+          "reason": "Cheap bodies stall the charge",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Rhino cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Rhino cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "15",
+          "reason": "Charged and cleared"
+        },
+        {
+          "unit": "9",
+          "reason": "Trampled by the charge"
+        },
+        {
+          "unit": "28",
+          "reason": "Trampled by the charge"
+        }
+      ]
+    },
+    "6": {
+      "name": "Wasp",
+      "countered_by": [
+        {
+          "unit": "7",
+          "score": 5,
+          "reason": "Flak shreds light air",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "22",
+          "score": 4,
+          "reason": "Missiles clear air groups",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Air splash clears the swarm",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "27",
+          "score": 4,
+          "reason": "Air splash clears the swarm",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "9",
+          "score": 3,
+          "reason": "Cheap anti-air volume",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "32",
+          "score": 3,
+          "reason": "Durable anti-air",
+          "placement": "Midline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "1",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "3",
+          "reason": "Cannot hit air"
+        }
+      ]
+    },
+    "7": {
+      "name": "Mustang",
+      "countered_by": [
+        {
+          "unit": "3",
+          "score": 4,
+          "reason": "Flames sweep light squads",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "20",
+          "score": 4,
+          "reason": "Flames sweep light squads",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 4,
+          "reason": "Chain damage clears light squads",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges and splashes it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "13",
+          "score": 3,
+          "reason": "Splash clears light squads",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "28",
+          "score": 3,
+          "reason": "Cheap trade into fragile Mustangs",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "6",
+          "reason": "Flak shreds light air"
+        },
+        {
+          "unit": "25",
+          "reason": "Flak shreds light air"
+        },
+        {
+          "unit": "9",
+          "reason": "Out-ranged and cleared"
+        }
+      ]
+    },
+    "8": {
+      "name": "Steel Ball",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 4,
+          "reason": "Chaff absorbs the beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "2",
+          "score": 4,
+          "reason": "Snipes it before it closes",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Steel Ball cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Steel Ball cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Steel Ball cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "20",
+          "score": 3,
+          "reason": "Flames punish its close range",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 3,
+          "reason": "Cheap chain damage behind chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "1",
+          "reason": "Ramping beam shreds high HP"
+        },
+        {
+          "unit": "23",
+          "reason": "Ramping beam shreds high HP"
+        },
+        {
+          "unit": "5",
+          "reason": "Ramping beam shreds high HP"
+        },
+        {
+          "unit": "2002",
+          "reason": "Ramping beam shreds high HP"
+        }
+      ]
+    },
+    "9": {
+      "name": "Fang",
+      "countered_by": [
+        {
+          "unit": "3",
+          "score": 5,
+          "reason": "Flames wipe chaff",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "20",
+          "score": 5,
+          "reason": "Flames wipe chaff",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 4,
+          "reason": "Chain damage wipes chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "7",
+          "score": 4,
+          "reason": "Splash clears chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "13",
+          "score": 4,
+          "reason": "Splash clears chaff",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Rockets clear clumped chaff",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "22",
+          "score": 3,
+          "reason": "Missiles clear chaff",
+          "placement": "Midline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "4",
+          "reason": "Single target wasted on chaff"
+        },
+        {
+          "unit": "8",
+          "reason": "Single target wasted on chaff"
+        },
+        {
+          "unit": "2",
+          "reason": "Single shots wasted on chaff"
+        },
+        {
+          "unit": "14",
+          "reason": "Control beam wasted on chaff"
+        }
+      ]
+    },
+    "10": {
+      "name": "Crawler",
+      "countered_by": [
+        {
+          "unit": "3",
+          "score": 5,
+          "reason": "Flames wipe chaff",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "20",
+          "score": 5,
+          "reason": "Flames wipe chaff",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 4,
+          "reason": "Chain damage wipes chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "13",
+          "score": 4,
+          "reason": "Splash clears chaff",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "7",
+          "score": 4,
+          "reason": "Splash clears chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Crawlers cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 3,
+          "reason": "Chaff-clearing chaff",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "4",
+          "reason": "Single target wasted on chaff"
+        },
+        {
+          "unit": "8",
+          "reason": "Single target wasted on chaff"
+        },
+        {
+          "unit": "2",
+          "reason": "Single shots wasted on chaff"
+        },
+        {
+          "unit": "21",
+          "reason": "Swarmed at close range"
+        }
+      ]
+    },
+    "11": {
+      "name": "Overlord",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Giants",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam reaches air",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Air focus fire on a slow Giant",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "26",
+          "score": 4,
+          "reason": "Long-range anti-air focus",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "32",
+          "score": 4,
+          "reason": "Durable anti-air focus",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "22",
+          "score": 3,
+          "reason": "Anti-air missiles",
+          "placement": "Midline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "3",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "1",
+          "reason": "Cannot hit air"
+        }
+      ]
+    },
+    "12": {
+      "name": "Stormcaller",
+      "countered_by": [
+        {
+          "unit": "6",
+          "score": 5,
+          "reason": "Stormcaller cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "25",
+          "score": 4,
+          "reason": "Stormcaller cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Stormcaller cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Stormcaller cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "5",
+          "score": 4,
+          "reason": "Charges through to fragile artillery",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "9",
+          "score": 3,
+          "reason": "Flanks spread out of the rockets",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 3,
+          "reason": "Fast flank onto fragile artillery",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "1",
+          "reason": "Bombarded from outside its range"
+        },
+        {
+          "unit": "3",
+          "reason": "Bombarded from outside its range"
+        },
+        {
+          "unit": "23",
+          "reason": "Bombarded from outside its range"
+        },
+        {
+          "unit": "15",
+          "reason": "Bombarded from outside its range"
+        }
+      ]
+    },
+    "13": {
+      "name": "Sledgehammer",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 4,
+          "reason": "Beam ramps on its HP",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "19",
+          "score": 4,
+          "reason": "Out-statted at equal supply",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Sledgehammer cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Sledgehammer cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "14",
+          "score": 3,
+          "reason": "Turns a tank against its army",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2",
+          "score": 3,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cleared by splash"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by splash"
+        },
+        {
+          "unit": "28",
+          "reason": "Cleared by splash"
+        },
+        {
+          "unit": "15",
+          "reason": "Outlasted by its HP"
+        }
+      ]
+    },
+    "14": {
+      "name": "Hacker",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 4,
+          "reason": "Chaff ties up the control beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Chaff ties up the control beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 3,
+          "reason": "Chaff ties up the control beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Hacker cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges fragile Hackers",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "15",
+          "score": 3,
+          "reason": "Chain damage reaches the backline",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "1",
+          "reason": "Taken over by the control beam"
+        },
+        {
+          "unit": "3",
+          "reason": "Taken over by the control beam"
+        },
+        {
+          "unit": "23",
+          "reason": "Taken over by the control beam"
+        },
+        {
+          "unit": "19",
+          "reason": "Taken over by the control beam"
+        }
+      ]
+    },
+    "15": {
+      "name": "Arclight",
+      "countered_by": [
+        {
+          "unit": "2",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Arclight cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Arclight cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Arclight cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "29",
+          "score": 4,
+          "reason": "Arclight cannot hit air",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "5",
+          "score": 3,
+          "reason": "Charges through its chain damage",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "13",
+          "score": 3,
+          "reason": "Tanks its chain damage",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Chain damage wipes chaff"
+        },
+        {
+          "unit": "9",
+          "reason": "Chain damage wipes chaff"
+        },
+        {
+          "unit": "28",
+          "reason": "Chain damage wipes chaff"
+        }
+      ]
+    },
+    "16": {
+      "name": "Phoenix",
+      "countered_by": [
+        {
+          "unit": "7",
+          "score": 4,
+          "reason": "Flak hits air",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "2",
+          "score": 4,
+          "reason": "Long-range anti-air shots",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "22",
+          "score": 4,
+          "reason": "Anti-air missiles",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "26",
+          "score": 4,
+          "reason": "Long-range anti-air focus",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "32",
+          "score": 4,
+          "reason": "Durable anti-air focus",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "9",
+          "score": 3,
+          "reason": "Cheap anti-air volume",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 3,
+          "reason": "Air swarm absorbs single shots",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "1",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "8",
+          "reason": "Cannot hit air"
+        }
+      ]
+    },
+    "17": {
+      "name": "War Factory",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Titans",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 5,
+          "reason": "Ramping beam shreds high HP",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam out-trades it",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "14",
+          "score": 4,
+          "reason": "Steals the Titan",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "War Factory cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "11",
+          "score": 4,
+          "reason": "War Factory cannot hit air",
+          "placement": "Backline",
+          "timing": "Late"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cleared by Titan splash"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by Titan splash"
+        },
+        {
+          "unit": "28",
+          "reason": "Cleared by Titan splash"
+        },
+        {
+          "unit": "15",
+          "reason": "Cleared by Titan splash"
+        }
+      ]
+    },
+    "18": {
+      "name": "Wraith",
+      "countered_by": [
+        {
+          "unit": "7",
+          "score": 5,
+          "reason": "Flak shreds air",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "22",
+          "score": 4,
+          "reason": "Anti-air missiles",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Air focus fire",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "26",
+          "score": 4,
+          "reason": "Long-range anti-air focus",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "32",
+          "score": 4,
+          "reason": "Durable anti-air focus",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2",
+          "score": 3,
+          "reason": "Long-range anti-air shots",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 3,
+          "reason": "Cheap anti-air volume",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "1",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "10",
+          "reason": "Cannot hit air"
+        }
+      ]
+    },
+    "19": {
+      "name": "Scorpion",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 4,
+          "reason": "Beam ramps on its HP",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "14",
+          "score": 4,
+          "reason": "Turns it against its army",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Scorpion cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Scorpion cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "11",
+          "score": 3,
+          "reason": "Scorpion cannot hit air",
+          "placement": "Backline",
+          "timing": "Late"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Out-statted at equal supply"
+        },
+        {
+          "unit": "13",
+          "reason": "Out-statted at equal supply"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by its splash"
+        }
+      ]
+    },
+    "20": {
+      "name": "Fire Badger",
+      "countered_by": [
+        {
+          "unit": "2",
+          "score": 4,
+          "reason": "Outranges the flames",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges the flames",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Fire Badger cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Fire Badger cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Fire Badger cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 3,
+          "reason": "Beam outlasts the flames",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Burned in groups"
+        },
+        {
+          "unit": "9",
+          "reason": "Burned in groups"
+        },
+        {
+          "unit": "28",
+          "reason": "Burned in groups"
+        },
+        {
+          "unit": "7",
+          "reason": "Burned in groups"
+        }
+      ]
+    },
+    "21": {
+      "name": "Sabertooth",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 4,
+          "reason": "Beam ramps on its HP",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Sabertooth cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Sabertooth cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "19",
+          "score": 3,
+          "reason": "Trades well at range",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "14",
+          "score": 3,
+          "reason": "Turns it against its army",
+          "placement": "Backline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Focused down on the charge"
+        },
+        {
+          "unit": "13",
+          "reason": "Focused down"
+        },
+        {
+          "unit": "15",
+          "reason": "Focused down"
+        }
+      ]
+    },
+    "22": {
+      "name": "Typhoon",
+      "countered_by": [
+        {
+          "unit": "5",
+          "score": 4,
+          "reason": "Charges through its missiles",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "21",
+          "score": 4,
+          "reason": "Focus fire breaks it",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "19",
+          "score": 3,
+          "reason": "Out-statted at equal supply",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "3",
+          "score": 3,
+          "reason": "Giant HP soaks its missiles",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "6",
+          "reason": "Shot down by missiles"
+        },
+        {
+          "unit": "16",
+          "reason": "Shot down by missiles"
+        },
+        {
+          "unit": "18",
+          "reason": "Shot down by missiles"
+        },
+        {
+          "unit": "25",
+          "reason": "Shot down by missiles"
+        }
+      ]
+    },
+    "23": {
+      "name": "Sandworm",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Giants",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam out-trades it",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds high HP",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2002",
+          "score": 4,
+          "reason": "Titan HP outlasts it",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "14",
+          "score": 4,
+          "reason": "Steals the Giant",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Sandworm cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "11",
+          "score": 4,
+          "reason": "Sandworm cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Sandworm cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Out-statted at close range"
+        },
+        {
+          "unit": "9",
+          "reason": "Swallowed in groups"
+        },
+        {
+          "unit": "10",
+          "reason": "Swallowed in groups"
+        },
+        {
+          "unit": "15",
+          "reason": "Swallowed in groups"
+        }
+      ]
+    },
+    "24": {
+      "name": "Tarantula",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 4,
+          "reason": "Beam ramps on its HP",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Tarantula cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Tarantula cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Tarantula cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "19",
+          "score": 3,
+          "reason": "Out-statted at equal supply",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "12",
+          "score": 3,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cleared by its splash"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by its splash"
+        },
+        {
+          "unit": "28",
+          "reason": "Cleared by its splash"
+        }
+      ]
+    },
+    "25": {
+      "name": "Phantom Ray",
+      "countered_by": [
+        {
+          "unit": "7",
+          "score": 5,
+          "reason": "Flak shreds light air",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "22",
+          "score": 4,
+          "reason": "Anti-air missiles",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "9",
+          "score": 3,
+          "reason": "Cheap anti-air volume",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "2",
+          "score": 3,
+          "reason": "Long-range anti-air shots",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "26",
+          "score": 3,
+          "reason": "Long-range anti-air focus",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "32",
+          "score": 3,
+          "reason": "Durable anti-air focus",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 3,
+          "reason": "Air splash",
+          "placement": "Midline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "1",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "8",
+          "reason": "Cannot hit air"
+        }
+      ]
+    },
+    "26": {
+      "name": "Farseer",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 3,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Swarm absorbs its focus fire",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "5",
+          "score": 3,
+          "reason": "Charges through to it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "13",
+          "score": 3,
+          "reason": "Tanks its shots",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "16",
+          "reason": "Shot down at long range"
+        },
+        {
+          "unit": "11",
+          "reason": "Focused down at long range"
+        },
+        {
+          "unit": "29",
+          "reason": "Focused down at long range"
+        },
+        {
+          "unit": "8",
+          "reason": "Kited at long range"
+        }
+      ]
+    },
+    "27": {
+      "name": "Raiden",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Giants",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam reaches air",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Air focus fire",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "26",
+          "score": 4,
+          "reason": "Long-range anti-air focus",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "32",
+          "score": 4,
+          "reason": "Durable anti-air focus",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2",
+          "score": 3,
+          "reason": "Long-range anti-air shots",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by its splash"
+        }
+      ]
+    },
+    "28": {
+      "name": "Hound",
+      "countered_by": [
+        {
+          "unit": "3",
+          "score": 5,
+          "reason": "Flames wipe chaff",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "20",
+          "score": 5,
+          "reason": "Flames wipe chaff",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 4,
+          "reason": "Chain damage wipes chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "7",
+          "score": 4,
+          "reason": "Splash clears chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "13",
+          "score": 4,
+          "reason": "Splash clears chaff",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Rockets clear clumped chaff",
+          "placement": "Backline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "4",
+          "reason": "Single target wasted on chaff"
+        },
+        {
+          "unit": "8",
+          "reason": "Single target wasted on chaff"
+        },
+        {
+          "unit": "2",
+          "reason": "Single shots wasted on chaff"
+        },
+        {
+          "unit": "14",
+          "reason": "Control beam wasted on chaff"
+        }
+      ]
+    },
+    "29": {
+      "name": "Abyss",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Titans",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam reaches air",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Air focus fire",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "26",
+          "score": 4,
+          "reason": "Long-range anti-air focus",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "32",
+          "score": 4,
+          "reason": "Durable anti-air focus",
+          "placement": "Midline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2",
+          "score": 3,
+          "reason": "Long-range anti-air shots",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by its splash"
+        },
+        {
+          "unit": "5",
+          "reason": "Cannot hit air"
+        },
+        {
+          "unit": "23",
+          "reason": "Cannot hit air"
+        }
+      ]
+    },
+    "30": {
+      "name": "Void Eye",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 4,
+          "reason": "Chain damage clears it",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Void Eye cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "8",
+          "reason": "Focused down"
+        },
+        {
+          "unit": "5",
+          "reason": "Focused down"
+        },
+        {
+          "unit": "21",
+          "reason": "Focused down"
+        }
+      ]
+    },
+    "31": {
+      "name": "Vortex",
+      "countered_by": [
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Vortex cannot hit air",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Vortex cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2",
+          "score": 3,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "4",
+          "score": 3,
+          "reason": "Beam ramps on its HP",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "8",
+          "score": 3,
+          "reason": "Ramping beam shreds it",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cleared by its splash"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by its splash"
+        },
+        {
+          "unit": "28",
+          "reason": "Cleared by its splash"
+        }
+      ]
+    },
+    "32": {
+      "name": "Centurion",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 4,
+          "reason": "Chaff absorbs its focus fire",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "12",
+          "score": 4,
+          "reason": "Outranges it",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "15",
+          "score": 3,
+          "reason": "Chain damage behind chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "3",
+          "score": 3,
+          "reason": "Giant HP outlasts its focus",
+          "placement": "Frontline",
+          "timing": "Mid"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "16",
+          "reason": "Shot down by anti-air focus"
+        },
+        {
+          "unit": "11",
+          "reason": "Focused down"
+        },
+        {
+          "unit": "27",
+          "reason": "Focused down"
+        },
+        {
+          "unit": "29",
+          "reason": "Focused down"
+        }
+      ]
+    },
+    "2001": {
+      "name": "Death Knell",
+      "countered_by": [
+        {
+          "unit": "10",
+          "score": 5,
+          "reason": "Chaff wastes the beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "9",
+          "score": 4,
+          "reason": "Chaff wastes the beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "28",
+          "score": 4,
+          "reason": "Chaff wastes the beam",
+          "placement": "Frontline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "6",
+          "score": 4,
+          "reason": "Air swarm wastes the beam",
+          "placement": "Flank",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "15",
+          "score": 3,
+          "reason": "Chain damage behind chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        },
+        {
+          "unit": "7",
+          "score": 3,
+          "reason": "Cheap volume behind chaff",
+          "placement": "Midline",
+          "timing": "EarlySnowball"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "1",
+          "reason": "Melted by the Titan beam"
+        },
+        {
+          "unit": "2002",
+          "reason": "Melted by the Titan beam"
+        },
+        {
+          "unit": "23",
+          "reason": "Melted by the Titan beam"
+        },
+        {
+          "unit": "11",
+          "reason": "Melted by the Titan beam"
+        }
+      ]
+    },
+    "2002": {
+      "name": "Mountain",
+      "countered_by": [
+        {
+          "unit": "4",
+          "score": 5,
+          "reason": "Ramping beam melts Titans",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "2001",
+          "score": 5,
+          "reason": "Titan beam out-trades it",
+          "placement": "Midline",
+          "timing": "Late"
+        },
+        {
+          "unit": "8",
+          "score": 4,
+          "reason": "Ramping beam shreds high HP",
+          "placement": "Frontline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "14",
+          "score": 4,
+          "reason": "Steals the Titan",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "16",
+          "score": 4,
+          "reason": "Mountain cannot hit air",
+          "placement": "Backline",
+          "timing": "Mid"
+        },
+        {
+          "unit": "18",
+          "score": 4,
+          "reason": "Mountain cannot hit air",
+          "placement": "Flank",
+          "timing": "Mid"
+        },
+        {
+          "unit": "11",
+          "score": 4,
+          "reason": "Mountain cannot hit air",
+          "placement": "Backline",
+          "timing": "Late"
+        }
+      ],
+      "avoid": [
+        {
+          "unit": "10",
+          "reason": "Cleared by Titan splash"
+        },
+        {
+          "unit": "9",
+          "reason": "Cleared by Titan splash"
+        },
+        {
+          "unit": "28",
+          "reason": "Cleared by Titan splash"
+        },
+        {
+          "unit": "15",
+          "reason": "Cleared by Titan splash"
+        }
+      ]
+    }
+  }
+}

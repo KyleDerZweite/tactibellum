@@ -23,7 +23,7 @@ impl ArmoryUnit<'_> {
         }
     }
 
-    fn reaches_with_techs(&self, target: &Self, active_tech_ids: &[String]) -> bool {
+    pub fn reaches_with_techs(&self, target: &Self, active_tech_ids: &[String]) -> bool {
         self.reaches(target)
             || (target.unit.is_air
                 && active_tech_ids.iter().any(|id| {

@@ -1,10 +1,11 @@
-//! Counter analysis: rank responses to an enemy army from base stats and roles.
+//! Counter analysis: rank responses to an enemy army from the curated matrix and base stats.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use tb_domain::PatchData;
 
 use crate::armory::{ArmoryUnit, id_order};
+use crate::counter_matrix::CounterMatrix;
 
 /// Most squads of one unit type in a composition.
 pub const MAX_SQUADS: u32 = 99;
@@ -186,6 +187,72 @@ pub fn matchup(candidate: &ArmoryUnit<'_>, enemy: &ArmoryUnit<'_>) -> Matchup {
     result(0, "No clear base-stat advantage")
 }
 
+/// Most entries in each Armory matchup list.
+pub const ARMORY_MATCHUPS: usize = 5;
+
+/// Units the inspected unit beats and loses to, as `(id, name)` pairs, strongest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArmoryMatchups {
+    pub strong_against: Vec<(String, String)>,
+    pub weak_against: Vec<(String, String)>,
+}
+
+/// Rank Armory matchups from the curated matrix. Pairs the matrix does not cover, and air
+/// targets that an active tech newly lets the inspected unit hit, use the base-stat heuristic.
+/// Tech-driven matchups are listed first because they reflect the selected loadout.
+pub fn armory_matchups(
+    inspected: &ArmoryUnit<'_>,
+    roster: &[ArmoryUnit<'_>],
+    active_tech_ids: &[String],
+) -> ArmoryMatchups {
+    let matrix = CounterMatrix::bundled();
+    let id = inspected.unit.id.as_str();
+    let curated = matrix.covers(id);
+    // (tech-driven, score 1..=5, id, name)
+    let mut strong = Vec::new();
+    let mut weak = Vec::new();
+    for other in roster.iter().filter(|other| other.unit.id != id) {
+        let other_id = other.unit.id.as_str();
+        let tech_reach = other.unit.is_air
+            && !inspected.reaches(other)
+            && inspected.reaches_with_techs(other, active_tech_ids);
+        let (advantage, disadvantage) = if curated && matrix.covers(other_id) && !tech_reach {
+            let advantage = matrix.counter(other_id, id).map_or(0, |c| c.score);
+            let avoided = matrix.avoid(other_id, id).map_or(0, |_| 3);
+            let countered = matrix.counter(id, other_id).map_or(0, |c| c.score);
+            (advantage, countered.max(avoided))
+        } else {
+            // Shift heuristic strengths 1..=3 onto the curated 2..=4 range.
+            let heuristic = |s: u8| if s > 0 { s + 1 } else { 0 };
+            (
+                heuristic(inspected.matchup_strength(other, active_tech_ids, &[])),
+                heuristic(other.matchup_strength(inspected, &[], active_tech_ids)),
+            )
+        };
+        let (id, name) = (other.unit.id.clone(), other.unit.name.clone());
+        match advantage.cmp(&disadvantage) {
+            std::cmp::Ordering::Greater => strong.push((tech_reach, advantage, id, name)),
+            std::cmp::Ordering::Less => weak.push((tech_reach, disadvantage, id, name)),
+            std::cmp::Ordering::Equal => {}
+        }
+    }
+    let finish = |mut list: Vec<(bool, u8, String, String)>| {
+        list.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then(b.1.cmp(&a.1))
+                .then_with(|| a.3.cmp(&b.3))
+        });
+        list.into_iter()
+            .take(ARMORY_MATCHUPS)
+            .map(|(_, _, id, name)| (id, name))
+            .collect()
+    };
+    ArmoryMatchups {
+        strong_against: finish(strong),
+        weak_against: finish(weak),
+    }
+}
+
 /// A tech that changes the matchup, when one exists.
 pub fn tech_caveat(unit: &ArmoryUnit<'_>, enemy: &ArmoryUnit<'_>) -> Option<String> {
     let tech_with = |owner: &ArmoryUnit<'_>, role: &str| {
@@ -260,14 +327,6 @@ pub struct CounterReport<'a> {
 }
 
 pub fn counter_report<'a>(roster: &[ArmoryUnit<'a>], army: &Army) -> CounterReport<'a> {
-    counter_report_with(roster, army, matchup)
-}
-
-pub(crate) fn counter_report_with<'a>(
-    roster: &[ArmoryUnit<'a>],
-    army: &Army,
-    score: impl Fn(&ArmoryUnit<'a>, &ArmoryUnit<'a>) -> Matchup,
-) -> CounterReport<'a> {
     let enemies: Vec<EnemySquads<'a>> = roster
         .iter()
         .filter_map(|unit| {
@@ -289,7 +348,7 @@ pub(crate) fn counter_report_with<'a>(
                 .iter()
                 .map(|e| Pairing {
                     enemy: e.clone(),
-                    matchup: score(unit, &e.unit),
+                    matchup: matchup(unit, &e.unit),
                 })
                 .collect();
             let by = |positive: bool| {
