@@ -1,6 +1,7 @@
 //! Tactibellum Companion App (Desktop via Tauri + Web parity).
 
 mod desktop;
+mod surrogate_cache;
 mod tauri_bridge;
 
 use std::collections::BTreeMap;
@@ -21,6 +22,8 @@ use tb_ui::viewmodel::{
     resolve_own_player_index,
 };
 use tb_ui::{ReplayWorkspace, RightDrawerMode};
+
+use crate::surrogate_cache::{SurrogateCache, corpus_key};
 
 const DEMO_KEY: &str = "__demo__";
 const DEMO_NAME: &str = "ranked-2379.grbr";
@@ -72,6 +75,8 @@ fn App() -> impl IntoView {
 
     // Navigation & global drawers/modals
     let active_view = RwSignal::new(ActiveView::Dashboard);
+    let analytics_opened = RwSignal::new(false);
+    let analytics_visible = Signal::derive(move || active_view.get() == ActiveView::Analytics);
     let right_drawer_open = RwSignal::new(true);
     let right_drawer_mode = RwSignal::new(RightDrawerMode::Activity);
     let inspected_unit_id = RwSignal::new(None::<String>);
@@ -87,19 +92,9 @@ fn App() -> impl IntoView {
 
     // Loaded snapshots cache (key -> (modified_unix, MatchSnapshot)) + active match
     let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, MatchSnapshot)>::new());
-    let surrogate = Memo::new(move |_| {
-        snapshots.with(|map| {
-            let loaded = map
-                .values()
-                .map(|(_, snapshot)| snapshot)
-                .collect::<Vec<_>>();
-            tb_analysis::SurrogateModel::fit(&loaded)
-        })
-    });
     let loaded_snapshots = Memo::new(move |_| {
         snapshots.with(|map| map.values().map(|(_, s)| s.clone()).collect::<Vec<_>>())
     });
-    let outcome_model = Signal::derive(move || surrogate.with(|(model, _)| model.clone()));
     let active_key = RwSignal::new(None::<String>);
     let load_error = RwSignal::new(None::<String>);
     let load_seq = RwSignal::new(0u64);
@@ -189,6 +184,48 @@ fn App() -> impl IntoView {
             infer_local_player_name(from_snapshots.chain(from_filenames)).unwrap_or_default()
         })
     });
+
+    let surrogate_key = Memo::new(move |_| {
+        let player = effective_player.get();
+        let baseline = tb_analysis::SurrogateModel::baseline();
+        snapshots.with(|map| {
+            let loaded: Vec<_> = map.values().map(|(_, snapshot)| snapshot).collect();
+            corpus_key(&loaded, baseline.checkpoint(), &player)
+        })
+    });
+    let surrogate_cache = StoredValue::new(SurrogateCache::default());
+    let surrogate_refresh = RwSignal::new(());
+    let get_surrogate = move |force| {
+        let key = surrogate_key.get();
+        surrogate_cache
+            .try_update_value(|cache| {
+                cache.get_or_fit(key, force, || {
+                    snapshots.with_untracked(|map| {
+                        let loaded: Vec<_> = map.values().map(|(_, snapshot)| snapshot).collect();
+                        tb_analysis::SurrogateModel::fit(&loaded)
+                    })
+                })
+            })
+            .expect("the surrogate cache belongs to the app")
+    };
+    let surrogate = Signal::derive(move || {
+        surrogate_refresh.track();
+        get_surrogate(false)
+    });
+    let analytics_fit = Memo::new(move |previous| {
+        // Keep the rendered result while hidden. Check freshness when Analytics opens again.
+        if !analytics_visible.get()
+            && let Some(previous) = previous.cloned()
+        {
+            return previous;
+        }
+        surrogate.get()
+    });
+    let recalculate_surrogate = Callback::new(move |()| {
+        get_surrogate(true);
+        surrogate_refresh.notify();
+    });
+    let outcome_model = Signal::derive(move || surrogate.with(|(model, _)| model.clone()));
 
     // Unified list of MatchSummaryVMs combining desktop replay entries and loaded snapshots.
     let matches = Memo::new(move |_| {
@@ -462,6 +499,9 @@ fn App() -> impl IntoView {
                                             inspected_unit_id.set(None);
                                         }
                                         active_view.set(target);
+                                        if target == ActiveView::Analytics {
+                                            analytics_opened.set(true);
+                                        }
                                     }
                                 >{label}</button>
                             }).collect_view()}
@@ -617,6 +657,16 @@ fn App() -> impl IntoView {
 
             // Main Stage
             <main class="app-stage" inert=move || settings_open.get()>
+                <Show when=move || analytics_opened.get()>
+                    <AnalyticsView
+                        matches=matches.into()
+                        surrogate=analytics_fit.into()
+                        snapshots=loaded_snapshots.into()
+                        visible=analytics_visible
+                        on_inspect_unit=on_inspect_unit_global
+                        on_recalculate=recalculate_surrogate
+                    />
+                </Show>
                 {move || match active_view.get() {
                     ActiveView::Dashboard => view! {
                         <DashboardView
@@ -654,9 +704,7 @@ fn App() -> impl IntoView {
                             </div>
                         }.into_any(),
                     },
-                    ActiveView::Analytics => view! {
-                        <AnalyticsView matches=matches.into() surrogate=surrogate.into() snapshots=loaded_snapshots.into() on_inspect_unit=on_inspect_unit_global />
-                    }.into_any(),
+                    ActiveView::Analytics => ().into_any(),
                     ActiveView::Armory => view! {
                         <section class="armory-stage" aria-labelledby="armory-heading">
                             <div class="armory-content">

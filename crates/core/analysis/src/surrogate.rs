@@ -245,7 +245,7 @@ impl TryFrom<SurrogateCheckpoint> for SurrogateModel {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SurrogateEval {
     pub n_matches: usize,
     pub n_rounds: usize,
