@@ -1,14 +1,20 @@
-//! Match markers observed in build 2379's Unity Player.log.
+//! Match markers observed in build 2386's Unity Player.log.
+
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use tb_domain::MatchMode;
-use tb_domain::live::{LivePhase, LiveSession, MatchRatings};
+use tb_domain::live::{LivePhase, LivePlayerInfo, LiveSession, LiveUnitSummary, MatchRatings};
 
 #[derive(Debug, Default)]
 pub struct LiveLogParser {
     account: Option<String>,
     battle: Option<String>,
     session: LiveSession,
+    player_indices: Vec<u32>,
+    completed_round: Option<u32>,
+    awaiting_operation: bool,
+    enemy_purchases: Vec<CardPurchase>,
 }
 
 #[derive(Deserialize)]
@@ -21,21 +27,200 @@ struct MatchStart {
 struct BattleInfo {
     #[serde(rename = "BattleID")]
     battle_id: String,
+    #[serde(rename = "Type", default)]
+    battle_type: Option<u32>,
 }
 
 #[derive(Deserialize)]
 struct Participant {
     #[serde(rename = "baseInfo")]
     base_info: PlayerInfo,
+    #[serde(rename = "unitsTechnology", default)]
+    units_technology: BTreeMap<u32, UnitTechnology>,
 }
 
 #[derive(Deserialize)]
+struct UnitTechnology {
+    #[serde(rename = "passiveSkills", default)]
+    passive_skills: Vec<TechId>,
+}
+
+#[derive(Deserialize)]
+struct TechId {
+    id: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PlayerInfo {
     userid: String,
     #[serde(default)]
     name: String,
-    #[serde(rename = "eloScore", default)]
+    #[serde(default)]
+    team: u32,
+    #[serde(default)]
+    index: Option<u32>,
+    #[serde(default)]
+    is_fun: bool,
+    #[serde(default)]
     elo_score: serde_json::Value,
+    #[serde(default)]
+    fun_score: serde_json::Value,
+    #[serde(rename = "eloScore2v2", default)]
+    elo_score_2v2: serde_json::Value,
+    #[serde(rename = "funScore2v2", default)]
+    fun_score_2v2: serde_json::Value,
+}
+
+impl PlayerInfo {
+    fn fun_mmr(&self, mode: Option<MatchMode>) -> Option<i32> {
+        positive_score(if mode == Some(MatchMode::TwoVsTwo) {
+            &self.fun_score_2v2
+        } else {
+            &self.fun_score
+        })
+    }
+
+    fn mmr(&self, mode: Option<MatchMode>) -> Option<i32> {
+        match (mode, self.is_fun) {
+            (_, true) => self.fun_mmr(mode),
+            (Some(MatchMode::TwoVsTwo), false) => positive_score(&self.elo_score_2v2),
+            (_, false) => None,
+        }
+        .or_else(|| positive_score(&self.elo_score))
+    }
+}
+
+fn positive_score(value: &serde_json::Value) -> Option<i32> {
+    i32::try_from(value.as_i64()?)
+        .ok()
+        .filter(|&score| score > 0)
+}
+
+fn match_mode(info: &BattleInfo, players: &[Participant]) -> Option<MatchMode> {
+    match players {
+        [_, _] if info.battle_type == Some(3) => Some(MatchMode::OneVsOne),
+        [a, b, c, d] => {
+            let mut teams = [a, b, c, d].map(|player| player.base_info.team);
+            teams.sort_unstable();
+            let [first, second, third, fourth] = teams;
+            (first != 0 && first == second && second != third && third == fourth)
+                .then_some(MatchMode::TwoVsTwo)
+        }
+        _ => None,
+    }
+}
+
+#[derive(Deserialize)]
+struct StageInfo {
+    snap: StageSnapshot,
+}
+
+#[derive(Deserialize)]
+struct StageSnapshot {
+    info: BattleInfo,
+    players: Vec<StagePlayer>,
+}
+
+#[derive(Deserialize)]
+struct StagePlayer {
+    #[serde(rename = "baseInfo")]
+    base_info: StagePlayerKey,
+    detail: ReactorInfo,
+}
+
+#[derive(Deserialize)]
+struct StagePlayerKey {
+    userid: String,
+    #[serde(default)]
+    index: u32,
+}
+
+#[derive(Deserialize)]
+struct ReactorInfo {
+    #[serde(rename = "reactorCore", default)]
+    reactor_core: u32,
+}
+
+#[derive(Deserialize)]
+struct FightResult {
+    reports: BTreeMap<u32, FightReport>,
+}
+
+#[derive(Deserialize)]
+struct FightReport {
+    base: FightScore,
+    control: Option<UnitControl>,
+}
+
+#[derive(Deserialize)]
+struct FightScore {
+    #[serde(default)]
+    score: u32,
+}
+
+#[derive(Deserialize)]
+struct UnitControl {
+    #[serde(default)]
+    units: Vec<FightUnit>,
+}
+
+#[derive(Deserialize)]
+struct FightUnit {
+    id: u32,
+    level: u32,
+}
+
+#[derive(Deserialize)]
+struct Operation {
+    #[serde(rename = "playerIndex", default)]
+    player_index: u32,
+    data: OperationData,
+}
+
+#[derive(Deserialize)]
+struct OperationData {
+    #[serde(rename = "BuyCard")]
+    buy_card: Option<CardPurchase>,
+    #[serde(rename = "UpgradeCard")]
+    upgrade_card: Option<CardUpgrade>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CardPurchase {
+    card_id: u32,
+    card_index: Option<u32>,
+    #[serde(skip)]
+    upgrades: u32,
+}
+
+#[derive(Deserialize)]
+struct CardUpgrade {
+    #[serde(rename = "cardIndex", default)]
+    card_index: u32,
+}
+
+fn summarize_units(units: impl IntoIterator<Item = (u32, u32)>) -> Vec<LiveUnitSummary> {
+    let mut counts = BTreeMap::new();
+    for (unit_id, level) in units {
+        *counts.entry((unit_id, level)).or_insert(0) += 1;
+    }
+    counts
+        .into_iter()
+        .map(|((unit_id, level), count)| LiveUnitSummary {
+            unit_id,
+            level,
+            count,
+        })
+        .collect()
+}
+
+fn decode<T: serde::de::DeserializeOwned>(json: &str) -> Option<T> {
+    serde_json::Deserializer::from_str(json)
+        .into_iter()
+        .next()?
+        .ok()
 }
 
 impl LiveLogParser {
@@ -46,7 +231,30 @@ impl LiveLogParser {
     /// Consume one complete log line. Collect ratings independently of the current UI phase.
     pub fn push_line(&mut self, line: &str, ratings: &mut MatchRatings) {
         let line = line.trim();
-        if let Some(id) = line.strip_prefix("[C] receive server id :") {
+        let awaiting_operation = std::mem::take(&mut self.awaiting_operation);
+        if line.ends_with(" - [PushOperate]") && line.contains(" recv message ") {
+            self.awaiting_operation = true;
+        } else if awaiting_operation
+            && line.starts_with('[')
+            && let Some(operations) = decode::<Vec<Operation>>(line)
+        {
+            for operation in operations {
+                self.record_operation(operation);
+            }
+        } else if line.contains("Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - ")
+            && let Some((_, json)) = line.split_once("GameRiver.FightResultInfo - ")
+            && let Some(result) = decode(json)
+        {
+            self.record_fight(result);
+        } else if line.starts_with('[')
+            && line.contains("\"snap\"")
+            && line.contains("\"BattleID\"")
+            && let Some(stages) = decode::<Vec<StageInfo>>(line)
+        {
+            for stage in stages {
+                self.update_stage(stage.snap);
+            }
+        } else if let Some(id) = line.strip_prefix("[C] receive server id :") {
             let id = id.trim();
             if !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) {
                 self.account = Some(id.to_owned());
@@ -55,10 +263,7 @@ impl LiveLogParser {
             if let Some((start, _)) = line
                 .match_indices('[')
                 .find(|(index, _)| line[index + 1..].trim_start().starts_with('{'))
-                && let Some(messages) = serde_json::Deserializer::from_str(&line[start..])
-                    .into_iter::<Vec<MatchStart>>()
-                    .next()
-                    .and_then(Result::ok)
+                && let Some(messages) = decode::<Vec<MatchStart>>(&line[start..])
             {
                 for message in messages {
                     self.start(message, ratings);
@@ -66,11 +271,8 @@ impl LiveLogParser {
             }
         } else if line == "[C] match enter entry state" {
             if matches!(self.session.phase, LivePhase::Idle | LivePhase::Finished) {
-                self.battle = None;
-                self.session = LiveSession {
-                    phase: LivePhase::Starting,
-                    ..LiveSession::default()
-                };
+                self.reset_match();
+                self.session.phase = LivePhase::Starting;
             }
         } else if let Some(round) = line
             .strip_prefix("[C] match enter deploy state . round : [")
@@ -79,6 +281,9 @@ impl LiveLogParser {
             .filter(|&round| round > 0)
         {
             if self.session.phase != LivePhase::Finished {
+                if self.session.round != Some(round) {
+                    self.enemy_purchases.clear();
+                }
                 self.session.phase = LivePhase::Deploying;
                 self.session.round = Some(round);
             }
@@ -93,8 +298,7 @@ impl LiveLogParser {
                 self.session.phase = LivePhase::Finished;
             }
         } else if line == "[C] player quit match" {
-            self.battle = None;
-            self.session = LiveSession::default();
+            self.reset_match();
         } else if line.starts_with("[Discord] UpdateRichPresence: Battle1V1 ")
             && self.session.phase != LivePhase::Idle
         {
@@ -102,37 +306,74 @@ impl LiveLogParser {
         }
     }
 
+    fn reset_match(&mut self) {
+        *self = Self {
+            account: self.account.take(),
+            ..Self::default()
+        };
+    }
+
     fn start(&mut self, message: MatchStart, ratings: &mut MatchRatings) {
+        let mode = match_mode(&message.info, &message.playeres);
         let battle = message.info.battle_id;
         if battle.is_empty() || message.playeres.is_empty() {
             return;
         }
-        let players: Vec<_> = message.playeres.into_iter().map(|p| p.base_info).collect();
-        if let [first, second] = players.as_slice() {
-            for player in [first, second] {
-                // Recorded opponents use userid 1. Ratings belong to real accounts.
-                if player.userid.len() == 18
-                    && player.userid.bytes().all(|byte| byte.is_ascii_digit())
-                    && let Some(elo) = player
-                        .elo_score
-                        .as_i64()
-                        .and_then(|elo| i32::try_from(elo).ok())
-                    && elo > 0
-                {
-                    ratings
-                        .entry(battle.clone())
-                        .or_default()
-                        .insert(player.userid.clone(), elo);
+        let player_indices = message
+            .playeres
+            .iter()
+            .zip(0..)
+            .map(|(player, position)| player.base_info.index.unwrap_or(position))
+            .collect();
+        let players: Vec<_> = message
+            .playeres
+            .into_iter()
+            .map(|participant| {
+                let player = participant.base_info;
+                LivePlayerInfo {
+                    mmr: player.mmr(mode),
+                    fun_mmr: player.fun_mmr(mode),
+                    is_local: self.account.as_ref() == Some(&player.userid),
+                    id: player.userid,
+                    name: player.name,
+                    equipped_techs: participant
+                        .units_technology
+                        .into_iter()
+                        .map(|(unit, tech)| {
+                            (
+                                unit,
+                                tech.passive_skills
+                                    .into_iter()
+                                    .map(|skill| skill.id)
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                    ..LivePlayerInfo::default()
                 }
+            })
+            .collect();
+        for player in &players {
+            // Recorded opponents use userid 1. Ratings belong to real accounts.
+            if player.id.len() == 18
+                && player.id.bytes().all(|byte| byte.is_ascii_digit())
+                && let Some(mmr) = player.mmr
+            {
+                ratings
+                    .entry(battle.clone())
+                    .or_default()
+                    .insert(player.id.clone(), mmr);
             }
         }
         if self.battle.as_ref() == Some(&battle) {
             return;
         }
+        self.reset_match();
         self.battle = Some(battle);
+        self.player_indices = player_indices;
         let opponent = match players.as_slice() {
-            [first, second] if self.account.as_ref() == Some(&first.userid) => Some(second),
-            [first, second] if self.account.as_ref() == Some(&second.userid) => Some(first),
+            [first, second] if first.is_local => Some(second),
+            [first, second] if second.is_local => Some(first),
             _ => None,
         };
         self.session = LiveSession {
@@ -140,14 +381,202 @@ impl LiveLogParser {
             opponent: opponent
                 .map(|player| player.name.clone())
                 .filter(|name| !name.is_empty()),
+            mode,
+            players,
             ..LiveSession::default()
         };
+    }
+
+    fn update_stage(&mut self, snapshot: StageSnapshot) {
+        if self.battle.as_ref() != Some(&snapshot.info.battle_id) {
+            return;
+        }
+        for stage_player in snapshot.players {
+            if let Some((player, index)) = self
+                .session
+                .players
+                .iter_mut()
+                .zip(&mut self.player_indices)
+                .find(|(player, _)| player.id == stage_player.base_info.userid)
+            {
+                player.reactor_hp = Some(stage_player.detail.reactor_core);
+                *index = stage_player.base_info.index;
+            }
+        }
+    }
+
+    fn record_operation(&mut self, operation: Operation) {
+        let [first, second] = self.session.players.as_slice() else {
+            return;
+        };
+        let [first_index, second_index] = self.player_indices.as_slice() else {
+            return;
+        };
+        let enemy_index = match (first.is_local, second.is_local) {
+            (true, false) => *second_index,
+            (false, true) => *first_index,
+            _ => return,
+        };
+        if self.session.phase != LivePhase::Deploying || operation.player_index != enemy_index {
+            return;
+        }
+        // Unlocks change availability. An upgrade only identifies a squad if its card index is known.
+        if let Some(purchase) = operation.data.buy_card {
+            self.enemy_purchases.push(purchase);
+        } else if let Some(upgrade) = operation.data.upgrade_card
+            && let Some(purchase) = self
+                .enemy_purchases
+                .iter_mut()
+                .find(|purchase| purchase.card_index == Some(upgrade.card_index))
+        {
+            purchase.upgrades += 1;
+        }
+    }
+
+    fn record_fight(&mut self, result: FightResult) {
+        let Some(round) = self.session.round else {
+            return;
+        };
+        if self.completed_round == Some(round)
+            || result.reports.is_empty()
+            || self.session.phase != LivePhase::Fighting
+        {
+            return;
+        }
+        self.completed_round = Some(round);
+        if let [first, second] = self.session.players.as_mut_slice()
+            && let [first_index, second_index] = self.player_indices.as_slice()
+            && first_index != second_index
+            && let (Some(first_report), Some(second_report)) = (
+                result.reports.get(first_index),
+                result.reports.get(second_index),
+            )
+        {
+            first.reactor_hp = first
+                .reactor_hp
+                .map(|hp| hp.saturating_sub(second_report.base.score));
+            second.reactor_hp = second
+                .reactor_hp
+                .map(|hp| hp.saturating_sub(first_report.base.score));
+        }
+        self.session.last_round_own_units = self
+            .session
+            .players
+            .iter()
+            .zip(&self.player_indices)
+            .find(|(player, _)| player.is_local)
+            .and_then(|(_, index)| result.reports.get(index))
+            .and_then(|report| report.control.as_ref())
+            .map(|control| summarize_units(control.units.iter().map(|unit| (unit.id, unit.level))))
+            .unwrap_or_default();
+        self.session.last_round_enemy_units = summarize_units(
+            self.enemy_purchases
+                .drain(..)
+                .map(|card| (card.card_id, 1 + card.upgrades)),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MATCH_START: &str = r#"[{"info":{"BattleID":"match","Type":3},"playeres":[
+        {"baseInfo":{"userid":"281474976700000001","name":"Player A","funScore":935},
+         "unitsTechnology":{"2":{"passiveSkills":[{"id":702},{"id":3202}]}}},
+        {"baseInfo":{"userid":"281474976700000002","name":"Player B"},
+         "unitsTechnology":{"2":{"passiveSkills":[{"id":10802}],"equipSkin":{"2":{"id":105124}}}}}
+    ]}]"#;
+
+    #[test]
+    fn exposes_both_players_tech_loadouts() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        parser.push_line("[C] receive server id : 281474976700000002", &mut ratings);
+        parser.push_line(MATCH_START, &mut ratings);
+        let players = &parser.session().players;
+        assert_eq!(
+            players[0].equipped_techs,
+            BTreeMap::from([(2, vec![702, 3202])])
+        );
+        assert_eq!(players[0].fun_mmr, Some(935));
+        assert!(!players[0].is_local);
+        assert_eq!(
+            players[1].equipped_techs,
+            BTreeMap::from([(2, vec![10802])])
+        );
+        assert!(players[1].is_local);
+    }
+
+    #[test]
+    fn updates_reactors_and_rosters_once_per_completed_round() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        let stage = r#"[{"snap":{"info":{"BattleID":"match"},"players":[
+            {"baseInfo":{"userid":"281474976700000002","index":1},"detail":{"reactorCore":4400}},
+            {"baseInfo":{"userid":"281474976700000001"},"detail":{"reactorCore":4500}}
+        ]}}]"#;
+        let buy = r#"[{"data":{"BuyCard":{"cardId":9},"time":1796679283}}]"#;
+        let fight = r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{"score":100}},"1":{"base":{},"control":{"units":[{"id":2,"level":1},{"id":2,"level":1},{"id":24,"level":2}]}}}}"#;
+
+        parser.push_line("[C] receive server id : 281474976700000002", &mut ratings);
+        parser.push_line(MATCH_START, &mut ratings);
+        assert_eq!(parser.session().players[0].reactor_hp, None);
+        parser.push_line(stage, &mut ratings);
+        assert_eq!(parser.session().players[0].reactor_hp, Some(4500));
+        assert_eq!(parser.session().players[1].reactor_hp, Some(4400));
+        parser.push_line("[C] match enter deploy state . round : [1]", &mut ratings);
+        parser.push_line("[C] recv message [-1] - [PushOperate]", &mut ratings);
+        parser.push_line(buy, &mut ratings);
+        assert!(parser.session().last_round_enemy_units.is_empty());
+        parser.push_line("[C] match enter fight state", &mut ratings);
+        parser.push_line(fight, &mut ratings);
+        parser.push_line(fight, &mut ratings);
+        assert_eq!(parser.session().players[0].reactor_hp, Some(4500));
+        assert_eq!(parser.session().players[1].reactor_hp, Some(4300));
+        assert_eq!(
+            parser.session().last_round_own_units,
+            [
+                LiveUnitSummary {
+                    unit_id: 2,
+                    level: 1,
+                    count: 2
+                },
+                LiveUnitSummary {
+                    unit_id: 24,
+                    level: 2,
+                    count: 1
+                },
+            ]
+        );
+        assert_eq!(
+            parser.session().last_round_enemy_units,
+            [LiveUnitSummary {
+                unit_id: 9,
+                level: 1,
+                count: 1
+            },]
+        );
+        parser.push_line("[C] match enter deploy state . round : [2]", &mut ratings);
+        parser.push_line("[C] match enter fight state", &mut ratings);
+        parser.push_line(fight, &mut ratings);
+        assert_eq!(parser.session().players[1].reactor_hp, Some(4200));
+        assert!(parser.session().last_round_enemy_units.is_empty());
+    }
+
+    #[test]
+    fn records_ranked_and_fun_ratings_per_player() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        parser.push_line(r#"[{"info":{"BattleID":"mixed","Type":3},"playeres":[{"baseInfo":{"userid":"281474976700000001","eloScore":1050,"funScore":935}},{"baseInfo":{"userid":"281474976700000002","eloScore":770,"funScore":1041,"isFun":true}}]}]"#, &mut ratings);
+        assert_eq!(ratings["mixed"]["281474976700000001"], 1050);
+        assert_eq!(ratings["mixed"]["281474976700000002"], 1041);
+        parser.push_line(r#"[{"info":{"BattleID":"teams"},"playeres":[{"baseInfo":{"userid":"281474976700000001","team":1,"eloScore":800,"eloScore2v2":1200}},{"baseInfo":{"userid":"281474976700000002","team":1,"eloScore":770,"funScore":950,"funScore2v2":1041,"isFun":true}},{"baseInfo":{"userid":"281474976700000003","team":2,"eloScore":810,"eloScore2v2":0}},{"baseInfo":{"userid":"281474976700000004","team":2,"eloScore":820}}]}]"#, &mut ratings);
+        assert_eq!(ratings["teams"]["281474976700000001"], 1200);
+        assert_eq!(ratings["teams"]["281474976700000002"], 1041);
+        assert_eq!(ratings["teams"]["281474976700000003"], 810);
+        assert_eq!(ratings["teams"]["281474976700000004"], 820);
+    }
 
     #[test]
     fn follows_build_2379_match_markers() {

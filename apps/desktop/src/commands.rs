@@ -365,11 +365,22 @@ mod tests {
             serde_json::json!({"watchId": 3, "path": "/r/b.grbr"})
         );
 
-        let event = FrontendEvent::live(3, &LiveSession::default(), MatchRatings::new());
+        let legacy =
+            serde_json::json!({"phase": "idle", "round": null, "opponent": null, "mode": null});
+        let session: LiveSession = serde_json::from_value(legacy).unwrap();
+        assert_eq!(session, LiveSession::default());
+        let event = FrontendEvent::live(3, &session, MatchRatings::new());
         assert_eq!(event.name, EVENT_LIVE_SESSION);
         assert_eq!(
             event.payload,
-            serde_json::json!({"watchId": 3, "session": {"phase": "idle", "round": null, "opponent": null, "mode": null}, "ratings": {}})
+            serde_json::json!({
+                "watchId": 3,
+                "session": {
+                    "phase": "idle", "round": null, "opponent": null, "mode": null,
+                    "players": [], "last_round_own_units": [], "last_round_enemy_units": []
+                },
+                "ratings": {}
+            })
         );
 
         let event = FrontendEvent::error(3, "bad".to_owned());
