@@ -7,7 +7,8 @@ use tb_analysis::CounterAction;
 use tb_analysis::armory::roster;
 use tb_analysis::counters::MAX_SQUADS;
 use tb_analysis::live_calc::{
-    LiveArmy, LiveEvaluation, LiveLoadout, SIM_SQUADS_PER_SIDE, UnitId, evaluate_live_calculator,
+    LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, ReplayMatchupIndex, SIM_SQUADS_PER_SIDE,
+    UnitId, evaluate_live_calculator,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
@@ -22,6 +23,7 @@ pub struct CounterCalculator {
     enemy: RwSignal<Army>,
     own: RwSignal<Army>,
     evaluation: Memo<LiveEvaluation>,
+    replays: Memo<ReplayMatchupIndex>,
 }
 
 impl CounterCalculator {
@@ -29,6 +31,7 @@ impl CounterCalculator {
         session: Signal<LiveSession>,
         match_active: Signal<bool>,
         hangar: ReadSignal<HangarLoadout>,
+        replays: Memo<ReplayMatchupIndex>,
     ) -> Self {
         let enemy = RwSignal::new(Army::new());
         let own = RwSignal::new(Army::new());
@@ -83,6 +86,7 @@ impl CounterCalculator {
             enemy,
             own,
             evaluation,
+            replays,
         }
     }
 }
@@ -371,6 +375,19 @@ pub(crate) fn TacticalOutput(
         })
     });
     let evaluation = calculator.evaluation;
+    let enemy_ids = Memo::new(move |_| {
+        calculator.enemy.with(|army| {
+            let mut ids: Vec<UnitId> = army.keys().map(|&(id, _)| id).collect();
+            ids.dedup();
+            ids
+        })
+    });
+    let avoid_id = if compact {
+        "live-avoid-heading"
+    } else {
+        "counter-avoid-heading"
+    }
+    .to_owned();
     view! {
         <section class="live-card live-output" aria-label="Counter and simulation">
             <div class="live-panel-heading">
@@ -428,17 +445,29 @@ pub(crate) fn TacticalOutput(
                                 view! { <p class="panel-muted">{hint}</p> }
                             })}
                             <ul>
-                                {result.counters.iter().take(if compact { 2 } else { 5 }).map(|counter| view! {
-                                    <li class="live-recommendation">
-                                        <UnitPortrait id=counter.unit_id.to_string() />
-                                        <div>
-                                            <strong>{counter.unit_name.clone()}</strong>
-                                            {(!compact).then(|| view! { <p class="panel-muted">{counter.reason.clone()}</p> })}
-                                        </div>
-                                    </li>
+                                {result.counters.iter().take(if compact { 2 } else { 5 }).map(|counter| {
+                                    let gaps = counter_gap_notes(counter, result);
+                                    view! { <CounterCard counter=counter.clone() gaps=gaps compact=compact
+                                        enemy_ids=enemy_ids replays=calculator.replays /> }
                                 }).collect_view()}
                             </ul>
                         </div>
+                        {(!result.avoid.is_empty()).then(|| view! {
+                            <section class="live-avoid" aria-labelledby=avoid_id.clone()>
+                                <h3 id=avoid_id.clone()>"Avoid"</h3>
+                                <ul>
+                                    {result.avoid.iter().take(if compact { 2 } else { 4 }).map(|avoid| view! {
+                                        <li class="live-recommendation">
+                                            <UnitPortrait id=avoid.unit_id.to_string() />
+                                            <div>
+                                                <strong>{avoid.unit_name.clone()}</strong>
+                                                <p class="panel-muted">{avoid.reason.clone()}</p>
+                                            </div>
+                                        </li>
+                                    }).collect_view()}
+                                </ul>
+                            </section>
+                        })}
                         {(!result.tech_recommendations.is_empty()).then(|| view! {
                             <div class="live-recommendations">
                                 <h3>"Tech upgrades"</h3>
@@ -473,5 +502,75 @@ pub(crate) fn TacticalOutput(
                 })}
             </div>
         </section>
+    }
+}
+
+/// Enemy anti-air gaps or upgrades that changed an air counter's score.
+fn counter_gap_notes(counter: &LiveCounter, result: &LiveEvaluation) -> Vec<String> {
+    let is_air = PatchData::bundled()
+        .unit(&counter.unit_id.to_string())
+        .is_some_and(|unit| unit.is_air);
+    if !is_air {
+        return Vec::new();
+    }
+    result.enemy_techs.iter().map(|tech| tech.note()).collect()
+}
+
+#[component]
+fn CounterCard(
+    counter: LiveCounter,
+    gaps: Vec<String>,
+    compact: bool,
+    enemy_ids: Memo<Vec<UnitId>>,
+    replays: Memo<ReplayMatchupIndex>,
+) -> impl IntoView {
+    let id = counter.unit_id;
+    let empirical = Memo::new(move |_| {
+        enemy_ids.with(|enemies| replays.with(|index| index.empirical_delta(id, enemies)))
+    });
+    let badges = [
+        counter.placement.map(|placement| placement.label()),
+        counter.timing.map(|timing| timing.label()),
+    ];
+    view! {
+        <li class="live-recommendation">
+            <UnitPortrait id=id.to_string() />
+            <div class="live-counter-body">
+                <div class="live-counter-title">
+                    <strong>{counter.unit_name.clone()}</strong>
+                    <span class="mono live-counter-stat" title="Counter efficiency against this army">
+                        {format!("{:.0}% EFF", counter.eff_pct)}
+                    </span>
+                    <span class="mono live-counter-stat" title="Efficiency per 100 supply">
+                        {format!("VAL {:.0}", counter.val_per_100)}
+                    </span>
+                </div>
+                <div class="live-counter-badges">
+                    {badges.into_iter().flatten().map(|label| view! {
+                        <span class="live-badge">{label}</span>
+                    }).collect_view()}
+                    {move || empirical.get().map(|matchup| {
+                        let positive = matchup.delta_pct >= 0.0;
+                        view! {
+                            <span class="live-badge live-badge-replay"
+                                class:is-positive=positive class:is-negative=!positive
+                                title=format!(
+                                    "Your replays: {:.0}% smoothed round win rate over {} decided rounds against these units",
+                                    matchup.win_rate * 100.0, matchup.rounds,
+                                )>
+                                <span class="visually-hidden">"Your replays: "</span>
+                                {format!("{:+.0}% WR · {}r", matchup.delta_pct, matchup.rounds)}
+                            </span>
+                        }
+                    })}
+                </div>
+                {(!compact).then(|| view! {
+                    <p class="panel-muted">{counter.reason.clone()}</p>
+                    {gaps.into_iter().map(|note| view! {
+                        <p class="live-counter-gap">{note}</p>
+                    }).collect_view()}
+                })}
+            </div>
+        </li>
     }
 }

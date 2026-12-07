@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use tb_analysis::armory::roster;
 use tb_analysis::counter_matrix::{CounterMatrix, MAX_SCORE, Placement};
-use tb_analysis::live_calc::evaluate_live_calculator;
+use tb_analysis::live_calc::{ReplayMatchupIndex, evaluate_live_calculator};
 use tb_domain::PatchData;
 use tb_domain::catalog::UnitReferenceData;
 
@@ -137,6 +137,35 @@ fn two_armies_produce_a_simulation_and_round_win_probability() {
     assert!(
         evaluate_live_calculator(&enemy, &[], None, None)
             .round_win_prob
+            .is_none()
+    );
+}
+
+#[test]
+fn replay_matchup_index_reports_deltas_and_hides_small_samples() {
+    let mut index = ReplayMatchupIndex::default();
+    // Melting Point beats Fortress three times and loses once; spam counts once per round.
+    for _ in 0..3 {
+        index.record_round(vec![MELTING_POINT, MELTING_POINT], vec![FORTRESS]);
+    }
+    index.record_round(vec![FORTRESS], vec![MELTING_POINT]);
+    // Steel Ball meets Fortress only twice.
+    index.record_round(vec![FORTRESS], vec![STEEL_BALL, STEEL_BALL]);
+    index.record_round(vec![FORTRESS], vec![STEEL_BALL]);
+
+    let good = index.empirical_delta(MELTING_POINT, &[FORTRESS]).unwrap();
+    assert_eq!(good.rounds, 4);
+    assert!((good.win_rate - 4.0 / 6.0).abs() < 1e-12);
+    assert!(good.delta_pct > 0.0);
+
+    let bad = index.empirical_delta(FORTRESS, &[MELTING_POINT]).unwrap();
+    assert_eq!(bad.rounds, 4);
+    assert!(bad.delta_pct < 0.0, "{bad:?}");
+
+    assert!(index.empirical_delta(STEEL_BALL, &[FORTRESS]).is_none());
+    assert!(
+        index
+            .empirical_delta(MELTING_POINT, &[STEEL_BALL])
             .is_none()
     );
 }

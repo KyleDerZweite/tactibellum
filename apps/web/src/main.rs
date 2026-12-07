@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use tb_analysis::live_calc::ReplayMatchupIndex;
 use tb_domain::live::{LivePhase, apply_match_ratings};
 use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
@@ -420,10 +421,14 @@ fn App() -> impl IntoView {
     });
     let empty_techs = Signal::derive(Vec::<String>::new);
     let loadout = RwSignal::new(load_hangar_loadout());
+    let replay_matchups = Memo::new(move |_| {
+        snapshots.with(|map| ReplayMatchupIndex::from_snapshots(map.values().map(|(_, s)| s)))
+    });
     let calculator = CounterCalculator::new(
         runtime.live_session.into(),
         live_pulse.into(),
         loadout.read_only(),
+        replay_matchups,
     );
     let peak_hp = reactor_hp_peaks(runtime.live_session.into());
     let open_counter = Callback::new(move |()| {

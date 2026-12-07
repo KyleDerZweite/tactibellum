@@ -2601,6 +2601,86 @@ h1.section-heading {
   color: var(--accent-brass-hover);
 }
 
+.live-counter-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.live-counter-title,
+.live-counter-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+}
+
+.live-counter-stat {
+  color: var(--accent-brass-hover);
+  font-size: 0.78rem;
+}
+
+.live-counter-badges {
+  margin-top: 0.2rem;
+  gap: 0.3rem;
+}
+
+.live-badge {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  padding: 0 0.35rem;
+}
+
+.live-badge-replay {
+  font-family: var(--font-mono);
+}
+
+.live-badge-replay.is-positive {
+  color: var(--status-ok);
+  border-color: color-mix(in srgb, var(--status-ok) 35%, transparent);
+}
+
+.live-badge-replay.is-negative {
+  color: var(--accent-oxide);
+  border-color: color-mix(in srgb, var(--accent-oxide) 35%, transparent);
+}
+
+.live-output .live-counter-gap {
+  color: var(--status-info);
+  font-size: 0.78rem;
+}
+
+.live-avoid {
+  border: 1px solid color-mix(in srgb, var(--accent-oxide) 40%, transparent);
+  border-left: 3px solid var(--accent-oxide);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-oxide) 6%, var(--bg-surface));
+  margin-top: 0.65rem;
+  padding: 0.45rem 0.6rem 0.55rem;
+}
+
+.live-avoid h3 {
+  color: var(--accent-oxide);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.live-avoid .unit-thumb {
+  outline: 1px solid color-mix(in srgb, var(--accent-oxide) 45%, transparent);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (max-width: 48rem) {
   .live-layout {
     grid-template-columns: minmax(0, 1fr);
