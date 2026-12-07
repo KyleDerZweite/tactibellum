@@ -67,7 +67,9 @@ Outcomes are the primary label source for datasets.
 
 ## Live monitoring
 
-The desktop Live view shows the monitoring status, match phase, round, opponent and 1v1 indicator as available. Open a replay from Dashboard to see its board and counters. The browser Live view directs users to the desktop app.
+The Live counter calculator works on web and desktop. Build both armies to estimate the fight with base stats and default formations. The calculator uses available loadouts to rank counters and show which tech upgrades can be bought.
+
+On desktop, the Live HUD shows the match phase, round, ratings, reactor HP and equipped techs when the game log provides them. Load Last Round replaces both calculator armies with observed squads. The enemy summary captures purchases visible in that round, so add surviving squads and starters manually.
 
 The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts, and the stage response contained starting HP. The logs recorded purchases, moves and tech upgrades, with most opponent actions arriving in batches near the end of deployment. These logs contained no complete starting board. The game saved the `.grbr` replay after the match.
 

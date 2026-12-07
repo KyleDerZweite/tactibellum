@@ -70,9 +70,17 @@ fn sim_features(
     opponent_id: &str,
     patch: &PatchData,
 ) -> (f64, f64) {
+    simulate_both_orders(round, own_id, opponent_id, patch).1
+}
+
+fn simulate_both_orders(
+    round: &RoundSnapshot,
+    own_id: &str,
+    opponent_id: &str,
+    patch: &PatchData,
+) -> (crate::SimOutcome, (f64, f64)) {
     let refs = UnitReferenceData::bundled();
-    let one_way = |a: &str, b: &str| {
-        let outcome = simulate_round(round, a, b, patch, refs, SimConfig::default());
+    let features = |outcome: &crate::SimOutcome| {
         let value =
             ((outcome.p0_remaining_value - outcome.p1_remaining_value) / 2000.0).clamp(-3.0, 3.0);
         let sign = match outcome.winner {
@@ -82,14 +90,12 @@ fn sim_features(
         };
         (value, sign)
     };
-    let (value_ab, sign_ab) = one_way(own_id, opponent_id);
-    let (value_ba, sign_ba) = one_way(opponent_id, own_id);
+    let simulate = |a, b| simulate_round(round, a, b, patch, refs, SimConfig::default());
+    let outcome = simulate(own_id, opponent_id);
+    let (value_ab, sign_ab) = features(&outcome);
+    let (value_ba, sign_ba) = features(&simulate(opponent_id, own_id));
     let (value, sign) = ((value_ab - value_ba) / 2.0, (sign_ab - sign_ba) / 2.0);
-    if value.is_finite() {
-        (value, sign)
-    } else {
-        (0.0, sign)
-    }
+    (outcome, (if value.is_finite() { value } else { 0.0 }, sign))
 }
 
 impl RoundFeatures {
@@ -560,6 +566,24 @@ impl SurrogateModel {
                 .map(|(label, value)| (label.to_owned(), value))
                 .collect(),
         })
+    }
+
+    /// Evaluate a synthetic round and return the own-side simulation used by the model.
+    pub(crate) fn predict_round_win(
+        &self,
+        round: &RoundSnapshot,
+        own_id: &str,
+        opponent_id: &str,
+        patch: &PatchData,
+    ) -> Option<(f64, crate::SimOutcome)> {
+        let own = round.players.get(own_id)?;
+        let opponent = round.players.get(opponent_id)?;
+        let (outcome, simulation) = simulate_both_orders(round, own_id, opponent_id, patch);
+        let x = RoundFeatures::from_states(round.round_number, own, opponent, patch, simulation)
+            .predictors();
+        let prob = sigmoid(self.score(x));
+        prob.is_finite()
+            .then_some((prob.clamp(f64::EPSILON, 1.0 - f64::EPSILON), outcome))
     }
 
     pub fn predict_match_curve(

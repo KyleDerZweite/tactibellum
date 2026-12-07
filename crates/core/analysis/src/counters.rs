@@ -260,6 +260,14 @@ pub struct CounterReport<'a> {
 }
 
 pub fn counter_report<'a>(roster: &[ArmoryUnit<'a>], army: &Army) -> CounterReport<'a> {
+    counter_report_with(roster, army, matchup)
+}
+
+pub(crate) fn counter_report_with<'a>(
+    roster: &[ArmoryUnit<'a>],
+    army: &Army,
+    score: impl Fn(&ArmoryUnit<'a>, &ArmoryUnit<'a>) -> Matchup,
+) -> CounterReport<'a> {
     let enemies: Vec<EnemySquads<'a>> = roster
         .iter()
         .filter_map(|unit| {
@@ -281,7 +289,7 @@ pub fn counter_report<'a>(roster: &[ArmoryUnit<'a>], army: &Army) -> CounterRepo
                 .iter()
                 .map(|e| Pairing {
                     enemy: e.clone(),
-                    matchup: matchup(unit, &e.unit),
+                    matchup: score(unit, &e.unit),
                 })
                 .collect();
             let by = |positive: bool| {
