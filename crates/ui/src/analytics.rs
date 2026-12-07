@@ -15,14 +15,16 @@ pub fn AnalyticsView(
     matches: Signal<Vec<MatchSummaryVM>>,
     surrogate: Signal<(SurrogateModel, SurrogateEval)>,
     snapshots: Signal<Vec<MatchSnapshot>>,
+    visible: Signal<bool>,
     on_inspect_unit: Callback<String>,
+    on_recalculate: Callback<()>,
 ) -> impl IntoView {
     let show_chaff = RwSignal::new(true);
     let units = Memo::new(move |_| matches.with(|list| compute_unit_stats(list)));
     let specialists = Memo::new(move |_| matches.with(|list| compute_specialist_stats(list)));
 
     view! {
-        <div class="dashboard-scroll">
+        <div class="dashboard-scroll" hidden=move || !visible.get()>
             <div class="analytics-container">
                 <h1 class="section-heading">"Analytics"</h1>
 
@@ -183,7 +185,13 @@ pub fn AnalyticsView(
                 </section>
 
                 <section class="kpi-card analytics-card analytics-model" aria-labelledby="outcome-model">
-                    <h2 class="section-heading" id="outcome-model">"Surrogate Round-Win Model"</h2>
+                    <header class="analytics-header">
+                        <h2 class="section-heading" id="outcome-model">"Surrogate Round-Win Model"</h2>
+                        <button type="button" class="btn-secondary"
+                            on:click=move |_| on_recalculate.run(())>
+                            "Recalculate"
+                        </button>
+                    </header>
                     {move || surrogate.with(|(model, eval)| {
                         let mut weights = model.feature_weights().collect::<Vec<_>>();
                         weights.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
