@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use tb_analysis::armory::{ArmoryUnit, roster};
+use tb_analysis::counters::armory_matchups;
 use tb_analysis::{
     CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
 };
@@ -1647,27 +1648,7 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         unit,
         reference: unit_ref,
     };
-    let mut strong_against = Vec::new();
-    let mut weak_against = Vec::new();
-    for other in roster(patch, refs) {
-        if other.unit.id == unit_id {
-            continue;
-        }
-        let advantage = inspected.matchup_strength(&other, active_tech_ids, &[]);
-        let disadvantage = other.matchup_strength(&inspected, &[], active_tech_ids);
-        let entry = (other.unit.id.clone(), other.unit.name.clone());
-        match advantage.cmp(&disadvantage) {
-            std::cmp::Ordering::Greater => strong_against.push((advantage, entry)),
-            std::cmp::Ordering::Less => weak_against.push((disadvantage, entry)),
-            std::cmp::Ordering::Equal => {}
-        }
-    }
-    for matchups in [&mut strong_against, &mut weak_against] {
-        matchups.sort_by(|(strength_a, (_, name_a)), (strength_b, (_, name_b))| {
-            strength_b.cmp(strength_a).then_with(|| name_a.cmp(name_b))
-        });
-        matchups.truncate(5);
-    }
+    let matchups = armory_matchups(&inspected, &roster(patch, refs), active_tech_ids);
 
     let mut roles = unit.roles.clone();
     if unit.is_air && !roles.iter().any(|r| r == "air") {
@@ -1687,8 +1668,8 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         speed: unit.speed.map(|s| s.round() as u32),
         roles,
         techs,
-        strong_against: strong_against.into_iter().map(|(_, entry)| entry).collect(),
-        weak_against: weak_against.into_iter().map(|(_, entry)| entry).collect(),
+        strong_against: matchups.strong_against,
+        weak_against: matchups.weak_against,
         has_art: true,
     })
 }
@@ -1942,6 +1923,20 @@ mod tests {
             assert!(count >= 3, "{} matched {count} units", filter.label());
         }
         assert!(!UnitRoleFilter::Chaff.matches(patch.unit("15").unwrap()));
+    }
+
+    #[test]
+    fn fortress_weak_against_uses_the_curated_matrix() {
+        let fortress = build_unit_detail("1", &[]).unwrap();
+        for name in ["Melting Point", "Steel Ball"] {
+            assert!(
+                fortress
+                    .weak_against
+                    .iter()
+                    .any(|(_, target)| target == name),
+                "{name}"
+            );
+        }
     }
 
     #[test]

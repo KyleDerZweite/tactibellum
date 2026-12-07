@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{BoardUnit, PatchData, PatchTech, PlayerRoundState, RoundSnapshot, UnitStatus};
 
-use crate::armory::roster;
-use crate::counters::{Army, MAX_SQUADS, counter_report_with, matchup};
+use crate::armory::{ArmoryUnit, roster};
+use crate::counter_matrix::{CounterMatrix, MAX_SCORE, Placement, Timing};
+use crate::counters::{Army, MAX_SQUADS, matchup};
 use crate::metrics::unit_value;
 use crate::{CounterRecommendation, SurrogateModel, analyze_matchup_tech};
 
@@ -17,12 +18,36 @@ pub type LiveLoadout = BTreeMap<UnitId, Vec<u32>>;
 /// Bound the quadratic fight simulation for interactive use.
 pub const SIM_SQUADS_PER_SIDE: usize = 96;
 
+/// Most counters returned for one enemy army.
+pub const MAX_COUNTERS: usize = 10;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveCounter {
     pub unit_id: UnitId,
     pub unit_name: String,
+    /// Supply-weighted counter score, 0 to 5.
     pub fit: f64,
+    /// `fit` as a percentage of a hard counter to the whole army.
+    pub eff_pct: f64,
+    /// `eff_pct` per 100 supply spent on one squad.
+    pub val_per_100: f64,
+    /// From the curated matrix for the enemy unit this answers best.
+    pub placement: Option<Placement>,
+    pub timing: Option<Timing>,
     pub reason: String,
+}
+
+/// A unit not to build into the selected enemy army.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AvoidRecommendation {
+    pub unit_id: UnitId,
+    pub unit_name: String,
+    /// Reason against the enemy unit with the most supply.
+    pub reason: String,
+    /// Enemy units that punish it, most supply first.
+    pub enemy_names: Vec<String>,
+    /// Percent of enemy supply that punishes it.
+    pub share_pct: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +77,7 @@ impl EnemyCounterTech {
 #[derive(Debug, Default, PartialEq)]
 pub struct LiveEvaluation {
     pub counters: Vec<LiveCounter>,
+    pub avoid: Vec<AvoidRecommendation>,
     pub tech_recommendations: Vec<LiveTechRecommendation>,
     pub enemy_techs: Vec<EnemyCounterTech>,
     pub round_win_prob: Option<f64>,
@@ -114,39 +140,92 @@ pub fn evaluate_live_calculator(
     }
 
     let tech_report = analyze_matchup_tech(&own, &enemy, patch);
-    let counter_report = counter_report_with(&roster(patch, refs), &army, |candidate, target| {
-        let mut pairing = matchup(candidate, target);
-        if candidate.unit.is_air && candidate.reaches(target) {
-            let id = target.unit.id.as_str();
-            if air_upgrades.contains(id) {
-                pairing.fit -= 1;
-            } else if air_gaps.contains(id) {
-                pairing.fit += 1;
+    let roster = roster(patch, refs);
+    let enemies: Vec<(&ArmoryUnit<'_>, f64)> = roster
+        .iter()
+        .filter_map(|unit| {
+            let count = *army.get(&unit.unit.id)?;
+            Some((unit, unit.unit.cost * f64::from(count)))
+        })
+        .collect();
+    let supply: f64 = enemies.iter().map(|(_, spend)| spend).sum();
+    if supply <= 0.0 {
+        return report;
+    }
+    let matrix = CounterMatrix::bundled();
+    let suppressed = |id: &str| tech_report.suppressed_units.iter().any(|(s, _)| s == id);
+    let mut counters: Vec<LiveCounter> = roster
+        .iter()
+        .filter(|unit| unit.unit.cost > 0.0 && !suppressed(&unit.unit.id))
+        .filter_map(|candidate| {
+            // (weighted score, reason, placement, timing) of the best-answered enemy unit.
+            let mut best: Option<(f64, String, Option<Placement>, Option<Timing>)> = None;
+            let mut weighted = 0.0;
+            for &(target, spend) in &enemies {
+                let target_id = target.unit.id.as_str();
+                let (mut score, reason, placement, timing) = if matrix.covers(target_id) {
+                    if matrix.avoid(target_id, &candidate.unit.id).is_some() {
+                        continue;
+                    }
+                    match matrix.counter(target_id, &candidate.unit.id) {
+                        Some(c) => (
+                            i16::from(c.score),
+                            c.reason.clone(),
+                            Some(c.placement),
+                            Some(c.timing),
+                        ),
+                        None => (0, String::new(), None, None),
+                    }
+                } else {
+                    let m = matchup(candidate, target);
+                    (i16::from(m.fit.max(0)), m.reason, None, None)
+                };
+                if candidate.unit.is_air && candidate.reaches(target) {
+                    if air_upgrades.contains(target_id) {
+                        score -= 1;
+                    } else if air_gaps.contains(target_id) {
+                        score += 1;
+                    }
+                }
+                let score = f64::from(score.clamp(0, i16::from(MAX_SCORE)));
+                if score <= 0.0 {
+                    continue;
+                }
+                weighted += score * spend;
+                let reason = if reason.is_empty() {
+                    format!("{} lacks anti-air upgrades", target.unit.name)
+                } else {
+                    reason
+                };
+                if best.as_ref().is_none_or(|(w, ..)| score * spend > *w) {
+                    best = Some((score * spend, reason, placement, timing));
+                }
             }
-        }
-        pairing
-    });
-
-    report.counters = counter_report
-        .counters
-        .into_iter()
-        .filter_map(|counter| {
-            let unit = counter.unit.unit;
-            if tech_report
-                .suppressed_units
-                .iter()
-                .any(|(id, _)| id == &unit.id)
-            {
-                return None;
-            }
+            let (_, reason, placement, timing) = best?;
+            let fit = weighted / supply;
+            let eff_pct = fit / f64::from(MAX_SCORE) * 100.0;
             Some(LiveCounter {
-                unit_id: unit.id.parse().ok()?,
-                unit_name: unit.name.clone(),
-                fit: counter.fit,
-                reason: counter.answers.first()?.matchup.reason.clone(),
+                unit_id: candidate.unit.id.parse().ok()?,
+                unit_name: candidate.unit.name.clone(),
+                fit,
+                eff_pct,
+                val_per_100: eff_pct * 100.0 / candidate.unit.cost,
+                placement,
+                timing,
+                reason,
             })
         })
         .collect();
+    counters.sort_by(|a, b| {
+        b.eff_pct
+            .total_cmp(&a.eff_pct)
+            .then(b.val_per_100.total_cmp(&a.val_per_100))
+            .then_with(|| a.unit_name.cmp(&b.unit_name))
+    });
+    counters.truncate(MAX_COUNTERS);
+    report.counters = counters;
+    report.avoid = avoid_recommendations(&enemies, supply, matrix, patch);
+
     report.tech_recommendations = tech_report
         .recommendations
         .into_iter()
@@ -192,6 +271,50 @@ pub fn evaluate_live_calculator(
         }
     }
     report
+}
+
+fn avoid_recommendations(
+    enemies: &[(&ArmoryUnit<'_>, f64)],
+    supply: f64,
+    matrix: &CounterMatrix,
+    patch: &PatchData,
+) -> Vec<AvoidRecommendation> {
+    let mut by_enemy: Vec<_> = enemies.to_vec();
+    by_enemy.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // Unit ID -> (punishing spend, reason, enemy names).
+    let mut grouped = BTreeMap::<&str, (f64, &str, Vec<String>)>::new();
+    for (enemy, spend) in by_enemy {
+        let Some(entry) = matrix.units.get(&enemy.unit.id) else {
+            continue;
+        };
+        for avoid in &entry.avoid {
+            let group = grouped.entry(avoid.unit.as_str()).or_insert((
+                0.0,
+                avoid.reason.as_str(),
+                Vec::new(),
+            ));
+            group.0 += spend;
+            group.2.push(enemy.unit.name.clone());
+        }
+    }
+    let mut avoid: Vec<_> = grouped
+        .into_iter()
+        .filter_map(|(id, (spend, reason, enemy_names))| {
+            Some(AvoidRecommendation {
+                unit_id: id.parse().ok()?,
+                unit_name: patch.unit(id)?.name.clone(),
+                reason: reason.to_owned(),
+                enemy_names,
+                share_pct: spend / supply * 100.0,
+            })
+        })
+        .collect();
+    avoid.sort_by(|a, b| {
+        b.share_pct
+            .total_cmp(&a.share_pct)
+            .then_with(|| a.unit_name.cmp(&b.unit_name))
+    });
+    avoid
 }
 
 fn position_army(state: &mut PlayerRoundState, direction: f64, patch: &PatchData) {

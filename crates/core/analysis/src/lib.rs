@@ -1,7 +1,8 @@
 //! Analysis of reconstructed matches and analysis boards.
 //!
 //! - [`analyze_match`]: per-round economy, composition and spatial metrics plus rule findings.
-//! - [`counters`]: rank responses to an enemy army from base stats and roles.
+//! - [`counter_matrix`]: curated, build-versioned counters, placements and units to avoid.
+//! - [`counters`]: rank responses to an enemy army from the curated matrix and base stats.
 //! - [`tech_counters`]: tag an opponent's tech threats and rank tech-aware answers.
 //! - [`combat`]: stationary damage breakpoints.
 //! - [`scenario`]: analysis boards, arrival estimates and share links.
@@ -9,6 +10,7 @@
 
 pub mod armory;
 pub mod combat;
+pub mod counter_matrix;
 pub mod counters;
 pub mod live_calc;
 pub mod metrics;

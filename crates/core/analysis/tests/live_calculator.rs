@@ -1,6 +1,95 @@
 use std::collections::BTreeMap;
 
+use tb_analysis::armory::roster;
+use tb_analysis::counter_matrix::{CounterMatrix, MAX_SCORE, Placement};
 use tb_analysis::live_calc::evaluate_live_calculator;
+use tb_domain::PatchData;
+use tb_domain::catalog::UnitReferenceData;
+
+const FORTRESS: u32 = 1;
+const MELTING_POINT: u32 = 4;
+const STEEL_BALL: u32 = 8;
+
+#[test]
+fn counter_matrix_parses_and_references_catalog_units() {
+    let matrix = CounterMatrix::bundled();
+    let patch = PatchData::bundled();
+    assert_eq!(matrix.game_build, "2.1.0.3.2386");
+    let units = roster(patch, UnitReferenceData::bundled());
+    for unit in &units {
+        assert!(
+            matrix.covers(&unit.unit.id),
+            "{} is missing",
+            unit.unit.name
+        );
+    }
+    for (enemy_id, entry) in &matrix.units {
+        let enemy = units
+            .iter()
+            .find(|u| &u.unit.id == enemy_id)
+            .unwrap_or_else(|| panic!("unknown enemy {enemy_id}"));
+        assert_eq!(entry.name, enemy.unit.name, "{enemy_id}");
+        let mut seen = Vec::new();
+        for counter in &entry.countered_by {
+            let unit = units
+                .iter()
+                .find(|u| u.unit.id == counter.unit)
+                .unwrap_or_else(|| panic!("unknown counter {} for {enemy_id}", counter.unit));
+            assert!((1..=MAX_SCORE).contains(&counter.score), "{enemy_id}");
+            assert!(!counter.reason.is_empty());
+            assert!(
+                unit.reaches(enemy),
+                "{} cannot hit {}",
+                unit.unit.name,
+                enemy.unit.name
+            );
+            seen.push(&counter.unit);
+        }
+        for avoid in &entry.avoid {
+            assert!(
+                patch.unit(&avoid.unit).is_some(),
+                "unknown avoid {}",
+                avoid.unit
+            );
+            assert!(!avoid.reason.is_empty());
+            seen.push(&avoid.unit);
+        }
+        let count = seen.len();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), count, "{enemy_id} lists a unit twice");
+        assert!(!seen.contains(&enemy_id), "{enemy_id} lists itself");
+    }
+}
+
+#[test]
+fn ramping_beams_top_the_counters_to_fortress_and_avoid_lists_brawlers() {
+    let report = evaluate_live_calculator(&[(FORTRESS, 3, 1)], &[], None, None);
+    let top: Vec<u32> = report.counters.iter().take(2).map(|c| c.unit_id).collect();
+    assert!(top.contains(&MELTING_POINT), "{:?}", report.counters);
+    assert!(top.contains(&STEEL_BALL), "{:?}", report.counters);
+    let melting = &report
+        .counters
+        .iter()
+        .find(|c| c.unit_id == MELTING_POINT)
+        .unwrap();
+    assert!((melting.eff_pct - 100.0).abs() < 1e-9);
+    assert!((melting.val_per_100 - 25.0).abs() < 1e-9);
+    assert_eq!(melting.placement, Some(Placement::Backline));
+    assert_eq!(melting.reason, "Ramping beam melts Giants");
+    for name in ["Rhino", "Scorpion", "Sandworm"] {
+        let avoid = report.avoid.iter().find(|a| a.unit_name == name);
+        let avoid = avoid.unwrap_or_else(|| panic!("{name} is not in {:?}", report.avoid));
+        assert_eq!(avoid.enemy_names, ["Fortress"]);
+        assert!((avoid.share_pct - 100.0).abs() < 1e-9);
+    }
+    assert!(
+        report
+            .counters
+            .iter()
+            .all(|c| report.avoid.iter().all(|a| a.unit_id != c.unit_id))
+    );
+}
 
 #[test]
 fn missing_aerial_specialization_improves_the_wraith_matchup() {
