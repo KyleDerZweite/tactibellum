@@ -23,6 +23,33 @@ pub struct LiveSession {
     pub round: Option<u32>,
     pub opponent: Option<String>,
     pub mode: Option<MatchMode>,
+    #[serde(default)]
+    pub players: Vec<LivePlayerInfo>,
+    #[serde(default)]
+    pub last_round_own_units: Vec<LiveUnitSummary>,
+    #[serde(default)]
+    pub last_round_enemy_units: Vec<LiveUnitSummary>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LivePlayerInfo {
+    pub id: String,
+    pub name: String,
+    /// Rating for this player's queue and match size.
+    pub mmr: Option<i32>,
+    pub fun_mmr: Option<i32>,
+    pub is_local: bool,
+    pub reactor_hp: Option<u32>,
+    pub equipped_techs: BTreeMap<u32, Vec<u32>>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LiveUnitSummary {
+    pub unit_id: u32,
+    pub level: u32,
+    pub count: u32,
 }
 
 pub type MatchRatings = BTreeMap<String, BTreeMap<String, i32>>;
