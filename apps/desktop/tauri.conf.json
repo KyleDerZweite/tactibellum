@@ -28,6 +28,6 @@
   "bundle": {
     "active": true,
     "targets": ["deb", "appimage"],
-    "icon": ["icons/icon-256.png"]
+    "icon": ["icons/icon.png"]
   }
 }

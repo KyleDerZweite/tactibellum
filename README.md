@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="apps/desktop/icons/icon.png" width="96" height="96" alt="Tactibellum icon" />
+</p>
+
 # Tactibellum
 
 [![CI](https://github.com/KyleDerZweite/tactibellum/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KyleDerZweite/tactibellum/actions/workflows/ci.yml)
