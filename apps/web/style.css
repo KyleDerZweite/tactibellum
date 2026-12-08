@@ -163,6 +163,7 @@ h1.section-heading {
 
 .topbar {
   --topbar-control-height: 36px;
+  z-index: 1;
   height: 50px;
   flex: 0 0 50px;
   display: flex;
