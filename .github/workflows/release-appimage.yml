@@ -1,0 +1,156 @@
+name: Release Linux AppImage
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-appimage
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    environment: appimage-release
+    permissions:
+      contents: write
+    env:
+      TRUNK_VERSION: v0.22.2
+      TAURI_CLI_VERSION: 2.13.0
+      RELEASE_TARGET: x86_64-unknown-linux-gnu
+      STABLE_TAG: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and version
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ $STABLE_TAG ]] || {
+            echo 'Expected a stable vX.Y.Z tag.' >&2
+            exit 1
+          }
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
+            echo 'The release commit must be on main.' >&2
+            exit 1
+          }
+          rustup show active-toolchain
+          version="$(cargo metadata --locked --format-version 1 --no-deps | jq -er '.packages[] | select(.name == "tb-desktop") | .version')"
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || {
+            echo "Release tag must match the Cargo workspace version v$version." >&2
+            exit 1
+          }
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Prepare release configuration
+        env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_SIGNING_PUBLIC_KEY" ]]; then
+            echo 'The appimage-release environment requires the production signing key pair.' >&2
+            exit 1
+          fi
+          python3 .github/scripts/appimage_release.py config "$RELEASE_VERSION" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/latest.json" \
+            "$RUNNER_TEMP/tauri-release.json"
+      - name: Install Linux bundling dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf libfuse2
+      - name: Install Trunk, Tauri CLI and Minisign
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release download "$TRUNK_VERSION" --repo trunk-rs/trunk \
+            --pattern trunk-x86_64-unknown-linux-musl.tar.gz --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/trunk-bin"
+          tar -xzf "$RUNNER_TEMP/trunk-x86_64-unknown-linux-musl.tar.gz" -C "$RUNNER_TEMP/trunk-bin" trunk
+          "$RUNNER_TEMP/trunk-bin/trunk" --version
+          echo "$RUNNER_TEMP/trunk-bin" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/tauri" --ignore-scripts --no-audit --no-fund \
+            "@tauri-apps/cli@$TAURI_CLI_VERSION"
+          "$RUNNER_TEMP/tauri/node_modules/.bin/tauri" --version
+          gh release download 0.12 --repo jedisct1/minisign \
+            --pattern minisign-0.12-linux.tar.gz --dir "$RUNNER_TEMP"
+          printf '%s  %s\n' 9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73 \
+            "$RUNNER_TEMP/minisign-0.12-linux.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/minisign-0.12-linux.tar.gz" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
+      - name: Build and sign AppImage
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/tauri/node_modules/.bin/tauri" build --ci \
+            --config "$RUNNER_TEMP/tauri-release.json" --target "$RELEASE_TARGET" --bundles appimage -- --locked
+      - name: Verify the signed release assets
+        env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          bundle="target/$RELEASE_TARGET/release/bundle/appimage"
+          name="Tactibellum_${RELEASE_VERSION}_amd64.AppImage"
+          shopt -s nullglob
+          images=("$bundle"/*.AppImage)
+          signatures=("$bundle"/*.sig)
+          [[ "${#images[@]}" == 1 && "${#signatures[@]}" == 1 ]]
+          mkdir "$RUNNER_TEMP/release-assets"
+          cp "$bundle/$name" "$bundle/$name.sig" "$RUNNER_TEMP/release-assets"
+          image="$RUNNER_TEMP/release-assets/$name"
+          printf '%s' "$TAURI_SIGNING_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/minisign.pub"
+          base64 --decode "$image.sig" > "$RUNNER_TEMP/minisign.sig"
+          "$RUNNER_TEMP/minisign-linux/x86_64/minisign" \
+            -Vm "$image" -p "$RUNNER_TEMP/minisign.pub" -x "$RUNNER_TEMP/minisign.sig"
+          python3 .github/scripts/appimage_release.py manifest "$RELEASE_VERSION" "$image" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name" \
+            "$RUNNER_TEMP/release-assets/latest.json"
+      - name: Upload to a draft and verify before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        working-directory: ${{ runner.temp }}/release-assets
+        run: |
+          name="Tactibellum_${RELEASE_VERSION}_amd64.AppImage"
+          lookup_error="$RUNNER_TEMP/release-lookup.err"
+          if latest="$(gh release view --json tagName --jq .tagName 2>"$lookup_error")"; then
+            if [[ "$latest" =~ $STABLE_TAG &&
+                  "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)" != "$GITHUB_REF_NAME" ]]; then
+              echo "The latest release $latest is newer than $GITHUB_REF_NAME." >&2
+              exit 1
+            fi
+          elif [[ "$(<"$lookup_error")" != 'release not found' ]]; then
+            cat "$lookup_error" >&2
+            exit 1
+          fi
+          if draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft,tagName,assets 2>"$lookup_error")"; then
+            jq -e --arg tag "$GITHUB_REF_NAME" --arg name "$name" \
+              '.isDraft and .tagName == $tag and
+               all(.assets[]; .name == $name or .name == ($name + ".sig") or .name == "latest.json")' \
+              <<< "$draft" || {
+                echo "Refusing to overwrite an existing published release or unexpected draft assets." >&2
+                exit 1
+              }
+          elif [[ "$(<"$lookup_error")" == 'release not found' ]]; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          else
+            cat "$lookup_error" >&2
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$name" "$name.sig" latest.json --clobber
+          gh release view "$GITHUB_REF_NAME" --json isDraft,tagName,assets | \
+            jq -e --arg tag "$GITHUB_REF_NAME" --arg name "$name" \
+              '.isDraft and .tagName == $tag and
+               ([.assets[].name] | sort) == ([$name, ($name + ".sig"), "latest.json"] | sort)'
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/uploaded-assets"
+          for asset in "$name" "$name.sig" latest.json; do
+            cmp "$asset" "$RUNNER_TEMP/uploaded-assets/$asset"
+          done
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

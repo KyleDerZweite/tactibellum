@@ -84,6 +84,34 @@ fn App() -> impl IntoView {
     let watcher_popover_open = RwSignal::new(false);
     let settings_open = RwSignal::new(false);
     let dev_tools_open = RwSignal::new(false);
+    let settings_button = NodeRef::<leptos::html::Button>::new();
+    let update_button = NodeRef::<leptos::html::Button>::new();
+    let close_settings_button = NodeRef::<leptos::html::Button>::new();
+    let opened_for_update = RwSignal::new(false);
+    let close_settings = move || {
+        settings_open.set(false);
+        let trigger = if opened_for_update.get_untracked() {
+            update_button
+                .get_untracked()
+                .or_else(|| settings_button.get_untracked())
+        } else {
+            settings_button.get_untracked()
+        };
+        request_animation_frame(move || {
+            if let Some(trigger) = trigger {
+                let _ = trigger.focus();
+            }
+        });
+    };
+    Effect::new(move |_| {
+        if settings_open.get()
+            && let Some(button) = close_settings_button.get()
+        {
+            request_animation_frame(move || {
+                let _ = button.focus();
+            });
+        }
+    });
 
     // User preferences
     let steam_override = RwSignal::new(String::new());
@@ -600,13 +628,32 @@ fn App() -> impl IntoView {
                         }.into_any()
                     }}
 
+                    {move || runtime.update_status.with(|status| {
+                        status.as_ref().is_some_and(|status| matches!(status.state, desktop::UpdateState::Ready(_)))
+                    }).then(|| view! {
+                        <button
+                            type="button"
+                            class="icon-btn"
+                            title="Update ready"
+                            aria-label="Update ready. Open Settings"
+                            node_ref=update_button
+                            on:click=move |_| {
+                                opened_for_update.set(true);
+                                settings_open.set(true);
+                            }
+                        ><Icon kind=IconKind::Download /></button>
+                    })}
                     <button
                         type="button"
                         class="icon-btn"
                         title="Settings"
                         aria-label="Open Settings"
                         aria-expanded=move || settings_open.get().to_string()
-                        on:click=move |_| settings_open.update(|v| *v = !*v)
+                        node_ref=settings_button
+                        on:click=move |_| {
+                            opened_for_update.set(false);
+                            settings_open.set(true);
+                        }
                     ><Icon kind=IconKind::Settings /></button>
                     {is_desktop.then(|| view! {
                         <div class="window-controls" role="group" aria-label="Window controls">
@@ -741,13 +788,18 @@ fn App() -> impl IntoView {
 
             // Settings Modal
             {move || settings_open.get().then(|| view! {
-                <div class="modal-backdrop" on:click=move |_| settings_open.set(false)>
+                <div class="modal-backdrop" on:click=move |_| close_settings()>
                     <div
                         class="settings-modal"
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="settings-title"
                         on:click=move |ev| ev.stop_propagation()
+                        on:keydown=move |ev| {
+                            if ev.key() == "Escape" {
+                                close_settings();
+                            }
+                        }
                     >
                         <header class="modal-header">
                             <h2 id="settings-title" class="section-heading">"Settings"</h2>
@@ -755,10 +807,29 @@ fn App() -> impl IntoView {
                                 type="button"
                                 class="icon-btn"
                                 aria-label="Close Settings"
-                                on:click=move |_| settings_open.set(false)
+                                node_ref=close_settings_button
+                                on:click=move |_| close_settings()
                             ><Icon kind=IconKind::Close /></button>
                         </header>
                         <div class="modal-body">
+                            {is_desktop.then(|| view! {
+                                <div class="setting-updates">
+                                    <h3 class="section-heading">"App updates"</h3>
+                                    <p class="setting-field">
+                                        {move || runtime.update_status.with(|status| status.as_ref().map(|status| format!("Current version {}", status.version)))}
+                                    </p>
+                                    <p class="setting-field" role="status">
+                                        {move || runtime.update_status.with(|status| status.as_ref().map(|status| status.state.message()))}
+                                    </p>
+                                    {move || runtime.update_status.with(|status| {
+                                        status.as_ref().is_some_and(|status| status.state.can_retry())
+                                    }).then(|| view! {
+                                        <button type="button" class="btn-primary" on:click=move |_| runtime.retry_update()>
+                                            "Check for updates"
+                                        </button>
+                                    })}
+                                </div>
+                            })}
                             <div class="setting-field">
                                 <label for="pref-player-name">"Your Player Name (for South orientation & Win/Loss)"</label>
                                 <input
@@ -808,7 +879,7 @@ fn App() -> impl IntoView {
                                                 steam_override.get_untracked(),
                                                 auto_watch.get_untracked(),
                                             );
-                                            settings_open.set(false);
+                                            close_settings();
                                         }
                                     >"Save & Rescan"</button>
                                 </div>

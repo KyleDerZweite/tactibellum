@@ -47,6 +47,46 @@ struct ReplayChanged {
     watch_id: u64,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct UpdateStatus {
+    pub version: String,
+    #[serde(flatten)]
+    pub state: UpdateState,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "state", content = "detail", rename_all = "camelCase")]
+pub(crate) enum UpdateState {
+    Unavailable,
+    Idle,
+    Checking,
+    Downloading,
+    UpToDate,
+    Ready(String),
+    Failed(String),
+    Reopen(String),
+}
+
+impl UpdateState {
+    pub fn message(&self) -> String {
+        match self {
+            Self::Unavailable => "Automatic updates are unavailable in this build.".to_owned(),
+            Self::Idle => "Ready to check for updates.".to_owned(),
+            Self::Checking => "Checking for updates…".to_owned(),
+            Self::Downloading => "Downloading and verifying the update…".to_owned(),
+            Self::UpToDate => "Tactibellum is up to date.".to_owned(),
+            Self::Ready(version) => {
+                format!("Version {version} is ready. Reopen Tactibellum to use it.")
+            }
+            Self::Failed(message) | Self::Reopen(message) => message.clone(),
+        }
+    }
+
+    pub fn can_retry(&self) -> bool {
+        matches!(self, Self::Idle | Self::UpToDate | Self::Failed(_))
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DiscoverArgs {
@@ -88,6 +128,7 @@ pub(crate) struct DesktopRuntime {
     pub listeners_ready: RwSignal<bool>,
     pub listeners_pending: RwSignal<bool>,
     pub generation: RwSignal<u64>,
+    pub update_status: RwSignal<Option<UpdateStatus>>,
 }
 
 impl DesktopRuntime {
@@ -104,13 +145,39 @@ impl DesktopRuntime {
             listeners_ready: RwSignal::new(false),
             listeners_pending: RwSignal::new(true),
             generation: RwSignal::new(0),
+            update_status: RwSignal::new(None),
         }
     }
 
     pub fn boot(self) {
         spawn_local(async move {
+            let _ = bridge::listen("desktop://update-status", move |status: UpdateStatus| {
+                self.update_status.set(Some(status));
+            })
+            .await;
+            if let Ok(status) = invoke::<UpdateStatus, _>("update_status", &NoArgs {}).await
+                && self.update_status.with_untracked(Option::is_none)
+            {
+                self.update_status.set(Some(status));
+            }
+        });
+        spawn_local(async move {
             self.listen().await;
             self.discover(String::new(), true).await;
+        });
+    }
+
+    pub fn retry_update(self) {
+        spawn_local(async move {
+            if invoke::<(), _>("retry_update", &NoArgs {}).await.is_err() {
+                self.update_status.update(|status| {
+                    if let Some(status) = status {
+                        status.state = UpdateState::Failed(
+                            "Could not start the update check. Try again.".to_owned(),
+                        );
+                    }
+                });
+            }
         });
     }
 

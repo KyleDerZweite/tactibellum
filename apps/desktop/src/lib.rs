@@ -3,6 +3,7 @@
 //! the local game data through `tb-ingest`.
 
 pub mod commands;
+mod updates;
 
 use commands::{ReplayCacheState, WatcherState};
 
@@ -11,12 +12,19 @@ pub fn run() {
     tauri::Builder::default()
         .manage(WatcherState::default())
         .manage(ReplayCacheState::default())
+        .manage(updates::UpdateState::default())
+        .setup(|app| {
+            updates::setup(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::discover_installs,
             commands::list_replays,
             commands::load_replay,
             commands::start_watching,
             commands::stop_watching,
+            updates::update_status,
+            updates::retry_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
