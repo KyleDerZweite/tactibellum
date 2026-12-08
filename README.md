@@ -11,6 +11,11 @@ Tactibellum is a Mechabellum replay analyzer written in Rust. It reads `.grbr` r
 
 The web client currently reads one replay and shows each round's fight result, reactor HP, damage dealt, units and supply spent. It also reports consistency problems and IDs missing from the bundled catalog. Replay files never leave the browser. The analysis crate computes round metrics, rule findings, counter recommendations, damage breakpoints and shareable analysis boards; the interface for them follows in Phase 2.
 
+## Download
+
+- **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), make it executable (`chmod +x Tactibellum_*_amd64.AppImage`), and run it from a writable folder. Updates are verified and applied automatically in the background for the next launch. See [Linux AppImage releases](docs/appimage-release.md) for details.
+- **Windows:** Support coming soon.
+
 ## Run locally
 
 Install Rust with rustup and install [Trunk](https://trunkrs.dev/). Rustup selects the Rust version and WebAssembly target pinned in [rust-toolchain.toml](rust-toolchain.toml).
