@@ -33,6 +33,8 @@ cd apps/desktop
 cargo tauri dev
 ```
 
+See [Linux AppImage releases](docs/appimage-release.md) for installing, updating and building signed test releases.
+
 ## Development
 
 Build the web app before running workspace checks. The desktop crate embeds the web build.

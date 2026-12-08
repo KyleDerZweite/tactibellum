@@ -2711,6 +2711,8 @@ h1.section-heading {
 .settings-modal {
   width: 100%;
   max-width: 460px;
+  max-height: 100%;
+  min-height: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   display: flex;
@@ -2730,6 +2732,19 @@ h1.section-heading {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
+  overflow: auto;
+}
+
+.setting-updates {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.setting-updates p {
+  margin: 0;
 }
 
 .setting-field {
