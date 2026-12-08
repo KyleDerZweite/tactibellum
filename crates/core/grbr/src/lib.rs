@@ -194,6 +194,8 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
                     name: p.name.clone(),
                     team: p.team.clone(),
                     mmr: None,
+                    mmr_delta: None,
+                    is_ranked: None,
                 })
                 .collect(),
             result: outcomes.result,

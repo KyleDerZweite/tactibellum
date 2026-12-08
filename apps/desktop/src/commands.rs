@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
-use tb_ingest::cache::ReplayCache;
+use tb_ingest::cache::{LiveSessionCache, ReplayCache};
 use tb_ingest::live_log::LiveLogParser;
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
 
@@ -205,7 +205,13 @@ fn forward(
     previous_log: &Path,
     emit: &mut impl FnMut(FrontendEvent),
 ) {
+    let cache = LiveSessionCache::open(LiveSessionCache::default_path());
     let mut parser = LiveLogParser::default();
+    if let Some(cached) = cache.load()
+        && cached.battle_id.is_some()
+    {
+        emit(FrontendEvent::live(watch_id, &cached, MatchRatings::new()));
+    }
     if let Ok(file) = File::open(previous_log) {
         let mut previous = LiveLogParser::default();
         let mut ratings = MatchRatings::new();
@@ -223,6 +229,7 @@ fn forward(
             }
             IngestEvent::PlayerLogRestarted => {
                 parser = LiveLogParser::default();
+                let _ = cache.save(parser.session());
                 emit(FrontendEvent::live(
                     watch_id,
                     parser.session(),
@@ -236,6 +243,9 @@ fn forward(
                     parser.push_line(&line, &mut ratings);
                 }
                 if previous != *parser.session() || !ratings.is_empty() {
+                    if previous != *parser.session() {
+                        let _ = cache.save(parser.session());
+                    }
                     emit(FrontendEvent::live(watch_id, parser.session(), ratings));
                 }
             }
@@ -376,8 +386,10 @@ mod tests {
             serde_json::json!({
                 "watchId": 3,
                 "session": {
+                    "battle_id": null,
                     "phase": "idle", "round": null, "opponent": null, "mode": null,
-                    "players": [], "last_round_own_units": [], "last_round_enemy_units": []
+                    "players": [], "last_round_own_units": [], "last_round_enemy_units": [],
+                    "enemy_round_buys": {}
                 },
                 "ratings": {}
             })

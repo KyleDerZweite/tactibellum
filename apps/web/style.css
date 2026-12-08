@@ -573,6 +573,42 @@ h1.section-heading {
   gap: 0.5rem;
 }
 
+.kpi-header--split {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kpi-mmr-value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.kpi-delta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.kpi-delta.is-up {
+  color: var(--status-ok);
+}
+
+.kpi-delta.is-down {
+  color: var(--status-danger);
+}
+
+.kpi-queue-split {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .wl-bar {
   height: 6px;
   background: var(--border-subtle);
@@ -2553,6 +2589,45 @@ h1.section-heading {
 .live-observed h4 {
   margin: 0 0 0.35rem;
   font-size: 0.85rem;
+}
+
+.live-specialist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.live-specialist-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 14rem;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.35rem;
+  font: inherit;
+}
+
+.live-round-buys {
+  margin-top: 0.65rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.live-round-buys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.live-round-buy-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .live-estimate,

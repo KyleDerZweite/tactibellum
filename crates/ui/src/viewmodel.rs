@@ -26,6 +26,7 @@ pub struct MatchSummaryVM {
     pub player_name: String,
     pub opponent_name: String,
     pub player_mmr: Option<i32>,
+    pub player_mmr_delta: Option<i32>,
     pub opponent_mmr: Option<i32>,
     pub outcome: MatchOutcome,
     pub played_label: String,
@@ -41,6 +42,7 @@ pub struct MatchSummaryVM {
     pub all_opponent_unit_ids: Vec<(String, String)>,
     pub player_specialist: Option<String>,
     pub mode_label: String,
+    pub is_ranked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +89,15 @@ pub struct DashboardKpisVM {
     pub wins: usize,
     pub losses: usize,
     pub win_rate_pct: Option<u32>,
+    pub ranked_wins: usize,
+    pub ranked_losses: usize,
+    pub ranked_win_rate_pct: Option<u32>,
+    pub casual_wins: usize,
+    pub casual_losses: usize,
+    pub casual_win_rate_pct: Option<u32>,
+    pub current_ranked_mmr: Option<i32>,
+    pub ranked_mmr_delta: Option<i32>,
+    pub ranked_mmr_progression: Vec<i32>,
     pub most_played_units: Vec<UnitStatVM>,
     pub chaff_stats: Vec<UnitStatVM>,
     pub chaff_pick_rate_pct: u32,
@@ -584,6 +595,7 @@ impl MatchSummaryVM {
             player_name,
             opponent_name,
             player_mmr: None,
+            player_mmr_delta: None,
             opponent_mmr: None,
             outcome: MatchOutcome::Unknown,
             played_label,
@@ -598,6 +610,7 @@ impl MatchSummaryVM {
             all_opponent_unit_ids: Vec::new(),
             player_specialist: None,
             mode_label: "1v1".to_owned(),
+            is_ranked: false,
         }
     }
 
@@ -683,11 +696,16 @@ impl MatchSummaryVM {
         };
         let player_specialist = own.and_then(|p| specialist_of(&p.id));
 
+        let player_mmr = own.and_then(|p| p.mmr);
+        let player_mmr_delta = own.and_then(|p| p.mmr_delta);
+        let is_ranked = own.and_then(|p| p.is_ranked).unwrap_or(false);
+
         Self {
             key,
             player_name,
             opponent_name,
-            player_mmr: own.and_then(|p| p.mmr),
+            player_mmr,
+            player_mmr_delta,
             opponent_mmr: opp.and_then(|p| p.mmr),
             outcome,
             played_label,
@@ -702,6 +720,7 @@ impl MatchSummaryVM {
             all_opponent_unit_ids,
             player_specialist,
             mode_label,
+            is_ranked,
         }
     }
 }
@@ -1047,14 +1066,32 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
     let total_replays = matches.len();
     let mut wins = 0usize;
     let mut losses = 0usize;
+    let mut ranked_wins = 0usize;
+    let mut ranked_losses = 0usize;
+    let mut casual_wins = 0usize;
+    let mut casual_losses = 0usize;
     let mut rounds_sum = 0usize;
     let mut rounds_n = 0usize;
     let mut chaff_matches = 0;
 
     for m in matches {
         match m.outcome {
-            MatchOutcome::Win => wins += 1,
-            MatchOutcome::Loss => losses += 1,
+            MatchOutcome::Win => {
+                wins += 1;
+                if m.is_ranked {
+                    ranked_wins += 1;
+                } else {
+                    casual_wins += 1;
+                }
+            }
+            MatchOutcome::Loss => {
+                losses += 1;
+                if m.is_ranked {
+                    ranked_losses += 1;
+                } else {
+                    casual_losses += 1;
+                }
+            }
             _ => {}
         }
         if let Some(r) = m.rounds_count {
@@ -1066,7 +1103,48 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
 
     let decided = wins + losses;
     let win_rate_pct = (decided > 0).then(|| ((wins * 100) / decided) as u32);
+    let ranked_decided = ranked_wins + ranked_losses;
+    let ranked_win_rate_pct =
+        (ranked_decided > 0).then(|| ((ranked_wins * 100) / ranked_decided) as u32);
+    let casual_decided = casual_wins + casual_losses;
+    let casual_win_rate_pct =
+        (casual_decided > 0).then(|| ((casual_wins * 100) / casual_decided) as u32);
     let avg_rounds = (rounds_n > 0).then(|| rounds_sum as f64 / rounds_n as f64);
+
+    // Chronological ranked MMR progression (oldest -> newest, up to 12 points).
+    let mut ranked_mmr_points: Vec<(Option<u64>, usize, i32, Option<i32>)> = matches
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.is_ranked)
+        .filter_map(|(idx, m)| {
+            m.player_mmr
+                .map(|mmr| (m.played_unix, idx, mmr, m.player_mmr_delta))
+        })
+        .collect();
+    ranked_mmr_points.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    let ranked_mmr_progression: Vec<i32> = ranked_mmr_points
+        .iter()
+        .rev()
+        .take(12)
+        .rev()
+        .map(|(_, _, mmr, _)| *mmr)
+        .collect();
+    let current_ranked_mmr = ranked_mmr_progression.last().copied();
+    let seven_days = 7 * 86_400u64;
+    let latest_ts = ranked_mmr_points.last().and_then(|(ts, _, _, _)| *ts);
+    let window_7d: Vec<(i32, Option<i32>)> = ranked_mmr_points
+        .iter()
+        .filter(|(ts, _, _, _)| match (latest_ts, ts) {
+            (Some(max_ts), Some(t)) => max_ts.saturating_sub(*t) <= seven_days,
+            _ => true,
+        })
+        .map(|(_, _, mmr, delta)| (*mmr, *delta))
+        .collect();
+    let ranked_mmr_delta = match window_7d.as_slice() {
+        [first, .., last] => Some(last.0 - first.0),
+        [only] => only.1,
+        [] => None,
+    };
 
     let (chaff_stats, mut most_played_units): (Vec<_>, Vec<_>) = compute_unit_stats(matches)
         .into_iter()
@@ -1089,6 +1167,15 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         wins,
         losses,
         win_rate_pct,
+        ranked_wins,
+        ranked_losses,
+        ranked_win_rate_pct,
+        casual_wins,
+        casual_losses,
+        casual_win_rate_pct,
+        current_ranked_mmr,
+        ranked_mmr_delta,
+        ranked_mmr_progression,
         most_played_units,
         chaff_stats,
         chaff_pick_rate_pct: pick_rate_pct(chaff_matches, rounds_n),

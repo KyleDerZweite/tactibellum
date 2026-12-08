@@ -243,6 +243,10 @@ pub struct PlayerMeta {
     pub team: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mmr: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mmr_delta: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_ranked: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -20,8 +20,8 @@ type Army = BTreeMap<(UnitId, u8), u32>;
 
 #[derive(Debug, Clone, Copy)]
 pub struct CounterCalculator {
-    enemy: RwSignal<Army>,
-    own: RwSignal<Army>,
+    pub(crate) enemy: RwSignal<Army>,
+    pub(crate) own: RwSignal<Army>,
     evaluation: Memo<LiveEvaluation>,
     replays: Memo<ReplayMatchupIndex>,
 }
@@ -35,6 +35,19 @@ impl CounterCalculator {
     ) -> Self {
         let enemy = RwSignal::new(Army::new());
         let own = RwSignal::new(Army::new());
+        // Clear stale armies when a live match ends or transitions to a new battle.
+        Effect::new(move |previous: Option<(bool, Option<String>)>| {
+            let active = match_active.get();
+            let battle = session.with(|s| s.battle_id.clone());
+            if let Some((was_active, prev_battle)) = previous
+                && ((was_active && !active)
+                    || (active && prev_battle.is_some() && prev_battle != battle))
+            {
+                enemy.set(Army::new());
+                own.set(Army::new());
+            }
+            (active, battle)
+        });
         // HP and round updates do not change the simulation inputs.
         let loadouts = Memo::new(move |_| {
             let (enemy_loadout, own_loadout) = session.with(|session| {
@@ -91,7 +104,7 @@ impl CounterCalculator {
     }
 }
 
-fn last_round_army(summaries: &[LiveUnitSummary]) -> Army {
+pub(crate) fn last_round_army(summaries: &[LiveUnitSummary]) -> Army {
     let mut army = Army::new();
     for squad in summaries.iter().filter(|squad| squad.count > 0) {
         let count = army

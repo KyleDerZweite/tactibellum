@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use tb_domain::MatchMode;
-use tb_domain::live::{LivePhase, LivePlayerInfo, LiveSession, LiveUnitSummary, MatchRatings};
+use tb_domain::live::{
+    LivePhase, LivePlayerInfo, LiveSession, LiveUnitSummary, MatchRatings, PlayerRating,
+};
 
 #[derive(Debug, Default)]
 pub struct LiveLogParser {
@@ -14,7 +16,16 @@ pub struct LiveLogParser {
     player_indices: Vec<u32>,
     completed_round: Option<u32>,
     awaiting_operation: bool,
+    awaiting_player_status: bool,
+    awaiting_settlement: bool,
     enemy_purchases: Vec<CardPurchase>,
+    enemy_round_ops: Vec<EnemyRoundOp>,
+}
+
+#[derive(Debug)]
+enum EnemyRoundOp {
+    Buy,
+    Upgrade(usize),
 }
 
 #[derive(Deserialize)]
@@ -184,6 +195,8 @@ struct OperationData {
     buy_card: Option<CardPurchase>,
     #[serde(rename = "UpgradeCard")]
     upgrade_card: Option<CardUpgrade>,
+    #[serde(rename = "RollBack")]
+    roll_back: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -193,12 +206,39 @@ struct CardPurchase {
     card_index: Option<u32>,
     #[serde(skip)]
     upgrades: u32,
+    #[serde(skip)]
+    round: u32,
 }
 
 #[derive(Deserialize)]
 struct CardUpgrade {
     #[serde(rename = "cardIndex", default)]
     card_index: u32,
+}
+
+#[derive(Deserialize)]
+struct PlayerStatusMessage {
+    #[serde(rename = "playerOps", default)]
+    player_ops: Vec<PlayerOpsBatch>,
+}
+
+#[derive(Deserialize)]
+struct PlayerOpsBatch {
+    #[serde(rename = "playerIndex", default)]
+    player_index: u32,
+    #[serde(default)]
+    data: Vec<OperationData>,
+}
+
+#[derive(Deserialize)]
+struct SceneSettlementMessage {
+    data: Option<SceneSettlementData>,
+}
+
+#[derive(Deserialize)]
+struct SceneSettlementData {
+    #[serde(rename = "addElo")]
+    add_elo: Option<i32>,
 }
 
 fn summarize_units(units: impl IntoIterator<Item = (u32, u32)>) -> Vec<LiveUnitSummary> {
@@ -232,14 +272,38 @@ impl LiveLogParser {
     pub fn push_line(&mut self, line: &str, ratings: &mut MatchRatings) {
         let line = line.trim();
         let awaiting_operation = std::mem::take(&mut self.awaiting_operation);
+        let awaiting_player_status = std::mem::take(&mut self.awaiting_player_status);
+        let awaiting_settlement = std::mem::take(&mut self.awaiting_settlement);
         if line.ends_with(" - [PushOperate]") && line.contains(" recv message ") {
             self.awaiting_operation = true;
+        } else if line.ends_with(" - [PushPlayerStatus]") && line.contains(" recv message ") {
+            self.awaiting_player_status = true;
+        } else if line.ends_with(" - [PushSceneSettlement]") && line.contains(" recv message ") {
+            self.awaiting_settlement = true;
         } else if awaiting_operation
             && line.starts_with('[')
             && let Some(operations) = decode::<Vec<Operation>>(line)
         {
             for operation in operations {
                 self.record_operation(operation);
+            }
+        } else if awaiting_player_status
+            && line.starts_with('[')
+            && let Some(statuses) = decode::<Vec<PlayerStatusMessage>>(line)
+        {
+            for status in statuses {
+                for batch in status.player_ops {
+                    self.record_player_status_batch(batch);
+                }
+            }
+        } else if awaiting_settlement
+            && line.starts_with('[')
+            && let Some(settlements) = decode::<Vec<SceneSettlementMessage>>(line)
+        {
+            for settlement in settlements {
+                if let Some(add_elo) = settlement.data.and_then(|d| d.add_elo) {
+                    self.record_settlement_elo(add_elo, ratings);
+                }
             }
         } else if line.contains("Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - ")
             && let Some((_, json)) = line.split_once("GameRiver.FightResultInfo - ")
@@ -282,7 +346,7 @@ impl LiveLogParser {
         {
             if self.session.phase != LivePhase::Finished {
                 if self.session.round != Some(round) {
-                    self.enemy_purchases.clear();
+                    self.enemy_round_ops.clear();
                 }
                 self.session.phase = LivePhase::Deploying;
                 self.session.round = Some(round);
@@ -333,6 +397,7 @@ impl LiveLogParser {
                 LivePlayerInfo {
                     mmr: player.mmr(mode),
                     fun_mmr: player.fun_mmr(mode),
+                    is_ranked: !player.is_fun,
                     is_local: self.account.as_ref() == Some(&player.userid),
                     id: player.userid,
                     name: player.name,
@@ -359,17 +424,21 @@ impl LiveLogParser {
                 && player.id.bytes().all(|byte| byte.is_ascii_digit())
                 && let Some(mmr) = player.mmr
             {
-                ratings
-                    .entry(battle.clone())
-                    .or_default()
-                    .insert(player.id.clone(), mmr);
+                ratings.entry(battle.clone()).or_default().insert(
+                    player.id.clone(),
+                    PlayerRating {
+                        mmr,
+                        is_ranked: player.is_ranked,
+                        mmr_delta: None,
+                    },
+                );
             }
         }
         if self.battle.as_ref() == Some(&battle) {
             return;
         }
         self.reset_match();
-        self.battle = Some(battle);
+        self.battle = Some(battle.clone());
         self.player_indices = player_indices;
         let opponent = match players.as_slice() {
             [first, second] if first.is_local => Some(second),
@@ -377,6 +446,7 @@ impl LiveLogParser {
             _ => None,
         };
         self.session = LiveSession {
+            battle_id: Some(battle),
             phase: LivePhase::Starting,
             opponent: opponent
                 .map(|player| player.name.clone())
@@ -385,6 +455,33 @@ impl LiveLogParser {
             players,
             ..LiveSession::default()
         };
+    }
+
+    fn record_settlement_elo(&mut self, add_elo: i32, ratings: &mut MatchRatings) {
+        let Some(battle) = self.battle.as_ref() else {
+            return;
+        };
+        let Some(local) = self
+            .session
+            .players
+            .iter_mut()
+            .find(|player| player.is_local && player.is_ranked)
+        else {
+            return;
+        };
+        let Some(pre_mmr) = local.mmr else {
+            return;
+        };
+        let post_mmr = pre_mmr.saturating_add(add_elo);
+        local.mmr = Some(post_mmr);
+        ratings.entry(battle.clone()).or_default().insert(
+            local.id.clone(),
+            PlayerRating {
+                mmr: post_mmr,
+                is_ranked: true,
+                mmr_delta: Some(add_elo),
+            },
+        );
     }
 
     fn update_stage(&mut self, snapshot: StageSnapshot) {
@@ -405,32 +502,114 @@ impl LiveLogParser {
         }
     }
 
-    fn record_operation(&mut self, operation: Operation) {
+    fn enemy_index(&self) -> Option<u32> {
         let [first, second] = self.session.players.as_slice() else {
-            return;
+            return None;
         };
         let [first_index, second_index] = self.player_indices.as_slice() else {
-            return;
+            return None;
         };
-        let enemy_index = match (first.is_local, second.is_local) {
-            (true, false) => *second_index,
-            (false, true) => *first_index,
-            _ => return,
+        match (first.is_local, second.is_local) {
+            (true, false) => Some(*second_index),
+            (false, true) => Some(*first_index),
+            _ => None,
+        }
+    }
+
+    fn apply_enemy_op(&mut self, data: OperationData, round: u32) {
+        if let Some(mut purchase) = data.buy_card {
+            purchase.round = round;
+            self.enemy_purchases.push(purchase);
+            self.enemy_round_ops.push(EnemyRoundOp::Buy);
+            self.sync_enemy_units();
+        } else if let Some(upgrade) = data.upgrade_card
+            && let Some(pos) = self
+                .enemy_purchases
+                .iter()
+                .position(|purchase| purchase.card_index == Some(upgrade.card_index))
+        {
+            self.enemy_purchases[pos].upgrades += 1;
+            self.enemy_round_ops.push(EnemyRoundOp::Upgrade(pos));
+            self.sync_enemy_units();
+        } else if data.roll_back.is_some()
+            && let Some(last_op) = self.enemy_round_ops.pop()
+        {
+            match last_op {
+                EnemyRoundOp::Buy => {
+                    self.enemy_purchases.pop();
+                }
+                EnemyRoundOp::Upgrade(pos) => {
+                    if let Some(purchase) = self.enemy_purchases.get_mut(pos) {
+                        purchase.upgrades = purchase.upgrades.saturating_sub(1);
+                    }
+                }
+            }
+            self.sync_enemy_units();
+        }
+    }
+
+    fn record_operation(&mut self, operation: Operation) {
+        let Some(enemy_index) = self.enemy_index() else {
+            return;
         };
         if self.session.phase != LivePhase::Deploying || operation.player_index != enemy_index {
             return;
         }
-        // Unlocks change availability. An upgrade only identifies a squad if its card index is known.
-        if let Some(purchase) = operation.data.buy_card {
-            self.enemy_purchases.push(purchase);
-        } else if let Some(upgrade) = operation.data.upgrade_card
-            && let Some(purchase) = self
-                .enemy_purchases
-                .iter_mut()
-                .find(|purchase| purchase.card_index == Some(upgrade.card_index))
+        let round = self.session.round.unwrap_or(1);
+        self.apply_enemy_op(operation.data, round);
+    }
+
+    fn record_player_status_batch(&mut self, batch: PlayerOpsBatch) {
+        let Some(enemy_index) = self.enemy_index() else {
+            return;
+        };
+        if batch.player_index != enemy_index
+            || !matches!(
+                self.session.phase,
+                LivePhase::Deploying | LivePhase::Fighting
+            )
         {
-            purchase.upgrades += 1;
+            return;
         }
+        let Some(round) = self.session.round else {
+            return;
+        };
+        // Reconcile the current round with the authoritative batch from PushPlayerStatus.
+        while let Some(op) = self.enemy_round_ops.pop() {
+            match op {
+                EnemyRoundOp::Buy => {
+                    self.enemy_purchases.pop();
+                }
+                EnemyRoundOp::Upgrade(pos) => {
+                    if let Some(purchase) = self.enemy_purchases.get_mut(pos) {
+                        purchase.upgrades = purchase.upgrades.saturating_sub(1);
+                    }
+                }
+            }
+        }
+        for data in batch.data {
+            self.apply_enemy_op(data, round);
+        }
+        self.sync_enemy_units();
+    }
+
+    fn sync_enemy_units(&mut self) {
+        self.session.last_round_enemy_units = summarize_units(
+            self.enemy_purchases
+                .iter()
+                .map(|card| (card.card_id, 1 + card.upgrades)),
+        );
+        let mut by_round: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
+        for card in &self.enemy_purchases {
+            by_round
+                .entry(card.round)
+                .or_default()
+                .push((card.card_id, 1 + card.upgrades));
+        }
+        self.session.enemy_round_buys = by_round
+            .into_iter()
+            .map(|(round, units)| (round, summarize_units(units)))
+            .collect();
     }
 
     fn record_fight(&mut self, result: FightResult) {
@@ -469,11 +648,7 @@ impl LiveLogParser {
             .and_then(|report| report.control.as_ref())
             .map(|control| summarize_units(control.units.iter().map(|unit| (unit.id, unit.level))))
             .unwrap_or_default();
-        self.session.last_round_enemy_units = summarize_units(
-            self.enemy_purchases
-                .drain(..)
-                .map(|card| (card.card_id, 1 + card.upgrades)),
-        );
+        self.sync_enemy_units();
     }
 }
 
@@ -528,7 +703,15 @@ mod tests {
         parser.push_line("[C] match enter deploy state . round : [1]", &mut ratings);
         parser.push_line("[C] recv message [-1] - [PushOperate]", &mut ratings);
         parser.push_line(buy, &mut ratings);
-        assert!(parser.session().last_round_enemy_units.is_empty());
+        // Live monitoring updates enemy purchases immediately during deployment.
+        assert_eq!(
+            parser.session().last_round_enemy_units,
+            [LiveUnitSummary {
+                unit_id: 9,
+                level: 1,
+                count: 1
+            }]
+        );
         parser.push_line("[C] match enter fight state", &mut ratings);
         parser.push_line(fight, &mut ratings);
         parser.push_line(fight, &mut ratings);
@@ -557,11 +740,27 @@ mod tests {
                 count: 1
             },]
         );
+        // Round 2: Round 1 buys persist, new buys accumulate, and RollBack undoes only the current round.
+        let buy_r2 = r#"[{"data":{"BuyCard":{"cardId":7},"time":1796679300}}]"#;
+        let rollback = r#"[{"data":{"RollBack":{},"time":1796679305}}]"#;
         parser.push_line("[C] match enter deploy state . round : [2]", &mut ratings);
+        parser.push_line("[C] recv message [-2] - [PushOperate]", &mut ratings);
+        parser.push_line(buy_r2, &mut ratings);
+        assert_eq!(parser.session().enemy_round_buys.len(), 2);
+        parser.push_line("[C] recv message [-3] - [PushOperate]", &mut ratings);
+        parser.push_line(rollback, &mut ratings);
+        assert_eq!(parser.session().enemy_round_buys.len(), 1);
         parser.push_line("[C] match enter fight state", &mut ratings);
         parser.push_line(fight, &mut ratings);
         assert_eq!(parser.session().players[1].reactor_hp, Some(4200));
-        assert!(parser.session().last_round_enemy_units.is_empty());
+        assert_eq!(
+            parser.session().last_round_enemy_units,
+            [LiveUnitSummary {
+                unit_id: 9,
+                level: 1,
+                count: 1
+            }]
+        );
     }
 
     #[test]
@@ -569,13 +768,55 @@ mod tests {
         let mut parser = LiveLogParser::default();
         let mut ratings = MatchRatings::new();
         parser.push_line(r#"[{"info":{"BattleID":"mixed","Type":3},"playeres":[{"baseInfo":{"userid":"281474976700000001","eloScore":1050,"funScore":935}},{"baseInfo":{"userid":"281474976700000002","eloScore":770,"funScore":1041,"isFun":true}}]}]"#, &mut ratings);
-        assert_eq!(ratings["mixed"]["281474976700000001"], 1050);
-        assert_eq!(ratings["mixed"]["281474976700000002"], 1041);
+        assert_eq!(
+            ratings["mixed"]["281474976700000001"],
+            PlayerRating {
+                mmr: 1050,
+                is_ranked: true,
+                mmr_delta: None,
+            }
+        );
+        assert_eq!(
+            ratings["mixed"]["281474976700000002"],
+            PlayerRating {
+                mmr: 1041,
+                is_ranked: false,
+                mmr_delta: None,
+            }
+        );
         parser.push_line(r#"[{"info":{"BattleID":"teams"},"playeres":[{"baseInfo":{"userid":"281474976700000001","team":1,"eloScore":800,"eloScore2v2":1200}},{"baseInfo":{"userid":"281474976700000002","team":1,"eloScore":770,"funScore":950,"funScore2v2":1041,"isFun":true}},{"baseInfo":{"userid":"281474976700000003","team":2,"eloScore":810,"eloScore2v2":0}},{"baseInfo":{"userid":"281474976700000004","team":2,"eloScore":820}}]}]"#, &mut ratings);
-        assert_eq!(ratings["teams"]["281474976700000001"], 1200);
-        assert_eq!(ratings["teams"]["281474976700000002"], 1041);
-        assert_eq!(ratings["teams"]["281474976700000003"], 810);
-        assert_eq!(ratings["teams"]["281474976700000004"], 820);
+        assert_eq!(
+            ratings["teams"]["281474976700000001"],
+            PlayerRating {
+                mmr: 1200,
+                is_ranked: true,
+                mmr_delta: None,
+            }
+        );
+        assert_eq!(
+            ratings["teams"]["281474976700000002"],
+            PlayerRating {
+                mmr: 1041,
+                is_ranked: false,
+                mmr_delta: None,
+            }
+        );
+        assert_eq!(
+            ratings["teams"]["281474976700000003"],
+            PlayerRating {
+                mmr: 810,
+                is_ranked: true,
+                mmr_delta: None,
+            }
+        );
+        assert_eq!(
+            ratings["teams"]["281474976700000004"],
+            PlayerRating {
+                mmr: 820,
+                is_ranked: true,
+                mmr_delta: None,
+            }
+        );
     }
 
     #[test]
@@ -587,7 +828,14 @@ mod tests {
         parser.push_line(start, &mut ratings);
         assert_eq!(parser.session().phase, LivePhase::Starting);
         assert_eq!(parser.session().opponent.as_deref(), Some("Player B [x]"));
-        assert_eq!(ratings["20260101--00000001"]["281474976700000002"], 1530);
+        assert_eq!(
+            ratings["20260101--00000001"]["281474976700000002"],
+            PlayerRating {
+                mmr: 1530,
+                is_ranked: true,
+                mmr_delta: None,
+            }
+        );
         parser.push_line("[Discord] UpdateRichPresence: Battle1V1 0/0", &mut ratings);
         assert_eq!(parser.session().mode, Some(MatchMode::OneVsOne));
         parser.push_line("[C] match enter deploy state . round : [2]", &mut ratings);

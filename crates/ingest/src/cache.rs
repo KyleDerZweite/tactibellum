@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use tb_domain::live::LiveSession;
 use tb_domain::{MatchSnapshot, PatchData, SCHEMA_VERSION};
 
 use crate::{IngestError, load_replay};
@@ -123,6 +124,46 @@ impl ReplayCache {
                 entries: &self.entries,
             },
         )?;
+        writer.flush()?;
+        drop(writer);
+        tempfile.persist(path)?;
+        Ok(())
+    }
+}
+
+/// Best-effort persistence for the active live match session and round buys.
+#[derive(Debug)]
+pub struct LiveSessionCache {
+    file: Option<PathBuf>,
+}
+
+impl LiveSessionCache {
+    pub fn default_path() -> Option<PathBuf> {
+        ReplayCache::default_path().map(|path| path.with_file_name("live-session.json"))
+    }
+
+    pub fn open(file: Option<PathBuf>) -> Self {
+        Self { file }
+    }
+
+    pub fn load(&self) -> Option<LiveSession> {
+        let path = self.file.as_ref()?;
+        let file = File::open(path).ok()?;
+        serde_json::from_reader(BufReader::new(file)).ok()
+    }
+
+    pub fn save(&self, session: &LiveSession) -> std::io::Result<()> {
+        let Some(path) = &self.file else {
+            return Ok(());
+        };
+        let dir = path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(dir)?;
+        let mut tempfile = tempfile::NamedTempFile::new_in(dir)?;
+        let mut writer = BufWriter::new(tempfile.as_file_mut());
+        serde_json::to_writer(&mut writer, session)?;
         writer.flush()?;
         drop(writer);
         tempfile.persist(path)?;

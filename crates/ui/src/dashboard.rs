@@ -15,6 +15,13 @@ enum OutcomeFilter {
     Losses,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QueueFilter {
+    All,
+    Ranked,
+    Casual,
+}
+
 #[component]
 pub fn DashboardView(
     matches: Signal<Vec<MatchSummaryVM>>,
@@ -25,6 +32,7 @@ pub fn DashboardView(
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let outcome_filter = RwSignal::new(OutcomeFilter::All);
+    let queue_filter = RwSignal::new(QueueFilter::All);
     let unit_filter = RwSignal::new(String::new());
 
     let kpis = Memo::new(move |_| matches.with(|list| compute_dashboard_kpis(list)));
@@ -42,6 +50,7 @@ pub fn DashboardView(
     let filtered = Memo::new(move |_| {
         let q = query.with(|s| s.trim().to_lowercase());
         let of = outcome_filter.get();
+        let qf = queue_filter.get();
         let uf = unit_filter.get();
         matches.with(|list| {
             list.iter()
@@ -50,6 +59,11 @@ pub fn DashboardView(
                         OutcomeFilter::All => true,
                         OutcomeFilter::Wins => m.outcome == MatchOutcome::Win,
                         OutcomeFilter::Losses => m.outcome == MatchOutcome::Loss,
+                    };
+                    let queue_ok = match qf {
+                        QueueFilter::All => true,
+                        QueueFilter::Ranked => m.is_ranked,
+                        QueueFilter::Casual => !m.is_ranked,
                     };
                     let unit_ok = uf.is_empty()
                         || m.all_player_unit_ids.iter().any(|(id, _)| id == &uf)
@@ -63,7 +77,7 @@ pub fn DashboardView(
                         || m.all_opponent_unit_ids
                             .iter()
                             .any(|(_, name)| name.to_lowercase().contains(&q));
-                    outcome_ok && unit_ok && query_ok
+                    outcome_ok && queue_ok && unit_ok && query_ok
                 })
                 .cloned()
                 .collect::<Vec<_>>()
@@ -74,37 +88,69 @@ pub fn DashboardView(
         <div class="dashboard-scroll">
             <div class="dashboard-container">
                 <section class="kpi-grid" aria-label="Match statistics">
-                    // KPI 1: Total Replays + Sparkline
+                    // KPI 1: Ranked MMR & Progression + compact Total Replays
                     <article class="kpi-card">
-                        <header class="kpi-header">
-                            <span class="kpi-label">"Total Replays"</span>
+                        <header class="kpi-header kpi-header--split">
+                            <span class="kpi-label">"Ranked MMR"</span>
+                            <span class="kpi-sub mono">{move || format!("{} replays", kpis.get().total_replays)}</span>
                         </header>
                         <div class="kpi-body kpi-body--spark">
-                            <span class="kpi-value mono">{move || kpis.get().total_replays}</span>
                             {move || {
-                                let pts = kpis.get().sparkline;
-                                let max = pts.iter().copied().max().unwrap_or(1).max(1);
-                                let step = 100.0 / (pts.len().saturating_sub(1).max(1) as f64);
-                                let poly = pts
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(i, v)| {
-                                        let x = i as f64 * step;
-                                        let y = 26.0 - (*v as f64 / max as f64) * 22.0;
-                                        format!("{x:.1},{y:.1}")
-                                    })
-                                    .collect::<Vec<_>>()
-                                    .join(" ");
+                                let k = kpis.get();
+                                let mmr_label = k
+                                    .current_ranked_mmr
+                                    .map_or_else(|| "—".to_owned(), |m| m.to_string());
+                                let delta_view = k.ranked_mmr_delta.map(|d| {
+                                    let cls = if d > 0 {
+                                        "kpi-delta is-up mono"
+                                    } else if d < 0 {
+                                        "kpi-delta is-down mono"
+                                    } else {
+                                        "kpi-delta mono"
+                                    };
+                                    let text = if d > 0 {
+                                        format!("+{d} (7d)")
+                                    } else {
+                                        format!("{d} (7d)")
+                                    };
+                                    view! { <span class=cls>{text}</span> }
+                                });
+                                let pts = k.ranked_mmr_progression;
+                                let poly = if pts.len() >= 2 {
+                                    let min = pts.iter().copied().min().unwrap_or(0);
+                                    let max = pts.iter().copied().max().unwrap_or(min + 1);
+                                    let span = (max - min).max(1) as f64;
+                                    let step = 100.0 / ((pts.len() - 1) as f64);
+                                    Some(
+                                        pts.iter()
+                                            .enumerate()
+                                            .map(|(i, v)| {
+                                                let x = i as f64 * step;
+                                                let y = 24.0 - ((*v - min) as f64 / span) * 20.0;
+                                                format!("{x:.1},{y:.1}")
+                                            })
+                                            .collect::<Vec<_>>()
+                                            .join(" "),
+                                    )
+                                } else {
+                                    None
+                                };
                                 view! {
-                                    <svg class="kpi-sparkline" viewBox="0 0 100 28" aria-hidden="true">
-                                        <polyline points=poly fill="none" stroke="var(--accent-brass)" stroke-width="2" />
-                                    </svg>
+                                    <div class="kpi-mmr-value">
+                                        <span class="kpi-value mono">{mmr_label}</span>
+                                        {delta_view}
+                                    </div>
+                                    {poly.map(|points| view! {
+                                        <svg class="kpi-sparkline" viewBox="0 0 100 28" aria-label="Ranked MMR progression">
+                                            <polyline points=points fill="none" stroke="var(--accent-brass)" stroke-width="2" />
+                                        </svg>
+                                    })}
                                 }
                             }}
                         </div>
                     </article>
 
-                    // KPI 2: Win / Loss Ratio
+                    // KPI 2: Win / Loss Ratio (with Ranked vs Casual split)
                     <article class="kpi-card">
                         <header class="kpi-header">
                             <span class="kpi-label">"Win / Loss Ratio"</span>
@@ -114,6 +160,12 @@ pub fn DashboardView(
                                 let k = kpis.get();
                                 let pct = k.win_rate_pct.map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
                                 let bar_w = k.win_rate_pct.unwrap_or(0);
+                                let ranked_pct = k
+                                    .ranked_win_rate_pct
+                                    .map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
+                                let casual_pct = k
+                                    .casual_win_rate_pct
+                                    .map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
                                 view! {
                                     <div class="kpi-wl-row">
                                         <span class="kpi-value mono">{pct}</span>
@@ -121,6 +173,10 @@ pub fn DashboardView(
                                     </div>
                                     <div class="wl-bar" aria-hidden="true">
                                         <div class="wl-bar-win" style=format!("width: {bar_w}%")></div>
+                                    </div>
+                                    <div class="kpi-queue-split mono">
+                                        <span>{format!("Ranked {ranked_pct} ({}W–{}L)", k.ranked_wins, k.ranked_losses)}</span>
+                                        <span>{format!("Casual {casual_pct} ({}W–{}L)", k.casual_wins, k.casual_losses)}</span>
                                     </div>
                                 }
                             }}
@@ -222,6 +278,22 @@ pub fn DashboardView(
                             prop:value=move || query.get()
                             on:input=move |ev| query.set(event_target_value(&ev))
                         />
+                        <div class="filter-chips" role="group" aria-label="Filter by queue">
+                            {[
+                                (QueueFilter::All, "All Queues"),
+                                (QueueFilter::Ranked, "Ranked"),
+                                (QueueFilter::Casual, "Casual"),
+                            ].into_iter().map(|(f, label)| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="filter-chip"
+                                        aria-pressed=move || (queue_filter.get() == f).to_string()
+                                        on:click=move |_| queue_filter.set(f)
+                                    >{label}</button>
+                                }
+                            }).collect_view()}
+                        </div>
                         <div class="filter-chips" role="group" aria-label="Filter by outcome">
                             {[
                                 (OutcomeFilter::All, "All"),
@@ -265,6 +337,7 @@ pub fn DashboardView(
                                             on:click=move |_| {
                                                 query.set(String::new());
                                                 outcome_filter.set(OutcomeFilter::All);
+                                                queue_filter.set(QueueFilter::All);
                                                 unit_filter.set(String::new());
                                             }
                                         >"Reset Filters"</button>
