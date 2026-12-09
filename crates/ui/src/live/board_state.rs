@@ -1,18 +1,24 @@
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use tb_board::{NORTH_MAIN, SOUTH_MAIN, Side};
+use tb_analysis::live_calc::LiveSquadInput;
+use tb_board::{NORTH_MAIN, SOUTH_MAIN, Side, main_zone};
 use tb_domain::Position;
-use tb_domain::live::{LivePhase, LivePosition, LiveSession, LiveUnitSummary};
+use tb_domain::live::{LivePhase, LivePosition, LiveSession, LiveSquadSource, LiveUnitSummary};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum SquadId {
+    /// Local squad by card index, unit and copy.
     Own(u32, u32, u32),
     OwnSummary(u32, u32),
-    EnemyBuy(u32, u32, u32),
+    /// Opponent squad by card index from the rebuilt board.
+    Enemy(u32),
     Starter(bool, u32),
     Manual(u64),
 }
+
+/// Most squads in one row of the estimated layout.
+const ESTIMATED_ROW: usize = 8;
 
 impl SquadId {
     pub(super) fn token(self) -> String {
@@ -29,6 +35,9 @@ pub(super) struct Squad {
     pub xp: Option<u32>,
     pub round: Option<u32>,
     pub manually_positioned: bool,
+    /// Placed by the even default layout, not by the log or the user.
+    pub estimated: bool,
+    pub source: Option<LiveSquadSource>,
 }
 
 impl Squad {
@@ -41,6 +50,8 @@ impl Squad {
             xp: None,
             round: None,
             manually_positioned: false,
+            estimated: false,
+            source: None,
         }
     }
 }
@@ -98,6 +109,24 @@ impl LiveBoardState {
         }
     }
 
+    /// Both sides for the calculator, with the positions the board shows. Unplaced squads
+    /// carry their estimated layout position.
+    pub(crate) fn sides(self) -> (Vec<LiveSquadInput>, Vec<LiveSquadInput>) {
+        self.squads.with(|squads| {
+            let (mut own, mut enemy) = (Vec::new(), Vec::new());
+            for squad in squads.values() {
+                let side = if squad.own { &mut own } else { &mut enemy };
+                side.push(LiveSquadInput {
+                    unit_id: squad.unit,
+                    level: squad.level.clamp(1, 9) as u8,
+                    position: squad.position.map(|at| (f64::from(at.x), f64::from(at.y))),
+                    estimated: squad.estimated,
+                });
+            }
+            (own, enemy)
+        })
+    }
+
     pub(crate) fn armies(self) -> (crate::counter::Army, crate::counter::Army) {
         self.squads.with(|squads| {
             let mut own = crate::counter::Army::new();
@@ -130,7 +159,8 @@ impl LiveBoardState {
 
 impl BoardEdits {
     fn squads(&self) -> BTreeMap<SquadId, Squad> {
-        self.observed
+        let mut squads: BTreeMap<SquadId, Squad> = self
+            .observed
             .squads
             .iter()
             .chain(&self.manual)
@@ -148,7 +178,16 @@ impl BoardEdits {
                 }
                 Some((id, squad))
             })
-            .collect()
+            .collect();
+        let own_side = self.own_side.unwrap_or(Side::South);
+        for own in [true, false] {
+            let side = if own { own_side } else { own_side.opposite() };
+            let unplaced = squads
+                .values_mut()
+                .filter(|squad| squad.own == own && squad.position.is_none());
+            spread(unplaced.collect(), side);
+        }
+        squads
     }
 
     fn reconcile(&mut self, next: Observations) {
@@ -194,22 +233,25 @@ impl BoardEdits {
             }
         }
 
-        // Match a new local observation to a single nearby manual placement.
+        // Match a new observation to a single nearby manual placement of the same side.
         let mut local_hypotheses = self.squads();
         for (&id, squad) in &next.squads {
-            if !matches!(id, SquadId::Own(..)) || self.observed.squads.contains_key(&id) {
+            if !matches!(id, SquadId::Own(..) | SquadId::Enemy(_))
+                || self.observed.squads.contains_key(&id)
+            {
                 continue;
             }
             let nearest = local_hypotheses
                 .iter()
                 .filter_map(|(&key, candidate)| {
                     if !matches!(key, SquadId::Manual(_) | SquadId::Starter(true, _))
-                        || !candidate.own
+                        || candidate.own != squad.own
                         || candidate.unit != squad.unit
                     {
                         return None;
                     }
-                    let distance = match (candidate.position, squad.position) {
+                    let placed = candidate.position.filter(|_| !candidate.estimated);
+                    let distance = match (placed, squad.position) {
                         (Some(a), Some(b)) => {
                             let distance = a.x.abs_diff(b.x).saturating_add(a.y.abs_diff(b.y));
                             (distance <= 20).then_some(distance)?
@@ -234,9 +276,61 @@ impl BoardEdits {
     }
 }
 
+/// Spread squads evenly over the main deployment zone of `side`, front rows first.
+fn spread(squads: Vec<&mut Squad>, side: Side) {
+    if squads.is_empty() {
+        return;
+    }
+    let zone = main_zone(side);
+    let rows = squads.len().div_ceil(ESTIMATED_ROW);
+    let columns = squads.len().div_ceil(rows);
+    // South deploys below the centre line, so its front row has the largest y.
+    let front = if side == Side::South { -1.0 } else { 1.0 };
+    for (index, squad) in squads.into_iter().enumerate() {
+        let (row, column) = (index / columns, index % columns);
+        let in_row = columns.min(rows * columns - row * columns);
+        let x = zone.x + zone.width * (column as f64 + 0.5) / in_row as f64;
+        let depth = zone.height * (row as f64 + 1.0) / (rows as f64 + 1.0);
+        let y = if front < 0.0 {
+            zone.y + zone.height - depth
+        } else {
+            zone.y + depth
+        };
+        squad.position = Some(LivePosition {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        });
+        squad.estimated = true;
+    }
+}
+
 fn observations(session: &LiveSession) -> Observations {
     let mut squads = BTreeMap::new();
-    if let Some((&round, board)) = session.own_round_boards.last_key_value() {
+    let report = session.own_round_boards.last_key_value();
+    if session.own_board.known_squads().next().is_some() {
+        // The rebuilt board follows this round's buys and moves. Reports add XP and drop
+        // squads that left the board.
+        let reported: Option<BTreeMap<u32, u32>> =
+            report.map(|(_, board)| board.iter().map(|unit| (unit.index, unit.xp)).collect());
+        for (squad, unit) in session.own_board.known_squads() {
+            let xp = reported.as_ref().map(|xp| xp.get(&squad.card_index));
+            if let (Some((&round, _)), Some(None)) = (report, xp)
+                && squad.round <= round
+            {
+                continue;
+            }
+            squads.insert(
+                SquadId::Own(squad.card_index, unit, 0),
+                Squad {
+                    position: squad.position,
+                    xp: xp.flatten().copied(),
+                    round: (squad.source != LiveSquadSource::Starter).then_some(squad.round),
+                    source: Some(squad.source),
+                    ..Squad::new(true, unit, squad.level)
+                },
+            );
+        }
+    } else if let Some((&round, board)) = report {
         let mut copies = BTreeMap::new();
         for unit in board {
             let ordinal = copies.entry((unit.index, unit.unit_id)).or_insert(0);
@@ -265,10 +359,12 @@ fn observations(session: &LiveSession) -> Observations {
     }
 
     for own in [true, false] {
-        if (own
-            && (!session.own_round_boards.is_empty() || !session.last_round_own_units.is_empty()))
-            || (!own && session.players.len() != 2)
-        {
+        let observed = if own {
+            !squads.is_empty()
+        } else {
+            session.enemy_board.known_squads().next().is_some()
+        };
+        if observed || (!own && session.players.len() != 2) {
             continue;
         }
         if let Some(pack) = session
@@ -278,29 +374,33 @@ fn observations(session: &LiveSession) -> Observations {
             .and_then(|player| player.starter_pack.as_ref())
         {
             for (index, &unit) in pack.pack.units.iter().enumerate() {
+                let id = if own {
+                    SquadId::Starter(true, index as u32)
+                } else {
+                    SquadId::Enemy(index as u32)
+                };
                 squads.insert(
-                    SquadId::Starter(own, index as u32),
-                    Squad::new(own, unit, 1),
+                    id,
+                    Squad {
+                        source: Some(LiveSquadSource::Starter),
+                        ..Squad::new(own, unit, 1)
+                    },
                 );
             }
         }
     }
 
-    let mut add_buys = |round, entries: &[LiveUnitSummary]| {
-        let mut copies = BTreeMap::new();
-        for (unit, level) in expand(entries) {
-            let ordinal = copies.entry(unit).or_insert(0);
-            let mut squad = Squad::new(false, unit, level);
-            squad.round = (round != 0).then_some(round);
-            squads.insert(SquadId::EnemyBuy(round, unit, *ordinal), squad);
-            *ordinal += 1;
-        }
-    };
-    if session.enemy_round_buys.is_empty() {
-        add_buys(0, &session.last_round_enemy_units);
-    } else {
-        for (&round, entries) in &session.enemy_round_buys {
-            add_buys(round, entries);
+    if session.players.len() == 2 {
+        for (squad, unit) in session.enemy_board.known_squads() {
+            squads.insert(
+                SquadId::Enemy(squad.card_index),
+                Squad {
+                    position: squad.position,
+                    round: (squad.source != LiveSquadSource::Starter).then_some(squad.round),
+                    source: Some(squad.source),
+                    ..Squad::new(false, unit, squad.level)
+                },
+            );
         }
     }
     Observations {
@@ -319,46 +419,92 @@ fn expand(entries: &[LiveUnitSummary]) -> impl Iterator<Item = (u32, u32)> + '_ 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tb_domain::live::LiveSquad;
+    use tb_domain::live::{LiveBoardSquad, LivePlayerInfo, LiveSquad};
+
+    fn enemy_squad(card_index: u32, unit: u32, position: Option<LivePosition>) -> LiveBoardSquad {
+        LiveBoardSquad {
+            card_index,
+            unit_id: Some(unit),
+            level: 1,
+            position,
+            direction: 0,
+            source: if card_index < 5 {
+                LiveSquadSource::Starter
+            } else {
+                LiveSquadSource::Bought
+            },
+            round: 1,
+            equipment: Vec::new(),
+            sold: false,
+        }
+    }
+
+    fn two_players() -> Vec<LivePlayerInfo> {
+        vec![
+            LivePlayerInfo {
+                is_local: true,
+                ..LivePlayerInfo::default()
+            },
+            LivePlayerInfo::default(),
+        ]
+    }
 
     #[test]
-    fn placed_enemy_purchase_keeps_its_position_and_only_counts_once() {
+    fn enemy_squads_use_logged_positions_and_keep_user_edits() {
         let mut session = LiveSession {
             battle_id: Some("battle".into()),
             round: Some(1),
+            players: two_players(),
             ..LiveSession::default()
         };
-        let purchase = LiveUnitSummary {
-            unit_id: 3,
-            level: 1,
-            count: 1,
-        };
-        session.enemy_round_buys.insert(1, vec![purchase.clone()]);
+        let logged = LivePosition { x: 35, y: -160 };
+        session.enemy_board.squads = (0..5)
+            .map(|index| enemy_squad(index, 2, None))
+            .chain([enemy_squad(5, 10, Some(logged))])
+            .collect();
         let mut board = BoardEdits::default();
         board.reconcile(observations(&session));
+        let squads = board.squads();
+        assert_eq!(squads.len(), 6);
+        let bought = squads[&SquadId::Enemy(5)];
+        assert_eq!((bought.position, bought.estimated), (Some(logged), false));
 
-        let id = SquadId::EnemyBuy(1, 3, 0);
-        let at = LivePosition { x: 20, y: 120 };
+        // Starter squads without a logged position spread evenly over the enemy zone.
+        let zone = main_zone(Side::North);
+        let mut xs = Vec::new();
+        for index in 0..5 {
+            let squad = squads[&SquadId::Enemy(index)];
+            let at = squad.position.unwrap();
+            assert!(squad.estimated);
+            assert!(zone.contains(Position {
+                x: f64::from(at.x),
+                y: f64::from(at.y),
+            }));
+            xs.push(at.x);
+        }
+        xs.dedup();
+        assert_eq!(xs.len(), 5);
+
+        // A user move sticks while later log updates change the level.
+        let moved = LivePosition { x: -100, y: -200 };
         board.edits.insert(
-            id,
+            SquadId::Enemy(0),
             SquadEdit {
-                position: Some(at),
+                position: Some(moved),
                 ..SquadEdit::default()
             },
         );
-        session.round = Some(2);
-        session.enemy_round_buys.insert(2, vec![purchase]);
-        session.enemy_round_buys.get_mut(&1).unwrap()[0].level = 2;
+        session.enemy_board.squads[0].level = 3;
+        session.enemy_board.squads[1].position = Some(LivePosition { x: 0, y: -150 });
         board.reconcile(observations(&session));
-
         let squads = board.squads();
-        assert_eq!(squads.len(), 2);
-        assert_eq!((squads[&id].position, squads[&id].level), (Some(at), 2));
-        assert_eq!(squads[&SquadId::EnemyBuy(2, 3, 0)].position, None);
-
-        session.enemy_round_buys.remove(&1);
-        board.reconcile(observations(&session));
-        assert_eq!(board.squads().len(), 1);
+        let edited = squads[&SquadId::Enemy(0)];
+        assert_eq!(
+            (edited.position, edited.level, edited.estimated),
+            (Some(moved), 3, false)
+        );
+        assert!(!squads[&SquadId::Enemy(1)].estimated);
+        assert_eq!(squads.values().filter(|squad| !squad.own).count(), 6);
     }
 
     #[test]

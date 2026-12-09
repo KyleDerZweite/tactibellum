@@ -1,14 +1,16 @@
 use leptos::ev::KeyboardEvent;
 use leptos::html;
 use leptos::prelude::*;
+use std::collections::BTreeMap;
 use tb_analysis::counter_matrix::Placement;
 use tb_board::{FLANK_OPENS_IN_ROUND, Rect, Side, flank_zones, main_zone};
+
 use tb_domain::PatchData;
-use tb_domain::live::{LivePosition, LiveSession};
+use tb_domain::live::{LivePosition, LiveSession, LiveSquadSource};
 
 use crate::board::{BoardSurface, UnitSelection, project_point, project_rect};
 use crate::counter::{Category, CounterCalculator, UnitPortrait, picker_units};
-use crate::viewmodel::BoardUnitVM;
+use crate::viewmodel::{BoardUnitVM, TechBadgeVM, tech_short_code};
 
 use super::board_state::{LiveBoardState, Squad, SquadId};
 use super::unit_name;
@@ -81,8 +83,8 @@ impl BoardControls {
 
     fn select(self, id: SquadId, squad: Squad) {
         self.selected.set(Some(id));
-        if squad.position.is_none() {
-            self.start(PlacementTarget::Existing(id, squad.own), None);
+        if squad.position.is_none() || squad.estimated {
+            self.start(PlacementTarget::Existing(id, squad.own), squad.position);
         } else {
             self.target.set(None);
         }
@@ -213,14 +215,17 @@ fn SquadList(controls: BoardControls, placed: bool) -> impl IntoView {
         board.squads.with(|squads| {
             squads
                 .iter()
-                .filter(|(_, squad)| squad.position.is_some() == placed)
+                .filter(|(_, squad)| squad.estimated != placed)
                 .map(|(&id, _)| id)
                 .collect::<Vec<_>>()
         })
     });
     view! {
         <section>
-            <h3>{if placed { "On board" } else { "Unplaced squads" }}</h3>
+            <h3>{if placed { "On board" } else { "Estimated positions" }}</h3>
+            {(!placed).then(|| view! {
+                <p class="panel-muted">"Spread evenly until the log or you place them. Select one to move it."</p>
+            })}
             <p class="panel-muted" hidden=move || !ids.with(Vec::is_empty)>"No squads"</p>
             <ul class="live-squad-list">
                 <For each=move || ids.get() key=|id| id.token() children=move |id| {
@@ -236,11 +241,12 @@ fn SquadList(controls: BoardControls, placed: bool) -> impl IntoView {
                                 }>
                                 {move || squad.get().map(|squad| {
                                     let side = if squad.own { "Own" } else { "Enemy" };
-                                    let source = match id {
-                                        SquadId::Own(..) => "Tracked",
-                                        SquadId::EnemyBuy(..) => "Logged buy",
-                                        SquadId::Starter(..) => "Starter pack",
-                                        _ => "Manual",
+                                    let source = match (id, squad.source) {
+                                        (SquadId::Manual(_), _) => "Manual",
+                                        (_, Some(LiveSquadSource::Starter)) => "Starter pack",
+                                        (_, Some(LiveSquadSource::Bought)) => "Logged buy",
+                                        (_, Some(LiveSquadSource::Reinforcement)) => "Reinforcement",
+                                        _ => "Tracked",
                                     };
                                     let round = squad.round.map(|round| format!(" R{round}")).unwrap_or_default();
                                     let xp = squad.xp.map(|xp| format!(" · {xp} XP")).unwrap_or_default();
@@ -267,12 +273,54 @@ pub(super) fn LiveBoard(
     let manual_flip = RwSignal::new(false);
     let flipped = Signal::derive(move || (board.own_side.get() == Side::North) ^ manual_flip.get());
     let show_zones = RwSignal::new(true);
+    // Bought techs per unit for (own, enemy).
+    let bought = Memo::new(move |_| {
+        session.with(|s| {
+            (
+                s.own_board.bought_techs.clone(),
+                s.enemy_board.bought_techs.clone(),
+            )
+        })
+    });
     let units = Memo::new(move |_| {
-        board.squads.with(|squads| {
-            squads
+        bought.with(|(own, enemy)| {
+            board.squads.with(|squads| {
+                squads
+                    .iter()
+                    .filter_map(|(&id, squad)| {
+                        board_unit(id, *squad, if squad.own { own } else { enemy })
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
+    // Opponent devices and commander skills released this round.
+    let markers = Memo::new(move |_| {
+        session.with(|s| {
+            let round = s.round.unwrap_or(1);
+            let patch = PatchData::bundled();
+            let board = &s.enemy_board;
+            let devices = board
+                .contraptions
                 .iter()
-                .filter_map(|(&id, squad)| board_unit(id, *squad))
-                .collect::<Vec<_>>()
+                .filter(|device| device.round == round)
+                .flat_map(|device| {
+                    let name = patch.devices.get(&device.id.to_string()).map_or_else(
+                        || format!("Device #{}", device.id),
+                        |entry| entry.name.clone(),
+                    );
+                    device.positions.iter().map(move |at| (*at, name.clone()))
+                });
+            let skills = board
+                .commander_skills
+                .get(&round)
+                .into_iter()
+                .flatten()
+                .flat_map(|skill| {
+                    let name = format!("Commander skill slot {}", skill.skill_index);
+                    skill.positions.iter().map(move |at| (*at, name.clone()))
+                });
+            devices.chain(skills).collect::<Vec<_>>()
         })
     });
     let (selected_instance, set_selected_instance) = signal(None);
@@ -451,6 +499,17 @@ pub(super) fn LiveBoard(
                     }
                 }).collect_view()
             })))}
+            {move || show_zones.get().then(|| markers.with(|markers| {
+                markers.iter().map(|(at, label)| {
+                    let (x, y) = project_point(f64::from(at.x), f64::from(at.y), flipped);
+                    view! {
+                        <g class="live-enemy-marker">
+                            {leptos::svg::title().child(format!("Enemy {label}"))}
+                            <circle cx=x cy=y r="7" />
+                        </g>
+                    }
+                }).collect_view()
+            }))}
             {move || controls.target.get().map(|target| {
                 let cursor = controls.cursor.get();
                 let at = legal_point(target, f64::from(cursor.x), f64::from(cursor.y));
@@ -475,7 +534,7 @@ pub(super) fn LiveBoard(
                 {move || if controls.target.get().is_some() {
                     "Tap the board or aim with the arrow keys. Press Enter to place or Escape to cancel."
                 } else {
-                    "Select a unit to place it. Solid outlines show tracked positions. Dashed outlines show manual positions."
+                    "Select a unit to place it. Solid outlines show logged positions, dashed outlines manual ones and dotted outlines estimated ones."
                 }}
             </p>
             <div class="live-board-surface" class:is-placing=move || controls.target.get().is_some()
@@ -515,7 +574,7 @@ fn side_key(own: bool) -> &'static str {
     if own { "Own" } else { "Enemy" }
 }
 
-fn board_unit(id: SquadId, squad: Squad) -> Option<BoardUnitVM> {
+fn board_unit(id: SquadId, squad: Squad, bought: &BTreeMap<u32, Vec<u32>>) -> Option<BoardUnitVM> {
     let at = squad.position?;
     let unit_id = squad.unit.to_string();
     let unit = PatchData::bundled().unit(&unit_id);
@@ -531,8 +590,36 @@ fn board_unit(id: SquadId, squad: Squad) -> Option<BoardUnitVM> {
     };
     let manual = if squad.manually_positioned {
         " · manually positioned"
+    } else if squad.estimated {
+        " · estimated position"
     } else {
         ""
+    };
+    let techs: Vec<TechBadgeVM> = bought
+        .get(&squad.unit)
+        .into_iter()
+        .flatten()
+        .map(|tech| {
+            let tech_id = tech.to_string();
+            let name = PatchData::bundled()
+                .tech(&unit_id, &tech_id)
+                .map_or_else(|| format!("Tech #{tech}"), |tech| tech.name.clone());
+            TechBadgeVM {
+                short_code: tech_short_code(&name),
+                tech_id,
+                name,
+            }
+        })
+        .collect();
+    let tech_names = techs
+        .iter()
+        .map(|tech| tech.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let tech_note = if tech_names.is_empty() {
+        String::new()
+    } else {
+        format!(" · bought {tech_names}")
     };
     Some(BoardUnitVM {
         player_id: side.to_owned(),
@@ -548,8 +635,12 @@ fn board_unit(id: SquadId, squad: Squad) -> Option<BoardUnitVM> {
         height_m: (height - 1.5).max(14.0),
         position_known: true,
         is_changed_this_round: squad.manually_positioned,
-        techs: Vec::new(),
-        tooltip: format!("{side} {name} · L{}{source}{manual}", squad.level),
+        is_estimated: squad.estimated,
+        techs,
+        tooltip: format!(
+            "{side} {name} · L{}{source}{manual}{tech_note}",
+            squad.level
+        ),
         has_art: unit.is_some(),
     })
 }

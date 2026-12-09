@@ -7,8 +7,8 @@ use tb_analysis::CounterAction;
 use tb_analysis::armory::roster;
 use tb_analysis::counters::MAX_SQUADS;
 use tb_analysis::live_calc::{
-    LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, ReplayMatchupIndex, SIM_SQUADS_PER_SIDE,
-    UnitId, evaluate_live_calculator,
+    LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, LiveSide, ReplayMatchupIndex,
+    SIM_SQUADS_PER_SIDE, SimPositions, UnitId, evaluate_live,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
@@ -35,29 +35,48 @@ impl CounterCalculator {
         hangar: ReadSignal<HangarLoadout>,
         replays: Memo<ReplayMatchupIndex>,
     ) -> Self {
+        Self::build(session, use_match_loadouts, hangar, replays, None)
+    }
+
+    fn build(
+        session: Signal<LiveSession>,
+        use_match_loadouts: Signal<bool>,
+        hangar: ReadSignal<HangarLoadout>,
+        replays: Memo<ReplayMatchupIndex>,
+        live_board: Option<LiveBoardState>,
+    ) -> Self {
         let enemy = RwSignal::new(Army::new());
         let own = RwSignal::new(Army::new());
         // HP and round updates do not change the simulation inputs.
-        let loadouts = Memo::new(move |_| {
-            let (enemy_loadout, own_loadout) = session.with(|session| {
+        let tech_context = Memo::new(move |_| {
+            let (enemy_side, mut own_side) = session.with(|session| {
                 if !use_match_loadouts.get() {
-                    return (None, None);
+                    return (LiveSide::default(), LiveSide::default());
                 }
                 let local = session.players.iter().find(|player| player.is_local);
                 let opponent = local
                     .filter(|_| session.players.len() == 2)
                     .and_then(|_| session.players.iter().find(|player| !player.is_local));
+                let loadout = |player: Option<&tb_domain::live::LivePlayerInfo>| {
+                    player
+                        .filter(|player| !player.equipped_techs.is_empty())
+                        .map(|player| player.equipped_techs.clone())
+                };
                 (
-                    opponent
-                        .filter(|player| !player.equipped_techs.is_empty())
-                        .map(|player| player.equipped_techs.clone()),
-                    local
-                        .filter(|player| !player.equipped_techs.is_empty())
-                        .map(|player| player.equipped_techs.clone()),
+                    LiveSide {
+                        loadout: loadout(opponent),
+                        bought_techs: session.enemy_board.bought_techs.clone(),
+                        ..LiveSide::default()
+                    },
+                    LiveSide {
+                        loadout: loadout(local),
+                        bought_techs: session.own_board.bought_techs.clone(),
+                        ..LiveSide::default()
+                    },
                 )
             });
-            let own_loadout = own_loadout.or_else(|| {
-                hangar.with(|hangar| {
+            if own_side.loadout.is_none() {
+                own_side.loadout = hangar.with(|hangar| {
                     let map: LiveLoadout = hangar
                         .iter()
                         .filter_map(|(id, techs)| {
@@ -68,27 +87,42 @@ impl CounterCalculator {
                         })
                         .collect();
                     (!map.is_empty()).then_some(map)
-                })
-            });
-            (enemy_loadout, own_loadout)
+                });
+            }
+            (enemy_side, own_side)
         });
         let evaluation = Memo::new(move |_| {
-            let entries = |army: &Army| -> LiveArmy {
-                army.iter()
-                    .map(|(&(id, level), &count)| (id, count, level))
-                    .collect()
+            let (own_squads, enemy_squads) = match live_board {
+                Some(board) => board.sides(),
+                None => {
+                    let squads = |army: &Army| {
+                        let entries: LiveArmy = army
+                            .iter()
+                            .map(|(&(id, level), &count)| (id, count, level))
+                            .collect();
+                        LiveSide::from_army(&entries, None).squads
+                    };
+                    (own.with(squads), enemy.with(squads))
+                }
             };
-            let enemy = enemy.with(entries);
-            let own = own.with(entries);
-            loadouts.with(|(enemy_loadout, own_loadout)| {
-                evaluate_live_calculator(&enemy, &own, enemy_loadout.as_ref(), own_loadout.as_ref())
+            tech_context.with(|(enemy_side, own_side)| {
+                evaluate_live(
+                    &LiveSide {
+                        squads: enemy_squads,
+                        ..enemy_side.clone()
+                    },
+                    &LiveSide {
+                        squads: own_squads,
+                        ..own_side.clone()
+                    },
+                )
             })
         });
         Self {
             enemy,
             own,
             evaluation,
-            live_board: None,
+            live_board,
             replays,
         }
     }
@@ -102,9 +136,8 @@ impl CounterCalculator {
         let has_session = Memo::new(move |_| {
             watching.get() && session.with(|session| session.phase != LivePhase::Idle)
         });
-        let mut calculator = Self::new(session, has_session.into(), hangar, replays);
         let board = LiveBoardState::new(session, watching);
-        calculator.live_board = Some(board);
+        let calculator = Self::build(session, has_session.into(), hangar, replays, Some(board));
         Effect::new(move |_| {
             let (own, enemy) = board.armies();
             batch(|| {
@@ -399,7 +432,7 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                             <strong class="mono live-probability">{format!("{percentage:.0}%")}</strong>
                             <meter min="0" max="1" value=probability aria-label="Round win probability"></meter>
                             <p>{format!("Battle sim · {winner} · {value_diff:+.0} surviving value")}</p>
-                            <p class="panel-muted">"Hybrid surrogate and battle sim use base stats and default formations."</p>
+                            <p class="panel-muted">{positions_note(result.sim_positions)}</p>
                         }.into_any()
                     } else {
                         let hint = if result.simulation_over_limit {
@@ -492,6 +525,21 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
 }
 
 /// Enemy anti-air gaps or upgrades that changed an air counter's score.
+/// Which positions the battle sim used.
+fn positions_note(positions: SimPositions) -> &'static str {
+    match positions {
+        SimPositions::Exact => {
+            "Hybrid surrogate and battle sim use base stats and the board's logged and placed positions."
+        }
+        SimPositions::Mixed => {
+            "Hybrid surrogate and battle sim use base stats, logged and placed positions, and estimated positions for unplaced squads."
+        }
+        SimPositions::DefaultFormations => {
+            "Hybrid surrogate and battle sim use base stats and default formations."
+        }
+    }
+}
+
 fn counter_gap_notes(counter: &LiveCounter, result: &LiveEvaluation) -> Vec<String> {
     let is_air = PatchData::bundled()
         .unit(&counter.unit_id.to_string())
@@ -549,7 +597,10 @@ fn CounterCard(
                         }
                     })}
                 </div>
-                <p class="panel-muted">{counter.reason.clone()}</p>
+                <p class="panel-muted">
+                    <strong>{format!("Best into {}: ", counter.target_name)}</strong>
+                    {counter.reason.clone()}
+                </p>
                 {gaps.into_iter().map(|note| view! {
                     <p class="live-counter-gap">{note}</p>
                 }).collect_view()}

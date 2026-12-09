@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use tb_analysis::live_calc::is_air_counter_tech;
-use tb_domain::live::{LivePhase, LivePlayerInfo, LiveSession};
+use tb_domain::catalog::{CatalogEntry, unit_drop};
+use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData};
 
 use crate::counter::{CounterCalculator, TacticalOutput};
@@ -331,9 +332,125 @@ fn unit_name(id: u32) -> String {
         .map_or_else(|| format!("Unknown unit #{id}"), |unit| unit.name.clone())
 }
 
+fn entry_name(table: &BTreeMap<String, CatalogEntry>, id: u32, kind: &str) -> String {
+    table
+        .get(&id.to_string())
+        .map_or_else(|| format!("{kind} #{id}"), |entry| entry.name.clone())
+}
+
+fn reinforcement_name(round: u32, id: u32) -> String {
+    let key = id.to_string();
+    if let Some((count, level, unit)) = unit_drop(&key, round) {
+        let unit = unit
+            .parse()
+            .map_or_else(|_| format!("Unit #{unit}"), unit_name);
+        return format!("{count}× {unit} L{level}");
+    }
+    let patch = PatchData::bundled();
+    [&patch.items, &patch.spells, &patch.specialists]
+        .into_iter()
+        .find_map(|table| table.get(&key))
+        .map_or_else(|| format!("Card #{id}"), |entry| entry.name.clone())
+}
+
+/// Labelled lists of what the opponent bought or activated, newest first.
+fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
+    let patch = PatchData::bundled();
+    let techs = board
+        .bought_techs
+        .iter()
+        .flat_map(|(&unit, techs)| {
+            techs.iter().map(move |&tech| {
+                let name = patch
+                    .tech(&unit.to_string(), &tech.to_string())
+                    .map_or_else(|| format!("Tech #{tech}"), |tech| tech.name.clone());
+                format!("{} · {name}", unit_name(unit))
+            })
+        })
+        .collect();
+    let units = board
+        .unlocked_units
+        .iter()
+        .rev()
+        .map(|&id| unit_name(id))
+        .collect();
+    let reinforcements = board
+        .reinforcements
+        .iter()
+        .rev()
+        .map(|pick| {
+            format!(
+                "R{} · {}",
+                pick.round,
+                reinforcement_name(pick.round, pick.id)
+            )
+        })
+        .collect();
+    let equipment = board
+        .equipment
+        .iter()
+        .rev()
+        .map(|item| {
+            let target = board
+                .squads
+                .get(item.card_index as usize)
+                .and_then(|squad| squad.unit_id)
+                .map_or_else(|| format!("squad {}", item.card_index), unit_name);
+            let name = entry_name(&patch.items, item.equipment_id, "Item");
+            format!("R{} · {name} on {target}", item.round)
+        })
+        .collect();
+    let devices = board
+        .contraptions
+        .iter()
+        .rev()
+        .map(|device| {
+            let name = entry_name(&patch.devices, device.id, "Device");
+            let at = device
+                .positions
+                .iter()
+                .map(|at| format!("({}, {})", at.x, at.y))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("R{} · {name} · {at}", device.round)
+        })
+        .collect();
+    let picks = |picks: &[tb_domain::live::LiveRoundPick], name: &dyn Fn(u32) -> String| {
+        picks
+            .iter()
+            .rev()
+            .map(|pick| format!("R{} · {}", pick.round, name(pick.id)))
+            .collect::<Vec<_>>()
+    };
+    vec![
+        ("Bought unit techs", techs),
+        ("Unlocked units", units),
+        ("Reinforcements", reinforcements),
+        ("Equipment", equipment),
+        ("Devices", devices),
+        (
+            "Research",
+            picks(&board.research, &|id| {
+                entry_name(&patch.blueprints, id, "Blueprint")
+            }),
+        ),
+        (
+            "Build skills",
+            picks(&board.build_skills, &|id| {
+                entry_name(&patch.towers, id, "Skill")
+            }),
+        ),
+        (
+            "Tower upgrades",
+            picks(&board.tower_upgrades, &|id| format!("Tower {}", id + 1)),
+        ),
+    ]
+}
+
 #[component]
 fn OpponentContext(session: Signal<LiveSession>) -> impl IntoView {
-    let skills = Memo::new(move |_| session.with(|s| s.enemy_round_commander_skills.clone()));
+    let skills = Memo::new(move |_| session.with(|s| s.enemy_board.commander_skills.clone()));
+    let purchases = Memo::new(move |_| session.with(|s| opponent_purchases(&s.enemy_board)));
     let supply = Memo::new(move |_| {
         session.with(|s| {
             s.players
@@ -347,6 +464,22 @@ fn OpponentContext(session: Signal<LiveSession>) -> impl IntoView {
     view! {
         <section class="live-opponent-context">
             <h3>"Opponent context"</h3>
+            <details class="live-loadouts" open>
+                <summary>"Opponent purchases"</summary>
+                {move || purchases.with(|sections| {
+                    if sections.iter().all(|(_, items)| items.is_empty()) {
+                        return view! { <p class="panel-muted">"No opponent purchases observed."</p> }.into_any();
+                    }
+                    view! {
+                        <dl class="live-purchases">
+                            {sections.iter().filter(|(_, items)| !items.is_empty()).map(|(label, items)| view! {
+                                <dt>{*label}</dt>
+                                <dd><ul>{items.iter().map(|item| view! { <li>{item.clone()}</li> }).collect_view()}</ul></dd>
+                            }).collect_view()}
+                        </dl>
+                    }.into_any()
+                })}
+            </details>
             <details class="live-loadouts">
                 <summary>"Equipped unit techs"</summary>
                 <LoadoutComparison session=session />

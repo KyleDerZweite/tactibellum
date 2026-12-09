@@ -310,6 +310,21 @@ const MODE_UNIT_NAMES: [(&str, &str); 9] = [
 ];
 
 /// Standard unit behind a `50NN` replay variant ID (5001 to 5032).
+/// Decode a unit-drop reinforcement card `PRRCLU…` with prefix `1` or `3`: the round it is
+/// offered in, squad count, squad level and unit ID. Returns `None` for other cards or rounds.
+pub fn unit_drop(id: &str, round_number: u32) -> Option<(u32, u8, &str)> {
+    let digits = id.as_bytes();
+    if digits.len() < 6
+        || !matches!(digits[0], b'1' | b'3')
+        || !digits.iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    let round: u32 = id[1..3].parse().ok()?;
+    let (count, level) = (u32::from(digits[3] - b'0'), digits[4] - b'0');
+    (round == round_number && count > 0 && level > 0).then_some((count, level, &id[5..]))
+}
+
 fn variant_base_id(id: &str) -> Option<String> {
     let n: u32 = id.strip_prefix("50")?.parse().ok()?;
     (id.len() == 4 && (1..=32).contains(&n)).then(|| n.to_string())

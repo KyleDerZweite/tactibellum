@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use tb_domain::live::{
-    LiveCommanderSkill, LivePhase, LivePlayerInfo, LivePosition, LiveSession, LiveSquad,
-    LiveUnitSummary, MatchRatings, PlayerRating,
+    LivePhase, LivePlayerInfo, LivePosition, LiveSession, LiveSquad, LiveUnitSummary, MatchRatings,
+    PlayerRating,
 };
 use tb_domain::{MatchMode, PatchData};
 
+mod board;
 mod specialist_draft;
 
+use board::{BoardOps, BoardTracker};
 use specialist_draft::SpecialistDraft;
 
 #[derive(Debug, Default)]
@@ -26,17 +28,8 @@ pub struct LiveLogParser {
     awaiting_settlement: bool,
     verified_draft_build: bool,
     specialist_draft: Option<SpecialistDraft>,
-    enemy_purchases: Vec<CardPurchase>,
-    enemy_round_ops: Vec<EnemyRoundOp>,
-}
-
-#[derive(Debug)]
-enum EnemyRoundOp {
-    Buy,
-    Upgrade(usize),
-    CommanderSkill(u32),
-    /// An operation such as a move that this parser does not track but RollBack can undo.
-    Other,
+    enemy_board: BoardTracker,
+    own_board: BoardTracker,
 }
 
 #[derive(Deserialize)]
@@ -252,48 +245,16 @@ struct Operation {
 
 #[derive(Deserialize)]
 struct OperationData {
-    #[serde(rename = "BuyCard")]
-    buy_card: Option<CardPurchase>,
-    #[serde(rename = "UpgradeCard")]
-    upgrade_card: Option<CardUpgrade>,
-    #[serde(rename = "RollBack")]
-    roll_back: Option<serde_json::Value>,
     #[serde(rename = "SelectAdvanceteam")]
     select_advance_team: Option<AdvanceSelection>,
-    #[serde(rename = "ReleaseCommanderSkill")]
-    release_commander_skill: Option<CommanderSkill>,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default, rename_all = "camelCase")]
-struct CommanderSkill {
-    skill_index: u32,
-    positions: Vec<LivePosition>,
-    card_index: i32,
-    construction_index: i32,
+    #[serde(flatten)]
+    board: BoardOps,
 }
 
 #[derive(Deserialize)]
 struct AdvanceSelection {
     #[serde(default)]
     index: usize,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CardPurchase {
-    card_id: u32,
-    card_index: Option<u32>,
-    #[serde(skip)]
-    upgrades: u32,
-    #[serde(skip)]
-    round: u32,
-}
-
-#[derive(Deserialize)]
-struct CardUpgrade {
-    #[serde(rename = "cardIndex", default)]
-    card_index: u32,
 }
 
 #[derive(Deserialize)]
@@ -334,6 +295,16 @@ fn summarize_units(units: impl IntoIterator<Item = (u32, u32)>) -> Vec<LiveUnitS
             count,
         })
         .collect()
+}
+
+/// An operation the client sent. Long headers wrap, leaving `for player : …` on its own line.
+fn sent_operation(line: &str) -> Option<(u32, Operation)> {
+    let (header, payload) = line.split_once("for player : ")?;
+    if !header.is_empty() && !(header.starts_with("[C] ") && header.contains(" send message : ")) {
+        return None;
+    }
+    let (sender, json) = payload.split_once(" - ")?;
+    Some((sender.parse().ok()?, decode(json)?))
 }
 
 fn decode<T: serde::de::DeserializeOwned>(json: &str) -> Option<T> {
@@ -435,6 +406,8 @@ impl LiveLogParser {
             for stage in stages {
                 self.update_stage(stage);
             }
+        } else if let Some((sender, operation)) = sent_operation(line) {
+            self.record_sent_operation(sender, operation);
         } else if let Some(id) = line.strip_prefix("[C] receive server id :") {
             let id = id.trim();
             if !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -467,9 +440,11 @@ impl LiveLogParser {
                     && round == 1
                 {
                     self.confirm_draft(&draft);
+                    self.sync_boards();
                 }
                 if self.session.round != Some(round) {
-                    self.enemy_round_ops.clear();
+                    self.enemy_board.start_round();
+                    self.own_board.start_round();
                 }
                 self.session.phase = LivePhase::Deploying;
                 self.session.round = Some(round);
@@ -707,7 +682,8 @@ impl LiveLogParser {
         }
     }
 
-    fn enemy_index(&self) -> Option<u32> {
+    /// In-match index of the local player or the opponent in a 1v1.
+    fn player_index(&self, local: bool) -> Option<u32> {
         let [first, second] = self.session.players.as_slice() else {
             return None;
         };
@@ -715,83 +691,35 @@ impl LiveLogParser {
             return None;
         };
         match (first.is_local, second.is_local) {
-            (true, false) => Some(*second_index),
-            (false, true) => Some(*first_index),
+            (true, false) => Some(if local { *first_index } else { *second_index }),
+            (false, true) => Some(if local { *second_index } else { *first_index }),
             _ => None,
         }
     }
 
-    fn apply_enemy_op(&mut self, data: OperationData, round: u32) {
-        if data.roll_back.is_some() {
-            if let Some(last_op) = self.enemy_round_ops.pop() {
-                self.undo_enemy_op(last_op);
-                self.sync_enemy_units();
-            }
-            return;
-        }
-        if let Some(skill) = data.release_commander_skill {
-            self.session
-                .enemy_round_commander_skills
-                .entry(round)
-                .or_default()
-                .push(LiveCommanderSkill {
-                    skill_index: skill.skill_index,
-                    positions: skill.positions,
-                    card_index: skill.card_index,
-                    construction_index: skill.construction_index,
-                });
-            self.enemy_round_ops
-                .push(EnemyRoundOp::CommanderSkill(round));
-        } else if let Some(mut purchase) = data.buy_card {
-            purchase.round = round;
-            self.enemy_purchases.push(purchase);
-            self.enemy_round_ops.push(EnemyRoundOp::Buy);
-            self.sync_enemy_units();
-        } else if let Some(upgrade) = data.upgrade_card
-            && let Some(pos) = self
-                .enemy_purchases
-                .iter()
-                .position(|purchase| purchase.card_index == Some(upgrade.card_index))
-        {
-            self.enemy_purchases[pos].upgrades += 1;
-            self.enemy_round_ops.push(EnemyRoundOp::Upgrade(pos));
-            self.sync_enemy_units();
-        } else {
-            self.enemy_round_ops.push(EnemyRoundOp::Other);
-        }
+    fn deploy_round(&self) -> Option<u32> {
+        (self.session.phase == LivePhase::Deploying).then(|| self.session.round.unwrap_or(1))
     }
 
-    fn undo_enemy_op(&mut self, op: EnemyRoundOp) {
-        match op {
-            EnemyRoundOp::Buy => {
-                self.enemy_purchases.pop();
-            }
-            EnemyRoundOp::Upgrade(pos) => {
-                if let Some(purchase) = self.enemy_purchases.get_mut(pos) {
-                    purchase.upgrades = purchase.upgrades.saturating_sub(1);
-                }
-            }
-            EnemyRoundOp::CommanderSkill(round) => {
-                if let Some(skills) = self.session.enemy_round_commander_skills.get_mut(&round) {
-                    skills.pop();
-                    if skills.is_empty() {
-                        self.session.enemy_round_commander_skills.remove(&round);
-                    }
-                }
-            }
-            EnemyRoundOp::Other => {}
-        }
-    }
-
+    /// A live opponent operation from PushOperate.
     fn record_operation(&mut self, operation: Operation) {
-        let Some(enemy_index) = self.enemy_index() else {
-            return;
-        };
-        if self.session.phase != LivePhase::Deploying || operation.player_index != enemy_index {
-            return;
+        if let Some(round) = self.deploy_round()
+            && self.player_index(false) == Some(operation.player_index)
+        {
+            self.enemy_board.apply(&operation.data.board, round);
+            self.sync_boards();
         }
-        let round = self.session.round.unwrap_or(1);
-        self.apply_enemy_op(operation.data, round);
+    }
+
+    /// An operation the local client sent for its own player.
+    fn record_sent_operation(&mut self, sender: u32, operation: Operation) {
+        if let Some(round) = self.deploy_round()
+            && sender == operation.player_index
+            && self.player_index(true) == Some(sender)
+        {
+            self.own_board.apply(&operation.data.board, round);
+            self.sync_boards();
+        }
     }
 
     fn record_player_status_batch(&mut self, batch: PlayerOpsBatch) {
@@ -806,10 +734,7 @@ impl LiveLogParser {
                 draft.select(batch.player_index, selection.index);
             }
         }
-        let Some(enemy_index) = self.enemy_index() else {
-            return;
-        };
-        if batch.player_index != enemy_index
+        if self.player_index(false) != Some(batch.player_index)
             || !matches!(
                 self.session.phase,
                 LivePhase::Deploying | LivePhase::Fighting
@@ -820,34 +745,31 @@ impl LiveLogParser {
         let Some(round) = self.session.round else {
             return;
         };
-        // Reconcile the current round with the authoritative batch from PushPlayerStatus.
-        self.session.enemy_round_commander_skills.remove(&round);
-        while let Some(op) = self.enemy_round_ops.pop() {
-            self.undo_enemy_op(op);
-        }
-        for data in batch.data {
-            self.apply_enemy_op(data, round);
-        }
-        self.sync_enemy_units();
+        // The batch is the opponent's authoritative operation list for this round.
+        self.enemy_board
+            .replace_round(batch.data.iter().map(|data| &data.board), round);
+        self.sync_boards();
     }
 
-    fn sync_enemy_units(&mut self) {
-        self.session.last_round_enemy_units = summarize_units(
-            self.enemy_purchases
+    fn sync_boards(&mut self) {
+        for (local, tracker) in [(false, &mut self.enemy_board), (true, &mut self.own_board)] {
+            if let Some(pack) = self
+                .session
+                .players
                 .iter()
-                .map(|card| (card.card_id, 1 + card.upgrades)),
-        );
-        let mut by_round: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
-        for card in &self.enemy_purchases {
-            by_round
-                .entry(card.round)
-                .or_default()
-                .push((card.card_id, 1 + card.upgrades));
+                .find(|player| player.is_local == local)
+                .and_then(|player| player.starter_pack.as_ref())
+                && tracker
+                    .board()
+                    .squads
+                    .iter()
+                    .any(|squad| squad.unit_id.is_none())
+            {
+                tracker.set_starter_units(&pack.pack.units);
+            }
         }
-        self.session.enemy_round_buys = by_round
-            .into_iter()
-            .map(|(round, units)| (round, summarize_units(units)))
-            .collect();
+        self.session.enemy_board = self.enemy_board.board().clone();
+        self.session.own_board = self.own_board.board().clone();
     }
 
     fn record_fight(&mut self, mut result: FightResult) {
@@ -890,17 +812,18 @@ impl LiveLogParser {
         {
             self.session.last_round_own_units =
                 summarize_units(control.units.iter().map(|unit| (unit.id, unit.level)));
-            self.session
-                .own_round_boards
-                .insert(round, control.units.into_iter().map(Into::into).collect());
+            let squads: Vec<LiveSquad> = control.units.into_iter().map(Into::into).collect();
+            self.own_board.sync_from_report(&squads);
+            self.session.own_round_boards.insert(round, squads);
+            self.sync_boards();
         }
-        self.sync_enemy_units();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tb_domain::live::LiveSquadSource;
 
     const MATCH_START: &str = r#"[{"info":{"BattleID":"match","Type":3},"playeres":[
         {"baseInfo":{"userid":"281474976700000001","name":"Player A","funScore":935},
@@ -932,6 +855,18 @@ mod tests {
         ] {
             parser.push_line(line, ratings);
         }
+    }
+
+    /// Non-starter enemy squads as (unit, level, round).
+    fn bought(parser: &LiveLogParser) -> Vec<(u32, u32, u32)> {
+        parser
+            .session()
+            .enemy_board
+            .squads
+            .iter()
+            .filter(|squad| squad.source != LiveSquadSource::Starter)
+            .map(|squad| (squad.unit_id.unwrap_or_default(), squad.level, squad.round))
+            .collect()
     }
 
     const DRAFT_FRAME: &str = "GameRiver.ReinforcementSystem:RandAdvance(List, List, Int32, Int32)";
@@ -1047,8 +982,8 @@ mod tests {
         assert_eq!(session.players[0].round_supply[&1].remaining, Some(50));
         assert_eq!(session.players[1].round_supply[&1].remaining, Some(0));
         assert_eq!(
-            session.enemy_round_commander_skills[&1],
-            [LiveCommanderSkill {
+            session.enemy_board.commander_skills[&1],
+            [tb_domain::live::LiveCommanderSkill {
                 skill_index: 1,
                 positions: vec![LivePosition { x: 185, y: -277 }],
                 card_index: -1,
@@ -1222,6 +1157,35 @@ mod tests {
     }
 
     #[test]
+    fn rebuilds_the_local_board_from_sent_operations() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        for line in [
+            "[C] receive server id : 281474976700000002",
+            MATCH_START,
+            ROUND_ONE,
+            r#"[C] [22:01:41 2026/12/08 +01:00] send message : [47] - player message : GameRiver.PAD_BuyUnit for player : 1 - { "playerIndex": 1, "data": { "BuyCard": { "cardId": 10, "position": { "x": 35, "y": 160 } }, "time": 9 } }"#,
+            "[C] [22:01:44 2026/12/08 +01:00] send message : [50] - player message : PAD_MoveUnit : ",
+            "UID : 10 IDX:5 POS:(140, 205) R:True;",
+            r#" for player : 1 - { "playerIndex": 1, "data": { "MoveMech": { "mechList": [ { "cardIndex": 5, "position": { "x": 140, "y": 205 }, "direction": 1 } ] }, "time": 13 } }"#,
+            r#"[C] send message : [51] - player message : GameRiver.PAD_UpgradeTechnology for player : 1 - { "playerIndex": 1, "data": { "UpgradePassiveSkill": { "cardID": 10, "skillID": 10210 } } }"#,
+            // Another player's index is ignored.
+            r#"[C] send message : [52] - player message : GameRiver.PAD_BuyUnit for player : 0 - { "data": { "BuyCard": { "cardId": 9 } } }"#,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+        let own = &parser.session().own_board;
+        assert_eq!(own.squads.len(), 6);
+        assert_eq!(own.squads[5].unit_id, Some(10));
+        assert_eq!(
+            own.squads[5].position,
+            Some(LivePosition { x: 140, y: 205 })
+        );
+        assert_eq!(own.bought_techs[&10], [10210]);
+        assert!(parser.session().enemy_board.is_empty());
+    }
+
+    #[test]
     fn tracks_signed_damage_from_the_pre_selection_reactor_snapshot() {
         let mut parser = LiveLogParser::default();
         let mut ratings = MatchRatings::new();
@@ -1279,14 +1243,7 @@ mod tests {
         parser.push_line("[C] recv message [-1] - [PushOperate]", &mut ratings);
         parser.push_line(buy, &mut ratings);
         // Live monitoring updates enemy purchases immediately during deployment.
-        assert_eq!(
-            parser.session().last_round_enemy_units,
-            [LiveUnitSummary {
-                unit_id: 9,
-                level: 1,
-                count: 1
-            }]
-        );
+        assert_eq!(bought(&parser), [(9, 1, 1)]);
         parser.push_line("[C] match enter fight state", &mut ratings);
         parser.push_line(fight, &mut ratings);
         parser.push_line(fight, &mut ratings);
@@ -1307,25 +1264,18 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(
-            parser.session().last_round_enemy_units,
-            [LiveUnitSummary {
-                unit_id: 9,
-                level: 1,
-                count: 1
-            },]
-        );
+        assert_eq!(bought(&parser), [(9, 1, 1)]);
         // Round 2: Round 1 buys persist, new buys accumulate, and RollBack undoes only the current round.
         let buy_r2 = r#"[{"data":{"BuyCard":{"cardId":7},"time":1796679300}}]"#;
         let rollback = r#"[{"data":{"RollBack":{},"time":1796679305}}]"#;
         parser.push_line("[C] match enter deploy state . round : [2]", &mut ratings);
         parser.push_line("[C] recv message [-2] - [PushOperate]", &mut ratings);
         parser.push_line(buy_r2, &mut ratings);
-        assert_eq!(parser.session().enemy_round_buys.len(), 2);
+        assert_eq!(bought(&parser).len(), 2);
         parser.push_line("[C] recv message [-3] - [PushOperate]", &mut ratings);
         parser.push_line(rollback, &mut ratings);
-        assert_eq!(parser.session().enemy_round_buys.len(), 1);
-        // Rolling back an untracked operation such as a move keeps the earlier purchase.
+        assert_eq!(bought(&parser).len(), 1);
+        // Rolling back an untracked operation keeps the earlier purchase.
         let mv = r#"[{"data":{"MoveCard":{"cardIndex":1},"time":1796679306}}]"#;
         parser.push_line("[C] recv message [-4] - [PushOperate]", &mut ratings);
         parser.push_line(buy_r2, &mut ratings);
@@ -1333,21 +1283,14 @@ mod tests {
         parser.push_line(mv, &mut ratings);
         parser.push_line("[C] recv message [-6] - [PushOperate]", &mut ratings);
         parser.push_line(rollback, &mut ratings);
-        assert_eq!(parser.session().enemy_round_buys.len(), 2);
+        assert_eq!(bought(&parser).len(), 2);
         parser.push_line("[C] recv message [-7] - [PushOperate]", &mut ratings);
         parser.push_line(rollback, &mut ratings);
-        assert_eq!(parser.session().enemy_round_buys.len(), 1);
+        assert_eq!(bought(&parser).len(), 1);
         parser.push_line("[C] match enter fight state", &mut ratings);
         parser.push_line(fight, &mut ratings);
         assert_eq!(parser.session().players[1].reactor_hp, Some(4200));
-        assert_eq!(
-            parser.session().last_round_enemy_units,
-            [LiveUnitSummary {
-                unit_id: 9,
-                level: 1,
-                count: 1
-            }]
-        );
+        assert_eq!(bought(&parser), [(9, 1, 1)]);
         let last_roster = parser.session().last_round_own_units.clone();
 
         // Missing control data preserves the last roster. An empty roster clears it.
@@ -1468,5 +1411,143 @@ mod tests {
         assert_eq!(parser.session().phase, LivePhase::Starting);
         assert_eq!(parser.session().opponent, None);
         assert!(ratings.is_empty());
+    }
+}
+
+/// Checks the rebuilt boards against real logs and, when present, the replays of the same
+/// battles. Run with `TB_PLAYER_LOGS=/path/Player-prev.log:/path/Player.log
+/// TB_REPLAY_DIR=/path/Replay cargo test -p tb-ingest real_logs -- --ignored --nocapture`.
+#[cfg(test)]
+mod real_logs {
+    use super::*;
+    use tb_domain::MatchSnapshot;
+
+    fn replay(dir: &std::path::Path, battle: &str) -> Option<MatchSnapshot> {
+        let entry = std::fs::read_dir(dir).ok()?.flatten().find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .contains(&format!("_{battle}_"))
+        })?;
+        let bytes = std::fs::read(entry.path()).ok()?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        tb_grbr::parse_replay(&bytes, &name, Some(PatchData::bundled())).ok()
+    }
+
+    /// Count equal items in two multisets.
+    fn overlap<T: Ord + Clone>(mut a: Vec<T>, mut b: Vec<T>) -> usize {
+        a.sort();
+        b.sort();
+        let (mut i, mut j, mut same) = (0, 0, 0);
+        while i < a.len() && j < b.len() {
+            match a[i].cmp(&b[j]) {
+                std::cmp::Ordering::Less => i += 1,
+                std::cmp::Ordering::Greater => j += 1,
+                std::cmp::Ordering::Equal => (same, i, j) = (same + 1, i + 1, j + 1),
+            }
+        }
+        same
+    }
+
+    #[test]
+    #[ignore = "needs local Player.log files"]
+    fn rebuilt_boards_match_fight_reports_and_replays() {
+        let Ok(paths) = std::env::var("TB_PLAYER_LOGS") else {
+            return;
+        };
+        let replay_dir = std::env::var_os("TB_REPLAY_DIR").map(std::path::PathBuf::from);
+        let (mut rounds, mut exact, mut squads, mut matched) = (0, 0, 0, 0);
+        let (mut enemy_squads, mut enemy_units, mut enemy_positions) = (0, 0, 0);
+        for path in std::env::split_paths(&paths) {
+            let text = std::fs::read(&path).expect("readable log");
+            let text = String::from_utf8_lossy(&text);
+            let mut parser = LiveLogParser::default();
+            let mut ratings = MatchRatings::new();
+            let mut snapshot: Option<MatchSnapshot> = None;
+            for line in text.lines() {
+                let before = (
+                    parser.session().battle_id.clone(),
+                    parser.session().own_round_boards.len(),
+                );
+                let own_before = parser.session().own_board.clone();
+                parser.push_line(line, &mut ratings);
+                let session = parser.session();
+                if session.battle_id != before.0 {
+                    snapshot = replay_dir
+                        .as_deref()
+                        .zip(session.battle_id.as_deref())
+                        .and_then(|(dir, battle)| replay(dir, battle));
+                }
+                if session.own_round_boards.len() == before.1 || before.0 != session.battle_id {
+                    continue;
+                }
+                let Some((&round, report)) = session.own_round_boards.last_key_value() else {
+                    continue;
+                };
+                if let Some(snapshot) = &snapshot
+                    && let Some(enemy) = session.players.iter().find(|player| !player.is_local)
+                    && let Some(state) = snapshot
+                        .rounds
+                        .iter()
+                        .find(|r| r.round_number == round)
+                        .and_then(|r| r.players.get(&enemy.id))
+                {
+                    let rebuilt: Vec<_> = session.enemy_board.known_squads().collect();
+                    enemy_squads += state.units.len();
+                    enemy_units += overlap(
+                        rebuilt
+                            .iter()
+                            .map(|(squad, unit)| (*unit, squad.level))
+                            .collect(),
+                        state
+                            .units
+                            .iter()
+                            .filter_map(|u| Some((u.unit_id.parse().ok()?, u32::from(u.level))))
+                            .collect(),
+                    );
+                    enemy_positions += overlap(
+                        rebuilt
+                            .iter()
+                            .filter_map(|(squad, unit)| {
+                                let at = squad.position?;
+                                Some((*unit, at.x, at.y))
+                            })
+                            .collect(),
+                        state
+                            .units
+                            .iter()
+                            .filter_map(|u| {
+                                Some((
+                                    u.unit_id.parse().ok()?,
+                                    u.x.round() as i32,
+                                    u.y.round() as i32,
+                                ))
+                            })
+                            .collect(),
+                    );
+                }
+                if own_before.squads.is_empty() {
+                    continue;
+                }
+                rounds += 1;
+                let mut all = true;
+                for unit in report {
+                    squads += 1;
+                    let rebuilt = own_before.squads.get(unit.index as usize);
+                    let same = rebuilt.is_some_and(|squad| {
+                        squad.unit_id.is_none_or(|id| id == unit.unit_id)
+                            && squad.level == unit.level
+                    });
+                    matched += usize::from(same);
+                    all &= same;
+                }
+                exact += usize::from(all);
+            }
+        }
+        eprintln!(
+            "own rounds exact {exact}/{rounds}, squads {matched}/{squads}; enemy replay squads: \
+             unit and level {enemy_units}/{enemy_squads}, position {enemy_positions}/{enemy_squads}"
+        );
+        assert!(rounds > 0 && matched * 10 >= squads * 9);
     }
 }

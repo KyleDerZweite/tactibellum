@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use tb_domain::catalog::unit_drop;
 use tb_domain::{
     ActionKind, ActionRef, BoardUnit, Catalog, CatalogKind, PlayerRoundState, Position,
     RoundAction, UnitStatus,
@@ -70,20 +71,6 @@ fn deployment_undos(actions: &[RawAction]) -> (HashSet<usize>, HashSet<usize>) {
         }
     }
     (undone, matched)
-}
-
-/// Encoded unit drop `PRRCLU…` with prefix `1` or `3`: round, count, level and unit ID.
-fn unit_drop(id: &str, round_number: u32) -> Option<(u32, u8, &str)> {
-    let digits = id.as_bytes();
-    if digits.len() < 6
-        || !matches!(digits[0], b'1' | b'3')
-        || !digits.iter().all(u8::is_ascii_digit)
-    {
-        return None;
-    }
-    let round: u32 = id[1..3].parse().ok()?;
-    let (count, level) = (u32::from(digits[3] - b'0'), digits[4] - b'0');
-    (round == round_number && count > 0 && level > 0).then_some((count, level, &id[5..]))
 }
 
 fn push(actions: &mut Vec<RoundAction>, action: RoundAction) -> usize {

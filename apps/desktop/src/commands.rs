@@ -388,8 +388,7 @@ mod tests {
                 "session": {
                     "battle_id": null,
                     "phase": "idle", "round": null, "opponent": null, "mode": null,
-                    "players": [], "last_round_own_units": [], "last_round_enemy_units": [],
-                    "enemy_round_buys": {}
+                    "players": [], "last_round_own_units": []
                 },
                 "ratings": {}
             })

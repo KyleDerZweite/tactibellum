@@ -30,16 +30,107 @@ pub struct LiveSession {
     pub players: Vec<LivePlayerInfo>,
     #[serde(default)]
     pub last_round_own_units: Vec<LiveUnitSummary>,
-    #[serde(default)]
-    pub last_round_enemy_units: Vec<LiveUnitSummary>,
-    #[serde(default)]
-    pub enemy_round_buys: BTreeMap<u32, Vec<LiveUnitSummary>>,
     /// Local squad snapshots from fight reports, keyed by the completed round.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub own_round_boards: BTreeMap<u32, Vec<LiveSquad>>,
-    /// Observed opponent release commands. A later command can cancel a release.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub enemy_round_commander_skills: BTreeMap<u32, Vec<LiveCommanderSkill>>,
+    /// Opponent board rebuilt from their deployment operations.
+    #[serde(default, skip_serializing_if = "LiveBoard::is_empty")]
+    pub enemy_board: LiveBoard,
+    /// Local board rebuilt from sent deployment operations. Fight reports stay authoritative
+    /// for squads; this adds purchased techs and other match purchases.
+    #[serde(default, skip_serializing_if = "LiveBoard::is_empty")]
+    pub own_board: LiveBoard,
+}
+
+/// Squads every starter pack places before round 1.
+pub const STARTER_SQUADS: u32 = 5;
+
+/// One player's board, rebuilt from `playerOps`. RollBack undoes the latest change.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LiveBoard {
+    /// Squads in card index order. Starter squads take the first [`STARTER_SQUADS`] indices.
+    pub squads: Vec<LiveBoardSquad>,
+    /// Unit techs bought this match, by unit ID, in purchase order.
+    pub bought_techs: BTreeMap<u32, Vec<u32>>,
+    /// Units unlocked this match, in order.
+    pub unlocked_units: Vec<u32>,
+    /// Picked reinforcement cards. Unit drops also appear as squads.
+    pub reinforcements: Vec<LiveRoundPick>,
+    pub equipment: Vec<LiveEquipment>,
+    /// Released devices such as shields, sentry missiles and interceptors.
+    pub contraptions: Vec<LiveContraption>,
+    /// Commander skill releases by round.
+    pub commander_skills: BTreeMap<u32, Vec<LiveCommanderSkill>>,
+    /// Activated build (tower) skills.
+    pub build_skills: Vec<LiveRoundPick>,
+    pub research: Vec<LiveRoundPick>,
+    /// Enhanced towers by tower index.
+    pub tower_upgrades: Vec<LiveRoundPick>,
+}
+
+impl LiveBoard {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Squads on the board whose unit is known, with the card index as their stable identity.
+    /// Sold squads are left out.
+    pub fn known_squads(&self) -> impl Iterator<Item = (&LiveBoardSquad, u32)> {
+        self.squads
+            .iter()
+            .filter(|squad| !squad.sold)
+            .filter_map(|squad| Some((squad, squad.unit_id?)))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LiveSquadSource {
+    Starter,
+    Bought,
+    Reinforcement,
+    /// Joined without a logged operation, for example an officer's extra unit.
+    Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveBoardSquad {
+    pub card_index: u32,
+    /// Unknown for starter squads until the starter pack is confirmed.
+    pub unit_id: Option<u32>,
+    pub level: u32,
+    /// Last logged position. Starter squads have none until moved.
+    pub position: Option<LivePosition>,
+    pub direction: u32,
+    pub source: LiveSquadSource,
+    /// Round the squad joined the board. Starter squads use round 1.
+    pub round: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub equipment: Vec<u32>,
+    /// Sold with Field Recovery. The squad keeps its card index so later indices stay aligned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sold: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveRoundPick {
+    pub round: u32,
+    pub id: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveEquipment {
+    pub round: u32,
+    pub equipment_id: u32,
+    pub card_index: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveContraption {
+    pub round: u32,
+    pub id: u32,
+    pub positions: Vec<LivePosition>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,7 +255,7 @@ mod tests {
         )
         .unwrap();
         assert!(session.own_round_boards.is_empty());
-        assert!(session.enemy_round_commander_skills.is_empty());
+        assert!(session.enemy_board.is_empty());
         assert!(session.players[0].starter_pack.is_none());
         assert!(session.players[0].starting_reactor_hp.is_none());
         assert!(session.players[0].round_supply.is_empty());

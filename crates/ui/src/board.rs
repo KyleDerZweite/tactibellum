@@ -162,6 +162,9 @@ fn unit_token(
                 if vm.is_changed_this_round {
                     classes.push_str(if live { " is-manually-placed" } else { " is-changed" });
                 }
+                if vm.is_estimated {
+                    classes.push_str(" is-estimated");
+                }
                 if is_selected.get() {
                     classes.push_str(" is-selected");
                 }

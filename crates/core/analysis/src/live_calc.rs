@@ -10,13 +10,58 @@ use tb_domain::{
 
 use crate::armory::{ArmoryUnit, roster};
 use crate::counter_matrix::{CounterMatrix, MAX_SCORE, Placement, Timing};
-use crate::counters::{Army, MAX_SQUADS, matchup};
+use crate::counters::{MAX_SQUADS, matchup};
 use crate::metrics::unit_value;
 use crate::{CounterRecommendation, SurrogateModel, analyze_matchup_tech};
 
 pub type UnitId = u32;
 pub type LiveArmy = Vec<(UnitId, u32, u8)>;
 pub type LiveLoadout = BTreeMap<UnitId, Vec<u32>>;
+
+/// One squad on either side of the calculator.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiveSquadInput {
+    pub unit_id: UnitId,
+    pub level: u8,
+    /// Board position in game coordinates, when known.
+    pub position: Option<(f64, f64)>,
+    /// `position` is a layout estimate rather than a logged or manual placement.
+    pub estimated: bool,
+}
+
+/// One side of the calculator: squads plus what is known about its techs.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LiveSide {
+    pub squads: Vec<LiveSquadInput>,
+    /// Techs the player brought into the match, by unit.
+    pub loadout: Option<LiveLoadout>,
+    /// Techs the player bought this match, by unit.
+    pub bought_techs: LiveLoadout,
+}
+
+impl LiveSide {
+    /// Squads without positions from `(unit, count, level)` entries.
+    pub fn from_army(army: &[(UnitId, u32, u8)], loadout: Option<&LiveLoadout>) -> Self {
+        Self {
+            squads: army
+                .iter()
+                .flat_map(|&(unit_id, count, level)| {
+                    std::iter::repeat_n(
+                        LiveSquadInput {
+                            unit_id,
+                            level,
+                            position: None,
+                            estimated: false,
+                        },
+                        count as usize,
+                    )
+                })
+                .collect(),
+            loadout: loadout.cloned(),
+            bought_techs: LiveLoadout::new(),
+        }
+    }
+}
 
 /// Bound the quadratic fight simulation for interactive use.
 pub const SIM_SQUADS_PER_SIDE: usize = 96;
@@ -37,6 +82,8 @@ pub struct LiveCounter {
     /// From the curated matrix for the enemy unit this answers best.
     pub placement: Option<Placement>,
     pub timing: Option<Timing>,
+    /// Enemy unit this answers best.
+    pub target_name: String,
     pub reason: String,
 }
 
@@ -65,16 +112,28 @@ pub struct EnemyCounterTech {
     pub unit_name: String,
     pub tech_name: String,
     pub equipped: bool,
+    /// Bought this match. Implies `equipped`.
+    pub bought: bool,
 }
 
 impl EnemyCounterTech {
     pub fn note(&self) -> String {
-        if self.equipped {
+        if self.bought {
+            format!("Enemy {} bought {}", self.unit_name, self.tech_name)
+        } else if self.equipped {
             format!("Enemy {} can buy {}", self.unit_name, self.tech_name)
         } else {
             format!("Enemy {} has no {}", self.unit_name, self.tech_name)
         }
     }
+}
+
+/// Ranked responses to one enemy army, shared by Live, Counter and replay analysis.
+#[derive(Debug, Default, PartialEq)]
+pub struct CounterRanking {
+    pub counters: Vec<LiveCounter>,
+    pub avoid: Vec<AvoidRecommendation>,
+    pub enemy_techs: Vec<EnemyCounterTech>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -88,6 +147,20 @@ pub struct LiveEvaluation {
     pub sim_winner: Option<usize>,
     pub sim_value_diff: Option<f64>,
     pub simulation_over_limit: bool,
+    /// Positions the fight estimate used.
+    pub sim_positions: SimPositions,
+}
+
+/// Where the fight estimate placed the squads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SimPositions {
+    /// Default formations, because some squad had no position.
+    #[default]
+    DefaultFormations,
+    /// Board positions, some of them estimated for unplaced squads.
+    Mixed,
+    /// Logged or manually placed positions only.
+    Exact,
 }
 
 /// Fewest decided rounds before a replay matchup is shown.
@@ -193,78 +266,93 @@ pub fn is_air_counter_tech(tech: &PatchTech) -> bool {
     tech.name == "Aerial Specialization" || tech.added_roles.iter().any(|role| role == "anti-air")
 }
 
-/// Rank responses to the selected army and estimate the fight with default formations.
-/// Loadouts describe available techs. The simulation uses base stats because loadouts do
-/// not record which upgrades were purchased.
-pub fn evaluate_live_calculator(
-    enemy_units: &[(UnitId, u32, u8)],
-    own_units: &[(UnitId, u32, u8)],
-    enemy_loadout: Option<&LiveLoadout>,
-    own_loadout: Option<&LiveLoadout>,
-) -> LiveEvaluation {
-    let patch = PatchData::bundled();
+/// The enemy unit a candidate answers best, by weighted score.
+struct BestTarget<'a> {
+    weight: f64,
+    name: &'a str,
+    reason: String,
+    placement: Option<Placement>,
+    timing: Option<Timing>,
+}
+
+/// Rank responses to an enemy army. Squads weigh by level-scaled value. Bought techs come
+/// from `tech_ids`; `loadout` adds what the enemy could still buy.
+pub fn rank_counters(
+    enemy: &PlayerRoundState,
+    suppressed: &[String],
+    loadout: Option<&LiveLoadout>,
+    patch: &PatchData,
+) -> CounterRanking {
     let refs = UnitReferenceData::bundled();
-    let mut enemy = build_state("enemy", enemy_units, patch);
-    let mut own = build_state("own", own_units, patch);
-    let mut report = LiveEvaluation::default();
-    if enemy.units.is_empty() {
-        return report;
+    let mut ranking = CounterRanking::default();
+    // Unit ID -> (squads, level-scaled value, bought tech IDs).
+    let mut army = BTreeMap::<&str, (u32, f64, BTreeSet<&str>)>::new();
+    for unit in &enemy.units {
+        if patch.unit(&unit.unit_id).is_none() {
+            continue;
+        }
+        let entry = army.entry(unit.unit_id.as_str()).or_default();
+        entry.0 += 1;
+        entry.1 += unit_value(unit, patch);
+        entry.2.extend(unit.tech_ids.iter().map(String::as_str));
     }
 
-    let mut army = Army::new();
-    for unit in &enemy.units {
-        *army.entry(unit.unit_id.clone()).or_default() += 1;
-    }
-    let mut air_gaps = BTreeSet::new();
-    let mut air_upgrades = BTreeSet::new();
-    if let Some(loadout) = enemy_loadout {
-        for id in army.keys() {
-            let unit = &patch.units[id];
-            let techs = unit
-                .techs
-                .iter()
-                .filter(|(_, tech)| is_air_counter_tech(tech));
-            for (tech_id, tech) in techs {
-                let equipped = tech_is_equipped(loadout, id, tech_id);
-                if equipped {
-                    air_upgrades.insert(id.as_str());
-                } else {
-                    air_gaps.insert(id.as_str());
-                }
-                report.enemy_techs.push(EnemyCounterTech {
-                    unit_name: unit.name.clone(),
-                    tech_name: tech.name.clone(),
-                    equipped,
-                });
+    // Enemy unit ID -> score change for air candidates that reach it.
+    let mut air_adjustment = BTreeMap::<&str, (i16, String)>::new();
+    for (&id, (_, _, bought)) in &army {
+        let unit = &patch.units[id];
+        for (tech_id, tech) in unit
+            .techs
+            .iter()
+            .filter(|(_, tech)| is_air_counter_tech(tech))
+        {
+            let bought = bought.contains(tech_id.as_str());
+            let equipped = bought || loadout.is_some_and(|l| tech_is_equipped(l, id, tech_id));
+            if !bought && loadout.is_none() {
+                continue;
             }
+            let tech_note = EnemyCounterTech {
+                unit_name: unit.name.clone(),
+                tech_name: tech.name.clone(),
+                equipped,
+                bought,
+            };
+            let adjustment = match (bought, equipped) {
+                (true, _) => -2,
+                (false, true) => -1,
+                (false, false) => 1,
+            };
+            let current = air_adjustment.entry(id).or_insert((0, String::new()));
+            // A bought or equipped upgrade outweighs a missing one on the same unit.
+            if current.1.is_empty() || adjustment < current.0 {
+                *current = (adjustment, tech_note.note());
+            }
+            ranking.enemy_techs.push(tech_note);
         }
     }
+    ranking
+        .enemy_techs
+        .sort_by_key(|tech| (!tech.bought, !tech.equipped));
 
-    let tech_report = analyze_matchup_tech(&own, &enemy, patch);
     let roster = roster(patch, refs);
     let enemies: Vec<(&ArmoryUnit<'_>, f64)> = roster
         .iter()
-        .filter_map(|unit| {
-            let count = *army.get(&unit.unit.id)?;
-            Some((unit, unit.unit.cost * f64::from(count)))
-        })
+        .filter_map(|unit| Some((unit, army.get(unit.unit.id.as_str())?.1)))
         .collect();
     let supply: f64 = enemies.iter().map(|(_, spend)| spend).sum();
     if supply <= 0.0 {
-        return report;
+        return ranking;
     }
     let matrix = CounterMatrix::bundled();
-    let suppressed = |id: &str| tech_report.suppressed_units.iter().any(|(s, _)| s == id);
     let mut counters: Vec<LiveCounter> = roster
         .iter()
-        .filter(|unit| unit.unit.cost > 0.0 && !suppressed(&unit.unit.id))
+        .filter(|unit| unit.unit.cost > 0.0 && !suppressed.contains(&unit.unit.id))
         .filter_map(|candidate| {
-            // (weighted score, reason, placement, timing) of the best-answered enemy unit.
-            let mut best: Option<(f64, String, Option<Placement>, Option<Timing>)> = None;
+            let mut best: Option<BestTarget<'_>> = None;
             let mut weighted = 0.0;
             for &(target, spend) in &enemies {
                 let target_id = target.unit.id.as_str();
-                let (mut score, reason, placement, timing) = if matrix.covers(target_id) {
+                let (mut score, mut reason, placement, timing) = if matrix.covers(target_id) {
                     if matrix.avoid(target_id, &candidate.unit.id).is_some() {
                         continue;
                     }
@@ -281,11 +369,17 @@ pub fn evaluate_live_calculator(
                     let m = matchup(candidate, target);
                     (i16::from(m.fit.max(0)), m.reason, None, None)
                 };
-                if candidate.unit.is_air && candidate.reaches(target) {
-                    if air_upgrades.contains(target_id) {
-                        score -= 1;
-                    } else if air_gaps.contains(target_id) {
-                        score += 1;
+                if candidate.unit.is_air
+                    && candidate.reaches(target)
+                    && let Some((adjustment, note)) = air_adjustment.get(target_id)
+                {
+                    score += adjustment;
+                    if reason.is_empty() || *adjustment < 0 {
+                        reason = if reason.is_empty() {
+                            note.clone()
+                        } else {
+                            format!("{reason}. {note}")
+                        };
                     }
                 }
                 let score = f64::from(score.clamp(0, i16::from(MAX_SCORE)));
@@ -293,16 +387,23 @@ pub fn evaluate_live_calculator(
                     continue;
                 }
                 weighted += score * spend;
-                let reason = if reason.is_empty() {
-                    format!("{} lacks anti-air upgrades", target.unit.name)
-                } else {
-                    reason
-                };
-                if best.as_ref().is_none_or(|(w, ..)| score * spend > *w) {
-                    best = Some((score * spend, reason, placement, timing));
+                if best.as_ref().is_none_or(|best| score * spend > best.weight) {
+                    best = Some(BestTarget {
+                        weight: score * spend,
+                        name: &target.unit.name,
+                        reason,
+                        placement,
+                        timing,
+                    });
                 }
             }
-            let (_, reason, placement, timing) = best?;
+            let BestTarget {
+                name: target_name,
+                reason,
+                placement,
+                timing,
+                ..
+            } = best?;
             let fit = weighted / supply;
             let eff_pct = fit / f64::from(MAX_SCORE) * 100.0;
             Some(LiveCounter {
@@ -313,6 +414,7 @@ pub fn evaluate_live_calculator(
                 val_per_100: eff_pct * 100.0 / candidate.unit.cost,
                 placement,
                 timing,
+                target_name: target_name.to_owned(),
                 reason,
             })
         })
@@ -324,9 +426,32 @@ pub fn evaluate_live_calculator(
             .then_with(|| a.unit_name.cmp(&b.unit_name))
     });
     counters.truncate(MAX_COUNTERS);
-    report.counters = counters;
-    report.avoid = avoid_recommendations(&enemies, supply, matrix, patch);
+    ranking.counters = counters;
+    ranking.avoid = avoid_recommendations(&enemies, supply, matrix, patch);
+    ranking
+}
 
+/// Rank responses to the enemy side and estimate the fight. The estimate uses the given
+/// positions, exact or estimated, when every squad has one and default formations otherwise.
+pub fn evaluate_live(enemy_side: &LiveSide, own_side: &LiveSide) -> LiveEvaluation {
+    let patch = PatchData::bundled();
+    let mut enemy = build_state("enemy", enemy_side, patch);
+    let mut own = build_state("own", own_side, patch);
+    let mut report = LiveEvaluation::default();
+    if enemy.units.is_empty() {
+        return report;
+    }
+    let tech_report = analyze_matchup_tech(&own, &enemy, patch);
+    let suppressed: Vec<String> = tech_report
+        .suppressed_units
+        .iter()
+        .map(|(id, _)| id.clone())
+        .collect();
+    let ranking = rank_counters(&enemy, &suppressed, enemy_side.loadout.as_ref(), patch);
+    report.counters = ranking.counters;
+    report.avoid = ranking.avoid;
+    report.enemy_techs = ranking.enemy_techs;
+    let own_loadout = own_side.loadout.as_ref();
     report.tech_recommendations = tech_report
         .recommendations
         .into_iter()
@@ -353,8 +478,20 @@ pub fn evaluate_live_calculator(
     }
     report.simulation_over_limit = own.units.len().max(enemy.units.len()) > SIM_SQUADS_PER_SIDE;
     if !report.simulation_over_limit {
-        position_army(&mut own, -1.0, patch);
-        position_army(&mut enemy, 1.0, patch);
+        let squads = || own_side.squads.iter().chain(&enemy_side.squads);
+        report.sim_positions = if !squads().all(|squad| squad.position.is_some()) {
+            position_army(&mut own, -1.0, patch);
+            position_army(&mut enemy, 1.0, patch);
+            SimPositions::DefaultFormations
+        } else if squads().any(|squad| squad.estimated) {
+            SimPositions::Mixed
+        } else {
+            SimPositions::Exact
+        };
+        for state in [&mut own, &mut enemy] {
+            state.estimated_army_value =
+                state.units.iter().map(|unit| unit_value(unit, patch)).sum();
+        }
         let round = RoundSnapshot {
             round_number: 1,
             players: BTreeMap::from([
@@ -442,7 +579,6 @@ fn position_army(state: &mut PlayerRoundState, direction: f64, patch: &PatchData
         };
         squad.y = direction * (35.0 + rank as f64 * 80.0 + f64::from(index / 17) * 13.0);
     }
-    state.estimated_army_value = state.units.iter().map(|unit| unit_value(unit, patch)).sum();
 }
 
 fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool {
@@ -453,31 +589,36 @@ fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool
         .is_some_and(|techs| tech_id.parse().is_ok_and(|id| techs.contains(&id)))
 }
 
-fn build_state(id: &str, army: &[(UnitId, u32, u8)], patch: &PatchData) -> PlayerRoundState {
+fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState {
     let mut counts = BTreeMap::<UnitId, u32>::new();
     let mut units = Vec::new();
-    for &(unit_id, count, level) in army {
-        let unit_id_str = unit_id.to_string();
-        if patch.unit(&unit_id_str).is_none() {
+    for squad in &side.squads {
+        let unit_id = squad.unit_id.to_string();
+        let total = counts.entry(squad.unit_id).or_default();
+        if patch.unit(&unit_id).is_none() || *total >= MAX_SQUADS {
             continue;
         }
-        let total = counts.entry(unit_id).or_default();
-        let count = count.min(MAX_SQUADS - *total);
-        *total += count;
-        for _ in 0..count {
-            units.push(BoardUnit {
-                instance_id: units.len().to_string(),
-                unit_id: unit_id_str.clone(),
-                level: level.clamp(1, 9),
-                x: 0.0,
-                y: 0.0,
-                orientation: None,
-                position_known: true,
-                tech_ids: Vec::new(),
-                item_id: None,
-                status: UnitStatus::New,
-            });
-        }
+        *total += 1;
+        let (x, y) = squad.position.unwrap_or_default();
+        let tech_ids = side
+            .bought_techs
+            .get(&squad.unit_id)
+            .into_iter()
+            .flatten()
+            .map(u32::to_string)
+            .collect();
+        units.push(BoardUnit {
+            instance_id: units.len().to_string(),
+            level: squad.level.clamp(1, 9),
+            x,
+            y,
+            orientation: None,
+            position_known: squad.position.is_some() && !squad.estimated,
+            tech_ids,
+            item_id: None,
+            status: UnitStatus::New,
+            unit_id,
+        });
     }
     PlayerRoundState {
         player_id: id.to_owned(),

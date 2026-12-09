@@ -2,13 +2,37 @@ use std::collections::BTreeMap;
 
 use tb_analysis::armory::roster;
 use tb_analysis::counter_matrix::{CounterMatrix, MAX_SCORE, Placement};
-use tb_analysis::live_calc::{ReplayMatchupIndex, evaluate_live_calculator};
+use tb_analysis::live_calc::{
+    LiveEvaluation, LiveLoadout, LiveSide, ReplayMatchupIndex, SimPositions, evaluate_live,
+};
 use tb_domain::PatchData;
 use tb_domain::catalog::UnitReferenceData;
 
 const FORTRESS: u32 = 1;
 const MELTING_POINT: u32 = 4;
 const STEEL_BALL: u32 = 8;
+const MUSTANG: u32 = 7;
+const WRAITH: u32 = 18;
+
+fn evaluate_live_calculator(
+    enemy: &[(u32, u32, u8)],
+    own: &[(u32, u32, u8)],
+    enemy_loadout: Option<&LiveLoadout>,
+    own_loadout: Option<&LiveLoadout>,
+) -> LiveEvaluation {
+    evaluate_live(
+        &LiveSide::from_army(enemy, enemy_loadout),
+        &LiveSide::from_army(own, own_loadout),
+    )
+}
+
+fn fit(report: &LiveEvaluation, unit: u32) -> f64 {
+    report
+        .counters
+        .iter()
+        .find(|c| c.unit_id == unit)
+        .map_or(0.0, |c| c.fit)
+}
 
 #[test]
 fn counter_matrix_parses_and_references_catalog_units() {
@@ -77,6 +101,7 @@ fn ramping_beams_top_the_counters_to_fortress_and_avoid_lists_brawlers() {
     assert!((melting.val_per_100 - 25.0).abs() < 1e-9);
     assert_eq!(melting.placement, Some(Placement::Backline));
     assert_eq!(melting.reason, "Ramping beam melts Giants");
+    assert_eq!(melting.target_name, "Fortress");
     for name in ["Rhino", "Scorpion", "Sandworm"] {
         let avoid = report.avoid.iter().find(|a| a.unit_name == name);
         let avoid = avoid.unwrap_or_else(|| panic!("{name} is not in {:?}", report.avoid));
@@ -109,15 +134,75 @@ fn missing_aerial_specialization_improves_the_wraith_matchup() {
     let equipped = evaluate_live_calculator(&enemy, &[], Some(&equipped), None);
     assert!(unknown.enemy_techs.is_empty());
     assert!(equipped.enemy_techs.iter().all(|tech| tech.equipped));
-    let wraith_fit = |report: &tb_analysis::live_calc::LiveEvaluation| {
-        report
-            .counters
-            .iter()
-            .find(|c| c.unit_id == 18)
-            .map_or(0.0, |c| c.fit)
+    assert!(fit(&known, WRAITH) > fit(&unknown, WRAITH));
+    assert!(fit(&known, WRAITH) > fit(&equipped, WRAITH));
+}
+
+#[test]
+fn a_bought_anti_air_tech_overrides_a_missing_loadout_entry() {
+    // The loadout reports Aerial Specialization as missing, but the log shows the purchase.
+    let missing = BTreeMap::from([(MUSTANG, vec![407])]);
+    let mut side = LiveSide::from_army(&[(MUSTANG, 3, 1)], Some(&missing));
+    let gap = evaluate_live(&side, &LiveSide::default());
+    side.bought_techs = BTreeMap::from([(MUSTANG, vec![3207])]);
+    let bought = evaluate_live(&side, &LiveSide::default());
+    let equipped = evaluate_live_calculator(
+        &[(MUSTANG, 3, 1)],
+        &[],
+        Some(&BTreeMap::from([(MUSTANG, vec![3207])])),
+        None,
+    );
+    assert!(fit(&bought, WRAITH) < fit(&gap, WRAITH));
+    assert!(fit(&bought, WRAITH) <= fit(&equipped, WRAITH));
+    let note = bought.enemy_techs[0].note();
+    assert_eq!(note, "Enemy Mustang bought Aerial Specialization");
+    // A bought tech is known without a loadout.
+    side.loadout = None;
+    let report = evaluate_live(&side, &LiveSide::default());
+    assert!(!report.enemy_techs.is_empty());
+    assert!(report.enemy_techs.iter().all(|tech| tech.bought));
+}
+
+#[test]
+fn higher_level_squads_weigh_more_in_the_counter_score() {
+    // Fortress and Mustang at equal squad counts; levelling the Fortress favours its counter.
+    let even = evaluate_live_calculator(&[(FORTRESS, 1, 1), (MUSTANG, 4, 1)], &[], None, None);
+    let levelled = evaluate_live_calculator(&[(FORTRESS, 1, 5), (MUSTANG, 4, 1)], &[], None, None);
+    assert!(fit(&levelled, MELTING_POINT) > fit(&even, MELTING_POINT));
+}
+
+#[test]
+fn logged_positions_drive_the_round_estimate() {
+    let side = |unit, y| LiveSide {
+        squads: vec![tb_analysis::live_calc::LiveSquadInput {
+            unit_id: unit,
+            level: 1,
+            position: Some((0.0, y)),
+            estimated: false,
+        }],
+        ..LiveSide::default()
     };
-    assert!(wraith_fit(&known) > wraith_fit(&unknown));
-    assert!(wraith_fit(&known) > wraith_fit(&equipped));
+    let near = evaluate_live(&side(10, 40.0), &side(18, -40.0));
+    let far = evaluate_live(&side(10, 290.0), &side(18, -290.0));
+    assert!(near.round_win_prob.is_some() && far.round_win_prob.is_some());
+    assert_eq!(near.sim_positions, SimPositions::Exact);
+
+    let mut mixed = side(18, -40.0);
+    mixed.squads.push(tb_analysis::live_calc::LiveSquadInput {
+        unit_id: 18,
+        level: 1,
+        position: Some((40.0, -120.0)),
+        estimated: true,
+    });
+    assert_eq!(
+        evaluate_live(&side(10, 40.0), &mixed).sim_positions,
+        SimPositions::Mixed
+    );
+    mixed.squads[1].position = None;
+    assert_eq!(
+        evaluate_live(&side(10, 40.0), &mixed).sim_positions,
+        SimPositions::DefaultFormations
+    );
 }
 
 #[test]

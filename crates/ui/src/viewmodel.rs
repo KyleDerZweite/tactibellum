@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tb_analysis::armory::{ArmoryUnit, roster};
 use tb_analysis::counters::armory_matchups;
+use tb_analysis::live_calc::{CounterRanking, rank_counters};
 use tb_analysis::{
     CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
 };
@@ -154,6 +155,8 @@ pub struct BoardUnitVM {
     pub height_m: f64,
     pub position_known: bool,
     pub is_changed_this_round: bool,
+    /// Live board only: placed by the default layout rather than the log or the user.
+    pub is_estimated: bool,
     pub techs: Vec<TechBadgeVM>,
     pub tooltip: String,
     pub has_art: bool,
@@ -1458,6 +1461,7 @@ fn to_board_unit_vm(
             unit.status,
             UnitStatus::New | UnitStatus::Upgraded | UnitStatus::Teched | UnitStatus::Moved
         ),
+        is_estimated: false,
         techs,
         tooltip,
         has_art,
@@ -1513,10 +1517,23 @@ pub fn build_tactics_vm(
         });
     }
 
-    Some(from_counter_report(&attacker.name, report))
+    let suppressed: Vec<String> = report
+        .suppressed_units
+        .iter()
+        .map(|(id, _)| id.clone())
+        .collect();
+    let ranking = rank_counters(attacker_state, &suppressed, None, patch);
+    Some(from_counter_report(&attacker.name, report, ranking))
 }
 
-fn from_counter_report(opponent_name: &str, report: TechCounterReport) -> TacticsVM {
+/// Most counter cards in the replay drawer.
+const MAX_COUNTER_CARDS: usize = 4;
+
+fn from_counter_report(
+    opponent_name: &str,
+    report: TechCounterReport,
+    ranking: CounterRanking,
+) -> TacticsVM {
     let threats = report
         .threats
         .into_iter()
@@ -1542,7 +1559,7 @@ fn from_counter_report(opponent_name: &str, report: TechCounterReport) -> Tactic
         {
             pivot_risks.push(warning);
         }
-        if counters.len() < 4 {
+        if counters.len() < MAX_COUNTER_CARDS {
             counters.push(CounterCardVM {
                 unit_id: rec.unit_id,
                 unit_name: rec.unit_name,
@@ -1550,6 +1567,30 @@ fn from_counter_report(opponent_name: &str, report: TechCounterReport) -> Tactic
                 action: rec.action,
                 reason: rec.reason,
             });
+        }
+    }
+
+    // Fill the remaining cards with the level- and tech-aware ranking shared with Live.
+    for counter in ranking.counters {
+        if counters.len() >= MAX_COUNTER_CARDS {
+            break;
+        }
+        let unit_id = counter.unit_id.to_string();
+        if counters.iter().any(|card| card.unit_id == unit_id) {
+            continue;
+        }
+        counters.push(CounterCardVM {
+            unit_id,
+            unit_name: counter.unit_name,
+            suggested_tech: None,
+            action: CounterAction::Buy,
+            reason: format!("Best into {}: {}", counter.target_name, counter.reason),
+        });
+    }
+    for tech in ranking.enemy_techs.into_iter().filter(|tech| tech.bought) {
+        let note = tech.note();
+        if seen_risks.insert(note.clone()) {
+            pivot_risks.push(note);
         }
     }
 
@@ -1944,9 +1985,47 @@ mod tests {
                 })
                 .collect(),
         };
-        let vm = from_counter_report("Enemy", report);
+        let vm = from_counter_report("Enemy", report, CounterRanking::default());
         assert_eq!(vm.counters.len(), 4);
         assert_eq!(vm.pivot_risks, vec!["Same AA warning"]);
+    }
+
+    #[test]
+    fn tactics_vm_fills_cards_from_the_shared_ranking() {
+        let report = TechCounterReport {
+            threats: vec![],
+            suppressed_units: vec![],
+            recommendations: vec![],
+        };
+        let ranking = CounterRanking {
+            counters: vec![tb_analysis::live_calc::LiveCounter {
+                unit_id: 4,
+                unit_name: "Melting Point".to_owned(),
+                fit: 5.0,
+                eff_pct: 100.0,
+                val_per_100: 25.0,
+                placement: None,
+                timing: None,
+                target_name: "Fortress".to_owned(),
+                reason: "Ramping beam melts Giants".to_owned(),
+            }],
+            avoid: vec![],
+            enemy_techs: vec![tb_analysis::live_calc::EnemyCounterTech {
+                unit_name: "Mustang".to_owned(),
+                tech_name: "Aerial Specialization".to_owned(),
+                equipped: true,
+                bought: true,
+            }],
+        };
+        let vm = from_counter_report("Enemy", report, ranking);
+        assert_eq!(
+            vm.counters[0].reason,
+            "Best into Fortress: Ramping beam melts Giants"
+        );
+        assert_eq!(
+            vm.pivot_risks,
+            ["Enemy Mustang bought Aerial Specialization"]
+        );
     }
 
     #[test]
