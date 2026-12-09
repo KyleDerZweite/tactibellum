@@ -419,14 +419,30 @@ fn entries(root: &Path, config: &Value, names: &Names<'_>) -> Result<Value> {
         if dealt || opening || officer_grants.contains(&id) {
             spell_grants.extend(ids(&row["commanderSkillIds"]));
             item_grants.extend(ids(&row["equipmentIds"]));
-            specialists.insert(
+            let mut specialist = entry(
+                row,
+                names,
+                "OfficerData",
+                dealt.then(|| price(row)).transpose()?,
+            );
+            if opening
+                && !boolean(&row["isTestData"])
+                && let Some(hp) = row["reactorCore"]
+                    .as_i64()
+                    .and_then(|hp| i32::try_from(hp).ok())
+            {
+                specialist["reactorHpModifier"] = json!(hp);
+            }
+            specialists.insert(id.to_string(), specialist);
+        }
+    }
+
+    let mut starter_packs = Map::new();
+    for (id, row) in rows(list(&config["advanceTeamDatas"])) {
+        if standard(row) && !boolean(&row["isTestData"]) {
+            starter_packs.insert(
                 id.to_string(),
-                entry(
-                    row,
-                    names,
-                    "OfficerData",
-                    dealt.then(|| price(row)).transpose()?,
-                ),
+                json!({"reactorHpModifier": row["reactorCore"], "units": row["units"]}),
             );
         }
     }
@@ -491,7 +507,7 @@ fn entries(root: &Path, config: &Value, names: &Names<'_>) -> Result<Value> {
         );
     }
     Ok(json!({
-        "spells": spells, "specialists": specialists, "items": items,
+        "spells": spells, "specialists": specialists, "starterPacks": starter_packs, "items": items,
         "devices": devices, "towers": towers, "blueprints": blueprints,
     }))
 }

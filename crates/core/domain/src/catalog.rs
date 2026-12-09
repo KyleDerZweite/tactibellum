@@ -20,6 +20,13 @@ static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2
 pub struct CatalogEntry {
     pub name: String,
     pub cost: Option<f64>,
+    /// Flat reactor HP modifier for an opening specialist, including an explicit zero.
+    #[serde(
+        default,
+        rename = "reactorHpModifier",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reactor_hp_modifier: Option<i32>,
     #[serde(
         default,
         rename = "combatModifier",
@@ -144,10 +151,20 @@ pub struct PatchData {
     pub units: BTreeMap<String, PatchUnit>,
     pub spells: BTreeMap<String, CatalogEntry>,
     pub specialists: BTreeMap<String, CatalogEntry>,
+    #[serde(default, rename = "starterPacks")]
+    pub starter_packs: BTreeMap<u32, StarterPack>,
     pub items: BTreeMap<String, CatalogEntry>,
     pub devices: BTreeMap<String, CatalogEntry>,
     pub towers: BTreeMap<String, CatalogEntry>,
     pub blueprints: BTreeMap<String, CatalogEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StarterPack {
+    pub reactor_hp_modifier: i32,
+    /// One unit ID per starting squad, in placement order.
+    pub units: Vec<u32>,
 }
 
 impl PatchData {

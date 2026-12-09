@@ -3,10 +3,15 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use tb_domain::MatchMode;
 use tb_domain::live::{
-    LivePhase, LivePlayerInfo, LiveSession, LiveUnitSummary, MatchRatings, PlayerRating,
+    LiveCommanderSkill, LivePhase, LivePlayerInfo, LivePosition, LiveSession, LiveSquad,
+    LiveUnitSummary, MatchRatings, PlayerRating,
 };
+use tb_domain::{MatchMode, PatchData};
+
+mod specialist_draft;
+
+use specialist_draft::SpecialistDraft;
 
 #[derive(Debug, Default)]
 pub struct LiveLogParser {
@@ -17,7 +22,10 @@ pub struct LiveLogParser {
     completed_round: Option<u32>,
     awaiting_operation: bool,
     awaiting_player_status: bool,
+    awaiting_fight_supply: bool,
     awaiting_settlement: bool,
+    verified_draft_build: bool,
+    specialist_draft: Option<SpecialistDraft>,
     enemy_purchases: Vec<CardPurchase>,
     enemy_round_ops: Vec<EnemyRoundOp>,
 }
@@ -26,6 +34,9 @@ pub struct LiveLogParser {
 enum EnemyRoundOp {
     Buy,
     Upgrade(usize),
+    CommanderSkill(u32),
+    /// An operation such as a move that this parser does not track but RollBack can undo.
+    Other,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +51,8 @@ struct BattleInfo {
     battle_id: String,
     #[serde(rename = "Type", default)]
     battle_type: Option<u32>,
+    #[serde(rename = "EnableAdvanceTeam", default)]
+    enable_advance_team: bool,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +67,21 @@ struct Participant {
 struct UnitTechnology {
     #[serde(rename = "passiveSkills", default)]
     passive_skills: Vec<TechId>,
+}
+
+fn equipped_techs(techs: BTreeMap<u32, UnitTechnology>) -> BTreeMap<u32, Vec<u32>> {
+    techs
+        .into_iter()
+        .map(|(unit, tech)| {
+            (
+                unit,
+                tech.passive_skills
+                    .into_iter()
+                    .map(|skill| skill.id)
+                    .collect(),
+            )
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -125,6 +153,7 @@ fn match_mode(info: &BattleInfo, players: &[Participant]) -> Option<MatchMode> {
 #[derive(Deserialize)]
 struct StageInfo {
     snap: StageSnapshot,
+    state: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -137,7 +166,7 @@ struct StageSnapshot {
 struct StagePlayer {
     #[serde(rename = "baseInfo")]
     base_info: StagePlayerKey,
-    detail: ReactorInfo,
+    detail: StagePlayerDetail,
 }
 
 #[derive(Deserialize)]
@@ -148,9 +177,17 @@ struct StagePlayerKey {
 }
 
 #[derive(Deserialize)]
-struct ReactorInfo {
-    #[serde(rename = "reactorCore", default)]
-    reactor_core: u32,
+struct StagePlayerDetail {
+    #[serde(rename = "reactorCore")]
+    reactor_core: Option<u32>,
+    #[serde(rename = "unitsTechnology")]
+    units_technology: Option<BTreeMap<u32, UnitTechnology>>,
+}
+
+#[derive(Deserialize)]
+struct FightSupply {
+    #[serde(rename = "playerSupply")]
+    player_supply: Vec<i32>,
 }
 
 #[derive(Deserialize)]
@@ -177,9 +214,33 @@ struct UnitControl {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct FightUnit {
     id: u32,
     level: u32,
+    position: Option<LivePosition>,
+    #[serde(default)]
+    buy_cost: u32,
+    #[serde(default)]
+    exp: u32,
+    #[serde(default)]
+    direction: u32,
+    #[serde(default)]
+    index: u32,
+}
+
+impl From<FightUnit> for LiveSquad {
+    fn from(unit: FightUnit) -> Self {
+        Self {
+            unit_id: unit.id,
+            level: unit.level,
+            position: unit.position,
+            buy_cost: unit.buy_cost,
+            xp: unit.exp,
+            direction: unit.direction,
+            index: unit.index,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -197,6 +258,25 @@ struct OperationData {
     upgrade_card: Option<CardUpgrade>,
     #[serde(rename = "RollBack")]
     roll_back: Option<serde_json::Value>,
+    #[serde(rename = "SelectAdvanceteam")]
+    select_advance_team: Option<AdvanceSelection>,
+    #[serde(rename = "ReleaseCommanderSkill")]
+    release_commander_skill: Option<CommanderSkill>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct CommanderSkill {
+    skill_index: u32,
+    positions: Vec<LivePosition>,
+    card_index: i32,
+    construction_index: i32,
+}
+
+#[derive(Deserialize)]
+struct AdvanceSelection {
+    #[serde(default)]
+    index: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,13 +351,43 @@ impl LiveLogParser {
     /// Consume one complete log line. Collect ratings independently of the current UI phase.
     pub fn push_line(&mut self, line: &str, ratings: &mut MatchRatings) {
         let line = line.trim();
+        if let Some(version) = line.strip_prefix("[C] game version : ") {
+            self.verified_draft_build = version == "2.1.0.3.2386";
+            self.specialist_draft = None;
+        }
+        if let Some(draft) = &mut self.specialist_draft
+            && self.session.phase == LivePhase::Starting
+        {
+            draft.observe_line(line);
+            if let Some((header, payload)) =
+                line.split_once(" - player message : GameRiver.PAD_ChooseAdvanceTeam for player : ")
+                && header.starts_with("[C] ")
+                && header.contains(" send message : ")
+                && let Some((sender, json)) = payload.split_once(" - ")
+                && let (Ok(sender), Some(operation)) =
+                    (sender.parse::<u32>(), decode::<Operation>(json))
+                && sender == operation.player_index
+                && self
+                    .session
+                    .players
+                    .iter()
+                    .zip(&self.player_indices)
+                    .any(|(player, &index)| player.is_local && index == sender)
+                && let Some(selection) = operation.data.select_advance_team
+            {
+                draft.select(sender, selection.index);
+            }
+        }
         let awaiting_operation = std::mem::take(&mut self.awaiting_operation);
         let awaiting_player_status = std::mem::take(&mut self.awaiting_player_status);
+        let awaiting_fight_supply = std::mem::take(&mut self.awaiting_fight_supply);
         let awaiting_settlement = std::mem::take(&mut self.awaiting_settlement);
         if line.ends_with(" - [PushOperate]") && line.contains(" recv message ") {
             self.awaiting_operation = true;
         } else if line.ends_with(" - [PushPlayerStatus]") && line.contains(" recv message ") {
             self.awaiting_player_status = true;
+        } else if line.ends_with(" - [PushEnterFightInfo]") && line.contains(" recv message ") {
+            self.awaiting_fight_supply = true;
         } else if line.ends_with(" - [PushSceneSettlement]") && line.contains(" recv message ") {
             self.awaiting_settlement = true;
         } else if awaiting_operation
@@ -305,6 +415,13 @@ impl LiveLogParser {
                     self.record_settlement_elo(add_elo, ratings);
                 }
             }
+        } else if awaiting_fight_supply
+            && line.starts_with('[')
+            && let Some(messages) = decode::<Vec<FightSupply>>(line)
+        {
+            for message in messages {
+                self.record_remaining_supply(message);
+            }
         } else if line.contains("Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - ")
             && let Some((_, json)) = line.split_once("GameRiver.FightResultInfo - ")
             && let Some(result) = decode(json)
@@ -316,7 +433,7 @@ impl LiveLogParser {
             && let Some(stages) = decode::<Vec<StageInfo>>(line)
         {
             for stage in stages {
-                self.update_stage(stage.snap);
+                self.update_stage(stage);
             }
         } else if let Some(id) = line.strip_prefix("[C] receive server id :") {
             let id = id.trim();
@@ -345,6 +462,12 @@ impl LiveLogParser {
             .filter(|&round| round > 0)
         {
             if self.session.phase != LivePhase::Finished {
+                if let Some(draft) = self.specialist_draft.take()
+                    && self.session.phase == LivePhase::Starting
+                    && round == 1
+                {
+                    self.confirm_draft(&draft);
+                }
                 if self.session.round != Some(round) {
                     self.enemy_round_ops.clear();
                 }
@@ -355,6 +478,10 @@ impl LiveLogParser {
             if self.session.phase != LivePhase::Finished {
                 self.session.phase = LivePhase::Fighting;
             }
+        } else if line.starts_with("[C] [")
+            && let Some((player, supply)) = line.rsplit_once(" round supply : ")
+        {
+            self.record_opening_supply(player, supply);
         } else if line == "[C] match enter match over state"
             || line.starts_with("[C] process message immediate : GameRiver.GameOverInfo ,")
         {
@@ -373,6 +500,7 @@ impl LiveLogParser {
     fn reset_match(&mut self) {
         *self = Self {
             account: self.account.take(),
+            verified_draft_build: self.verified_draft_build,
             ..Self::default()
         };
     }
@@ -401,19 +529,7 @@ impl LiveLogParser {
                     is_local: self.account.as_ref() == Some(&player.userid),
                     id: player.userid,
                     name: player.name,
-                    equipped_techs: participant
-                        .units_technology
-                        .into_iter()
-                        .map(|(unit, tech)| {
-                            (
-                                unit,
-                                tech.passive_skills
-                                    .into_iter()
-                                    .map(|skill| skill.id)
-                                    .collect(),
-                            )
-                        })
-                        .collect(),
+                    equipped_techs: equipped_techs(participant.units_technology),
                     ..LivePlayerInfo::default()
                 }
             })
@@ -484,9 +600,31 @@ impl LiveLogParser {
         );
     }
 
-    fn update_stage(&mut self, snapshot: StageSnapshot) {
+    fn update_stage(&mut self, stage: StageInfo) {
+        let snapshot = stage.snap;
         if self.battle.as_ref() != Some(&snapshot.info.battle_id) {
             return;
+        }
+        let before_selection =
+            stage.state == Some(1) && self.session.mode == Some(MatchMode::OneVsOne);
+        if self.verified_draft_build
+            && before_selection
+            && self.session.phase == LivePhase::Starting
+        {
+            let valid_draft = snapshot.info.enable_advance_team
+                && snapshot.info.battle_type == Some(3)
+                && matches!(snapshot.players.as_slice(), [first, second]
+                if matches!((first.base_info.index, second.base_info.index), (0, 1) | (1, 0))
+                    && first.base_info.userid != second.base_info.userid
+                    && self.session.players.iter().all(|player| {
+                        player.id == first.base_info.userid || player.id == second.base_info.userid
+                    }));
+            if valid_draft {
+                self.specialist_draft
+                    .get_or_insert_with(SpecialistDraft::default);
+            } else {
+                self.specialist_draft = None;
+            }
         }
         for stage_player in snapshot.players {
             if let Some((player, index)) = self
@@ -496,8 +634,75 @@ impl LiveLogParser {
                 .zip(&mut self.player_indices)
                 .find(|(player, _)| player.id == stage_player.base_info.userid)
             {
-                player.reactor_hp = Some(stage_player.detail.reactor_core);
+                if let Some(techs) = stage_player.detail.units_technology {
+                    player.equipped_techs = equipped_techs(techs);
+                }
+                if let Some(hp) = stage_player.detail.reactor_core
+                    && (!before_selection || self.session.phase == LivePhase::Starting)
+                {
+                    player.reactor_hp = (!before_selection).then_some(hp);
+                    player.unadjusted_reactor_hp = before_selection.then_some(i64::from(hp));
+                }
                 *index = stage_player.base_info.index;
+            }
+        }
+    }
+
+    fn confirm_draft(&mut self, draft: &SpecialistDraft) {
+        let Some(specialists) = draft.confirmed() else {
+            return;
+        };
+        let packs = draft.confirmed_starter_packs();
+        for (player, &index) in self.session.players.iter_mut().zip(&self.player_indices) {
+            let index = index as usize;
+            player.specialist_id = specialists.get(index).cloned().flatten();
+            player.starter_pack = packs.get(index).cloned().flatten();
+            if let Some(hp) = player.unadjusted_reactor_hp
+                && let Some(specialist) = player
+                    .specialist_id
+                    .as_ref()
+                    .and_then(|id| PatchData::bundled().specialists.get(id))
+                    .and_then(|entry| entry.reactor_hp_modifier)
+                && let Some(starter_pack) = &player.starter_pack
+                && let Ok(starting_hp) = u32::try_from(
+                    hp + i64::from(specialist) + i64::from(starter_pack.pack.reactor_hp_modifier),
+                )
+            {
+                player.starting_reactor_hp = Some(starting_hp);
+                player.reactor_hp = Some(starting_hp);
+                player.unadjusted_reactor_hp = None;
+            }
+        }
+    }
+
+    fn record_opening_supply(&mut self, player: &str, supply: &str) {
+        if self.session.phase == LivePhase::Deploying
+            && let Some(round) = self.session.round
+            && let Some((_, player)) = player.rsplit_once("] id : [")
+            && let Some((id, index)) = player.split_once("] _ ")
+            && let (Ok(index), Ok(supply)) = (index.parse::<u32>(), supply.parse())
+            && let Some((player, _)) = self
+                .session
+                .players
+                .iter_mut()
+                .zip(&self.player_indices)
+                .find(|(player, player_index)| player.id == id && **player_index == index)
+        {
+            player.round_supply.entry(round).or_default().opening = Some(supply);
+        }
+    }
+
+    fn record_remaining_supply(&mut self, message: FightSupply) {
+        if matches!(
+            self.session.phase,
+            LivePhase::Deploying | LivePhase::Fighting
+        ) && let Some(round) = self.session.round
+            && message.player_supply.len() == self.session.players.len()
+        {
+            for (player, &index) in self.session.players.iter_mut().zip(&self.player_indices) {
+                if let Some(&remaining) = message.player_supply.get(index as usize) {
+                    player.round_supply.entry(round).or_default().remaining = Some(remaining);
+                }
             }
         }
     }
@@ -517,7 +722,27 @@ impl LiveLogParser {
     }
 
     fn apply_enemy_op(&mut self, data: OperationData, round: u32) {
-        if let Some(mut purchase) = data.buy_card {
+        if data.roll_back.is_some() {
+            if let Some(last_op) = self.enemy_round_ops.pop() {
+                self.undo_enemy_op(last_op);
+                self.sync_enemy_units();
+            }
+            return;
+        }
+        if let Some(skill) = data.release_commander_skill {
+            self.session
+                .enemy_round_commander_skills
+                .entry(round)
+                .or_default()
+                .push(LiveCommanderSkill {
+                    skill_index: skill.skill_index,
+                    positions: skill.positions,
+                    card_index: skill.card_index,
+                    construction_index: skill.construction_index,
+                });
+            self.enemy_round_ops
+                .push(EnemyRoundOp::CommanderSkill(round));
+        } else if let Some(mut purchase) = data.buy_card {
             purchase.round = round;
             self.enemy_purchases.push(purchase);
             self.enemy_round_ops.push(EnemyRoundOp::Buy);
@@ -531,20 +756,30 @@ impl LiveLogParser {
             self.enemy_purchases[pos].upgrades += 1;
             self.enemy_round_ops.push(EnemyRoundOp::Upgrade(pos));
             self.sync_enemy_units();
-        } else if data.roll_back.is_some()
-            && let Some(last_op) = self.enemy_round_ops.pop()
-        {
-            match last_op {
-                EnemyRoundOp::Buy => {
-                    self.enemy_purchases.pop();
+        } else {
+            self.enemy_round_ops.push(EnemyRoundOp::Other);
+        }
+    }
+
+    fn undo_enemy_op(&mut self, op: EnemyRoundOp) {
+        match op {
+            EnemyRoundOp::Buy => {
+                self.enemy_purchases.pop();
+            }
+            EnemyRoundOp::Upgrade(pos) => {
+                if let Some(purchase) = self.enemy_purchases.get_mut(pos) {
+                    purchase.upgrades = purchase.upgrades.saturating_sub(1);
                 }
-                EnemyRoundOp::Upgrade(pos) => {
-                    if let Some(purchase) = self.enemy_purchases.get_mut(pos) {
-                        purchase.upgrades = purchase.upgrades.saturating_sub(1);
+            }
+            EnemyRoundOp::CommanderSkill(round) => {
+                if let Some(skills) = self.session.enemy_round_commander_skills.get_mut(&round) {
+                    skills.pop();
+                    if skills.is_empty() {
+                        self.session.enemy_round_commander_skills.remove(&round);
                     }
                 }
             }
-            self.sync_enemy_units();
+            EnemyRoundOp::Other => {}
         }
     }
 
@@ -560,6 +795,17 @@ impl LiveLogParser {
     }
 
     fn record_player_status_batch(&mut self, batch: PlayerOpsBatch) {
+        if let Some(draft) = &mut self.specialist_draft
+            && self.session.phase == LivePhase::Starting
+        {
+            for selection in batch
+                .data
+                .iter()
+                .filter_map(|data| data.select_advance_team.as_ref())
+            {
+                draft.select(batch.player_index, selection.index);
+            }
+        }
         let Some(enemy_index) = self.enemy_index() else {
             return;
         };
@@ -575,17 +821,9 @@ impl LiveLogParser {
             return;
         };
         // Reconcile the current round with the authoritative batch from PushPlayerStatus.
+        self.session.enemy_round_commander_skills.remove(&round);
         while let Some(op) = self.enemy_round_ops.pop() {
-            match op {
-                EnemyRoundOp::Buy => {
-                    self.enemy_purchases.pop();
-                }
-                EnemyRoundOp::Upgrade(pos) => {
-                    if let Some(purchase) = self.enemy_purchases.get_mut(pos) {
-                        purchase.upgrades = purchase.upgrades.saturating_sub(1);
-                    }
-                }
-            }
+            self.undo_enemy_op(op);
         }
         for data in batch.data {
             self.apply_enemy_op(data, round);
@@ -612,7 +850,7 @@ impl LiveLogParser {
             .collect();
     }
 
-    fn record_fight(&mut self, result: FightResult) {
+    fn record_fight(&mut self, mut result: FightResult) {
         let Some(round) = self.session.round else {
             return;
         };
@@ -631,23 +869,31 @@ impl LiveLogParser {
                 result.reports.get(second_index),
             )
         {
-            first.reactor_hp = first
-                .reactor_hp
-                .map(|hp| hp.saturating_sub(second_report.base.score));
-            second.reactor_hp = second
-                .reactor_hp
-                .map(|hp| hp.saturating_sub(first_report.base.score));
+            for (player, damage) in [
+                (first, second_report.base.score),
+                (second, first_report.base.score),
+            ] {
+                player.reactor_hp = player.reactor_hp.map(|hp| hp.saturating_sub(damage));
+                player.unadjusted_reactor_hp = player
+                    .unadjusted_reactor_hp
+                    .map(|hp| hp.saturating_sub(i64::from(damage)));
+            }
         }
-        self.session.last_round_own_units = self
+        if let Some(control) = self
             .session
             .players
             .iter()
             .zip(&self.player_indices)
             .find(|(player, _)| player.is_local)
-            .and_then(|(_, index)| result.reports.get(index))
-            .and_then(|report| report.control.as_ref())
-            .map(|control| summarize_units(control.units.iter().map(|unit| (unit.id, unit.level))))
-            .unwrap_or_default();
+            .and_then(|(_, index)| result.reports.remove(index))
+            .and_then(|report| report.control)
+        {
+            self.session.last_round_own_units =
+                summarize_units(control.units.iter().map(|unit| (unit.id, unit.level)));
+            self.session
+                .own_round_boards
+                .insert(round, control.units.into_iter().map(Into::into).collect());
+        }
         self.sync_enemy_units();
     }
 }
@@ -662,6 +908,298 @@ mod tests {
         {"baseInfo":{"userid":"281474976700000002","name":"Player B"},
          "unitsTechnology":{"2":{"passiveSkills":[{"id":10802}],"equipSkin":{"2":{"id":105124}}}}}
     ]}]"#;
+
+    const OPENING_STAGE: &str = r#"[{"state":1,"snap":{"info":{"BattleID":"match","Type":3,"EnableAdvanceTeam":true},"players":[
+        {"baseInfo":{"userid":"281474976700000001"},"detail":{"reactorCore":4500}},
+        {"baseInfo":{"userid":"281474976700000002","index":1},"detail":{"reactorCore":4500}}
+    ]}}]"#;
+    const ADVANCE_OVER: &str = "[C] recv message [-8] - [PushSelectAdvanceOver]";
+    const ADVANCE_PREPARED: &str = "[C] match prepare over , start advance team process";
+    const ROUND_ONE: &str = "[C] match enter deploy state . round : [1]";
+
+    fn push_draft_draw(
+        parser: &mut LiveLogParser,
+        ratings: &mut MatchRatings,
+        draw: &str,
+        frame: &str,
+    ) {
+        for line in [
+            draw,
+            "UnityEngine.Logger:Log(LogType, Object)",
+            "UnityEngine.Debug:Log(Object)",
+            "GameRiver.GRRandom:ServerRand(Int32, Int32)",
+            frame,
+        ] {
+            parser.push_line(line, ratings);
+        }
+    }
+
+    const DRAFT_FRAME: &str = "GameRiver.ReinforcementSystem:RandAdvance(List, List, Int32, Int32)";
+
+    #[test]
+    fn confirms_starter_packs_and_exact_hp_from_the_draft() {
+        for (local_slot, first_pack) in [(2, Some(9891)), (3, None)] {
+            let mut parser = LiveLogParser::default();
+            let mut ratings = MatchRatings::new();
+            for line in [
+                "[C] game version : 2.1.0.3.2386",
+                "[C] receive server id : 281474976700000001",
+                MATCH_START,
+                OPENING_STAGE,
+            ] {
+                parser.push_line(line, &mut ratings);
+            }
+            for (start, end, result) in [
+                (1, 29, 23),
+                (1, 16, 1),
+                (2, 29, 24),
+                (2, 16, 11),
+                (3, 29, 11),
+                (3, 16, 5),
+                (4, 29, 25),
+                (4, 28, 9),
+                (4, 27, 19),
+                (4, 16, 12),
+                (1, 25, 19),
+                (1, 12, 2),
+                (2, 25, 17),
+                (2, 12, 11),
+                (3, 25, 24),
+                (3, 12, 3),
+                (4, 25, 19),
+                (4, 12, 4),
+            ] {
+                push_draft_draw(
+                    &mut parser,
+                    &mut ratings,
+                    &format!("range from {start} to {end} rst {result}"),
+                    DRAFT_FRAME,
+                );
+            }
+            parser.push_line(
+                &format!(r#"[C] send message : [39] - player message : GameRiver.PAD_ChooseAdvanceTeam for player : 0 - {{"data":{{"SelectAdvanceteam":{{"index":{local_slot}}}}}}}"#),
+                &mut ratings,
+            );
+            for line in [
+                "[C] recv message [-7] - [PushPlayerStatus]",
+                r#"[{"playerOps":[{"playerIndex":1,"data":[{"SelectAdvanceteam":{"index":2}}]}]}]"#,
+                ADVANCE_OVER,
+                ADVANCE_PREPARED,
+                ROUND_ONE,
+            ] {
+                parser.push_line(line, &mut ratings);
+            }
+            let players = &parser.session().players;
+            assert_eq!(
+                players[0].starter_pack.as_ref().map(|pack| pack.id),
+                first_pack
+            );
+            let enemy_pack = players[1].starter_pack.as_ref().unwrap();
+            assert_eq!(enemy_pack.id, 9909);
+            assert_eq!(enemy_pack.pack.units, [31, 31, 31, 24, 24]);
+            assert_eq!(enemy_pack.pack.reactor_hp_modifier, 500);
+            assert_eq!(players[1].starting_reactor_hp, Some(5300));
+            let first_hp = first_pack.map(|_| 4200);
+            assert_eq!(players[0].starting_reactor_hp, first_hp);
+            assert_eq!(
+                players[0].unadjusted_reactor_hp,
+                first_pack.is_none().then_some(4500)
+            );
+            parser.push_line("[C] match enter fight state", &mut ratings);
+            parser.push_line(
+                r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{}},"1":{"base":{"score":100}}}}"#,
+                &mut ratings,
+            );
+            assert_eq!(parser.session().players[0].starting_reactor_hp, first_hp);
+            assert_eq!(
+                parser.session().players[0].reactor_hp,
+                first_hp.map(|hp| hp - 100)
+            );
+        }
+    }
+
+    #[test]
+    fn records_local_board_and_opponent_context_by_round() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        for line in [
+            "[C] receive server id : 281474976700000002",
+            MATCH_START,
+            r#"[{"state":1,"snap":{"info":{"BattleID":"match"},"players":[{"baseInfo":{"userid":"281474976700000001"},"detail":{"unitsTechnology":{"2":{"passiveSkills":[{"id":321}]}}}}]}}]"#,
+            ROUND_ONE,
+            "[C] [Player A] id : [281474976700000001] _ 0 round supply : 250",
+            "[C] recv message [-5] - [PushOperate]",
+            r#"[{"data":{"ReleaseCommanderSkill":{"skillIndex":1,"positions":[{"x":185,"y":-277}],"cardIndex":-1,"constructionIndex":-1}}}]"#,
+            "[C] recv message [-7] - [PushPlayerStatus]",
+            r#"[{"playerOps":[{"data":[{"ReleaseCommanderSkill":{"skillIndex":1,"positions":[{"x":185,"y":-277}],"cardIndex":-1,"constructionIndex":-1}}]}]}]"#,
+            "[C] recv message [-8] - [PushEnterFightInfo]",
+            r#"[{"playerSupply":[50,0]}]"#,
+            "[C] match enter fight state",
+            r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{}},"1":{"base":{},"control":{"units":[{"id":2,"level":3,"exp":281,"position":{"y":170},"buyCost":100,"direction":1}]}}}}"#,
+            "[C] match enter deploy state . round : [2]",
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+        let session = parser.session();
+        assert_eq!(session.players[0].equipped_techs[&2], [321]);
+        assert_eq!(session.players[1].equipped_techs[&2], [10802]);
+        assert_eq!(session.players[0].round_supply[&1].opening, Some(250));
+        assert_eq!(session.players[0].round_supply[&1].remaining, Some(50));
+        assert_eq!(session.players[1].round_supply[&1].remaining, Some(0));
+        assert_eq!(
+            session.enemy_round_commander_skills[&1],
+            [LiveCommanderSkill {
+                skill_index: 1,
+                positions: vec![LivePosition { x: 185, y: -277 }],
+                card_index: -1,
+                construction_index: -1,
+            }]
+        );
+        assert_eq!(
+            session.own_round_boards[&1],
+            [LiveSquad {
+                unit_id: 2,
+                level: 3,
+                position: Some(LivePosition { x: 0, y: 170 }),
+                buy_cost: 100,
+                xp: 281,
+                direction: 1,
+                index: 0,
+            }]
+        );
+        assert!(!session.own_round_boards.contains_key(&2));
+    }
+
+    fn push_specialist_draft(parser: &mut LiveLogParser, ratings: &mut MatchRatings) {
+        push_draft_draw(
+            parser,
+            ratings,
+            "range from 1 to 16 rst 7",
+            "Other:Method()",
+        );
+        for (start, end, result) in [
+            (1, 16, 16),
+            (2, 16, 4),
+            (3, 16, 7),
+            (4, 28, 8),
+            (4, 27, 24),
+            (4, 16, 14),
+            (1, 12, 1),
+            (2, 12, 5),
+            (3, 12, 3),
+            (4, 12, 10),
+        ] {
+            push_draft_draw(
+                parser,
+                ratings,
+                &format!("range from {start} to {end} rst {result}"),
+                DRAFT_FRAME,
+            );
+        }
+        parser.push_line(
+            r#"[C] send message : [39] - player message : GameRiver.PAD_ChooseAdvanceTeam for player : 1 - {"playerIndex":1,"data":{"SelectAdvanceteam":{"index":2}}}"#,
+            ratings,
+        );
+        parser.push_line("[C] recv message [-7] - [PushPlayerStatus]", ratings);
+        parser.push_line(
+            r#"[{"playerOps":[{"data":[{"SelectAdvanceteam":{}}]}]}]"#,
+            ratings,
+        );
+    }
+
+    #[test]
+    fn reveals_both_selected_specialists_in_round_one_and_resets_the_draft() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        parser.push_line("[C] game version : 2.1.0.3.2386", &mut ratings);
+        parser.push_line("[C] receive server id : 281474976700000002", &mut ratings);
+        for _ in 0..2 {
+            parser.push_line(MATCH_START, &mut ratings);
+            parser.push_line(OPENING_STAGE, &mut ratings);
+            push_specialist_draft(&mut parser, &mut ratings);
+            for line in [ADVANCE_OVER, ADVANCE_PREPARED, ROUND_ONE] {
+                assert!(
+                    parser
+                        .session()
+                        .players
+                        .iter()
+                        .all(|p| p.specialist_id.is_none())
+                );
+                parser.push_line(line, &mut ratings);
+            }
+            let players = &parser.session().players;
+            assert_eq!(players[0].specialist_id.as_deref(), Some("20039"));
+            assert_eq!(players[1].specialist_id.as_deref(), Some("10011"));
+            parser.push_line("[C] player quit match", &mut ratings);
+            assert!(parser.session().players.is_empty());
+        }
+        parser.push_line(MATCH_START, &mut ratings);
+        parser.push_line(ROUND_ONE, &mut ratings);
+        assert!(
+            parser
+                .session()
+                .players
+                .iter()
+                .all(|p| p.specialist_id.is_none())
+        );
+    }
+
+    #[test]
+    fn leaves_uncertain_specialists_unselected() {
+        for case in [
+            "older build",
+            "disabled",
+            "extra draw",
+            "conflict",
+            "still open",
+        ] {
+            let mut parser = LiveLogParser::default();
+            let mut ratings = MatchRatings::new();
+            let version = if case == "older build" {
+                "2.1.0.2.2379"
+            } else {
+                "2.1.0.3.2386"
+            };
+            parser.push_line(&format!("[C] game version : {version}"), &mut ratings);
+            parser.push_line("[C] receive server id : 281474976700000002", &mut ratings);
+            parser.push_line(MATCH_START, &mut ratings);
+            let stage = if case == "disabled" {
+                OPENING_STAGE.replace("true", "false")
+            } else {
+                OPENING_STAGE.to_owned()
+            };
+            parser.push_line(&stage, &mut ratings);
+            push_specialist_draft(&mut parser, &mut ratings);
+            if case == "extra draw" {
+                push_draft_draw(
+                    &mut parser,
+                    &mut ratings,
+                    "range from 4 to 12 rst 4",
+                    DRAFT_FRAME,
+                );
+            }
+            if case == "conflict" {
+                parser.push_line("[C] recv message [-7] - [PushPlayerStatus]", &mut ratings);
+                parser.push_line(
+                    r#"[{"playerOps":[{"data":[{"SelectAdvanceteam":{"index":1}}]}]}]"#,
+                    &mut ratings,
+                );
+            }
+            if case != "still open" {
+                parser.push_line(ADVANCE_OVER, &mut ratings);
+            }
+            parser.push_line(ADVANCE_PREPARED, &mut ratings);
+            parser.push_line(ROUND_ONE, &mut ratings);
+            assert!(
+                parser
+                    .session()
+                    .players
+                    .iter()
+                    .all(|p| p.specialist_id.is_none()),
+                "{case}"
+            );
+        }
+    }
 
     #[test]
     fn exposes_both_players_tech_loadouts() {
@@ -681,6 +1219,43 @@ mod tests {
             BTreeMap::from([(2, vec![10802])])
         );
         assert!(players[1].is_local);
+    }
+
+    #[test]
+    fn tracks_signed_damage_from_the_pre_selection_reactor_snapshot() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        let opening_stage = r#"[{"state":1,"snap":{"info":{"BattleID":"match"},"players":[
+            {"baseInfo":{"userid":"281474976700000001","index":0},"detail":{"reactorCore":4500}},
+            {"baseInfo":{"userid":"281474976700000002","index":1},"detail":{"reactorCore":4500}}
+        ]}}]"#;
+        let fight = r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{"score":4600}},"1":{"base":{}}}}"#;
+        let later_stage = r#"[{"state":2,"snap":{"info":{"BattleID":"match"},"players":[
+            {"baseInfo":{"userid":"281474976700000001","index":0},"detail":{"reactorCore":3900}},
+            {"baseInfo":{"userid":"281474976700000002","index":1},"detail":{"reactorCore":300}}
+        ]}}]"#;
+
+        parser.push_line(MATCH_START, &mut ratings);
+        parser.push_line(opening_stage, &mut ratings);
+        let players = &parser.session().players;
+        assert_eq!(players[0].reactor_hp, None);
+        assert_eq!(players[0].unadjusted_reactor_hp, Some(4500));
+        assert_eq!(players[1].unadjusted_reactor_hp, Some(4500));
+
+        parser.push_line("[C] match enter deploy state . round : [1]", &mut ratings);
+        parser.push_line("[C] match enter fight state", &mut ratings);
+        parser.push_line(fight, &mut ratings);
+        parser.push_line(fight, &mut ratings);
+        let players = &parser.session().players;
+        assert_eq!(players[0].unadjusted_reactor_hp, Some(4500));
+        assert_eq!(players[1].unadjusted_reactor_hp, Some(-100));
+
+        parser.push_line(later_stage, &mut ratings);
+        let players = &parser.session().players;
+        assert_eq!(players[0].unadjusted_reactor_hp, None);
+        assert_eq!(players[1].unadjusted_reactor_hp, None);
+        assert_eq!(players[0].reactor_hp, Some(3900));
+        assert_eq!(players[1].reactor_hp, Some(300));
     }
 
     #[test]
@@ -750,6 +1325,18 @@ mod tests {
         parser.push_line("[C] recv message [-3] - [PushOperate]", &mut ratings);
         parser.push_line(rollback, &mut ratings);
         assert_eq!(parser.session().enemy_round_buys.len(), 1);
+        // Rolling back an untracked operation such as a move keeps the earlier purchase.
+        let mv = r#"[{"data":{"MoveCard":{"cardIndex":1},"time":1796679306}}]"#;
+        parser.push_line("[C] recv message [-4] - [PushOperate]", &mut ratings);
+        parser.push_line(buy_r2, &mut ratings);
+        parser.push_line("[C] recv message [-5] - [PushOperate]", &mut ratings);
+        parser.push_line(mv, &mut ratings);
+        parser.push_line("[C] recv message [-6] - [PushOperate]", &mut ratings);
+        parser.push_line(rollback, &mut ratings);
+        assert_eq!(parser.session().enemy_round_buys.len(), 2);
+        parser.push_line("[C] recv message [-7] - [PushOperate]", &mut ratings);
+        parser.push_line(rollback, &mut ratings);
+        assert_eq!(parser.session().enemy_round_buys.len(), 1);
         parser.push_line("[C] match enter fight state", &mut ratings);
         parser.push_line(fight, &mut ratings);
         assert_eq!(parser.session().players[1].reactor_hp, Some(4200));
@@ -761,6 +1348,23 @@ mod tests {
                 count: 1
             }]
         );
+        let last_roster = parser.session().last_round_own_units.clone();
+
+        // Missing control data preserves the last roster. An empty roster clears it.
+        parser.push_line("[C] match enter deploy state . round : [3]", &mut ratings);
+        parser.push_line("[C] match enter fight state", &mut ratings);
+        parser.push_line(
+            r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{}},"1":{"base":{}}}}"#,
+            &mut ratings,
+        );
+        assert_eq!(parser.session().last_round_own_units, last_roster);
+        parser.push_line("[C] match enter deploy state . round : [4]", &mut ratings);
+        parser.push_line("[C] match enter fight state", &mut ratings);
+        parser.push_line(
+            r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{}},"1":{"base":{},"control":{"units":[]}}}}"#,
+            &mut ratings,
+        );
+        assert!(parser.session().last_round_own_units.is_empty());
     }
 
     #[test]

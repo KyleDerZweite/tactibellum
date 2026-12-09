@@ -7,13 +7,14 @@
 
 use std::collections::BTreeMap;
 
-use leptos::ev::KeyboardEvent;
+use leptos::ev::{KeyboardEvent, MouseEvent};
 use leptos::prelude::*;
 use tb_board::{
     BOUNDS, FLANK_OPENS_IN_ROUND, NORTH_FLANKS, NORTH_MAIN, Rect, SOUTH_FLANKS, SOUTH_MAIN, Side,
     TOWER_FOOTPRINT, TOWERS, TowerKind, board_side,
 };
 use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
+use wasm_bindgen::JsCast;
 
 use crate::icons::{Icon, IconKind};
 use crate::viewmodel::{BoardUnitVM, UnitKindKey, build_board_units, default_flip_for_own_south};
@@ -24,7 +25,7 @@ const TOP: f64 = BOUNDS.y + BOUNDS.height;
 const FALLBACK_MAX_COMMANDER_HP: f64 = 5500.0;
 
 /// Maps replay metres to SVG coordinates, optionally rotated 180° when flipped.
-fn project_point(x: f64, y: f64, flipped: bool) -> (f64, f64) {
+pub(crate) fn project_point(x: f64, y: f64, flipped: bool) -> (f64, f64) {
     let (rx, ry) = if flipped { (-x, -y) } else { (x, y) };
     let cx = rx.clamp(BOUNDS.x, BOUNDS.x + BOUNDS.width);
     let cy = ry.clamp(BOUNDS.y, TOP);
@@ -32,7 +33,7 @@ fn project_point(x: f64, y: f64, flipped: bool) -> (f64, f64) {
 }
 
 /// Maps a board rectangle to SVG `(x, y, width, height)`.
-fn project_rect(r: Rect, flipped: bool) -> (f64, f64, f64, f64) {
+pub(crate) fn project_rect(r: Rect, flipped: bool) -> (f64, f64, f64, f64) {
     if flipped {
         let nx = -(r.x + r.width);
         let ny = -(r.y + r.height);
@@ -56,6 +57,7 @@ fn unit_token(
     selected_instance: ReadSignal<Option<(String, String)>>,
     highlighted_unit: ReadSignal<Option<UnitKindKey>>,
     on_select: Callback<(UnitSelection, bool)>,
+    live: bool,
 ) -> impl IntoView {
     let (cx, cy) = project_point(vm.x, vm.y, flipped);
     let left = cx - vm.width_m / 2.0;
@@ -147,14 +149,18 @@ fn unit_token(
         })
         .collect_view();
 
-    let label = format!("{}: {}, level {}", vm.player_name, vm.name, vm.level);
+    let label = if live {
+        vm.tooltip.clone()
+    } else {
+        format!("{}: {}, level {}", vm.player_name, vm.name, vm.level)
+    };
 
     view! {
         <g
             class=move || {
                 let mut classes = side_cls.to_owned();
                 if vm.is_changed_this_round {
-                    classes.push_str(" is-changed");
+                    classes.push_str(if live { " is-manually-placed" } else { " is-changed" });
                 }
                 if is_selected.get() {
                     classes.push_str(" is-selected");
@@ -165,10 +171,15 @@ fn unit_token(
                 classes
             }
             role="button"
-            tabindex="0"
+            tabindex=(!live).then_some("0")
             aria-label=label
             aria-pressed=move || is_selected.get().to_string()
-            on:click=move |_| on_select.run((click_payload.clone(), false))
+            on:click=move |ev| {
+                if live {
+                    ev.stop_propagation();
+                }
+                on_select.run((click_payload.clone(), false));
+            }
             on:keydown=on_key
         >
             {leptos::svg::title().child(vm.tooltip)}
@@ -393,8 +404,6 @@ pub fn TacticalBoard(
         })
     });
 
-    let (_, centre) = project_point(0.0, 0.0, false);
-
     view! {
         <div class="tactical-board-layout">
             <div class="board-top-row">
@@ -418,84 +427,126 @@ pub fn TacticalBoard(
             </div>
 
             <div class="board-svg-wrap">
-                <svg
-                    class="tactical-board-svg"
-                    class:show-round-changes=changes_active
-                    viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
-                    role="group"
-                    aria-label="Mechabellum Tactical Board"
-                >
-                    <defs>
-                        <pattern id="tb-tile-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--border-subtle)" stroke-opacity="0.35" stroke-width="0.7" />
-                        </pattern>
-                    </defs>
-
-                    <rect class="board-field" x="0" y="0" width=BOUNDS.width height=BOUNDS.height />
-                    <rect x="0" y="0" width=BOUNDS.width height=BOUNDS.height fill="url(#tb-tile-grid)" />
-
-                    {move || {
-                        let fl = flipped.get();
-                        let (sx, sy, sw, sh) = project_rect(SOUTH_MAIN, fl);
-                        let (nx, ny, nw, nh) = project_rect(NORTH_MAIN, fl);
-                        let closed = flanks_closed.get();
-                        let flank_cls = if closed {
-                            "board-zone board-zone--flank is-closed"
-                        } else {
-                            "board-zone board-zone--flank"
-                        };
-                        let flank_rects = SOUTH_FLANKS
-                            .into_iter()
-                            .chain(NORTH_FLANKS)
-                            .map(|r| {
-                                let (fx, fy, fw, fh) = project_rect(r, fl);
-                                view! { <rect class=flank_cls x=fx y=fy width=fw height=fh /> }
-                            })
-                            .collect_view();
-                        let tower_nodes = TOWERS
-                            .iter()
-                            .map(|tower| {
-                                let (cx, cy) = project_point(tower.at.x, tower.at.y, fl);
-                                let half = TOWER_FOOTPRINT / 2.0;
-                                let mark = match tower.kind {
-                                    TowerKind::EnergyTower => "E",
-                                    TowerKind::ResearchCenter => "R",
-                                };
-                                view! {
-                                    <g class="board-tower">
-                                        {leptos::svg::title().child(tower.kind.label())}
-                                        <rect x=cx - half y=cy - half width=TOWER_FOOTPRINT height=TOWER_FOOTPRINT rx="2" />
-                                        <text x=cx y=cy + 4.0>{mark}</text>
-                                    </g>
-                                }
-                            })
-                            .collect_view();
-                        let unit_nodes = units
-                            .get()
-                            .into_iter()
-                            .filter(|u| u.position_known)
-                            .map(|u| unit_token(u, fl, selected_instance, highlighted_unit, on_select))
-                            .collect_view();
-                        view! {
-                            <rect class="board-zone board-zone--main" x=sx y=sy width=sw height=sh />
-                            <rect class="board-zone board-zone--main" x=nx y=ny width=nw height=nh />
-                            {flank_rects}
-                            <line class="board-centre" x1="0" y1=centre x2=BOUNDS.width y2=centre />
-                            <text class="board-flank-label" x="30" y="18">
-                                {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
-                            </text>
-                            <text class="board-flank-label" x=BOUNDS.width - 30.0 y="18">
-                                {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
-                            </text>
-                            {tower_nodes}
-                            {unit_nodes}
-                        }
-                    }}
-                </svg>
+                <BoardSurface units=units.into() flipped=flipped.into()
+                    flanks_closed=flanks_closed.into() selected_instance=selected_instance
+                    highlighted_unit=highlighted_unit on_select=on_select
+                    changes_active=Signal::derive(changes_active) />
             </div>
 
             <div class="board-bottom-row">{render_player(Side::South)}</div>
         </div>
+    }
+}
+
+#[component]
+pub(crate) fn BoardSurface(
+    units: Signal<Vec<BoardUnitVM>>,
+    flipped: Signal<bool>,
+    flanks_closed: Signal<bool>,
+    selected_instance: ReadSignal<Option<(String, String)>>,
+    highlighted_unit: ReadSignal<Option<UnitKindKey>>,
+    on_select: Callback<(UnitSelection, bool)>,
+    #[prop(optional)] changes_active: Signal<bool>,
+    #[prop(optional, into)] overlays: Option<Callback<bool, AnyView>>,
+    #[prop(optional, into)] on_place: Option<Callback<(f64, f64)>>,
+) -> impl IntoView {
+    let live = on_place.is_some();
+    let (_, centre) = project_point(0.0, 0.0, false);
+    let handle_place = move |ev: MouseEvent| {
+        let Some(place) = on_place else { return };
+        let Some(svg) = ev
+            .current_target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        else {
+            return;
+        };
+        let bounds = svg.get_bounding_client_rect();
+        let scale = (bounds.width() / BOUNDS.width).min(bounds.height() / BOUNDS.height);
+        if scale > 0.0 {
+            let x = f64::from(ev.client_x()) - bounds.left() - bounds.width() / 2.0;
+            let y = bounds.top() + bounds.height() / 2.0 - f64::from(ev.client_y());
+            let sign = if flipped.get_untracked() { -1.0 } else { 1.0 };
+            place.run((sign * x / scale, sign * y / scale));
+        }
+    };
+    view! {
+        <svg
+            class="tactical-board-svg"
+            class:show-round-changes=move || changes_active.get()
+            aria-label=if live { "Live tactical board" } else { "Mechabellum Tactical Board" }
+            on:click=handle_place
+            viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
+            role="group"
+        >
+            <defs>
+                <pattern id="tb-tile-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--border-subtle)" stroke-opacity="0.35" stroke-width="0.7" />
+                </pattern>
+            </defs>
+
+            <rect class="board-field" x="0" y="0" width=BOUNDS.width height=BOUNDS.height />
+            <rect x="0" y="0" width=BOUNDS.width height=BOUNDS.height fill="url(#tb-tile-grid)" />
+
+            {move || {
+                let fl = flipped.get();
+                let (sx, sy, sw, sh) = project_rect(SOUTH_MAIN, fl);
+                let (nx, ny, nw, nh) = project_rect(NORTH_MAIN, fl);
+                let closed = flanks_closed.get();
+                let flank_cls = if closed {
+                    "board-zone board-zone--flank is-closed"
+                } else {
+                    "board-zone board-zone--flank"
+                };
+                let flank_rects = SOUTH_FLANKS
+                    .into_iter()
+                    .chain(NORTH_FLANKS)
+                    .map(|r| {
+                        let (fx, fy, fw, fh) = project_rect(r, fl);
+                        view! { <rect class=flank_cls x=fx y=fy width=fw height=fh /> }
+                    })
+                    .collect_view();
+                let tower_nodes = TOWERS
+                    .iter()
+                    .map(|tower| {
+                        let (cx, cy) = project_point(tower.at.x, tower.at.y, fl);
+                        let half = TOWER_FOOTPRINT / 2.0;
+                        let mark = match tower.kind {
+                            TowerKind::EnergyTower => "E",
+                            TowerKind::ResearchCenter => "R",
+                        };
+                        view! {
+                            <g class="board-tower">
+                                {leptos::svg::title().child(tower.kind.label())}
+                                <rect x=cx - half y=cy - half width=TOWER_FOOTPRINT height=TOWER_FOOTPRINT rx="2" />
+                                <text x=cx y=cy + 4.0>{mark}</text>
+                            </g>
+                        }
+                    })
+                    .collect_view();
+                let overlay_nodes = overlays.map(|render| render.run(fl));
+                let unit_nodes = units
+                    .get()
+                    .into_iter()
+                    .filter(|u| u.position_known)
+                    .map(|u| unit_token(u, fl, selected_instance, highlighted_unit, on_select, live))
+                    .collect_view();
+                view! {
+                    <rect class="board-zone board-zone--main" x=sx y=sy width=sw height=sh />
+                    <rect class="board-zone board-zone--main" x=nx y=ny width=nw height=nh />
+                    {flank_rects}
+                    <line class="board-centre" x1="0" y1=centre x2=BOUNDS.width y2=centre />
+                    <text class="board-flank-label" x="30" y="18">
+                        {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
+                    </text>
+                    <text class="board-flank-label" x=BOUNDS.width - 30.0 y="18">
+                        {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
+                    </text>
+                    {tower_nodes}
+                    {overlay_nodes}
+                    {unit_nodes}
+                }
+            }}
+        </svg>
     }
 }
 

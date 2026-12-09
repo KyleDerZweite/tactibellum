@@ -458,11 +458,13 @@ fn App() -> impl IntoView {
         loadout.read_only(),
         replay_matchups,
     );
+    let live_calculator = CounterCalculator::new_live(
+        runtime.live_session.into(),
+        runtime.watching.into(),
+        loadout.read_only(),
+        replay_matchups,
+    );
     let peak_hp = reactor_hp_peaks(runtime.live_session.into());
-    let open_counter = Callback::new(move |()| {
-        load_seq.update(|seq| *seq += 1);
-        active_view.set(ActiveView::Counter);
-    });
     Effect::new(move |_| loadout.with(save_hangar_loadout));
 
     view! {
@@ -771,16 +773,11 @@ fn App() -> impl IntoView {
                             peak_hp=peak_hp
                             watching=runtime.watching.into()
                             is_desktop=is_desktop
-                            calculator=calculator
-                            on_open_counter=open_counter
+                            calculator=live_calculator
                         />
                     }.into_any(),
                     ActiveView::Counter => view! {
-                        <CounterView
-                            session=runtime.live_session.into()
-                            watching=runtime.watching.into()
-                            calculator=calculator
-                        />
+                        <CounterView calculator=calculator />
                     }.into_any(),
                 }}
 

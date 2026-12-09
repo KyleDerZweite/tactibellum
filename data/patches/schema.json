@@ -24,6 +24,22 @@
     },
     "spells": { "$ref": "#/$defs/namedEntryMap" },
     "specialists": { "$ref": "#/$defs/namedEntryMap" },
+    "starterPacks": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reactorHpModifier", "units"],
+        "properties": {
+          "reactorHpModifier": { "type": "integer" },
+          "units": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
     "items": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/id" },
@@ -195,7 +211,8 @@
       "required": ["name", "cost"],
       "properties": {
         "name": { "$ref": "#/$defs/nonemptyString" },
-        "cost": { "$ref": "#/$defs/nullableNonnegativeNumber" }
+        "cost": { "$ref": "#/$defs/nullableNonnegativeNumber" },
+        "reactorHpModifier": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
       }
     }
   }

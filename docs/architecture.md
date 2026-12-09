@@ -5,7 +5,7 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
-- **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, and a local replay cache. The live board is planned.
+- **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, a live board, and a local replay cache.
 
 ## Roadmap
 
@@ -71,9 +71,17 @@ Outcomes are the primary label source for datasets.
 
 The Counter tab works on web and desktop. Select unit portraits to build each army, and edit counts and levels in the selected squads. The round estimate uses base stats and default formations. During a live match the calculator uses the available match loadouts to rank counters and show which tech upgrades can be bought.
 
-On desktop, the Live tab shows the match phase, round, ratings, reactor HP, equipped techs and observed last-round squads when the game log provides them. Its Counter & Sim panel shows the top results from the shared calculator. In Counter, Load Last Round replaces both armies with observed squads. The enemy summary captures purchases visible in that round. Add surviving squads and starters manually.
+On desktop, the Live tab is a three-column board. The left column is the unit selection panel. The center column holds the match status HUD (phase, round, ratings, reactor HP, specialist and starter pack) above the live board. The right column holds the counter results and opponent context: equipped techs, observed commander skill releases and per-round supply. The live board and Counter & Sim use your latest fight roster and the enemy's tracked purchases across the match. Both armies keep manual edits across live updates. Your fight roster confirms matching additions and removals, and you can remove manually added enemy squads in the editor. The Counter tab has a separate manual army editor.
 
-The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts, and the stage response contained starting HP. The logs recorded purchases, moves and tech upgrades, with most opponent actions arriving in batches near the end of deployment. These logs contained no complete starting board. The game saved the `.grbr` replay after the match.
+The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts. Five paired 1v1 replays on that build showed that the state-1 stage response carries base reactor HP before selection. On build `2.1.0.3.2386`, Live fills in confirmed specialists from the 1v1 draft log at the start of round 1 deployment. You can set or override a specialist in the dropdown. The draft log also confirms each player's starter pack. Live computes exact starting reactor HP from the pre-selection base plus the specialist and starter-pack catalog modifiers, then subtracts reported fight damage. Later stage HP is displayed as reported.
+
+`Player.log` parsing also records:
+
+- Your squads per completed round from fight reports, with board position, level, XP, buy cost and facing.
+- Opponent purchases and upgrades during deployment. `RollBack` undoes the opponent's most recent operation in the current round, including untracked ones such as moves. The `PushPlayerStatus` batch at the end of deployment replaces the round's observed operations.
+- Opponent equipped techs from `ResponseEnterStage`, commander skill releases with their target positions, and opening and remaining supply per round.
+
+The logs contained no complete opponent starting board. The game saved the `.grbr` replay after the match.
 
 ## Board and augmentation
 

@@ -12,46 +12,35 @@ use tb_analysis::live_calc::{
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
-use tb_domain::live::{LiveSession, LiveUnitSummary};
+use tb_domain::live::{LivePhase, LiveSession};
 
+use crate::live::LiveBoardState;
 use crate::viewmodel::HangarLoadout;
 
-type Army = BTreeMap<(UnitId, u8), u32>;
+pub(crate) type Army = BTreeMap<(UnitId, u8), u32>;
 
 #[derive(Debug, Clone, Copy)]
 pub struct CounterCalculator {
     pub(crate) enemy: RwSignal<Army>,
     pub(crate) own: RwSignal<Army>,
-    evaluation: Memo<LiveEvaluation>,
+    pub(crate) evaluation: Memo<LiveEvaluation>,
+    pub(crate) live_board: Option<LiveBoardState>,
     replays: Memo<ReplayMatchupIndex>,
 }
 
 impl CounterCalculator {
     pub fn new(
         session: Signal<LiveSession>,
-        match_active: Signal<bool>,
+        use_match_loadouts: Signal<bool>,
         hangar: ReadSignal<HangarLoadout>,
         replays: Memo<ReplayMatchupIndex>,
     ) -> Self {
         let enemy = RwSignal::new(Army::new());
         let own = RwSignal::new(Army::new());
-        // Clear stale armies when a live match ends or transitions to a new battle.
-        Effect::new(move |previous: Option<(bool, Option<String>)>| {
-            let active = match_active.get();
-            let battle = session.with(|s| s.battle_id.clone());
-            if let Some((was_active, prev_battle)) = previous
-                && ((was_active && !active)
-                    || (active && prev_battle.is_some() && prev_battle != battle))
-            {
-                enemy.set(Army::new());
-                own.set(Army::new());
-            }
-            (active, battle)
-        });
         // HP and round updates do not change the simulation inputs.
         let loadouts = Memo::new(move |_| {
             let (enemy_loadout, own_loadout) = session.with(|session| {
-                if !match_active.get() {
+                if !use_match_loadouts.get() {
                     return (None, None);
                 }
                 let local = session.players.iter().find(|player| player.is_local);
@@ -99,76 +88,48 @@ impl CounterCalculator {
             enemy,
             own,
             evaluation,
+            live_board: None,
             replays,
         }
     }
-}
 
-pub(crate) fn last_round_army(summaries: &[LiveUnitSummary]) -> Army {
-    let mut army = Army::new();
-    for squad in summaries.iter().filter(|squad| squad.count > 0) {
-        let count = army
-            .entry((squad.unit_id, squad.level.clamp(1, 9) as u8))
-            .or_default();
-        *count = count.saturating_add(squad.count);
+    pub fn new_live(
+        session: Signal<LiveSession>,
+        watching: Signal<bool>,
+        hangar: ReadSignal<HangarLoadout>,
+        replays: Memo<ReplayMatchupIndex>,
+    ) -> Self {
+        let has_session = Memo::new(move |_| {
+            watching.get() && session.with(|session| session.phase != LivePhase::Idle)
+        });
+        let mut calculator = Self::new(session, has_session.into(), hangar, replays);
+        let board = LiveBoardState::new(session, watching);
+        calculator.live_board = Some(board);
+        Effect::new(move |_| {
+            let (own, enemy) = board.armies();
+            batch(|| {
+                if calculator.own.with_untracked(|current| *current != own) {
+                    calculator.own.set(own);
+                }
+                if calculator.enemy.with_untracked(|current| *current != enemy) {
+                    calculator.enemy.set(enemy);
+                }
+            });
+        });
+        calculator
     }
-    army
 }
 
 #[component]
-pub fn CounterView(
-    session: Signal<LiveSession>,
-    watching: Signal<bool>,
-    calculator: CounterCalculator,
-) -> impl IntoView {
-    let my_army = RwSignal::new(false);
-    let has_last_round = move || {
-        watching.get()
-            && session.with(|session| {
-                !session.last_round_own_units.is_empty()
-                    || !session.last_round_enemy_units.is_empty()
-            })
-    };
-    let load_last_round = move |_| {
-        let (own, enemy) = session.with_untracked(|session| {
-            (
-                last_round_army(&session.last_round_own_units),
-                last_round_army(&session.last_round_enemy_units),
-            )
-        });
-        calculator.own.set(own);
-        calculator.enemy.set(enemy);
-    };
+pub fn CounterView(calculator: CounterCalculator) -> impl IntoView {
     view! {
         <section class="live-stage" aria-labelledby="counter-heading">
             <div class="live-content">
                 <div class="live-page-heading">
                     <h1 class="section-heading" id="counter-heading">"Counter calculator"</h1>
-                    <Show when=has_last_round>
-                        <button class="btn-primary" type="button"
-                            title="Replace both armies with squads observed in the last round"
-                            on:click=load_last_round>"Load Last Round"</button>
-                    </Show>
                 </div>
                 <div class="live-layout">
-                    <section class="live-card counter-picker" aria-label="Army editor">
-                        <div class="counter-army-switch" role="group" aria-label="Army to edit">
-                            {[("Enemy army", false, calculator.enemy), ("My army", true, calculator.own)]
-                                .into_iter().map(|(label, own, army)| view! {
-                                    <button class="live-control" type="button"
-                                        aria-pressed=move || if my_army.get() == own { "true" } else { "false" }
-                                        on:click=move |_| my_army.set(own)>
-                                        {label}
-                                        <span class="mono counter-total">{move || army.with(|army| {
-                                            army.values().map(|&count| u64::from(count)).sum::<u64>()
-                                        })}</span>
-                                    </button>
-                                }).collect_view()}
-                        </div>
-                        <ArmyBuilder
-                            army=Signal::derive(move || if my_army.get() { calculator.own } else { calculator.enemy })
-                        />
-                    </section>
+                    <ArmyEditor calculator=calculator />
                     <TacticalOutput calculator=calculator />
                 </div>
             </div>
@@ -176,8 +137,33 @@ pub fn CounterView(
     }
 }
 
+#[component]
+fn ArmyEditor(calculator: CounterCalculator) -> impl IntoView {
+    let my_army = RwSignal::new(false);
+    view! {
+        <section class="live-card counter-picker" aria-label="Army editor">
+            <div class="counter-army-switch" role="group" aria-label="Army to edit">
+                {[("Enemy army", false, calculator.enemy), ("My army", true, calculator.own)]
+                    .into_iter().map(|(label, own, army)| view! {
+                        <button class="live-control" type="button"
+                            aria-pressed=move || if my_army.get() == own { "true" } else { "false" }
+                            on:click=move |_| my_army.set(own)>
+                            {label}
+                            <span class="mono counter-total">{move || army.with(|army| {
+                                army.values().map(|&count| u64::from(count)).sum::<u64>()
+                            })}</span>
+                        </button>
+                    }).collect_view()}
+            </div>
+            <ArmyBuilder
+                army=Signal::derive(move || if my_army.get() { calculator.own } else { calculator.enemy })
+            />
+        </section>
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Category {
+pub(crate) enum Category {
     All,
     Chaff,
     Frontline,
@@ -187,7 +173,7 @@ enum Category {
 }
 
 impl Category {
-    const FILTERS: [(Self, &'static str); 6] = [
+    pub(crate) const FILTERS: [(Self, &'static str); 6] = [
         (Self::All, "All"),
         (Self::Chaff, "Chaff"),
         (Self::Frontline, "Frontline"),
@@ -196,7 +182,7 @@ impl Category {
         (Self::GiantTitan, "Giant/Titan"),
     ];
 
-    fn matches(self, unit: &PatchUnit) -> bool {
+    pub(crate) fn matches(self, unit: &PatchUnit) -> bool {
         let ground = !unit.is_air && unit.tier < 400 && !unit.has_role("chaff");
         let short_range = unit.range.unwrap_or_default() < 60.0;
         match self {
@@ -235,15 +221,19 @@ pub(crate) fn UnitPortrait(id: String) -> impl IntoView {
     }
 }
 
-#[component]
-fn ArmyBuilder(army: Signal<RwSignal<Army>>) -> impl IntoView {
+pub(crate) fn picker_units() -> Vec<(UnitId, &'static PatchUnit)> {
     let patch = PatchData::bundled();
     let mut units: Vec<_> = roster(patch, UnitReferenceData::bundled())
         .into_iter()
         .filter_map(|entry| Some((entry.unit.id.parse::<UnitId>().ok()?, entry.unit)))
         .collect();
     units.sort_by_key(|(_, unit)| &unit.name);
-    let units = StoredValue::new(units);
+    units
+}
+
+#[component]
+fn ArmyBuilder(army: Signal<RwSignal<Army>>) -> impl IntoView {
+    let units = StoredValue::new(picker_units());
     let active = RwSignal::new(Category::All);
     view! {
         <div class="counter-selection">
@@ -373,11 +363,7 @@ fn SelectedSquads(army: Signal<RwSignal<Army>>, squad: (UnitId, u8)) -> impl Int
 }
 
 #[component]
-pub(crate) fn TacticalOutput(
-    calculator: CounterCalculator,
-    #[prop(optional)] on_open_counter: Option<Callback<()>>,
-) -> impl IntoView {
-    let compact = on_open_counter.is_some();
+pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
     let has_enemy = move || !calculator.enemy.with(Army::is_empty);
     let unknown_squads = Memo::new(move |_| {
         [calculator.enemy, calculator.own].into_iter().any(|army| {
@@ -395,21 +381,10 @@ pub(crate) fn TacticalOutput(
             ids
         })
     });
-    let avoid_id = if compact {
-        "live-avoid-heading"
-    } else {
-        "counter-avoid-heading"
-    }
-    .to_owned();
     view! {
         <section class="live-card live-output" aria-label="Counter and simulation">
             <div class="live-panel-heading">
                 <h2>"Counter & Sim"</h2>
-                {on_open_counter.map(|open| view! {
-                    <button class="btn-primary" type="button" on:click=move |_| open.run(())>
-                        "Open Counter"
-                    </button>
-                })}
             </div>
             <div>
                 {move || evaluation.with(|result| {
@@ -424,9 +399,7 @@ pub(crate) fn TacticalOutput(
                             <strong class="mono live-probability">{format!("{percentage:.0}%")}</strong>
                             <meter min="0" max="1" value=probability aria-label="Round win probability"></meter>
                             <p>{format!("Battle sim · {winner} · {value_diff:+.0} surviving value")}</p>
-                            {(!compact).then(|| view! {
-                                <p class="panel-muted">"Hybrid surrogate and battle sim use base stats and default formations."</p>
-                            })}
+                            <p class="panel-muted">"Hybrid surrogate and battle sim use base stats and default formations."</p>
                         }.into_any()
                     } else {
                         let hint = if result.simulation_over_limit {
@@ -446,7 +419,7 @@ pub(crate) fn TacticalOutput(
                         </section>
                         {(!result.enemy_techs.is_empty()).then(|| view! {
                             <ul class="live-tech-notes">
-                                {result.enemy_techs.iter().take(if compact { 2 } else { usize::MAX }).map(|tech| view! {
+                                {result.enemy_techs.iter().map(|tech| view! {
                                     <li class:live-tech-gap=!tech.equipped class:live-tech-key=tech.equipped>{tech.note()}</li>
                                 }).collect_view()}
                             </ul>
@@ -458,18 +431,18 @@ pub(crate) fn TacticalOutput(
                                 view! { <p class="panel-muted">{hint}</p> }
                             })}
                             <ul>
-                                {result.counters.iter().take(if compact { 2 } else { 5 }).map(|counter| {
+                                {result.counters.iter().take(5).map(|counter| {
                                     let gaps = counter_gap_notes(counter, result);
-                                    view! { <CounterCard counter=counter.clone() gaps=gaps compact=compact
+                                    view! { <CounterCard counter=counter.clone() gaps=gaps
                                         enemy_ids=enemy_ids replays=calculator.replays /> }
                                 }).collect_view()}
                             </ul>
                         </div>
                         {(!result.avoid.is_empty()).then(|| view! {
-                            <section class="live-avoid" aria-labelledby=avoid_id.clone()>
-                                <h3 id=avoid_id.clone()>"Avoid"</h3>
+                            <section class="live-avoid" aria-labelledby="counter-avoid-heading">
+                                <h3 id="counter-avoid-heading">"Avoid"</h3>
                                 <ul>
-                                    {result.avoid.iter().take(if compact { 2 } else { 4 }).map(|avoid| view! {
+                                    {result.avoid.iter().take(4).map(|avoid| view! {
                                         <li class="live-recommendation">
                                             <UnitPortrait id=avoid.unit_id.to_string() />
                                             <div>
@@ -485,7 +458,7 @@ pub(crate) fn TacticalOutput(
                             <div class="live-recommendations">
                                 <h3>"Tech upgrades"</h3>
                                 <ul>
-                                    {result.tech_recommendations.iter().take(if compact { 1 } else { 5 }).map(|tech| {
+                                    {result.tech_recommendations.iter().take(5).map(|tech| {
                                         let rec = &tech.recommendation;
                                         let label = if rec.action == CounterAction::OnBoardTech {
                                             format!("Upgrade {}", rec.unit_name)
@@ -503,7 +476,7 @@ pub(crate) fn TacticalOutput(
                                                 <div>
                                                     <strong>{label}" · "{rec.suggested_tech.clone()}</strong>
                                                     <span class="live-tech-status" class:live-tech-key=tech.equipped==Some(true)>{status}</span>
-                                                    {(!compact).then(|| view! { <p class="panel-muted">{rec.reason.clone()}</p> })}
+                                                    <p class="panel-muted">{rec.reason.clone()}</p>
                                                 </div>
                                             </li>
                                         }
@@ -533,7 +506,6 @@ fn counter_gap_notes(counter: &LiveCounter, result: &LiveEvaluation) -> Vec<Stri
 fn CounterCard(
     counter: LiveCounter,
     gaps: Vec<String>,
-    compact: bool,
     enemy_ids: Memo<Vec<UnitId>>,
     replays: Memo<ReplayMatchupIndex>,
 ) -> impl IntoView {
@@ -577,12 +549,10 @@ fn CounterCard(
                         }
                     })}
                 </div>
-                {(!compact).then(|| view! {
-                    <p class="panel-muted">{counter.reason.clone()}</p>
-                    {gaps.into_iter().map(|note| view! {
-                        <p class="live-counter-gap">{note}</p>
-                    }).collect_view()}
-                })}
+                <p class="panel-muted">{counter.reason.clone()}</p>
+                {gaps.into_iter().map(|note| view! {
+                    <p class="live-counter-gap">{note}</p>
+                }).collect_view()}
             </div>
         </li>
     }

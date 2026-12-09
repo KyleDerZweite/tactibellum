@@ -2955,10 +2955,303 @@
       "cost": 0
     }
   },
+  "starterPacks": {
+    "9871": {
+      "reactorHpModifier": -200,
+      "units": [
+        2,
+        2,
+        2,
+        13,
+        13
+      ]
+    },
+    "9873": {
+      "reactorHpModifier": 500,
+      "units": [
+        10,
+        10,
+        10,
+        7,
+        7
+      ]
+    },
+    "9874": {
+      "reactorHpModifier": 700,
+      "units": [
+        9,
+        9,
+        9,
+        8,
+        8
+      ]
+    },
+    "9875": {
+      "reactorHpModifier": 200,
+      "units": [
+        10,
+        10,
+        10,
+        8,
+        8
+      ]
+    },
+    "9877": {
+      "reactorHpModifier": 100,
+      "units": [
+        9,
+        9,
+        9,
+        13,
+        13
+      ]
+    },
+    "9879": {
+      "reactorHpModifier": -300,
+      "units": [
+        10,
+        10,
+        10,
+        13,
+        13
+      ]
+    },
+    "9883": {
+      "reactorHpModifier": 300,
+      "units": [
+        15,
+        15,
+        15,
+        8,
+        8
+      ]
+    },
+    "9885": {
+      "reactorHpModifier": -200,
+      "units": [
+        15,
+        15,
+        15,
+        13,
+        13
+      ]
+    },
+    "9889": {
+      "reactorHpModifier": 300,
+      "units": [
+        2,
+        2,
+        2,
+        24,
+        24
+      ]
+    },
+    "9890": {
+      "reactorHpModifier": 100,
+      "units": [
+        9,
+        9,
+        9,
+        24,
+        24
+      ]
+    },
+    "9891": {
+      "reactorHpModifier": -300,
+      "units": [
+        10,
+        10,
+        10,
+        24,
+        24
+      ]
+    },
+    "9892": {
+      "reactorHpModifier": -400,
+      "units": [
+        10,
+        10,
+        10,
+        21,
+        21
+      ]
+    },
+    "9893": {
+      "reactorHpModifier": 200,
+      "units": [
+        9,
+        9,
+        9,
+        21,
+        21
+      ]
+    },
+    "9894": {
+      "reactorHpModifier": -300,
+      "units": [
+        15,
+        15,
+        15,
+        21,
+        21
+      ]
+    },
+    "9895": {
+      "reactorHpModifier": 100,
+      "units": [
+        28,
+        28,
+        28,
+        13,
+        13
+      ]
+    },
+    "9896": {
+      "reactorHpModifier": 400,
+      "units": [
+        28,
+        28,
+        28,
+        7,
+        7
+      ]
+    },
+    "9897": {
+      "reactorHpModifier": 100,
+      "units": [
+        28,
+        28,
+        28,
+        8,
+        8
+      ]
+    },
+    "9899": {
+      "reactorHpModifier": 300,
+      "units": [
+        30,
+        30,
+        30,
+        13,
+        13
+      ]
+    },
+    "9900": {
+      "reactorHpModifier": 500,
+      "units": [
+        30,
+        30,
+        30,
+        7,
+        7
+      ]
+    },
+    "9901": {
+      "reactorHpModifier": -100,
+      "units": [
+        30,
+        30,
+        30,
+        24,
+        24
+      ]
+    },
+    "9902": {
+      "reactorHpModifier": -300,
+      "units": [
+        28,
+        28,
+        28,
+        21,
+        21
+      ]
+    },
+    "9903": {
+      "reactorHpModifier": 100,
+      "units": [
+        9,
+        9,
+        9,
+        20,
+        20
+      ]
+    },
+    "9904": {
+      "reactorHpModifier": -100,
+      "units": [
+        10,
+        10,
+        10,
+        20,
+        20
+      ]
+    },
+    "9905": {
+      "reactorHpModifier": 100,
+      "units": [
+        2,
+        2,
+        2,
+        20,
+        20
+      ]
+    },
+    "9906": {
+      "reactorHpModifier": -100,
+      "units": [
+        30,
+        30,
+        30,
+        20,
+        20
+      ]
+    },
+    "9907": {
+      "reactorHpModifier": 500,
+      "units": [
+        31,
+        31,
+        31,
+        13,
+        13
+      ]
+    },
+    "9908": {
+      "reactorHpModifier": 400,
+      "units": [
+        31,
+        31,
+        31,
+        7,
+        7
+      ]
+    },
+    "9909": {
+      "reactorHpModifier": 500,
+      "units": [
+        31,
+        31,
+        31,
+        24,
+        24
+      ]
+    },
+    "9910": {
+      "reactorHpModifier": 100,
+      "units": [
+        31,
+        31,
+        31,
+        20,
+        20
+      ]
+    }
+  },
   "specialists": {
     "10002": {
       "name": "Supply Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": -600
     },
     "10003": {
       "name": "Super Supply Enhancement",
@@ -2982,19 +3275,23 @@
     },
     "10010": {
       "name": "Quick Supply Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": -500
     },
     "10011": {
       "name": "Missile Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 100
     },
     "10014": {
       "name": "Training Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 300
     },
     "10015": {
       "name": "Basic Equipment Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 0
     },
     "10524": {
       "name": "Mass-Produced Laser Sight",
@@ -3030,7 +3327,8 @@
     },
     "20005": {
       "name": "Giant Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 0
     },
     "20006": {
       "name": "Advanced Targeting System",
@@ -3042,7 +3340,8 @@
     },
     "20021": {
       "name": "Aerial Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 400
     },
     "20022": {
       "name": "Efficient Giant Manufacturing",
@@ -3054,39 +3353,48 @@
     },
     "20024": {
       "name": "Speed Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 300
     },
     "20029": {
       "name": "Marksman Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": -200
     },
     "20032": {
       "name": "Elite Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 500
     },
     "20033": {
       "name": "Rhino Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": -300
     },
     "20034": {
       "name": "Cost Control Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 100
     },
     "20035": {
       "name": "Fortified Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 300
     },
     "20036": {
       "name": "Sabertooth Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 0
     },
     "20038": {
       "name": "Fire Badger Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": 0
     },
     "20039": {
       "name": "Typhoon Specialist",
-      "cost": null
+      "cost": null,
+      "reactorHpModifier": -300
     },
     "20300": {
       "name": "Defense Enhancement",
