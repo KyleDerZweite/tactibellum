@@ -23,6 +23,7 @@ fn evaluate_live_calculator(
     evaluate_live(
         &LiveSide::from_army(enemy, enemy_loadout),
         &LiveSide::from_army(own, own_loadout),
+        None,
     )
 }
 
@@ -143,9 +144,9 @@ fn a_bought_anti_air_tech_overrides_a_missing_loadout_entry() {
     // The loadout reports Aerial Specialization as missing, but the log shows the purchase.
     let missing = BTreeMap::from([(MUSTANG, vec![407])]);
     let mut side = LiveSide::from_army(&[(MUSTANG, 3, 1)], Some(&missing));
-    let gap = evaluate_live(&side, &LiveSide::default());
+    let gap = evaluate_live(&side, &LiveSide::default(), None);
     side.bought_techs = BTreeMap::from([(MUSTANG, vec![3207])]);
-    let bought = evaluate_live(&side, &LiveSide::default());
+    let bought = evaluate_live(&side, &LiveSide::default(), None);
     let equipped = evaluate_live_calculator(
         &[(MUSTANG, 3, 1)],
         &[],
@@ -158,7 +159,7 @@ fn a_bought_anti_air_tech_overrides_a_missing_loadout_entry() {
     assert_eq!(note, "Enemy Mustang bought Aerial Specialization");
     // A bought tech is known without a loadout.
     side.loadout = None;
-    let report = evaluate_live(&side, &LiveSide::default());
+    let report = evaluate_live(&side, &LiveSide::default(), None);
     assert!(!report.enemy_techs.is_empty());
     assert!(report.enemy_techs.iter().all(|tech| tech.bought));
 }
@@ -182,8 +183,8 @@ fn logged_positions_drive_the_round_estimate() {
         }],
         ..LiveSide::default()
     };
-    let near = evaluate_live(&side(10, 40.0), &side(18, -40.0));
-    let far = evaluate_live(&side(10, 290.0), &side(18, -290.0));
+    let near = evaluate_live(&side(10, 40.0), &side(18, -40.0), None);
+    let far = evaluate_live(&side(10, 290.0), &side(18, -290.0), None);
     assert!(near.round_win_prob.is_some() && far.round_win_prob.is_some());
     assert_eq!(near.sim_positions, SimPositions::Exact);
 
@@ -194,13 +195,11 @@ fn logged_positions_drive_the_round_estimate() {
         position: Some((40.0, -120.0)),
         estimated: true,
     });
-    assert_eq!(
-        evaluate_live(&side(10, 40.0), &mixed).sim_positions,
-        SimPositions::Mixed
-    );
+    let own_estimated = evaluate_live(&side(10, 40.0), &mixed, None);
+    assert_eq!(own_estimated.sim_positions, SimPositions::Mixed);
     mixed.squads[1].position = None;
     assert_eq!(
-        evaluate_live(&side(10, 40.0), &mixed).sim_positions,
+        evaluate_live(&side(10, 40.0), &mixed, None).sim_positions,
         SimPositions::DefaultFormations
     );
 }

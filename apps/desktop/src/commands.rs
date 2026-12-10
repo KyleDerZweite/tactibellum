@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
-use tb_ingest::cache::{LiveSessionCache, ReplayCache};
+use tb_ingest::cache::{LiveSessionCache, RatingsCache, ReplayCache};
 use tb_ingest::live_log::LiveLogParser;
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
 
@@ -206,21 +206,23 @@ fn forward(
     emit: &mut impl FnMut(FrontendEvent),
 ) {
     let cache = LiveSessionCache::open(LiveSessionCache::default_path());
+    let mut ratings_cache = RatingsCache::open(RatingsCache::default_path());
     let mut parser = LiveLogParser::default();
-    if let Some(cached) = cache.load()
-        && cached.battle_id.is_some()
-    {
-        emit(FrontendEvent::live(watch_id, &cached, MatchRatings::new()));
-    }
     if let Ok(file) = File::open(previous_log) {
         let mut previous = LiveLogParser::default();
         let mut ratings = MatchRatings::new();
         for line in BufReader::new(file).lines().map_while(Result::ok) {
             previous.push_line(&line, &mut ratings);
         }
-        if !ratings.is_empty() {
-            emit(FrontendEvent::live(watch_id, parser.session(), ratings));
-        }
+        let _ = ratings_cache.merge(&ratings);
+    }
+    let cached = cache.load().filter(|session| session.battle_id.is_some());
+    if cached.is_some() || !ratings_cache.ratings().is_empty() {
+        emit(FrontendEvent::live(
+            watch_id,
+            cached.as_ref().unwrap_or(parser.session()),
+            ratings_cache.ratings().clone(),
+        ));
     }
     for event in rx {
         match event {
@@ -243,6 +245,7 @@ fn forward(
                     parser.push_line(&line, &mut ratings);
                 }
                 if previous != *parser.session() || !ratings.is_empty() {
+                    let _ = ratings_cache.merge(&ratings);
                     if previous != *parser.session() {
                         let _ = cache.save(parser.session());
                     }

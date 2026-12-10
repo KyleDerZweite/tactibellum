@@ -11,6 +11,8 @@
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{BoardUnit, PatchData, RoundSnapshot};
 
+use crate::CompositionRole;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimConfig {
     pub dt: f64,
@@ -80,7 +82,10 @@ impl SimSquad {
             .map(|tech| {
                 range += tech.stat_modifiers.get("range").copied().unwrap_or(0.0);
                 speed += tech.stat_modifiers.get("speed").copied().unwrap_or(0.0);
-                can_target_air |= tech.added_roles.iter().any(|r| r == "anti_air");
+                can_target_air |= tech
+                    .added_roles
+                    .iter()
+                    .any(|r| r == CompositionRole::AntiAir.key());
                 tech.combat_modifier.as_ref()
             })
             .chain(
@@ -242,12 +247,19 @@ impl Battle {
                     let (dx, dy) = (enemy.x - squad.x, enemy.y - squad.y);
                     let distance = (dx * dx + dy * dy).sqrt();
                     if distance <= squad.range {
+                        // Fire every shot that falls due within this tick, so attack
+                        // intervals shorter than `dt` keep their full rate. Shots past the
+                        // target's death are lost as overkill in `take`.
                         cooldown -= dt;
-                        if cooldown <= 0.0 {
+                        let mut shots = 0;
+                        while cooldown <= 0.0 {
                             cooldown += squad.attack_interval;
+                            shots += 1;
+                        }
+                        if shots > 0 {
                             let hits =
                                 squad.splash_members.min(enemy.members_alive) * squad.members_alive;
-                            incoming[1 - side].push((t, squad.damage, hits));
+                            incoming[1 - side].push((t, squad.damage, hits * shots));
                         }
                     } else {
                         let step = (squad.speed * dt).min(distance - squad.range);
@@ -474,6 +486,74 @@ mod tests {
         assert_eq!(out.winner, Some(0), "{out:?}");
         assert_eq!(out.p1_remaining_members, 0);
         assert!(out.p0_remaining_value > 0.0);
+    }
+
+    fn squad(side: usize, y: f64) -> SimSquad {
+        SimSquad {
+            unit_id: "test".into(),
+            side,
+            level: 1,
+            x: 0.0,
+            y,
+            members: 1,
+            members_alive: 1,
+            hp_per_member: 10_000.0,
+            current_lead_hp: 10_000.0,
+            damage: 10.0,
+            attack_interval: 1.0,
+            range: 500.0,
+            speed: 0.0,
+            splash_radius: 0.0,
+            splash_members: 1,
+            armor: 0.0,
+            is_air: false,
+            can_target_air: false,
+            can_target_ground: true,
+            cooldown: 0.0,
+            value: 100.0,
+        }
+    }
+
+    #[test]
+    fn fast_attackers_fire_every_shot_due_in_a_tick() {
+        let fast = SimSquad {
+            attack_interval: 0.1,
+            ..squad(0, -10.0)
+        };
+        let target = SimSquad {
+            can_target_ground: false,
+            ..squad(1, 10.0)
+        };
+        let mut battle = Battle::new(vec![fast], vec![target]);
+        for _ in 0..4 {
+            battle.step(0.25);
+        }
+        // One second at a 0.1 s interval: 10 shots of 10 damage.
+        let lost = 10_000.0 - battle.sides[1][0].current_lead_hp;
+        assert!((lost - 100.0).abs() < 1e-9, "lost {lost}");
+    }
+
+    #[test]
+    fn anti_air_tech_lets_ground_units_hit_air() {
+        let patch = PatchData::bundled();
+        let (unit, tech) = patch
+            .units
+            .values()
+            .filter(|u| !u.is_air && !u.can_target_air && u.combat.is_some())
+            .find_map(|u| {
+                u.techs
+                    .iter()
+                    .find(|(_, t)| t.added_roles.iter().any(|r| r == "anti-air"))
+                    .map(|(id, _)| (u, id.clone()))
+            })
+            .expect("a ground unit with an anti-air tech");
+        let mut base = board(&unit.name, 1, 0.0, 0.0);
+        let refs = UnitReferenceData::bundled();
+        let plain = SimSquad::from_board(&base, 0, patch, refs).expect("combat stats");
+        assert!(!plain.can_target_air);
+        base.tech_ids.push(tech);
+        let teched = SimSquad::from_board(&base, 0, patch, refs).expect("combat stats");
+        assert!(teched.can_target_air, "{} with anti-air tech", unit.name);
     }
 
     #[test]

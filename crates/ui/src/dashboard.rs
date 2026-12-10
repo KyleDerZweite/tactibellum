@@ -6,20 +6,13 @@
 use leptos::prelude::*;
 use tb_domain::PatchData;
 
-use crate::viewmodel::{MatchOutcome, MatchSummaryVM, compute_dashboard_kpis};
+use crate::viewmodel::{MatchOutcome, MatchSummaryVM, QueueFilter, compute_dashboard_kpis};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OutcomeFilter {
     All,
     Wins,
     Losses,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum QueueFilter {
-    All,
-    Ranked,
-    Casual,
 }
 
 #[component]
@@ -60,11 +53,7 @@ pub fn DashboardView(
                         OutcomeFilter::Wins => m.outcome == MatchOutcome::Win,
                         OutcomeFilter::Losses => m.outcome == MatchOutcome::Loss,
                     };
-                    let queue_ok = match qf {
-                        QueueFilter::All => true,
-                        QueueFilter::Ranked => m.is_ranked,
-                        QueueFilter::Casual => !m.is_ranked,
-                    };
+                    let queue_ok = qf.matches(m.is_ranked);
                     let unit_ok = uf.is_empty()
                         || m.all_player_unit_ids.iter().any(|(id, _)| id == &uf)
                         || m.all_opponent_unit_ids.iter().any(|(id, _)| id == &uf);
