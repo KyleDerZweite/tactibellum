@@ -19,7 +19,7 @@ jobs:
       CARGO_TERM_COLOR: always
       TRUNK_VERSION: v0.22.2
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       # rustup installs the toolchain, components and targets from rust-toolchain.toml.
