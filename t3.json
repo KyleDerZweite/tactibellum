@@ -1,0 +1,29 @@
+{
+  "scripts": [
+    {
+      "name": "Setup",
+      "command": "just setup",
+      "icon": "build"
+    },
+    {
+      "name": "Dev (Web)",
+      "command": "just dev-web",
+      "icon": "play"
+    },
+    {
+      "name": "Dev (Desktop)",
+      "command": "just dev-desktop",
+      "icon": "play"
+    },
+    {
+      "name": "Check (Fast)",
+      "command": "just check-changed",
+      "icon": "test"
+    },
+    {
+      "name": "Check (All)",
+      "command": "just check-all",
+      "icon": "test"
+    }
+  ]
+}
