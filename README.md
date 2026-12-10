@@ -5,7 +5,7 @@
 <h1 align="center">Tactibellum</h1>
 
 <p align="center">
-  Local-first Mechabellum replay analyzer and live match assistant written in Rust.
+  Local-first Mechabellum companion app for replay analysis, counter tools, and live match tracking.
 </p>
 
 <p align="center">
