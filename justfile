@@ -11,10 +11,14 @@ setup:
     @command -v trunk >/dev/null || { echo "Missing trunk (install v0.22.2: https://trunkrs.dev/)"; exit 1; }
     @trunk --version
     @if command -v cargo-tauri >/dev/null; then cargo tauri --version; else echo "Optional: cargo-tauri not installed (needed for desktop: cargo install tauri-cli --version '^2' --locked)"; fi
-    @if [ "$(uname -s)" = "Linux" ] && command -v pkg-config >/dev/null; then \
-        for lib in webkit2gtk-4.1 gtk+-3.0 librsvg-2.0; do \
-            pkg-config --exists "$lib" || echo "Optional (desktop): missing Linux dev library $lib"; \
-        done; \
+    @if [ "$(uname -s)" = "Linux" ]; then \
+        if command -v pkg-config >/dev/null; then \
+            for lib in webkit2gtk-4.1 gtk+-3.0 librsvg-2.0; do \
+                pkg-config --exists "$lib" || echo "Optional (desktop): missing Linux dev library $lib"; \
+            done; \
+        else \
+            echo "Skipping Linux desktop library checks (pkg-config not installed)"; \
+        fi; \
     fi
 
 # Start the Leptos web development server on http://localhost:8080/

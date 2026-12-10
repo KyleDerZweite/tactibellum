@@ -18,7 +18,7 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
-The reader and catalog follow the current game build only (2.1.0.2.2379 as of 2026-12-01). Build 2386 replays use the same format and IDs and are read with the 2379 catalog (verified on 4 local replays, 2026-12-05). Older replays are rejected rather than handled by legacy code paths.
+The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12-01). Builds 2367 and 2386 share the same format and IDs and are read with the 2379 catalog (verified on local replays). Replays from other builds are rejected rather than handled by legacy code paths.
 
 ## Workspace
 

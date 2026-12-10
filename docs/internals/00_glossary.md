@@ -8,7 +8,8 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | **BattleRecord** | Root XML document inside a `.grbr` replay containing player round records, deployment actions, and match checkpoints. |
 | **Build catalog** | Versioned game data bundled in `data/patches/latest.json` and `data/unit-reference/` (units, techs, specialists, starter packs). |
 | **Deployment round** | Planning phase before a fight. Reconstructed from `playerData` checkpoints plus actions in source order through `PAD_FinishDeploy`. |
-| **`MatchSnapshot` v2** | Canonical, framework-free match representation in `tb-domain` produced from a replay or live match state. |
+| **`LiveSession`** | Live match state produced by `tb-ingest` from `Player.log` and exposed to the desktop UI over Tauri IPC. |
+| **`MatchSnapshot` v2** | Canonical, framework-free match representation in `tb-domain` produced from a `.grbr` replay. |
 | **`map_faithful`** | Flag on augmented board samples (`tb-board`). `true` for 180° player-swap rotations; `false` for east-west mirrors that swap Energy Tower and Research Center. |
 | **`Player.log`** | Unity runtime log written by the Mechabellum client. Tailed read-only by `tb-ingest` on desktop for live match status and opponent tracking. |
 | **Reactor HP (`reactorCore`)** | Player health at the start of a round in 1v1 matches. In brawls, `reactorCore` counts score upward instead. |
