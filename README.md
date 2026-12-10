@@ -19,12 +19,12 @@ Tactibellum reads `.grbr` replays on your device, rebuilds every deployment roun
 
 ## Download
 
-- **Linux (`x86_64` AppImage):** Grab the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically for the next launch. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
+- **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically for the next launch. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
 - **Windows:** Support coming soon.
 
 ## Quickstart
 
-Install Rust via `rustup` (uses [rust-toolchain.toml](rust-toolchain.toml)) and [Trunk](https://trunkrs.dev/).
+Install Rust via `rustup` (uses [rust-toolchain.toml](rust-toolchain.toml)), [Trunk](https://trunkrs.dev/), and [just](https://github.com/casey/just) (or run the underlying commands directly from [docs/operations/00_development.md](docs/operations/00_development.md)).
 
 ```sh
 # Web app (http://localhost:8080/)
@@ -47,7 +47,7 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 
 - [Mechabellum Wiki](https://wiki.mbxmas.com/)
 - [mechcore](https://github.com/qbisi/mechcore)
-- [mechabellum-rs](https://github.com/jtk18/mechabellum-rs) — replay parser and mechanics insights
+- [mechabellum-rs](https://github.com/jtk18/mechabellum-rs): replay parser and mechanics insights
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
-- [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum) — analytics and win-probability modeling ideas
-- `mechabellum-companion` — community ecosystem work and inspiration
+- [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum): analytics and win-probability modeling ideas
+- `mechabellum-companion`: community ecosystem work and inspiration

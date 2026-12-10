@@ -39,7 +39,7 @@ just dev-desktop
 
 ## Quality gates
 
-Always build the web frontend before running workspace checks — `tb-desktop` embeds `apps/web/dist` at compile time.
+Always build the web frontend before running workspace checks, because `tb-desktop` embeds `apps/web/dist` at compile time.
 
 ```sh
 # Fast local check
@@ -76,7 +76,7 @@ docker run --rm -p 8080:80 tactibellum
 
 ## Replays and fixtures
 
-The reader supports game builds `2379` (`2.1.0.2.2379`) and `2386` (same format, `2379` catalog) and rejects older builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations.
+The reader supports game builds `2367`, `2379` (`2.1.0.2.2379`), and `2386` (same format, `2379` catalog) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations.
 
 Fixtures in [fixtures/replays](../../fixtures/replays) are anonymized with the `anonymize` example, which strips the binary wrapper and replaces player IDs, player names, match ID, and start time. Keep personal replays outside the repository (or under ignored `data/local-replays/`).
 

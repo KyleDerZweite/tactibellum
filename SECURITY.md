@@ -6,8 +6,7 @@ Tactibellum processes `.grbr` replay files and local `Player.log` files on the u
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for security vulnerabilities. Report them privately via GitHub Security Advisories on the repository:
+Please do not post exploit details in a public issue.
 
-<https://github.com/KyleDerZweite/tactibellum/security/advisories/new>
-
-Include a description of the issue, reproduction steps (anonymized replay or minimal test case if applicable), and potential impact.
+- Contact the maintainer (`@KyleDerZweite`) directly via GitHub (<https://github.com/KyleDerZweite>) to coordinate a private report, or use GitHub Security Advisories if enabled on the repository.
+- Include a description of the issue, reproduction steps (an anonymized replay or minimal test case if applicable), and potential impact.

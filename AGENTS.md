@@ -24,7 +24,7 @@ Local-first Mechabellum replay analyzer and live match assistant in Rust (Leptos
 
 Run `just check-all` (or the equivalent commands in [docs/operations/00_development.md](docs/operations/00_development.md)):
 
-1. `(cd apps/web && trunk build --release)` — must run first, since `tb-desktop` embeds `apps/web/dist`.
+1. `(cd apps/web && trunk build --release)` (must run first, since `tb-desktop` embeds `apps/web/dist`).
 2. `cargo fmt --all -- --check`
 3. `cargo clippy --workspace --all-targets -- -D warnings`
 4. `cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings`
