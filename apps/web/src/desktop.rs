@@ -119,6 +119,7 @@ struct WatchArgs<'a> {
 pub(crate) struct DesktopRuntime {
     pub install: RwSignal<Option<Install>>,
     pub replays: RwSignal<Vec<ReplayFile>>,
+    pub replay_list_generation: RwSignal<u64>,
     pub watching: RwSignal<bool>,
     pub active_watch_id: RwSignal<Option<u64>>,
     pub live_session: RwSignal<LiveSession>,
@@ -136,6 +137,7 @@ impl DesktopRuntime {
         Self {
             install: RwSignal::new(None),
             replays: RwSignal::new(Vec::new()),
+            replay_list_generation: RwSignal::new(0),
             watching: RwSignal::new(false),
             active_watch_id: RwSignal::new(None),
             live_session: RwSignal::new(LiveSession::default()),
@@ -239,6 +241,14 @@ impl DesktopRuntime {
             && self.active_watch_id.get_untracked() == Some(watch_id)
     }
 
+    fn set_replays(self, replays: Vec<ReplayFile>) {
+        batch(|| {
+            self.replay_list_generation
+                .update(|generation| *generation += 1);
+            self.replays.set(replays);
+        });
+    }
+
     async fn list_replays(self, generation: u64) {
         let Some(root) = self.install.get_untracked().map(|i| i.replay_scan_root) else {
             return;
@@ -249,7 +259,7 @@ impl DesktopRuntime {
             return;
         }
         match result {
-            Ok(list) => self.replays.set(list),
+            Ok(list) => self.set_replays(list),
             Err(message) => self.error.set(Some(message)),
         }
     }
@@ -277,7 +287,7 @@ impl DesktopRuntime {
         self.live_session.set(LiveSession::default());
         self.ratings.set(MatchRatings::new());
         let Some(install) = install else {
-            self.replays.set(Vec::new());
+            self.set_replays(Vec::new());
             if let Err(message) = invoke::<(), _>("stop_watching", &NoArgs {}).await
                 && self.is_current(generation)
             {

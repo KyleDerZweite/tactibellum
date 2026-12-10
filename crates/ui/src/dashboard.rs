@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 use tb_domain::PatchData;
 
-use crate::viewmodel::{MatchOutcome, MatchSummaryVM, QueueFilter, compute_dashboard_kpis};
+use crate::viewmodel::{DashboardKpisVM, MatchOutcome, MatchSummaryVM, QueueFilter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OutcomeFilter {
@@ -18,6 +18,7 @@ enum OutcomeFilter {
 #[component]
 pub fn DashboardView(
     matches: Signal<Vec<MatchSummaryVM>>,
+    kpis: Signal<DashboardKpisVM>,
     on_open_match: Callback<String>,
     on_inspect_unit: Callback<String>,
     on_load_demo: Callback<()>,
@@ -27,8 +28,6 @@ pub fn DashboardView(
     let outcome_filter = RwSignal::new(OutcomeFilter::All);
     let queue_filter = RwSignal::new(QueueFilter::All);
     let unit_filter = RwSignal::new(String::new());
-
-    let kpis = Memo::new(move |_| matches.with(|list| compute_dashboard_kpis(list)));
 
     let all_units: Vec<(String, String)> = {
         let mut units: Vec<_> = PatchData::bundled()

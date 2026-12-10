@@ -19,8 +19,8 @@ use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{LiveView, reactor_hp_peaks};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
-    HangarLoadout, MatchSummaryVM, infer_local_player_name, parse_players_from_filename,
-    resolve_own_player_index,
+    DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
+    infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
 };
 use tb_ui::{ReplayWorkspace, RightDrawerMode};
 
@@ -132,10 +132,14 @@ fn App() -> impl IntoView {
 
     // Hydrate discovered desktop replays in the background, pruning deleted files
     // and reloading any file whose modified_unix changed.
-    let hydrate_gen = RwSignal::new(0u64);
+    let hydrated_generation = RwSignal::new(None);
     if is_desktop {
         Effect::new(move |_| {
-            let discovered: Vec<(String, Option<u64>)> = runtime.replays.with(|files| {
+            let generation = runtime.replay_list_generation.get();
+            if generation == 0 {
+                return;
+            }
+            let discovered: Vec<(String, Option<u64>)> = runtime.replays.with_untracked(|files| {
                 files
                     .iter()
                     .map(|f| (f.path.clone(), f.modified_unix))
@@ -153,15 +157,10 @@ fn App() -> impl IntoView {
                         .is_some_and(|disk_ts| disk_ts == cached_ts)
                 });
             });
-            hydrate_gen.update(|g| *g += 1);
-            if discovered.is_empty() {
-                return;
-            }
-            let current_gen = hydrate_gen.get_untracked();
             spawn_local(async move {
                 for (path, mtime) in discovered {
-                    if hydrate_gen.get_untracked() != current_gen {
-                        break;
+                    if runtime.replay_list_generation.get_untracked() != generation {
+                        return;
                     }
                     let already_fresh = snapshots.with_untracked(|m| {
                         m.get(&path)
@@ -171,13 +170,16 @@ fn App() -> impl IntoView {
                         continue;
                     }
                     if let Ok(snap) = desktop::DesktopRuntime::load_replay_path(&path).await {
-                        if hydrate_gen.get_untracked() != current_gen {
-                            break;
+                        if runtime.replay_list_generation.get_untracked() != generation {
+                            return;
                         }
                         snapshots.update(|m| {
                             m.insert(path, (mtime, snap));
                         });
                     }
+                }
+                if runtime.replay_list_generation.get_untracked() == generation {
+                    hydrated_generation.set(Some(generation));
                 }
             });
         });
@@ -306,6 +308,30 @@ fn App() -> impl IntoView {
             }
         }
         out
+    });
+
+    let cached_kpis =
+        local_storage().and_then(|storage| storage.get_item(DASHBOARD_KPIS_KEY).ok().flatten());
+    let dashboard_kpis = RwSignal::new(
+        decode_dashboard_kpis(cached_kpis.as_deref())
+            .unwrap_or_else(|| compute_dashboard_kpis(&[])),
+    );
+    Effect::new(move |_| {
+        if is_desktop && hydrated_generation.get() != Some(runtime.replay_list_generation.get()) {
+            return;
+        }
+        let fresh = matches.with(|list| {
+            // Browser replays are session-local. Revalidate once a replay is loaded.
+            (is_desktop || !list.is_empty()).then(|| compute_dashboard_kpis(list))
+        });
+        if let Some(fresh) = fresh
+            && dashboard_kpis.with_untracked(|current| *current != fresh)
+        {
+            if let (Some(storage), Ok(json)) = (local_storage(), serde_json::to_string(&fresh)) {
+                let _ = storage.set_item(DASHBOARD_KPIS_KEY, &json);
+            }
+            dashboard_kpis.set(fresh);
+        }
     });
 
     let active_snapshot = Memo::new(move |_| {
@@ -725,6 +751,7 @@ fn App() -> impl IntoView {
                     ActiveView::Dashboard => view! {
                         <DashboardView
                             matches=matches.into()
+                            kpis=dashboard_kpis.read_only().into()
                             on_open_match=open_match
                             on_inspect_unit=on_inspect_unit_global
                             on_load_demo=load_demo
@@ -913,6 +940,12 @@ fn App() -> impl IntoView {
     }
 }
 
+const DASHBOARD_KPIS_KEY: &str = "tactibellum.dashboard_kpis.v1";
+
+fn decode_dashboard_kpis(json: Option<&str>) -> Option<DashboardKpisVM> {
+    json.and_then(|json| serde_json::from_str(json).ok())
+}
+
 const HANGAR_LOADOUT_KEY: &str = "tactibellum.hangar_loadout.v1";
 
 fn local_storage() -> Option<web_sys::Storage> {
@@ -931,5 +964,24 @@ fn load_hangar_loadout() -> HangarLoadout {
 fn save_hangar_loadout(loadout: &HangarLoadout) {
     if let (Some(storage), Ok(json)) = (local_storage(), serde_json::to_string(loadout)) {
         let _ = storage.set_item(HANGAR_LOADOUT_KEY, &json);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dashboard_kpi_cache_round_trips_and_rejects_invalid_entries() {
+        let mut kpis = compute_dashboard_kpis(&[]);
+        kpis.total_replays = 3;
+        kpis.current_ranked_mmr = Some(1500);
+        kpis.recent_form = vec![tb_ui::viewmodel::MatchOutcome::Win];
+
+        let json = serde_json::to_string(&kpis).unwrap();
+        assert_eq!(decode_dashboard_kpis(Some(&json)), Some(kpis));
+        assert_eq!(decode_dashboard_kpis(Some("{broken")), None);
+        assert_eq!(decode_dashboard_kpis(Some("{}")), None);
+        assert_eq!(decode_dashboard_kpis(None), None);
     }
 }

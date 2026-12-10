@@ -65,7 +65,7 @@ impl QueueFilter {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MatchOutcome {
     Win,
     Loss,
@@ -102,7 +102,7 @@ pub struct CoreUnitBadge {
 }
 
 /// Aggregated KPI metrics for the Dashboard header.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DashboardKpisVM {
     pub total_replays: usize,
     pub sparkline: Vec<usize>,
@@ -125,7 +125,7 @@ pub struct DashboardKpisVM {
     pub avg_rounds: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitStatVM {
     pub unit_id: String,
     pub name: String,
