@@ -1,6 +1,0 @@
-{
-  "blueprint": "garden",
-  "version": 1,
-  "project": "tactibellum",
-  "stack": ["rust", "leptos", "wasm32", "tauri"]
-}
