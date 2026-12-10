@@ -8,7 +8,7 @@ use tb_analysis::armory::roster;
 use tb_analysis::counters::MAX_SQUADS;
 use tb_analysis::live_calc::{
     LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, LiveSide, ReplayMatchupIndex,
-    SIM_SQUADS_PER_SIDE, SimPositions, UnitId, evaluate_live,
+    SIM_SQUADS_PER_SIDE, UnitId, evaluate_live,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
@@ -47,7 +47,6 @@ impl CounterCalculator {
     ) -> Self {
         let enemy = RwSignal::new(Army::new());
         let own = RwSignal::new(Army::new());
-        // HP and round updates do not change the simulation inputs.
         let tech_context = Memo::new(move |_| {
             let (enemy_side, mut own_side) = session.with(|session| {
                 if !use_match_loadouts.get() {
@@ -71,6 +70,7 @@ impl CounterCalculator {
                     LiveSide {
                         loadout: loadout(local),
                         bought_techs: session.own_board.bought_techs.clone(),
+                        unlocked_units: session.own_board.unlocked_units.clone(),
                         ..LiveSide::default()
                     },
                 )
@@ -91,7 +91,37 @@ impl CounterCalculator {
             }
             (enemy_side, own_side)
         });
+        // Round and reactor HP feed the estimate in live mode only.
+        let fight_context = Memo::new(move |_| {
+            live_board.and_then(|_| {
+                session.with(|session| {
+                    let hp = |local: bool| {
+                        session
+                            .players
+                            .iter()
+                            .find(|player| player.is_local == local)
+                            .and_then(|player| player.reactor_hp)
+                            .map(i64::from)
+                    };
+                    let two_players = session.players.len() == 2;
+                    let supply = session
+                        .players
+                        .iter()
+                        .find(|player| player.is_local)
+                        .and_then(|player| player.round_supply.get(&session.round?))
+                        .and_then(|supply| supply.remaining.or(supply.opening));
+                    Some((
+                        session.round,
+                        hp(true),
+                        hp(false).filter(|_| two_players),
+                        supply,
+                    ))
+                })
+            })
+        });
         let evaluation = Memo::new(move |_| {
+            let (round, own_hp, enemy_hp, remaining_supply) =
+                fight_context.get().unwrap_or_default();
             let (own_squads, enemy_squads) = match live_board {
                 Some(board) => board.sides(),
                 None => {
@@ -109,12 +139,16 @@ impl CounterCalculator {
                 evaluate_live(
                     &LiveSide {
                         squads: enemy_squads,
+                        reactor_hp: enemy_hp,
                         ..enemy_side.clone()
                     },
                     &LiveSide {
                         squads: own_squads,
+                        reactor_hp: own_hp,
+                        remaining_supply,
                         ..own_side.clone()
                     },
+                    round,
                 )
             })
         });
@@ -432,7 +466,6 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                             <strong class="mono live-probability">{format!("{percentage:.0}%")}</strong>
                             <meter min="0" max="1" value=probability aria-label="Round win probability"></meter>
                             <p>{format!("Battle sim · {winner} · {value_diff:+.0} surviving value")}</p>
-                            <p class="panel-muted">{positions_note(result.sim_positions)}</p>
                         }.into_any()
                     } else {
                         let hint = if result.simulation_over_limit {
@@ -464,10 +497,9 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                                 view! { <p class="panel-muted">{hint}</p> }
                             })}
                             <ul>
-                                {result.counters.iter().take(5).map(|counter| {
-                                    let gaps = counter_gap_notes(counter, result);
-                                    view! { <CounterCard counter=counter.clone() gaps=gaps
-                                        enemy_ids=enemy_ids replays=calculator.replays /> }
+                                {result.counters.iter().take(5).map(|counter| view! {
+                                    <CounterCard counter=counter.clone()
+                                        enemy_ids=enemy_ids replays=calculator.replays />
                                 }).collect_view()}
                             </ul>
                         </div>
@@ -524,36 +556,9 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
     }
 }
 
-/// Enemy anti-air gaps or upgrades that changed an air counter's score.
-/// Which positions the battle sim used.
-fn positions_note(positions: SimPositions) -> &'static str {
-    match positions {
-        SimPositions::Exact => {
-            "Hybrid surrogate and battle sim use base stats and the board's logged and placed positions."
-        }
-        SimPositions::Mixed => {
-            "Hybrid surrogate and battle sim use base stats, logged and placed positions, and estimated positions for unplaced squads."
-        }
-        SimPositions::DefaultFormations => {
-            "Hybrid surrogate and battle sim use base stats and default formations."
-        }
-    }
-}
-
-fn counter_gap_notes(counter: &LiveCounter, result: &LiveEvaluation) -> Vec<String> {
-    let is_air = PatchData::bundled()
-        .unit(&counter.unit_id.to_string())
-        .is_some_and(|unit| unit.is_air);
-    if !is_air {
-        return Vec::new();
-    }
-    result.enemy_techs.iter().map(|tech| tech.note()).collect()
-}
-
 #[component]
 fn CounterCard(
     counter: LiveCounter,
-    gaps: Vec<String>,
     enemy_ids: Memo<Vec<UnitId>>,
     replays: Memo<ReplayMatchupIndex>,
 ) -> impl IntoView {
@@ -582,6 +587,11 @@ fn CounterCard(
                     {badges.into_iter().flatten().map(|label| view! {
                         <span class="live-badge">{label}</span>
                     }).collect_view()}
+                    {counter.over_budget.then(|| view! {
+                        <span class="live-badge" title="One squad costs more than you can spend this round">
+                            "Over budget"
+                        </span>
+                    })}
                     {move || empirical.get().map(|matchup| {
                         let positive = matchup.delta_pct >= 0.0;
                         view! {
@@ -601,9 +611,6 @@ fn CounterCard(
                     <strong>{format!("Best into {}: ", counter.target_name)}</strong>
                     {counter.reason.clone()}
                 </p>
-                {gaps.into_iter().map(|note| view! {
-                    <p class="live-counter-gap">{note}</p>
-                }).collect_view()}
             </div>
         </li>
     }

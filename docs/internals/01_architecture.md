@@ -7,6 +7,12 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 - **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
 - **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, a live board, and a local replay cache.
 
+### Non-goal: full combat simulator
+
+Tactibellum does not build or maintain a high-fidelity combat simulator covering pathing, squad formations, projectiles, every tech mechanic, spells and items. The implementation and per-patch maintenance cost is too high for the project's scope.
+
+Outcome estimation and counter ranking instead use fast surrogate models trained on real replays, offline reference data from external simulators (such as `qbisi/mechcore` when it matches the current build), and possibly Testing Grounds automation later. The heuristic `sim.rs` stays only where it helps as a fast feature.
+
 ## Roadmap
 
 | Phase | Milestone |
@@ -71,9 +77,13 @@ Outcomes are the primary label source for datasets.
 
 The Counter tab works on web and desktop. Select unit portraits to build each army, and edit counts and levels in the selected squads. The round estimate uses base stats and default formations. During a live match the calculator uses the available match loadouts to rank counters and show which tech upgrades can be bought.
 
+Counter ranking starts from each candidate's efficiency against the enemy army. Enemy units that punish a candidate subtract from its score. With an own army, answers to enemy units it already covers rank lower, more chaff ranks lower once chaff holds 30% of its value, and answers whose matrix placement suits the play style read from placed squads (front-heavy or flank and one-sided) get a 10% bonus. Answers that cost more than the remaining supply, counting the unlock for units not on the board, are halved and marked "Over budget". Without a known supply, titans before round 4 count as over budget.
+
 On desktop, the Live tab is a three-column board. The left column is the unit selection panel. The center column holds the match status HUD (phase, round, ratings, reactor HP, specialist and starter pack) above the live board. The right column holds the counter results and opponent context: equipped techs, observed commander skill releases and per-round supply. The live board and Counter & Sim use your latest fight roster and the enemy's tracked purchases across the match. Both armies keep manual edits across live updates. Your fight roster confirms matching additions and removals, and you can remove manually added enemy squads in the editor. The Counter tab has a separate manual army editor.
 
 The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts. Five paired 1v1 replays on that build showed that the state-1 stage response carries base reactor HP before selection. On build `2.1.0.3.2386`, Live fills in confirmed specialists from the 1v1 draft log at the start of round 1 deployment. You can set or override a specialist in the dropdown. The draft log also confirms each player's starter pack. Live computes exact starting reactor HP from the pre-selection base plus the specialist and starter-pack catalog modifiers, then subtracts reported fight damage. Later stage HP is displayed as reported.
+
+The desktop client keeps MMR and queue type per battle and player from `Player.log` and `Player-prev.log` in `match-ratings.json` next to `replay-cache.json`, so ranked and casual labels survive log rotation and restarts. Replays without a known queue appear only under the All queue filter and stay out of the ranked and casual win rates.
 
 `Player.log` parsing also records:
 

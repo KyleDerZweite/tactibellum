@@ -308,12 +308,27 @@ pub fn analyze_matchup_tech(
     opponent: &PlayerRoundState,
     patch: &PatchData,
 ) -> TechCounterReport {
+    limit(analyze_tech(Some(own), opponent, patch))
+}
+
+/// [`analyze_matchup_tech`] without the [`MAX_RECOMMENDATIONS`] limit, for callers that
+/// filter or reorder the recommendations before limiting them.
+pub(crate) fn rank_matchup_tech(
+    own: &PlayerRoundState,
+    opponent: &PlayerRoundState,
+    patch: &PatchData,
+) -> TechCounterReport {
     analyze_tech(Some(own), opponent, patch)
+}
+
+fn limit(mut report: TechCounterReport) -> TechCounterReport {
+    report.recommendations.truncate(MAX_RECOMMENDATIONS);
+    report
 }
 
 /// Tag the opponent's board, suppress punished units and rank answers.
 pub fn analyze_opponent_tech(opponent: &PlayerRoundState, patch: &PatchData) -> TechCounterReport {
-    analyze_tech(None, opponent, patch)
+    limit(analyze_tech(None, opponent, patch))
 }
 
 fn analyze_tech(
@@ -510,7 +525,6 @@ fn analyze_tech(
 
     let recommendations = ranked
         .into_iter()
-        .take(MAX_RECOMMENDATIONS)
         .filter_map(|((id, tech), draft)| {
             let unit = patch.unit(id)?;
             Some(CounterRecommendation {

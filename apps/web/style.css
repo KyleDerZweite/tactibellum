@@ -2729,11 +2729,6 @@ h1.section-heading {
   border-color: color-mix(in srgb, var(--accent-oxide) 35%, transparent);
 }
 
-.live-output .live-counter-gap {
-  color: var(--status-info);
-  font-size: 0.78rem;
-}
-
 .live-avoid {
   border: 1px solid color-mix(in srgb, var(--accent-oxide) 40%, transparent);
   border-left: 3px solid var(--accent-oxide);

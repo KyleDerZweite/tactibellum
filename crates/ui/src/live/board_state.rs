@@ -4,7 +4,9 @@ use leptos::prelude::*;
 use tb_analysis::live_calc::LiveSquadInput;
 use tb_board::{NORTH_MAIN, SOUTH_MAIN, Side, main_zone};
 use tb_domain::Position;
-use tb_domain::live::{LivePhase, LivePosition, LiveSession, LiveSquadSource, LiveUnitSummary};
+use tb_domain::live::{
+    LivePhase, LivePosition, LiveSession, LiveSquad, LiveSquadSource, LiveUnitSummary,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum SquadId {
@@ -308,22 +310,26 @@ fn observations(session: &LiveSession) -> Observations {
     let mut squads = BTreeMap::new();
     let report = session.own_round_boards.last_key_value();
     if session.own_board.known_squads().next().is_some() {
-        // The rebuilt board follows this round's buys and moves. Reports add XP and drop
-        // squads that left the board.
-        let reported: Option<BTreeMap<u32, u32>> =
-            report.map(|(_, board)| board.iter().map(|unit| (unit.index, unit.xp)).collect());
+        // The rebuilt board follows this round's buys and moves. Reports add XP, fill in
+        // missing positions and drop squads that left the board.
+        let reported: Option<BTreeMap<u32, &LiveSquad>> =
+            report.map(|(_, board)| board.iter().map(|unit| (unit.index, unit)).collect());
         for (squad, unit) in session.own_board.known_squads() {
-            let xp = reported.as_ref().map(|xp| xp.get(&squad.card_index));
-            if let (Some((&round, _)), Some(None)) = (report, xp)
+            let entry = reported.as_ref().map(|units| units.get(&squad.card_index));
+            if let (Some((&round, _)), Some(None)) = (report, entry)
                 && squad.round <= round
             {
                 continue;
             }
+            let entry = entry.flatten();
+            let reported_position = entry
+                .filter(|reported| reported.unit_id == unit)
+                .and_then(|reported| reported.position);
             squads.insert(
                 SquadId::Own(squad.card_index, unit, 0),
                 Squad {
-                    position: squad.position,
-                    xp: xp.flatten().copied(),
+                    position: squad.position.or(reported_position),
+                    xp: entry.map(|reported| reported.xp),
                     round: (squad.source != LiveSquadSource::Starter).then_some(squad.round),
                     source: Some(squad.source),
                     ..Squad::new(true, unit, squad.level)
@@ -419,7 +425,7 @@ fn expand(entries: &[LiveUnitSummary]) -> impl Iterator<Item = (u32, u32)> + '_ 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tb_domain::live::{LiveBoardSquad, LivePlayerInfo, LiveSquad};
+    use tb_domain::live::{LiveBoardSquad, LivePlayerInfo};
 
     fn enemy_squad(card_index: u32, unit: u32, position: Option<LivePosition>) -> LiveBoardSquad {
         LiveBoardSquad {
@@ -505,6 +511,33 @@ mod tests {
         );
         assert!(!squads[&SquadId::Enemy(1)].estimated);
         assert_eq!(squads.values().filter(|squad| !squad.own).count(), 6);
+    }
+
+    #[test]
+    fn report_positions_fill_in_unplaced_own_squads() {
+        let mut session = LiveSession {
+            battle_id: Some("battle".into()),
+            ..LiveSession::default()
+        };
+        session.own_board.squads = vec![enemy_squad(5, 3, None), enemy_squad(6, 4, None)];
+        let reported = LivePosition { x: 20, y: -120 };
+        let report = |index, unit_id| LiveSquad {
+            unit_id,
+            level: 1,
+            position: Some(reported),
+            buy_cost: 100,
+            xp: 10,
+            direction: 0,
+            index,
+        };
+        // Squad 6 changed unit since the report, so its position does not carry over.
+        session
+            .own_round_boards
+            .insert(1, vec![report(5, 3), report(6, 9)]);
+        let squads = observations(&session).squads;
+        assert_eq!(squads[&SquadId::Own(5, 3, 0)].position, Some(reported));
+        assert_eq!(squads[&SquadId::Own(6, 4, 0)].position, None);
+        assert_eq!(squads[&SquadId::Own(6, 4, 0)].xp, Some(10));
     }
 
     #[test]

@@ -12,7 +12,8 @@ use crate::armory::{ArmoryUnit, roster};
 use crate::counter_matrix::{CounterMatrix, MAX_SCORE, Placement, Timing};
 use crate::counters::{MAX_SQUADS, matchup};
 use crate::metrics::unit_value;
-use crate::{CounterRecommendation, SurrogateModel, analyze_matchup_tech};
+use crate::tech_counters::{MAX_RECOMMENDATIONS, rank_matchup_tech};
+use crate::{CounterRecommendation, SurrogateModel};
 
 pub type UnitId = u32;
 pub type LiveArmy = Vec<(UnitId, u32, u8)>;
@@ -37,6 +38,12 @@ pub struct LiveSide {
     pub loadout: Option<LiveLoadout>,
     /// Techs the player bought this match, by unit.
     pub bought_techs: LiveLoadout,
+    /// Reactor HP before the fight, when known.
+    pub reactor_hp: Option<i64>,
+    /// Supply left to spend this round, when known.
+    pub remaining_supply: Option<i32>,
+    /// Units unlocked this match, so their unlock cost is not charged again.
+    pub unlocked_units: Vec<UnitId>,
 }
 
 impl LiveSide {
@@ -58,7 +65,7 @@ impl LiveSide {
                 })
                 .collect(),
             loadout: loadout.cloned(),
-            bought_techs: LiveLoadout::new(),
+            ..Self::default()
         }
     }
 }
@@ -79,6 +86,11 @@ pub struct LiveCounter {
     pub eff_pct: f64,
     /// `eff_pct` per 100 supply spent on one squad.
     pub val_per_100: f64,
+    /// Ranking score on the `eff_pct` scale, after own coverage, play style, budget and
+    /// enemy units that punish the candidate.
+    pub score: f64,
+    /// One squad costs more than the player can spend this round.
+    pub over_budget: bool,
     /// From the curated matrix for the enemy unit this answers best.
     pub placement: Option<Placement>,
     pub timing: Option<Timing>,
@@ -242,6 +254,10 @@ impl ReplayMatchupIndex {
         let has = |side: &[UnitId]| side.binary_search(&candidate).is_ok();
         let (mut wins, mut rounds) = (0u32, 0u32);
         for (winner, loser) in &self.rounds {
+            // Both sides fielded the candidate against the enemy units: no signal either way.
+            if has(winner) && faces(loser) && has(loser) && faces(winner) {
+                continue;
+            }
             if has(winner) && faces(loser) {
                 wins += 1;
                 rounds += 1;
@@ -266,6 +282,97 @@ pub fn is_air_counter_tech(tech: &PatchTech) -> bool {
     tech.name == "Aerial Specialization" || tech.added_roles.iter().any(|role| role == "anti-air")
 }
 
+/// What the ranking knows about the side that answers the enemy army.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CounterContext<'a> {
+    /// The answering player's board. Its squads count as coverage the enemy army already
+    /// faces, and its known positions set the play style.
+    pub own: Option<&'a PlayerRoundState>,
+    pub round: Option<u32>,
+    /// Supply the answering player can still spend this round.
+    pub remaining_supply: Option<f64>,
+    /// Units the answering player already unlocked this match.
+    pub unlocked_units: &'a [UnitId],
+}
+
+/// How the answering player lays out the board, from known squad positions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayStyle {
+    Standard,
+    /// Most squads stand in the front third of the deployment zone.
+    Aggressive,
+    /// Squads on a flank or the army shifted to one side.
+    Asymmetric,
+}
+
+impl PlayStyle {
+    /// `None` with fewer than [`STYLE_MIN_SQUADS`] placed squads.
+    pub fn of(state: &PlayerRoundState) -> Option<Self> {
+        let positions: Vec<(f64, f64)> = state
+            .units
+            .iter()
+            .filter(|unit| unit.position_known)
+            .map(|unit| (unit.x, unit.y))
+            .collect();
+        if positions.len() < STYLE_MIN_SQUADS {
+            return None;
+        }
+        let count = positions.len() as f64;
+        let mean_x = positions.iter().map(|(x, _)| x).sum::<f64>() / count;
+        // Positions are game coordinates for either side, so depth is the distance from
+        // the centre line.
+        let mean_depth = positions.iter().map(|(_, y)| y.abs()).sum::<f64>() / count;
+        Some(
+            if mean_x.abs() > SHIFTED_X || positions.iter().any(|(x, _)| x.abs() > FLANK_X) {
+                Self::Asymmetric
+            } else if mean_depth < AGGRESSIVE_DEPTH {
+                Self::Aggressive
+            } else {
+                Self::Standard
+            },
+        )
+    }
+
+    fn suits(self, placement: Placement) -> bool {
+        matches!(
+            (self, placement),
+            (Self::Aggressive, Placement::Frontline) | (Self::Asymmetric, Placement::Flank)
+        )
+    }
+}
+
+/// Placed squads needed before the ranking reads a play style.
+const STYLE_MIN_SQUADS: usize = 3;
+/// Main deployment zones end at |x| = 300; flank zones lie beyond.
+const FLANK_X: f64 = 300.0;
+const SHIFTED_X: f64 = 80.0;
+/// Main deployment zones reach from |y| = 10 to 310.
+const AGGRESSIVE_DEPTH: f64 = 110.0;
+/// Score factor for answers whose placement suits the play style.
+const STYLE_BONUS: f64 = 1.1;
+/// Share of an enemy unit's answer the ranking discounts once the own board covers it.
+const COVERED_DISCOUNT: f64 = 0.6;
+/// Own chaff value share from which more chaff ranks lower.
+const CHAFF_SATURATION: f64 = 0.3;
+const SATURATED_CHAFF_FACTOR: f64 = 0.8;
+/// Score points an enemy unit that punishes a candidate takes off, weighted by its supply.
+const AVOID_PENALTY: f64 = 3.0;
+const OVER_BUDGET_FACTOR: f64 = 0.5;
+/// Titans rarely fit the budget before this round when the remaining supply is unknown.
+const TITAN_ROUND: u32 = 4;
+
+/// How a candidate answers one enemy unit.
+enum Answer {
+    /// The enemy unit punishes the candidate.
+    Avoid,
+    Counter {
+        score: f64,
+        reason: String,
+        placement: Option<Placement>,
+        timing: Option<Timing>,
+    },
+}
+
 /// The enemy unit a candidate answers best, by weighted score.
 struct BestTarget<'a> {
     weight: f64,
@@ -276,11 +383,14 @@ struct BestTarget<'a> {
 }
 
 /// Rank responses to an enemy army. Squads weigh by level-scaled value. Bought techs come
-/// from `tech_ids`; `loadout` adds what the enemy could still buy.
+/// from `tech_ids`; `loadout` adds what the enemy could still buy. `context` lowers answers
+/// to enemy units the own board already covers, favours answers that suit the play style
+/// and marks answers over budget.
 pub fn rank_counters(
     enemy: &PlayerRoundState,
     suppressed: &[String],
     loadout: Option<&LiveLoadout>,
+    context: &CounterContext<'_>,
     patch: &PatchData,
 ) -> CounterRanking {
     let refs = UnitReferenceData::bundled();
@@ -344,49 +454,104 @@ pub fn rank_counters(
         return ranking;
     }
     let matrix = CounterMatrix::bundled();
+    let answer = |candidate: &ArmoryUnit<'_>, target: &ArmoryUnit<'_>| -> Option<Answer> {
+        let target_id = target.unit.id.as_str();
+        let (mut score, mut reason, placement, timing) = if matrix.covers(target_id) {
+            if matrix.avoid(target_id, &candidate.unit.id).is_some() {
+                return Some(Answer::Avoid);
+            }
+            match matrix.counter(target_id, &candidate.unit.id) {
+                Some(c) => (
+                    i16::from(c.score),
+                    c.reason.clone(),
+                    Some(c.placement),
+                    Some(c.timing),
+                ),
+                None => (0, String::new(), None, None),
+            }
+        } else {
+            let m = matchup(candidate, target);
+            (i16::from(m.fit.max(0)), m.reason, None, None)
+        };
+        if candidate.unit.is_air
+            && candidate.reaches(target)
+            && let Some((adjustment, note)) = air_adjustment.get(target_id)
+        {
+            score += adjustment;
+            if reason.is_empty() || *adjustment < 0 {
+                reason = if reason.is_empty() {
+                    note.clone()
+                } else {
+                    format!("{reason}. {note}")
+                };
+            }
+        }
+        let score = f64::from(score.clamp(0, i16::from(MAX_SCORE)));
+        (score > 0.0).then_some(Answer::Counter {
+            score,
+            reason,
+            placement,
+            timing,
+        })
+    };
+
+    // Own unit ID -> level-scaled value on the board.
+    let mut own_army = BTreeMap::<&str, f64>::new();
+    for unit in context.own.into_iter().flat_map(|own| &own.units) {
+        *own_army.entry(unit.unit_id.as_str()).or_default() += unit_value(unit, patch);
+    }
+    let own_value: f64 = own_army.values().sum();
+    let own_units: Vec<(&ArmoryUnit<'_>, f64)> = roster
+        .iter()
+        .filter_map(|unit| Some((unit, *own_army.get(unit.unit.id.as_str())?)))
+        .collect();
+    let chaff_saturated = own_value > 0.0
+        && own_units
+            .iter()
+            .filter(|(unit, _)| unit.has_role("chaff"))
+            .map(|(_, value)| value)
+            .sum::<f64>()
+            / own_value
+            >= CHAFF_SATURATION;
+    // Enemy unit ID -> weight of a new answer to it, lower where the own board answers it.
+    let gap_weight: BTreeMap<&str, f64> = enemies
+        .iter()
+        .map(|&(target, spend)| {
+            let covered: f64 = own_units
+                .iter()
+                .filter_map(|&(own, value)| match answer(own, target)? {
+                    Answer::Counter { score, .. } => Some(score / f64::from(MAX_SCORE) * value),
+                    Answer::Avoid => None,
+                })
+                .sum();
+            let saturation = (covered / spend).min(1.0);
+            (target.unit.id.as_str(), 1.0 - COVERED_DISCOUNT * saturation)
+        })
+        .collect();
+    let style = context.own.and_then(PlayStyle::of);
+
     let mut counters: Vec<LiveCounter> = roster
         .iter()
         .filter(|unit| unit.unit.cost > 0.0 && !suppressed.contains(&unit.unit.id))
         .filter_map(|candidate| {
             let mut best: Option<BestTarget<'_>> = None;
-            let mut weighted = 0.0;
+            let (mut weighted, mut gap_weighted, mut punished) = (0.0, 0.0, 0.0);
             for &(target, spend) in &enemies {
-                let target_id = target.unit.id.as_str();
-                let (mut score, mut reason, placement, timing) = if matrix.covers(target_id) {
-                    if matrix.avoid(target_id, &candidate.unit.id).is_some() {
+                let (score, reason, placement, timing) = match answer(candidate, target) {
+                    None => continue,
+                    Some(Answer::Avoid) => {
+                        punished += spend;
                         continue;
                     }
-                    match matrix.counter(target_id, &candidate.unit.id) {
-                        Some(c) => (
-                            i16::from(c.score),
-                            c.reason.clone(),
-                            Some(c.placement),
-                            Some(c.timing),
-                        ),
-                        None => (0, String::new(), None, None),
-                    }
-                } else {
-                    let m = matchup(candidate, target);
-                    (i16::from(m.fit.max(0)), m.reason, None, None)
+                    Some(Answer::Counter {
+                        score,
+                        reason,
+                        placement,
+                        timing,
+                    }) => (score, reason, placement, timing),
                 };
-                if candidate.unit.is_air
-                    && candidate.reaches(target)
-                    && let Some((adjustment, note)) = air_adjustment.get(target_id)
-                {
-                    score += adjustment;
-                    if reason.is_empty() || *adjustment < 0 {
-                        reason = if reason.is_empty() {
-                            note.clone()
-                        } else {
-                            format!("{reason}. {note}")
-                        };
-                    }
-                }
-                let score = f64::from(score.clamp(0, i16::from(MAX_SCORE)));
-                if score <= 0.0 {
-                    continue;
-                }
                 weighted += score * spend;
+                gap_weighted += score * spend * gap_weight[target.unit.id.as_str()];
                 if best.as_ref().is_none_or(|best| score * spend > best.weight) {
                     best = Some(BestTarget {
                         weight: score * spend,
@@ -406,12 +571,31 @@ pub fn rank_counters(
             } = best?;
             let fit = weighted / supply;
             let eff_pct = fit / f64::from(MAX_SCORE) * 100.0;
+            let mut score = (gap_weighted - AVOID_PENALTY * punished) / supply;
+            if score <= 0.0 {
+                return None;
+            }
+            if chaff_saturated && candidate.has_role("chaff") {
+                score *= SATURATED_CHAFF_FACTOR;
+            }
+            if style
+                .zip(placement)
+                .is_some_and(|(style, at)| style.suits(at))
+            {
+                score *= STYLE_BONUS;
+            }
+            let over_budget = is_over_budget(candidate, &own_army, context);
+            if over_budget {
+                score *= OVER_BUDGET_FACTOR;
+            }
             Some(LiveCounter {
                 unit_id: candidate.unit.id.parse().ok()?,
                 unit_name: candidate.unit.name.clone(),
                 fit,
                 eff_pct,
                 val_per_100: eff_pct * 100.0 / candidate.unit.cost,
+                score: score / f64::from(MAX_SCORE) * 100.0,
+                over_budget,
                 placement,
                 timing,
                 target_name: target_name.to_owned(),
@@ -420,8 +604,8 @@ pub fn rank_counters(
         })
         .collect();
     counters.sort_by(|a, b| {
-        b.eff_pct
-            .total_cmp(&a.eff_pct)
+        b.score
+            .total_cmp(&a.score)
             .then(b.val_per_100.total_cmp(&a.val_per_100))
             .then_with(|| a.unit_name.cmp(&b.unit_name))
     });
@@ -431,9 +615,40 @@ pub fn rank_counters(
     ranking
 }
 
+/// One squad plus its unlock, unless the own board fields or already unlocked the unit, exceeds the
+/// remaining supply. Without a known supply, only titans before [`TITAN_ROUND`] count.
+fn is_over_budget(
+    candidate: &ArmoryUnit<'_>,
+    own_army: &BTreeMap<&str, f64>,
+    context: &CounterContext<'_>,
+) -> bool {
+    let unit = candidate.unit;
+    match (context.remaining_supply, context.round) {
+        (Some(remaining), _) => {
+            let unlocked = context
+                .unlocked_units
+                .iter()
+                .any(|id| id.to_string() == unit.id);
+            let unlock = if unlocked || own_army.contains_key(unit.id.as_str()) {
+                0.0
+            } else {
+                unit.unlock_cost.unwrap_or(0.0)
+            };
+            unit.cost + unlock > remaining
+        }
+        (None, Some(round)) => round < TITAN_ROUND && unit.has_role("titan"),
+        (None, None) => false,
+    }
+}
+
 /// Rank responses to the enemy side and estimate the fight. The estimate uses the given
 /// positions, exact or estimated, when every squad has one and default formations otherwise.
-pub fn evaluate_live(enemy_side: &LiveSide, own_side: &LiveSide) -> LiveEvaluation {
+/// `round_number` defaults to 1 when unknown.
+pub fn evaluate_live(
+    enemy_side: &LiveSide,
+    own_side: &LiveSide,
+    round_number: Option<u32>,
+) -> LiveEvaluation {
     let patch = PatchData::bundled();
     let mut enemy = build_state("enemy", enemy_side, patch);
     let mut own = build_state("own", own_side, patch);
@@ -441,13 +656,25 @@ pub fn evaluate_live(enemy_side: &LiveSide, own_side: &LiveSide) -> LiveEvaluati
     if enemy.units.is_empty() {
         return report;
     }
-    let tech_report = analyze_matchup_tech(&own, &enemy, patch);
+    let tech_report = rank_matchup_tech(&own, &enemy, patch);
     let suppressed: Vec<String> = tech_report
         .suppressed_units
         .iter()
         .map(|(id, _)| id.clone())
         .collect();
-    let ranking = rank_counters(&enemy, &suppressed, enemy_side.loadout.as_ref(), patch);
+    let context = CounterContext {
+        own: Some(&own),
+        round: round_number,
+        remaining_supply: own_side.remaining_supply.map(f64::from),
+        unlocked_units: &own_side.unlocked_units,
+    };
+    let ranking = rank_counters(
+        &enemy,
+        &suppressed,
+        enemy_side.loadout.as_ref(),
+        &context,
+        patch,
+    );
     report.counters = ranking.counters;
     report.avoid = ranking.avoid;
     report.enemy_techs = ranking.enemy_techs;
@@ -473,6 +700,7 @@ pub fn evaluate_live(enemy_side: &LiveSide, own_side: &LiveSide) -> LiveEvaluati
     report
         .tech_recommendations
         .sort_by_key(|tech| tech.equipped == Some(false));
+    report.tech_recommendations.truncate(MAX_RECOMMENDATIONS);
     if own.units.is_empty() {
         return report;
     }
@@ -493,7 +721,7 @@ pub fn evaluate_live(enemy_side: &LiveSide, own_side: &LiveSide) -> LiveEvaluati
                 state.units.iter().map(|unit| unit_value(unit, patch)).sum();
         }
         let round = RoundSnapshot {
-            round_number: 1,
+            round_number: round_number.unwrap_or(1),
             players: BTreeMap::from([
                 (own.player_id.clone(), own),
                 (enemy.player_id.clone(), enemy),
@@ -629,7 +857,7 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
         supply_available: None,
         estimated_army_value: 0.0,
         deployments_used: 0,
-        reactor_hp: None,
+        reactor_hp: side.reactor_hp,
         unlocked_units: Vec::new(),
         active_spells: Vec::new(),
         tower_upgrades: Vec::new(),
@@ -637,5 +865,283 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
         units,
         removed_units: Vec::new(),
         actions: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FORTRESS: UnitId = 1;
+    const MARKSMAN: UnitId = 2;
+    const WASP: UnitId = 6;
+    const STEEL_BALL: UnitId = 8;
+    const CRAWLER: UnitId = 10;
+    const STORMCALLER: UnitId = 12;
+    const WRAITH: UnitId = 18;
+    const FIRE_BADGER: UnitId = 20;
+    const TYPHOON: UnitId = 22;
+    const DEATH_KNELL: UnitId = 2001;
+    const MOUNTAIN: UnitId = 2002;
+
+    fn state(army: &[(UnitId, u32, u8)]) -> PlayerRoundState {
+        build_state(
+            "side",
+            &LiveSide::from_army(army, None),
+            PatchData::bundled(),
+        )
+    }
+
+    /// Own squads of one unit at the given positions.
+    fn placed(unit_id: UnitId, positions: &[(f64, f64)]) -> PlayerRoundState {
+        let side = LiveSide {
+            squads: positions
+                .iter()
+                .map(|&position| LiveSquadInput {
+                    unit_id,
+                    level: 1,
+                    position: Some(position),
+                    estimated: false,
+                })
+                .collect(),
+            ..LiveSide::default()
+        };
+        build_state("own", &side, PatchData::bundled())
+    }
+
+    fn rank(enemy: &[(UnitId, u32, u8)], context: &CounterContext<'_>) -> Vec<LiveCounter> {
+        rank_counters(&state(enemy), &[], None, context, PatchData::bundled()).counters
+    }
+
+    fn find(counters: &[LiveCounter], unit_id: UnitId) -> &LiveCounter {
+        counters
+            .iter()
+            .find(|counter| counter.unit_id == unit_id)
+            .unwrap_or_else(|| panic!("unit {unit_id} not ranked"))
+    }
+
+    fn position(counters: &[LiveCounter], unit_id: UnitId) -> usize {
+        counters
+            .iter()
+            .position(|counter| counter.unit_id == unit_id)
+            .unwrap_or(usize::MAX)
+    }
+
+    #[test]
+    fn without_context_the_score_follows_efficiency() {
+        let counters = rank(&[(FORTRESS, 2, 1)], &CounterContext::default());
+        assert!(counters.iter().all(|c| (c.score - c.eff_pct).abs() < 1e-9));
+        assert!(counters.iter().all(|c| !c.over_budget));
+    }
+
+    #[test]
+    fn answers_the_own_board_already_covers_rank_lower() {
+        let enemy = [(WASP, 1, 1), (CRAWLER, 2, 1)];
+        let open = rank(&enemy, &CounterContext::default());
+        // Two Typhoons already answer the Wasp, nothing answers the Crawlers.
+        let own = state(&[(TYPHOON, 2, 1)]);
+        let covered = rank(
+            &enemy,
+            &CounterContext {
+                own: Some(&own),
+                ..CounterContext::default()
+            },
+        );
+        let typhoon = |counters: &[LiveCounter]| find(counters, TYPHOON).score;
+        let badger = |counters: &[LiveCounter]| find(counters, FIRE_BADGER).score;
+        assert!(typhoon(&covered) < typhoon(&open));
+        assert!((badger(&covered) - badger(&open)).abs() < 1e-9);
+        assert_eq!(
+            find(&covered, TYPHOON).eff_pct,
+            find(&open, TYPHOON).eff_pct
+        );
+    }
+
+    #[test]
+    fn saturated_chaff_ranks_more_chaff_lower() {
+        let enemy = [(MARKSMAN, 4, 1)];
+        // Crawler and Stormcaller answer Marksman equally; the cheaper Crawler wins the tie.
+        let open = rank(&enemy, &CounterContext::default());
+        assert!(position(&open, CRAWLER) < position(&open, STORMCALLER));
+        let own = state(&[(CRAWLER, 2, 1), (FORTRESS, 1, 1)]);
+        let chaff_heavy = rank(
+            &enemy,
+            &CounterContext {
+                own: Some(&own),
+                ..CounterContext::default()
+            },
+        );
+        assert!(position(&chaff_heavy, STORMCALLER) < position(&chaff_heavy, CRAWLER));
+    }
+
+    #[test]
+    fn play_style_reads_known_positions() {
+        let standard = [(-40.0, -200.0), (0.0, -220.0), (40.0, -180.0)];
+        let aggressive = [(-40.0, -40.0), (0.0, -60.0), (40.0, -50.0)];
+        let shifted = [(120.0, -200.0), (160.0, -220.0), (200.0, -180.0)];
+        let flank = [(-40.0, -200.0), (0.0, -220.0), (330.0, 150.0)];
+        assert_eq!(
+            PlayStyle::of(&placed(WASP, &standard)),
+            Some(PlayStyle::Standard)
+        );
+        assert_eq!(
+            PlayStyle::of(&placed(WASP, &aggressive)),
+            Some(PlayStyle::Aggressive)
+        );
+        assert_eq!(
+            PlayStyle::of(&placed(WASP, &shifted)),
+            Some(PlayStyle::Asymmetric)
+        );
+        assert_eq!(
+            PlayStyle::of(&placed(WASP, &flank)),
+            Some(PlayStyle::Asymmetric)
+        );
+        // North-side coordinates read the same.
+        let north = aggressive.map(|(x, y)| (x, -y));
+        assert_eq!(
+            PlayStyle::of(&placed(WASP, &north)),
+            Some(PlayStyle::Aggressive)
+        );
+        assert_eq!(PlayStyle::of(&placed(WASP, &standard[..2])), None);
+        assert_eq!(PlayStyle::of(&state(&[(WASP, 3, 1)])), None);
+    }
+
+    #[test]
+    fn answers_that_suit_the_play_style_get_a_bonus() {
+        // Marksman: Crawler answers from the front, Wasp from the flank.
+        let enemy = [(MARKSMAN, 4, 1)];
+        let score = |positions: &[(f64, f64)], unit| {
+            let own = placed(FORTRESS, positions);
+            let context = CounterContext {
+                own: Some(&own),
+                ..CounterContext::default()
+            };
+            find(&rank(&enemy, &context), unit).score
+        };
+        let standard = [(-40.0, -200.0), (0.0, -220.0), (40.0, -180.0)];
+        let aggressive = [(-40.0, -40.0), (0.0, -60.0), (40.0, -50.0)];
+        let flank = [(-40.0, -200.0), (0.0, -220.0), (330.0, 150.0)];
+        let bonus = |styled: f64, plain: f64| styled / plain;
+        assert!(
+            (bonus(score(&aggressive, CRAWLER), score(&standard, CRAWLER)) - STYLE_BONUS).abs()
+                < 1e-9
+        );
+        assert!((bonus(score(&flank, WASP), score(&standard, WASP)) - STYLE_BONUS).abs() < 1e-9);
+        assert_eq!(score(&aggressive, WASP), score(&standard, WASP));
+    }
+
+    #[test]
+    fn unaffordable_answers_drop_and_are_marked() {
+        let enemy = [(FORTRESS, 2, 1)];
+        let budget = |remaining_supply, round| CounterContext {
+            round,
+            remaining_supply,
+            ..CounterContext::default()
+        };
+        let open = rank(&enemy, &CounterContext::default());
+        let tight = rank(&enemy, &budget(Some(400.0), None));
+        let knell = find(&tight, DEATH_KNELL);
+        assert!(knell.over_budget);
+        assert!((knell.score - find(&open, DEATH_KNELL).score * OVER_BUDGET_FACTOR).abs() < 1e-9);
+        // Steel Ball needs no unlock and fits; Melting Point plus its unlock does not.
+        assert!(!find(&tight, STEEL_BALL).over_budget);
+        assert!(find(&tight, 4).over_budget);
+        // An earlier unlock of Melting Point means only the squad cost counts.
+        let unlocked = rank(
+            &enemy,
+            &CounterContext {
+                unlocked_units: &[4],
+                ..budget(Some(400.0), None)
+            },
+        );
+        assert!(!find(&unlocked, 4).over_budget);
+        assert!(position(&tight, STEEL_BALL) < position(&tight, DEATH_KNELL));
+        // Without supply, titans count as over budget in early rounds only.
+        assert!(find(&rank(&enemy, &budget(None, Some(2))), MOUNTAIN).over_budget);
+        assert!(!find(&rank(&enemy, &budget(None, Some(6))), MOUNTAIN).over_budget);
+    }
+
+    #[test]
+    fn units_that_punish_a_candidate_cost_it_score() {
+        // Steel Ball and Mountain both hard-counter Fortress, but Crawlers punish Steel Ball.
+        let enemy = [(FORTRESS, 1, 1), (CRAWLER, 1, 1)];
+        let counters = rank(&enemy, &CounterContext::default());
+        let steel_ball = find(&counters, STEEL_BALL);
+        let mountain = find(&counters, MOUNTAIN);
+        assert_eq!(steel_ball.eff_pct, mountain.eff_pct);
+        assert!(steel_ball.score < steel_ball.eff_pct);
+        assert!(position(&counters, MOUNTAIN) < position(&counters, STEEL_BALL));
+        // Candidates whose punishment outweighs their answers are not recommended.
+        let swarm = rank(
+            &[(FORTRESS, 1, 1), (CRAWLER, 8, 1)],
+            &CounterContext::default(),
+        );
+        assert!(!swarm.is_empty() && swarm.iter().all(|counter| counter.score > 0.0));
+    }
+
+    fn every_unit() -> LiveSide {
+        let army: LiveArmy = PatchData::bundled()
+            .units
+            .keys()
+            .filter_map(|id| id.parse().ok())
+            .filter(|&id: &UnitId| id < 40)
+            .map(|id| (id, 1, 1))
+            .collect();
+        LiveSide::from_army(&army, None)
+    }
+
+    #[test]
+    fn equipped_upgrades_are_not_crowded_out_by_the_limit() {
+        let tech_id = |name: &str| -> u32 {
+            let unit = PatchData::bundled().unit(&FORTRESS.to_string()).unwrap();
+            let (id, _) = unit.techs.iter().find(|(_, t)| t.name == name).unwrap();
+            id.parse().unwrap()
+        };
+        let mut own = every_unit();
+        // Only a low-ranked recommendation is equipped.
+        own.loadout = Some(BTreeMap::from([(
+            FORTRESS,
+            vec![tech_id("Anti-Air Barrage")],
+        )]));
+        let report = evaluate_live(&every_unit(), &own, None);
+        assert!(report.tech_recommendations.len() <= MAX_RECOMMENDATIONS);
+        let first = &report.tech_recommendations[0];
+        assert_eq!(first.equipped, Some(true));
+        assert_eq!(first.recommendation.unit_id, FORTRESS.to_string());
+    }
+
+    #[test]
+    fn round_number_and_reactor_hp_reach_the_estimate() {
+        let side = |unit, hp| LiveSide {
+            reactor_hp: hp,
+            ..LiveSide::from_army(&[(unit, 2, 1)], None)
+        };
+        let prob = |own_hp, enemy_hp, round| {
+            evaluate_live(&side(CRAWLER, enemy_hp), &side(WRAITH, own_hp), round)
+                .round_win_prob
+                .unwrap()
+        };
+        let unknown = prob(None, None, None);
+        let ahead = prob(Some(4000), Some(1000), Some(1));
+        let behind = prob(Some(1000), Some(4000), Some(1));
+        assert!(
+            behind < unknown && unknown < ahead,
+            "{behind} {unknown} {ahead}"
+        );
+        assert_ne!(prob(Some(4000), Some(1000), Some(9)), ahead);
+    }
+
+    #[test]
+    fn mirror_rounds_do_not_count_as_wins() {
+        let mut index = ReplayMatchupIndex::default();
+        for _ in 0..3 {
+            index.record_round(vec![FORTRESS, CRAWLER], vec![FORTRESS, CRAWLER]);
+        }
+        assert_eq!(index.empirical_delta(FORTRESS, &[CRAWLER]), None);
+        for _ in 0..3 {
+            index.record_round(vec![FORTRESS], vec![CRAWLER]);
+        }
+        let matchup = index.empirical_delta(FORTRESS, &[CRAWLER]).unwrap();
+        assert_eq!(matchup.rounds, 3);
     }
 }

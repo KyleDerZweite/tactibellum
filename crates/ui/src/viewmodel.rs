@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tb_analysis::armory::{ArmoryUnit, roster};
 use tb_analysis::counters::armory_matchups;
-use tb_analysis::live_calc::{CounterRanking, rank_counters};
+use tb_analysis::live_calc::{CounterContext, CounterRanking, rank_counters};
 use tb_analysis::{
     CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
 };
@@ -43,7 +43,26 @@ pub struct MatchSummaryVM {
     pub all_opponent_unit_ids: Vec<(String, String)>,
     pub player_specialist: Option<String>,
     pub mode_label: String,
-    pub is_ranked: bool,
+    /// `None` when the replay and logs carry no queue type, as in older matches.
+    pub is_ranked: Option<bool>,
+}
+
+/// Dashboard queue filter. Matches without a known queue show only under `All`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueFilter {
+    All,
+    Ranked,
+    Casual,
+}
+
+impl QueueFilter {
+    pub fn matches(self, is_ranked: Option<bool>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Ranked => is_ranked == Some(true),
+            Self::Casual => is_ranked == Some(false),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -613,7 +632,7 @@ impl MatchSummaryVM {
             all_opponent_unit_ids: Vec::new(),
             player_specialist: None,
             mode_label: "1v1".to_owned(),
-            is_ranked: false,
+            is_ranked: None,
         }
     }
 
@@ -701,7 +720,7 @@ impl MatchSummaryVM {
 
         let player_mmr = own.and_then(|p| p.mmr);
         let player_mmr_delta = own.and_then(|p| p.mmr_delta);
-        let is_ranked = own.and_then(|p| p.is_ranked).unwrap_or(false);
+        let is_ranked = own.and_then(|p| p.is_ranked);
 
         Self {
             key,
@@ -1081,18 +1100,18 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         match m.outcome {
             MatchOutcome::Win => {
                 wins += 1;
-                if m.is_ranked {
-                    ranked_wins += 1;
-                } else {
-                    casual_wins += 1;
+                match m.is_ranked {
+                    Some(true) => ranked_wins += 1,
+                    Some(false) => casual_wins += 1,
+                    None => {}
                 }
             }
             MatchOutcome::Loss => {
                 losses += 1;
-                if m.is_ranked {
-                    ranked_losses += 1;
-                } else {
-                    casual_losses += 1;
+                match m.is_ranked {
+                    Some(true) => ranked_losses += 1,
+                    Some(false) => casual_losses += 1,
+                    None => {}
                 }
             }
             _ => {}
@@ -1118,7 +1137,7 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
     let mut ranked_mmr_points: Vec<(Option<u64>, usize, i32, Option<i32>)> = matches
         .iter()
         .enumerate()
-        .filter(|(_, m)| m.is_ranked)
+        .filter(|(_, m)| m.is_ranked == Some(true))
         .filter_map(|(idx, m)| {
             m.player_mmr
                 .map(|mmr| (m.played_unix, idx, mmr, m.player_mmr_delta))
@@ -1522,7 +1541,13 @@ pub fn build_tactics_vm(
         .iter()
         .map(|(id, _)| id.clone())
         .collect();
-    let ranking = rank_counters(attacker_state, &suppressed, None, patch);
+    let context = CounterContext {
+        own: Some(defender_state),
+        round: Some(round.round_number),
+        remaining_supply: None,
+        unlocked_units: &[],
+    };
+    let ranking = rank_counters(attacker_state, &suppressed, None, &context, patch);
     Some(from_counter_report(&attacker.name, report, ranking))
 }
 
@@ -1843,6 +1868,36 @@ mod tests {
         assert_eq!(compute_unit_tiers(&stats), tiers);
     }
 
+    fn queued(outcome: MatchOutcome, is_ranked: Option<bool>) -> MatchSummaryVM {
+        let mut summary = MatchSummaryVM::from_file_entry("a".into(), "a.grbr", None, 0, "");
+        summary.outcome = outcome;
+        summary.is_ranked = is_ranked;
+        summary
+    }
+
+    #[test]
+    fn queue_filters_keep_unknown_queues_under_all_only() {
+        let cases = [Some(true), Some(false), None];
+        let shown = |filter: QueueFilter| cases.map(|is_ranked| filter.matches(is_ranked));
+        assert_eq!(shown(QueueFilter::All), [true, true, true]);
+        assert_eq!(shown(QueueFilter::Ranked), [true, false, false]);
+        assert_eq!(shown(QueueFilter::Casual), [false, true, false]);
+    }
+
+    #[test]
+    fn unknown_queue_counts_in_totals_but_not_in_ranked_or_casual() {
+        let kpis = compute_dashboard_kpis(&[
+            queued(MatchOutcome::Win, Some(true)),
+            queued(MatchOutcome::Loss, Some(false)),
+            queued(MatchOutcome::Loss, None),
+            queued(MatchOutcome::Win, None),
+        ]);
+        assert_eq!((kpis.wins, kpis.losses), (2, 2));
+        assert_eq!((kpis.ranked_wins, kpis.ranked_losses), (1, 0));
+        assert_eq!((kpis.casual_wins, kpis.casual_losses), (0, 1));
+        assert_eq!(kpis.casual_win_rate_pct, Some(0));
+    }
+
     #[test]
     fn dashboard_counts_chaff_separately_from_core_units() {
         let mut both = MatchSummaryVM::from_file_entry("a".into(), "a.grbr", None, 0, "");
@@ -2004,6 +2059,8 @@ mod tests {
                 fit: 5.0,
                 eff_pct: 100.0,
                 val_per_100: 25.0,
+                score: 100.0,
+                over_budget: false,
                 placement: None,
                 timing: None,
                 target_name: "Fortress".to_owned(),
