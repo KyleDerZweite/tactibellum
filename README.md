@@ -15,6 +15,10 @@
   <a href="docs/operations/01_appimage-release.md">AppImage Guide</a>
 </p>
 
+<p align="center">
+  <img src=".github/readme/hero.webp" alt="Tactibellum replay analyzer interface" width="100%" />
+</p>
+
 Tactibellum reads `.grbr` replays on your device, rebuilds every deployment round, and inspects recorded fight results, reactor HP, damage, units, and supply spent. One Rust code base builds both a WebAssembly web client and a Tauri desktop client. Replay files never leave your machine.
 
 ## Download
@@ -50,4 +54,4 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 - [mechabellum-rs](https://github.com/jtk18/mechabellum-rs): replay parser and mechanics insights
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
 - [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum): analytics and win-probability modeling ideas
-- `mechabellum-companion`: community ecosystem work and inspiration
+- [mechabellum-companion](https://mechabellum-companion.netlify.app/): community ecosystem work and inspiration
