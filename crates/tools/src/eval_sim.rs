@@ -19,6 +19,7 @@ pub fn run(replay_dir: &Path) -> super::Result<()> {
     let (patch, refs) = (PatchData::bundled(), UnitReferenceData::bundled());
     let (mut parsed, mut skipped) = (0usize, 0usize);
     let (mut correct, mut total, mut undecided) = (0usize, 0usize, 0usize);
+    let (mut spent, mut slowest) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
     for path in &paths {
         let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -45,7 +46,11 @@ pub fn run(replay_dir: &Path) -> super::Result<()> {
                 (Some(FightResult::Lose), Some(FightResult::Win)) => 1,
                 _ => continue,
             };
+            let started = std::time::Instant::now();
             let outcome = simulate_round(round, p0, p1, patch, refs, SimConfig::default());
+            let took = started.elapsed();
+            spent += took;
+            slowest = slowest.max(took);
             total += 1;
             match outcome.winner {
                 Some(w) if w == actual => correct += 1,
@@ -61,6 +66,11 @@ pub fn run(replay_dir: &Path) -> super::Result<()> {
     println!(
         "Round-winner accuracy: {correct} / {total} = {:.1}% ({undecided} simulated draws or timeouts counted as wrong).",
         100.0 * correct as f64 / total as f64
+    );
+    println!(
+        "Simulation time per fight: {:.2} ms mean, {:.2} ms slowest.",
+        1000.0 * spent.as_secs_f64() / total as f64,
+        1000.0 * slowest.as_secs_f64()
     );
     Ok(())
 }
