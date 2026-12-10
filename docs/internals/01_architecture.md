@@ -11,7 +11,7 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 
 Tactibellum does not build or maintain a high-fidelity combat simulator covering pathing, squad formations, projectiles, every tech mechanic, spells and items. The implementation and per-patch maintenance cost is too high for the project's scope.
 
-Outcome estimation and counter ranking instead use fast surrogate models trained on real replays, offline reference data from external simulators (such as `qbisi/mechcore` when it matches the current build), and possibly Testing Grounds automation later. The heuristic `sim.rs` stays only where it helps as a fast feature.
+Outcome estimation and counter ranking instead use fast surrogate models trained on real replays, offline reference data from external simulators (such as `qbisi/mechcore` when it matches the current build), and possibly Testing Grounds automation later. The heuristic `sim.rs` stays only where it helps as a fast feature. A mechanic belongs in it only when `tb-tools eval-sim` shows that it improves round-winner accuracy on recorded matches and a fight still takes about a millisecond. Combat values that the patch catalog lacks are in `data/sim-effects.json` and need checking with each new game build.
 
 ## Roadmap
 
