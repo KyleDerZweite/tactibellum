@@ -7,6 +7,12 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 - **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
 - **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, a live board, and a local replay cache.
 
+### Non-goal: full combat simulator
+
+Tactibellum does not build or maintain a high-fidelity combat simulator covering pathing, squad formations, projectiles, every tech mechanic, spells and items. The implementation and per-patch maintenance cost is too high for the project's scope.
+
+Outcome estimation and counter ranking instead use fast surrogate models trained on real replays, offline reference data from external simulators (such as `qbisi/mechcore` when it matches the current build), and possibly Testing Grounds automation later. The heuristic `sim.rs` stays only where it helps as a fast feature.
+
 ## Roadmap
 
 | Phase | Milestone |
