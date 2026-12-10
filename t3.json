@@ -1,0 +1,10 @@
+{
+  "name": "tactibellum",
+  "scripts": {
+    "setup": "just setup",
+    "dev": "just dev-web",
+    "dev:desktop": "just dev-desktop",
+    "check": "just check-changed",
+    "check:all": "just check-all"
+  }
+}

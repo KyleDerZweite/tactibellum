@@ -1,6 +1,6 @@
 # Linux AppImage releases
 
-The [release workflow](../.github/workflows/release-appimage.yml) builds a signed x86_64 AppImage on Ubuntu 22.04. A release contains the AppImage, its `.sig` file and `latest.json`. The feed comes from the latest GitHub release. The manifest links to the AppImage for its specific tag.
+The [release workflow](../../.github/workflows/release-appimage.yml) builds a signed x86_64 AppImage on Ubuntu 22.04. A release contains the AppImage, its `.sig` file and `latest.json`. The feed comes from the latest GitHub release. The manifest links to the AppImage for its specific tag.
 
 ## Run and update
 

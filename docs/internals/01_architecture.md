@@ -16,7 +16,7 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 | 3. Desktop | Tauri client, SQLite storage with JSONL export and deduplication, ingest with path discovery for Windows and Linux (Proton and Flatpak Steam), and the labeling review queue. |
 | 4. Release | Native builds for Linux and Windows in CI, and a self-hosted web image. |
 
-The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](appimage-release.md) for the release workflow and a local test feed.
+The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
 The reader and catalog follow the current game build only (2.1.0.2.2379 as of 2026-12-01). Build 2386 replays use the same format and IDs and are read with the 2379 catalog (verified on 4 local replays, 2026-12-05). Older replays are rejected rather than handled by legacy code paths.
 
