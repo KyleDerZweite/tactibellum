@@ -8,6 +8,5 @@ Tactibellum processes `.grbr` replay files and local `Player.log` files on the u
 
 Please do not post exploit details or reproduction payloads in a public issue.
 
-- If GitHub Private Vulnerability Reporting is enabled on this repository, submit a private advisory via the **Security** tab.
-- Otherwise, open a minimal GitHub issue titled `Security contact request` (without technical or exploit details) asking `@KyleDerZweite` for a private reporting channel.
-- Once a private channel is established, share a description of the issue, reproduction steps (an anonymized replay or minimal test case if applicable), and potential impact.
+- Email [security@kylehub.dev](mailto:security@kylehub.dev) directly, or submit a private advisory via the repository's **Security** tab (when GitHub Private Vulnerability Reporting is enabled).
+- Include a description of the issue, reproduction steps (an anonymized replay or minimal test case if applicable), and potential impact.
