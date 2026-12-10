@@ -1,7 +1,8 @@
 //! App-session and browser storage for the replay corpus fit.
 
+use digest_io::HashWriter;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use tb_analysis::{SurrogateCheckpoint, SurrogateEval, SurrogateModel};
 use tb_domain::MatchSnapshot;
 
@@ -23,10 +24,10 @@ pub(crate) fn corpus_key(
     baseline: &SurrogateCheckpoint,
     local_player: &str,
 ) -> String {
-    let mut digest = Sha256::new();
+    let mut digest = HashWriter::<Sha256, _>::new(std::io::sink());
     serde_json::to_writer(&mut digest, &(snapshots, baseline, local_player))
         .expect("replay snapshots and the bundled checkpoint serialize to JSON");
-    format!("{CACHE_PREFIX}{:x}", digest.finalize())
+    format!("{CACHE_PREFIX}{}", hex::encode(digest.finalize()))
 }
 
 #[derive(Debug, Serialize, Deserialize)]

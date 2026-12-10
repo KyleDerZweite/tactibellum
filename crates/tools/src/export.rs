@@ -1,9 +1,10 @@
 //! Read configuration MonoBehaviours through a bounded, local AssetRipper process.
 
 use crate::Result;
+use digest_io::HashReader;
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
@@ -64,8 +65,8 @@ fn binary() -> Result<PathBuf> {
         &mut ureq::get(RELEASE).call()?.body_mut().as_reader(),
         &mut File::create(&archive)?,
     )?;
-    let mut hash = Sha256::new();
-    io::copy(&mut File::open(&archive)?, &mut hash)?;
+    let mut hash = HashReader::<Sha256, _>::new(File::open(&archive)?);
+    io::copy(&mut hash, &mut io::sink())?;
     if hex::encode(hash.finalize()) != SHA256 {
         return Err("AssetRipper release checksum mismatch".into());
     }
