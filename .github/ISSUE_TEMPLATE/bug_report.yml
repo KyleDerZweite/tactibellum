@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a bug in replay parsing, analysis, web UI, or the desktop app.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A concise description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options:
+        - Web app
+        - Desktop app (Linux AppImage)
+        - Desktop app (local build)
+        - CLI / Core crate
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / Game build
+      placeholder: "e.g. Tactibellum v0.1.1, Mechabellum build 2386"
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Note — do not attach raw personal replays. Anonymize first with `cargo run -p tb-grbr --example anonymize`.
+    validations:
+      required: true
