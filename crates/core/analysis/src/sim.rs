@@ -1,7 +1,9 @@
 //! Deterministic 2D fight simulator.
 //!
-//! Each board unit becomes one [`SimSquad`]. Squads pick the nearest enemy they can hit,
-//! walk into range and fire on a fixed timestep. All shots of a tick are computed from the
+//! Each board unit becomes one [`SimSquad`]. Squads lock onto the nearest enemy they can
+//! hit, keep that target while it stays in range, walk into range and fire on a fixed timestep.
+//! Splash hits as many members of the target as its radius covers at the target's
+//! density. The lock is dropped when the target dies or leaves range. All shots of a tick are computed from the
 //! state at the start of the tick and applied together, so the result does not depend on
 //! which player is listed first.
 //!
@@ -45,14 +47,16 @@ pub struct SimSquad {
     pub range: f64,
     pub speed: f64,
     pub splash_radius: f64,
-    /// Members one splash hit reaches, at least 1.
-    pub splash_members: u32,
+    /// Footprint area each member of this squad occupies.
+    pub area_per_member: f64,
     /// Flat damage reduction per incoming hit.
     pub armor: f64,
     pub is_air: bool,
     pub can_target_air: bool,
     pub can_target_ground: bool,
     pub cooldown: f64,
+    /// Index of the locked enemy squad, kept while it lives and stays in range.
+    pub target: Option<usize>,
     /// Supply value of the full squad.
     pub value: f64,
 }
@@ -108,13 +112,7 @@ impl SimSquad {
             .floor()
             .max(1.0);
         let damage = (reference.damage * lvl * (1.0 + damage_rate)).floor();
-        let area_per_member = info.footprint.width * info.footprint.height / f64::from(members);
-        let splash_members = if reference.splash_radius > 0.0 && area_per_member > 0.0 {
-            let covered = std::f64::consts::PI * reference.splash_radius.powi(2) / area_per_member;
-            (covered.ceil() as u32).max(1)
-        } else {
-            1
-        };
+        let area = info.footprint.width * info.footprint.height;
         Some(Self {
             unit_id: unit.unit_id.clone(),
             side,
@@ -130,12 +128,13 @@ impl SimSquad {
             range,
             speed,
             splash_radius: reference.splash_radius,
-            splash_members,
+            area_per_member: area / f64::from(members),
             armor: f64::from(armor_per_level) * lvl,
             is_air: info.is_air,
             can_target_air,
             can_target_ground: info.can_target_ground,
             cooldown: 0.0,
+            target: None,
             value: info.cost * lvl,
         })
     }
@@ -150,6 +149,20 @@ impl SimSquad {
         } else {
             self.can_target_ground
         }
+    }
+
+    /// Members of `target` one shot reaches: the splash disk's area over the target's
+    /// area per member, at least one and at most all living members.
+    fn hits_on(&self, target: &SimSquad) -> u32 {
+        if self.splash_radius <= 0.0 || target.area_per_member <= 0.0 {
+            return 1;
+        }
+        let covered = std::f64::consts::PI * self.splash_radius.powi(2);
+        ((covered / target.area_per_member).ceil() as u32).clamp(1, target.members_alive.max(1))
+    }
+
+    fn distance(&self, other: &SimSquad) -> f64 {
+        (other.x - self.x).hypot(other.y - self.y)
     }
 
     fn remaining_value(&self) -> f64 {
@@ -237,15 +250,27 @@ impl Battle {
         let mut incoming: [Vec<(usize, f64, u32)>; 2] = [Vec::new(), Vec::new()];
         let mut moves: [Vec<(f64, f64)>; 2] = [Vec::new(), Vec::new()];
         let mut cooldowns: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
+        let mut targets: [Vec<Option<usize>>; 2] = [Vec::new(), Vec::new()];
         for side in 0..2 {
             for squad in &self.sides[side] {
                 let (mut x, mut y, mut cooldown) = (squad.x, squad.y, squad.cooldown);
-                if squad.alive()
-                    && let Some(t) = self.target(squad)
-                {
-                    let enemy = &self.sides[1 - side][t];
+                let enemies = &self.sides[1 - side];
+                let locked = squad.target.filter(|&t| {
+                    enemies.get(t).is_some_and(|enemy| {
+                        enemy.alive()
+                            && squad.can_hit(enemy)
+                            && squad.distance(enemy) <= squad.range
+                    })
+                });
+                let target = if squad.alive() {
+                    locked.or_else(|| self.target(squad))
+                } else {
+                    None
+                };
+                if let Some(t) = target {
+                    let enemy = &enemies[t];
                     let (dx, dy) = (enemy.x - squad.x, enemy.y - squad.y);
-                    let distance = (dx * dx + dy * dy).sqrt();
+                    let distance = squad.distance(enemy);
                     if distance <= squad.range {
                         // Fire every shot that falls due within this tick, so attack
                         // intervals shorter than `dt` keep their full rate. Shots past the
@@ -257,9 +282,9 @@ impl Battle {
                             shots += 1;
                         }
                         if shots > 0 {
-                            let hits =
-                                squad.splash_members.min(enemy.members_alive) * squad.members_alive;
-                            incoming[1 - side].push((t, squad.damage, hits * shots));
+                            let volley = squad.members_alive * shots;
+                            let hits = squad.hits_on(enemy);
+                            incoming[1 - side].push((t, squad.damage, hits * volley));
                         }
                     } else {
                         let step = (squad.speed * dt).min(distance - squad.range);
@@ -270,16 +295,18 @@ impl Battle {
                 }
                 moves[side].push((x, y));
                 cooldowns[side].push(cooldown);
+                targets[side].push(target);
             }
         }
         for side in 0..2 {
-            for (squad, ((x, y), cooldown)) in self.sides[side]
+            for (squad, (((x, y), cooldown), target)) in self.sides[side]
                 .iter_mut()
-                .zip(moves[side].iter().zip(&cooldowns[side]))
+                .zip(moves[side].iter().zip(&cooldowns[side]).zip(&targets[side]))
             {
                 squad.x = *x;
                 squad.y = *y;
                 squad.cooldown = *cooldown;
+                squad.target = *target;
             }
             for &(target, damage, hits) in &incoming[side] {
                 self.sides[side][target].take(damage, hits);
@@ -504,12 +531,13 @@ mod tests {
             range: 500.0,
             speed: 0.0,
             splash_radius: 0.0,
-            splash_members: 1,
+            area_per_member: 100.0,
             armor: 0.0,
             is_air: false,
             can_target_air: false,
             can_target_ground: true,
             cooldown: 0.0,
+            target: None,
             value: 100.0,
         }
     }
@@ -531,6 +559,79 @@ mod tests {
         // One second at a 0.1 s interval: 10 shots of 10 damage.
         let lost = 10_000.0 - battle.sides[1][0].current_lead_hp;
         assert!((lost - 100.0).abs() < 1e-9, "lost {lost}");
+    }
+
+    #[test]
+    fn locked_target_is_kept_while_in_range() {
+        let shooter = squad(0, 0.0);
+        let far = squad(1, 100.0);
+        let mut battle = Battle::new(vec![shooter], vec![far]);
+        battle.step(0.25);
+        assert_eq!(battle.sides[0][0].target, Some(0));
+        // A closer enemy appears; the shooter keeps hitting the locked one.
+        battle.sides[1].push(squad(1, 10.0));
+        battle.step(1.0);
+        assert_eq!(battle.sides[0][0].target, Some(0));
+        assert_eq!(battle.sides[1][1].current_lead_hp, 10_000.0);
+        // Once the locked target leaves range, the nearest enemy is picked again.
+        battle.sides[1][0].y = 1_000.0;
+        battle.step(1.0);
+        assert_eq!(battle.sides[0][0].target, Some(1));
+    }
+
+    #[test]
+    fn locked_target_is_dropped_when_it_dies() {
+        let shooter = squad(0, 0.0);
+        let weak = SimSquad {
+            current_lead_hp: 5.0,
+            hp_per_member: 5.0,
+            ..squad(1, 100.0)
+        };
+        let mut battle = Battle::new(vec![shooter], vec![weak, squad(1, 200.0)]);
+        battle.step(0.25);
+        assert!(!battle.sides[1][0].alive());
+        battle.step(0.25);
+        assert_eq!(battle.sides[0][0].target, Some(1));
+    }
+
+    #[test]
+    fn splash_hits_scale_with_target_density() {
+        let shooter = SimSquad {
+            splash_radius: 10.0,
+            ..squad(0, 0.0)
+        };
+        // pi * 10^2 = 314 area: 4 members at 100 area each, capped by the living members.
+        let dense = SimSquad {
+            members: 24,
+            members_alive: 24,
+            ..squad(1, 0.0)
+        };
+        assert_eq!(shooter.hits_on(&dense), 4);
+        let sparse = SimSquad {
+            area_per_member: 1_000.0,
+            ..dense.clone()
+        };
+        assert_eq!(shooter.hits_on(&sparse), 1);
+        let few = SimSquad {
+            members_alive: 2,
+            ..dense
+        };
+        assert_eq!(shooter.hits_on(&few), 2);
+        assert_eq!(squad(0, 0.0).hits_on(&few), 1, "no splash hits one member");
+    }
+
+    #[test]
+    fn splash_density_comes_from_the_target_footprint() {
+        let (patch, refs) = (PatchData::bundled(), UnitReferenceData::bundled());
+        let vulcan = SimSquad::from_board(&board("Vulcan", 1, 0.0, 0.0), 0, patch, refs).unwrap();
+        let crawler = SimSquad::from_board(&board("Crawler", 1, 0.0, 0.0), 1, patch, refs).unwrap();
+        let fortress =
+            SimSquad::from_board(&board("Fortress", 1, 0.0, 0.0), 1, patch, refs).unwrap();
+        assert!(
+            vulcan.hits_on(&crawler) > 1,
+            "Vulcan splash covers several crawlers"
+        );
+        assert_eq!(vulcan.hits_on(&fortress), 1);
     }
 
     #[test]
