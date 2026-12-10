@@ -20,12 +20,13 @@ tb-ingest = { path = "crates/ingest" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-roxmltree = "0.20"
-sha2 = "0.10"
-hmac = "0.12"
+roxmltree = "0.21"
+sha2 = "0.11"
+digest-io = "0.1"
+hmac = "0.13"
 hex = "0.4"
-base64 = "0.22"
-miniz_oxide = "0.8"
+base64 = "0.23"
+miniz_oxide = "0.9"
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
 

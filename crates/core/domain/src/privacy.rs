@@ -4,7 +4,7 @@
 //! input and salt always give the same pseudonym, so collectors who share a salt can join their
 //! datasets, and a different salt makes the pseudonyms unlinkable.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 type HmacSha256 = Hmac<Sha256>;
