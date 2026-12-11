@@ -3,11 +3,13 @@
 use leptos::prelude::*;
 use tb_domain::MatchSnapshot;
 
+use crate::player_names::PlayerNames;
 use crate::viewmodel::{UnitKindKey, build_match_context, build_round_changes};
 
 #[component]
 pub fn ActivityPanel(
     snapshot: StoredValue<MatchSnapshot>,
+    player_names: PlayerNames,
     round_index: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
     #[prop(default = None)] highlighted_unit: Option<RwSignal<Option<UnitKindKey>>>,
@@ -16,11 +18,14 @@ pub fn ActivityPanel(
     let changes = Memo::new(move |_| {
         let index = round_index.get();
         let own = own_player_idx.get();
-        snapshot.with_value(|snap| build_round_changes(snap, index, own))
+        snapshot.with_value(|snap| {
+            build_round_changes(snap, index, own, |name| player_names.display(name))
+        })
     });
     let context = Memo::new(move |_| {
         let index = round_index.get();
-        snapshot.with_value(|snap| build_match_context(snap, index))
+        snapshot
+            .with_value(|snap| build_match_context(snap, index, |name| player_names.display(name)))
     });
 
     view! {

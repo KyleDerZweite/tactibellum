@@ -17,6 +17,7 @@ use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{LiveView, reactor_hp_peaks};
+use tb_ui::player_names::PlayerNames;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
@@ -118,6 +119,13 @@ fn App() -> impl IntoView {
     let auto_watch = RwSignal::new(true);
     let default_flipped = RwSignal::new(false);
     let preferred_player = RwSignal::new(String::new());
+    let streamer_mode = RwSignal::new(
+        local_storage()
+            .and_then(|storage| storage.get_item(STREAMER_MODE_KEY).ok().flatten())
+            .as_deref()
+            == Some("true"),
+    );
+    let player_names = PlayerNames::new(streamer_mode.read_only().into());
 
     // Loaded snapshots cache (key -> (modified_unix, MatchSnapshot)) + active match
     let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, MatchSnapshot)>::new());
@@ -307,6 +315,10 @@ fn App() -> impl IntoView {
                 ));
             }
         }
+        for summary in &mut out {
+            summary.player_name = player_names.display(&summary.player_name);
+            summary.opponent_name = player_names.display(&summary.opponent_name);
+        }
         out
     });
 
@@ -353,7 +365,7 @@ fn App() -> impl IntoView {
             .iter()
             .enumerate()
             .find(|(idx, _)| *idx != own_idx)
-            .map(|(_, p)| p.name.clone())
+            .map(|(_, p)| player_names.display(&p.name))
             .unwrap_or_else(|| "Opponent".to_owned());
         Some(opp)
     });
@@ -766,6 +778,7 @@ fn App() -> impl IntoView {
                                 matches=matches.into()
                                 active_match_key=active_key.read_only().into()
                                 preferred_player=effective_player.into()
+                                player_names=player_names
                                 default_flipped=default_flipped.read_only().into()
                                 right_drawer_open=right_drawer_open
                                 right_drawer_mode=right_drawer_mode
@@ -797,6 +810,7 @@ fn App() -> impl IntoView {
                     ActiveView::Live => view! {
                         <LiveView
                             session=runtime.live_session.into()
+                            player_names=player_names
                             peak_hp=peak_hp
                             watching=runtime.watching.into()
                             is_desktop=is_desktop
@@ -854,16 +868,33 @@ fn App() -> impl IntoView {
                                     })}
                                 </div>
                             })}
-                            <div class="setting-field">
-                                <label for="pref-player-name">"Your Player Name (for South orientation & Win/Loss)"</label>
+                            <label class="setting-check">
                                 <input
-                                    id="pref-player-name"
-                                    type="text"
-                                    placeholder="Auto-detect first player"
-                                    prop:value=move || preferred_player.get()
-                                    on:input=move |ev| preferred_player.set(event_target_value(&ev))
+                                    type="checkbox"
+                                    prop:checked=move || streamer_mode.get()
+                                    on:change=move |ev| {
+                                        let enabled = event_target_checked(&ev);
+                                        streamer_mode.set(enabled);
+                                        if let Some(storage) = local_storage() {
+                                            let _ = storage.set_item(STREAMER_MODE_KEY, if enabled { "true" } else { "false" });
+                                        }
+                                    }
                                 />
-                            </div>
+                                <span>"Streamer Mode"</span>
+                            </label>
+
+                            {move || (!streamer_mode.get()).then(|| view! {
+                                <div class="setting-field">
+                                    <label for="pref-player-name">"Your Player Name (for South orientation & Win/Loss)"</label>
+                                    <input
+                                        id="pref-player-name"
+                                        type="text"
+                                        placeholder="Auto-detect first player"
+                                        prop:value=move || preferred_player.get()
+                                        on:input=move |ev| preferred_player.set(event_target_value(&ev))
+                                    />
+                                </div>
+                            })}
 
                             <label class="setting-check">
                                 <input
@@ -947,6 +978,7 @@ fn decode_dashboard_kpis(json: Option<&str>) -> Option<DashboardKpisVM> {
 }
 
 const HANGAR_LOADOUT_KEY: &str = "tactibellum.hangar_loadout.v1";
+const STREAMER_MODE_KEY: &str = "tactibellum.streamer_mode.v1";
 
 fn local_storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()

@@ -15,6 +15,7 @@ use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData};
 
 use crate::counter::{CounterCalculator, TacticalOutput};
+use crate::player_names::PlayerNames;
 
 fn specialists_storage_key(battle_id: &str) -> String {
     format!("tactibellum:live-specialists:{battle_id}")
@@ -104,6 +105,7 @@ pub fn reactor_hp_peaks(session: Signal<LiveSession>) -> Memo<BTreeMap<String, u
 #[component]
 pub fn LiveView(
     session: Signal<LiveSession>,
+    player_names: PlayerNames,
     peak_hp: Memo<BTreeMap<String, u32>>,
     watching: Signal<bool>,
     is_desktop: bool,
@@ -124,6 +126,7 @@ pub fn LiveView(
                     <div class="live-board-center">
                         <LiveHud
                             session=session
+                            player_names=player_names
                             peak_hp=peak_hp
                             watching=watching
                             is_desktop=is_desktop
@@ -133,7 +136,7 @@ pub fn LiveView(
                     <details class="live-card live-board-panel live-board-context" open>
                         <summary><h2>"Counter and opponent context"</h2></summary>
                         <TacticalOutput calculator=calculator />
-                        <OpponentContext session=session />
+                        <OpponentContext session=session player_names=player_names />
                     </details>
                 </div>
             </div>
@@ -144,6 +147,7 @@ pub fn LiveView(
 #[component]
 fn LiveHud(
     session: Signal<LiveSession>,
+    player_names: PlayerNames,
     peak_hp: Memo<BTreeMap<String, u32>>,
     watching: Signal<bool>,
     is_desktop: bool,
@@ -188,7 +192,7 @@ fn LiveHud(
                             };
                             let opponent = session.opponent.as_deref().filter(|_| session.players.is_empty());
                             [mode.map(str::to_owned), session.round.map(|round| format!("Round {round}")),
-                                Some(phase.to_owned()), opponent.map(|name| format!("vs. {name}"))]
+                                Some(phase.to_owned()), opponent.map(|name| format!("vs. {}", player_names.display(name)))]
                                 .into_iter().flatten().collect::<Vec<_>>().join(" · ")
                         })
                     }}
@@ -202,7 +206,7 @@ fn LiveHud(
                             session.players.iter().enumerate().collect();
                         ordered.sort_by_key(|(index, player)| (!player.is_local, *index));
                         ordered.into_iter().map(|(index, player)| {
-                            let name = player_name(player, index);
+                            let name = player_name(player, index, player_names);
                             let name_for_meter = name.clone();
                             let name_for_spec = name.clone();
                             let player_id = player.id.clone();
@@ -318,11 +322,11 @@ fn LiveHud(
     }
 }
 
-fn player_name(player: &LivePlayerInfo, index: usize) -> String {
+fn player_name(player: &LivePlayerInfo, index: usize, player_names: PlayerNames) -> String {
     if player.name.trim().is_empty() {
-        format!("Player {}", index + 1)
+        player_names.display(&format!("Player {}", index + 1))
     } else {
-        player.name.clone()
+        player_names.display(&player.name)
     }
 }
 
@@ -448,7 +452,7 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
 }
 
 #[component]
-fn OpponentContext(session: Signal<LiveSession>) -> impl IntoView {
+fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> impl IntoView {
     let skills = Memo::new(move |_| session.with(|s| s.enemy_board.commander_skills.clone()));
     let purchases = Memo::new(move |_| session.with(|s| opponent_purchases(&s.enemy_board)));
     let supply = Memo::new(move |_| {
@@ -457,7 +461,12 @@ fn OpponentContext(session: Signal<LiveSession>) -> impl IntoView {
                 .iter()
                 .enumerate()
                 .filter(|(_, player)| !player.is_local)
-                .map(|(index, player)| (player_name(player, index), player.round_supply.clone()))
+                .map(|(index, player)| {
+                    (
+                        player_name(player, index, player_names),
+                        player.round_supply.clone(),
+                    )
+                })
                 .collect::<Vec<_>>()
         })
     });
@@ -482,7 +491,7 @@ fn OpponentContext(session: Signal<LiveSession>) -> impl IntoView {
             </details>
             <details class="live-loadouts">
                 <summary>"Equipped unit techs"</summary>
-                <LoadoutComparison session=session />
+                <LoadoutComparison session=session player_names=player_names />
             </details>
             <details class="live-loadouts" open>
                 <summary>"Commander skills"</summary>
@@ -542,7 +551,7 @@ fn OpponentContext(session: Signal<LiveSession>) -> impl IntoView {
 }
 
 #[component]
-fn LoadoutComparison(session: Signal<LiveSession>) -> impl IntoView {
+fn LoadoutComparison(session: Signal<LiveSession>, player_names: PlayerNames) -> impl IntoView {
     let patch = PatchData::bundled();
     // The open comparison should stay stable while only HP or phase changes.
     let players = Memo::new(move |_| {
@@ -554,7 +563,7 @@ fn LoadoutComparison(session: Signal<LiveSession>) -> impl IntoView {
                 .filter(|(_, player)| !player.is_local)
                 .map(|(index, player)| {
                     (
-                        player_name(player, index),
+                        player_name(player, index, player_names),
                         player.is_local,
                         player.equipped_techs.clone(),
                     )
