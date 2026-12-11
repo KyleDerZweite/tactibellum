@@ -4760,6 +4760,7 @@ version = "0.1.1"
 dependencies = [
  "leptos",
  "send_wrapper",
+ "serde",
  "tb-analysis",
  "tb-board",
  "tb-domain",
