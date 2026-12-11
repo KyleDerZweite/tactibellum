@@ -7,6 +7,7 @@ pub mod counter;
 pub mod dashboard;
 pub mod icons;
 pub mod live;
+pub mod player_names;
 pub mod tactics;
 pub mod units;
 pub mod viewmodel;
@@ -20,6 +21,7 @@ use tb_domain::MatchSnapshot;
 use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
 use crate::icons::{Icon, IconKind};
+use crate::player_names::PlayerNames;
 use crate::tactics::TacticsPanel;
 use crate::units::UnitsPanel;
 use crate::viewmodel::{
@@ -43,6 +45,7 @@ pub fn ReplayWorkspace(
     matches: Signal<Vec<MatchSummaryVM>>,
     active_match_key: Signal<Option<String>>,
     preferred_player: Signal<String>,
+    player_names: PlayerNames,
     default_flipped: Signal<bool>,
     right_drawer_open: RwSignal<bool>,
     right_drawer_mode: RwSignal<RightDrawerMode>,
@@ -240,6 +243,7 @@ pub fn ReplayWorkspace(
                         view! {
                             <TacticalBoard
                                 snapshot=snapshot
+                                player_names=player_names
                                 round=round_index.read_only()
                                 own_player_idx=own_player_idx.into()
                                 default_flipped=default_flipped
@@ -264,7 +268,7 @@ pub fn ReplayWorkspace(
                                         };
                                         snap.meta.players.iter().map(|p| {
                                             let units = r.players.get(&p.id).map(|s| s.units.clone()).unwrap_or_default();
-                                            let name = p.name.clone();
+                                            let name = player_names.display(&p.name);
                                             view! {
                                                 <div class="roster-player">
                                                     <h3 class="section-heading">{name}</h3>
@@ -389,6 +393,7 @@ pub fn ReplayWorkspace(
                             RightDrawerMode::Activity => view! {
                                 <ActivityPanel
                                     snapshot=snapshot
+                                    player_names=player_names
                                     highlighted_unit=standard_board.then_some(highlighted_unit)
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()
@@ -397,6 +402,7 @@ pub fn ReplayWorkspace(
                             RightDrawerMode::Counters => view! {
                                 <TacticsPanel
                                     snapshot=snapshot
+                                    player_names=player_names
                                     outcome_model=outcome_model
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()

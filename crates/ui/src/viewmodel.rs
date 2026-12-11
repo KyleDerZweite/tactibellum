@@ -409,6 +409,7 @@ pub fn build_round_changes(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,
+    display_name: impl Fn(&str) -> String,
 ) -> Vec<PlayerActivityVM> {
     let Some(round) = snapshot.rounds.get(round_index) else {
         return Vec::new();
@@ -424,7 +425,7 @@ pub fn build_round_changes(
         } else if players.len() == 2 {
             "Opponent".to_owned()
         } else {
-            player.name.clone()
+            display_name(&player.name)
         };
 
         let mut entries = Vec::new();
@@ -1378,6 +1379,7 @@ pub fn build_board_units(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,
+    display_name: impl Fn(&str) -> String,
 ) -> Vec<BoardUnitVM> {
     let Some(round) = snapshot.rounds.get(round_index) else {
         return Vec::new();
@@ -1396,7 +1398,7 @@ pub fn build_board_units(
         .iter()
         .flat_map(|player| {
             let is_own = own_id == Some(player.id.as_str());
-            let player_name = player.name.clone();
+            let player_name = display_name(&player.name);
             let player_id = player.id.clone();
             round
                 .players
@@ -1504,6 +1506,7 @@ pub fn build_tactics_vm(
     own_player_idx: usize,
     inspect_own_weaknesses: bool,
     loadout: &HangarLoadout,
+    display_name: impl Fn(&str) -> String,
 ) -> Option<TacticsVM> {
     if round.players.len() != 2 || snapshot.meta.players.len() != 2 {
         return None;
@@ -1548,7 +1551,11 @@ pub fn build_tactics_vm(
         unlocked_units: &[],
     };
     let ranking = rank_counters(attacker_state, &suppressed, None, &context, patch);
-    Some(from_counter_report(&attacker.name, report, ranking))
+    Some(from_counter_report(
+        &display_name(&attacker.name),
+        report,
+        ranking,
+    ))
 }
 
 /// Most counter cards in the replay drawer.
@@ -1635,7 +1642,11 @@ fn from_counter_report(
 }
 
 /// Build the match context shown with round activity.
-pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> MatchContextVM {
+pub fn build_match_context(
+    snapshot: &MatchSnapshot,
+    round_index: usize,
+    display_name: impl Fn(&str) -> String,
+) -> MatchContextVM {
     let report = analyze_match(snapshot, PatchData::bundled());
     let name_of = |id: &str| {
         snapshot
@@ -1643,7 +1654,7 @@ pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> Matc
             .players
             .iter()
             .find(|p| p.id == id)
-            .map_or_else(|| id.to_owned(), |p| p.name.clone())
+            .map_or_else(|| display_name(id), |p| display_name(&p.name))
     };
     let mut findings: Vec<FindingVM> = report
         .findings
@@ -1671,7 +1682,7 @@ pub fn build_match_context(snapshot: &MatchSnapshot, round_index: usize) -> Matc
                 let s = round.players.get(&p.id)?;
                 Some(format!(
                     "{}: {} units · {:.0} supply",
-                    p.name,
+                    display_name(&p.name),
                     s.units.len(),
                     s.supply_spent
                 ))

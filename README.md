@@ -17,6 +17,8 @@
 
 Tactibellum reads `.grbr` replays on your device, rebuilds every deployment round, and inspects recorded fight results, reactor HP, damage, units, and supply spent. One Rust code base builds both a WebAssembly web client and a Tauri desktop client. Replay files never leave your machine.
 
+![Tactibellum dashboard showing match statistics and an anonymized replay history](docs/assets/dashboard.png)
+
 ## Download
 
 - **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically for the next launch. See [Linux AppImage releases](docs/operations/01_appimage-release.md).

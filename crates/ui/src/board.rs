@@ -17,6 +17,7 @@ use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
 use wasm_bindgen::JsCast;
 
 use crate::icons::{Icon, IconKind};
+use crate::player_names::PlayerNames;
 use crate::viewmodel::{BoardUnitVM, UnitKindKey, build_board_units, default_flip_for_own_south};
 
 pub type UnitSelection = (String, String, String, Vec<String>);
@@ -249,6 +250,7 @@ fn roster_rows(
 #[component]
 pub fn TacticalBoard(
     snapshot: StoredValue<MatchSnapshot>,
+    player_names: PlayerNames,
     round: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
     default_flipped: Signal<bool>,
@@ -294,7 +296,9 @@ pub fn TacticalBoard(
     let units = Memo::new(move |_| {
         let r_idx = round.get();
         let own_idx = own_player_idx.get();
-        snapshot.with_value(|snap| build_board_units(snap, r_idx, own_idx))
+        snapshot.with_value(|snap| {
+            build_board_units(snap, r_idx, own_idx, |name| player_names.display(name))
+        })
     });
 
     let show_changed = RwSignal::new(false);
@@ -315,7 +319,7 @@ pub fn TacticalBoard(
                 .into_iter()
                 .find(|(_, side, _)| *side == target_side)?;
             let id = player.id;
-            let name = player.name;
+            let name = player_names.display(&player.name);
             let (hp, tags) = snapshot.with_value(|snap| {
                 let Some(state) = snap
                     .rounds

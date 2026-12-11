@@ -4,11 +4,13 @@ use leptos::prelude::*;
 use tb_analysis::{CounterAction, SurrogateModel};
 use tb_domain::{MatchSnapshot, PatchData};
 
+use crate::player_names::PlayerNames;
 use crate::viewmodel::{HangarLoadout, build_tactics_vm};
 
 #[component]
 pub fn TacticsPanel(
     snapshot: StoredValue<MatchSnapshot>,
+    player_names: PlayerNames,
     outcome_model: Signal<SurrogateModel>,
     round_index: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
@@ -24,7 +26,9 @@ pub fn TacticsPanel(
         loadout.with(|loadout| {
             snapshot.with_value(|snap| {
                 let round = snap.rounds.get(r_idx)?;
-                build_tactics_vm(snap, round, own_idx, own_weak, loadout)
+                build_tactics_vm(snap, round, own_idx, own_weak, loadout, |name| {
+                    player_names.display(name)
+                })
             })
         })
     });
