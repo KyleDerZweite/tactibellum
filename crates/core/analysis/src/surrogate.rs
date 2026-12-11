@@ -404,7 +404,7 @@ impl SurrogateModel {
         })
     }
 
-    /// Trained on the local replay corpus (83 decided 1v1 matches, 660 decided rounds).
+    /// Trained on build-compatible local 1v1 replays.
     pub fn baseline() -> Self {
         static BASELINE: OnceLock<SurrogateModel> = OnceLock::new();
         BASELINE
