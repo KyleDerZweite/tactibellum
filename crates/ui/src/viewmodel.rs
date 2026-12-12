@@ -534,17 +534,21 @@ pub fn build_round_changes(
 
 /// Resolve which player index is the user's own side (prefers configured name, else player 0).
 pub fn resolve_own_player_index(snapshot: &MatchSnapshot, preferred_name: &str) -> usize {
+    find_own_player_index(snapshot, preferred_name).unwrap_or(0)
+}
+
+/// Index of the preferred player, or `None` when a known name is absent (a spectated match).
+/// An empty name keeps the first player so single replays still show a perspective.
+fn find_own_player_index(snapshot: &MatchSnapshot, preferred_name: &str) -> Option<usize> {
     let needle = preferred_name.trim().to_lowercase();
-    if !needle.is_empty()
-        && let Some(idx) = snapshot
-            .meta
-            .players
-            .iter()
-            .position(|p| p.name.to_lowercase() == needle)
-    {
-        return idx;
+    if needle.is_empty() {
+        return Some(0);
     }
-    0
+    snapshot
+        .meta
+        .players
+        .iter()
+        .position(|p| p.name.to_lowercase() == needle)
 }
 
 /// Parse a raw replay filename into clean player names without ever exposing `.grbr` or IDs.
@@ -645,8 +649,11 @@ impl MatchSummaryVM {
         now_unix: u64,
         preferred_player: &str,
     ) -> Self {
-        let own_idx = resolve_own_player_index(snapshot, preferred_player);
+        let participant = find_own_player_index(snapshot, preferred_player);
+        let own_idx = participant.unwrap_or(0);
         let own = snapshot.meta.players.get(own_idx);
+        // Spectated matches keep a display perspective but never count as the user's result.
+        let participant_own = own.filter(|_| participant.is_some());
         let opp = snapshot
             .meta
             .players
@@ -658,7 +665,7 @@ impl MatchSummaryVM {
         let player_name = own.map_or_else(|| "Commander".to_owned(), |p| p.name.clone());
         let opponent_name = opp.map_or_else(|| "Opponent".to_owned(), |p| p.name.clone());
 
-        let outcome = match own {
+        let outcome = match participant_own {
             Some(p) if snapshot.meta.result.winner_player_ids.contains(&p.id) => MatchOutcome::Win,
             Some(_) if !snapshot.meta.result.winner_player_ids.is_empty() => MatchOutcome::Loss,
             _ => MatchOutcome::Unknown,
@@ -719,9 +726,9 @@ impl MatchSummaryVM {
         };
         let player_specialist = own.and_then(|p| specialist_of(&p.id));
 
-        let player_mmr = own.and_then(|p| p.mmr);
-        let player_mmr_delta = own.and_then(|p| p.mmr_delta);
-        let is_ranked = own.and_then(|p| p.is_ranked);
+        let player_mmr = participant_own.and_then(|p| p.mmr);
+        let player_mmr_delta = participant_own.and_then(|p| p.mmr_delta);
+        let is_ranked = participant_own.and_then(|p| p.is_ranked);
 
         Self {
             key,
@@ -2132,6 +2139,26 @@ mod tests {
         toggle_loadout_tech(&mut loadout, unit_id, equipped_id);
         assert!(is_tech_allowed(&loadout, unit_id, &equipped.name, patch));
         assert!(!is_tech_allowed(&loadout, unit_id, &other.name, patch));
+    }
+
+    #[test]
+    fn spectated_match_has_no_outcome_or_rating() {
+        let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+        let mut snapshot =
+            tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled())).unwrap();
+        snapshot.meta.result.winner_player_ids = vec![snapshot.meta.players[0].id.clone()];
+        snapshot.meta.players[0].mmr = Some(2300);
+        let first = snapshot.meta.players[0].name.clone();
+
+        let own = MatchSummaryVM::from_snapshot("k".into(), &snapshot, None, 0, &first);
+        assert_eq!(own.outcome, MatchOutcome::Win);
+        assert_eq!(own.player_mmr, Some(2300));
+
+        let spectated =
+            MatchSummaryVM::from_snapshot("k".into(), &snapshot, None, 0, "Not In This Match");
+        assert_eq!(spectated.outcome, MatchOutcome::Unknown);
+        assert_eq!(spectated.player_mmr, None);
+        assert_eq!(spectated.is_ranked, None);
     }
 
     #[test]
