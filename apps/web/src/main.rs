@@ -86,18 +86,10 @@ fn App() -> impl IntoView {
     let settings_open = RwSignal::new(false);
     let dev_tools_open = RwSignal::new(false);
     let settings_button = NodeRef::<leptos::html::Button>::new();
-    let update_button = NodeRef::<leptos::html::Button>::new();
     let close_settings_button = NodeRef::<leptos::html::Button>::new();
-    let opened_for_update = RwSignal::new(false);
     let close_settings = move || {
         settings_open.set(false);
-        let trigger = if opened_for_update.get_untracked() {
-            update_button
-                .get_untracked()
-                .or_else(|| settings_button.get_untracked())
-        } else {
-            settings_button.get_untracked()
-        };
+        let trigger = settings_button.get_untracked();
         request_animation_frame(move || {
             if let Some(trigger) = trigger {
                 let _ = trigger.focus();
@@ -673,15 +665,10 @@ fn App() -> impl IntoView {
                     }).then(|| view! {
                         <button
                             type="button"
-                            class="icon-btn"
-                            title="Update ready"
-                            aria-label="Update ready. Open Settings"
-                            node_ref=update_button
-                            on:click=move |_| {
-                                opened_for_update.set(true);
-                                settings_open.set(true);
-                            }
-                        ><Icon kind=IconKind::Download /></button>
+                            class="utility-btn"
+                            title="Update ready. Restart to use it"
+                            on:click=move |_| runtime.restart_app()
+                        >"Restart"</button>
                     })}
                     <button
                         type="button"
@@ -691,7 +678,6 @@ fn App() -> impl IntoView {
                         aria-expanded=move || settings_open.get().to_string()
                         node_ref=settings_button
                         on:click=move |_| {
-                            opened_for_update.set(false);
                             settings_open.set(true);
                         }
                     ><Icon kind=IconKind::Settings /></button>
@@ -859,6 +845,13 @@ fn App() -> impl IntoView {
                                     <p class="setting-field" role="status">
                                         {move || runtime.update_status.with(|status| status.as_ref().map(|status| status.state.message()))}
                                     </p>
+                                    {move || runtime.update_status.with(|status| {
+                                        status.as_ref().is_some_and(|status| matches!(status.state, desktop::UpdateState::Ready(_)))
+                                    }).then(|| view! {
+                                        <button type="button" class="btn-primary" on:click=move |_| runtime.restart_app()>
+                                            "Restart now"
+                                        </button>
+                                    })}
                                     {move || runtime.update_status.with(|status| {
                                         status.as_ref().is_some_and(|status| status.state.can_retry())
                                     }).then(|| view! {

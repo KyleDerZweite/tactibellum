@@ -63,6 +63,21 @@ pub(crate) fn retry_update(app: AppHandle) {
     let _ = app;
 }
 
+/// Relaunches the replaced AppImage once an update is installed.
+#[tauri::command]
+pub(crate) fn restart_app(app: AppHandle, state: State<'_, UpdateState>) {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if matches!(
+        *state.status.lock().expect("update status lock"),
+        Status::Ready(_)
+    ) {
+        // Tauri relaunches the path in `APPIMAGE`, which now holds the new version.
+        app.request_restart();
+    }
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    let _ = (app, state);
+}
+
 pub(crate) fn setup(app: &AppHandle) {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     linux::setup(app);
