@@ -3621,25 +3621,92 @@ button.tier-chip:focus-visible {
   max-width: 34rem;
 }
 
-.tg-replay-picker {
+.tg-shell {
   display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.6rem;
-  margin-bottom: 0.9rem;
+  gap: 1rem;
+  align-items: flex-start;
 }
 
-.tg-replay-picker label {
+.tg-drawer {
+  flex: 0 0 15rem;
+  min-width: 0;
+}
+
+.tg-drawer.is-collapsed {
+  flex: 0 0 auto;
+}
+
+.tg-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tg-replay-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  color: var(--text-muted);
-  font-size: 0.78rem;
+  gap: 0.3rem;
+  max-height: 34rem;
+  overflow-y: auto;
 }
 
-.tg-replay-picker select {
-  min-width: 16rem;
-  max-width: 26rem;
+.tg-replay-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: inherit;
+  cursor: pointer;
+}
+
+.tg-replay-item:hover {
+  border-color: var(--border-accent);
+}
+
+.tg-replay-item.is-selected {
+  border-color: var(--accent-brass);
+  box-shadow: inset 0 0 0 1px var(--accent-brass);
+}
+
+.tg-replay-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg-replay-time {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.tg-import {
+  margin-top: 0.6rem;
+}
+
+@media (max-width: 64rem) {
+  .tg-shell {
+    flex-direction: column;
+  }
+
+  .tg-drawer {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .tg-main {
+    width: 100%;
+  }
 }
 
 .tg-row,

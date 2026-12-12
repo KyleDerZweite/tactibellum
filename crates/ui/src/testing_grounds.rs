@@ -34,6 +34,7 @@ pub fn TestingGroundsView(
         list.sort_by_key(|entry| std::cmp::Reverse(entry.played_unix.unwrap_or_default()));
         list
     });
+    let panel_open = RwSignal::new(true);
     let scenarios = RwSignal::new(Vec::<Scenario>::new());
     let evaluation = RwSignal::new(None::<ScenarioEvaluation>);
     let run_ms = RwSignal::new(None::<f64>);
@@ -120,41 +121,73 @@ pub fn TestingGroundsView(
                 <div class="live-page-heading">
                     <h1 class="section-heading" id="testing-grounds-heading">"Testing Grounds"</h1>
                 </div>
-                <div class="live-card tg-replay-picker">
-                    <label>
-                        <span>"Replay"</span>
-                        <select class="live-control"
-                            prop:value=move || selected_key.get().unwrap_or_default()
-                            on:change=move |ev| {
-                                let key = event_target_value(&ev);
-                                if !key.is_empty() {
-                                    selected_key.set(Some(key.clone()));
-                                    on_open_match.run(key);
-                                }
-                            }>
-                            <option value="">"Select a replay…"</option>
-                            {move || sorted_matches.get().into_iter().map(|entry| {
-                                let label = format!(
-                                    "{} · {} · {} rounds",
-                                    entry.opponent_name,
-                                    entry.played_label,
-                                    entry.rounds_count.unwrap_or_default(),
-                                );
-                                view! { <option value=entry.key.clone()>{label}</option> }
-                            }).collect_view()}
-                        </select>
-                    </label>
-                    <button class="live-control" type="button" on:click=move |_| on_import.run(())>
-                        "Import file"
+                <div class="tg-shell">
+                <aside
+                    class="live-card live-unit-drawer tg-drawer"
+                    class:is-collapsed=move || !panel_open.get()
+                    aria-label="Replay library"
+                >
+                    <button
+                        type="button"
+                        class="live-unit-drawer-toggle"
+                        aria-expanded=move || panel_open.get().to_string()
+                        aria-controls="tg-replay-list"
+                        title=move || if panel_open.get() { "Collapse replay list" } else { "Expand replay list" }
+                        on:click=move |_| panel_open.update(|is_open| *is_open = !*is_open)
+                    >
+                        <span class="live-unit-drawer-chevron" aria-hidden="true">
+                            {move || if panel_open.get() { "◂" } else { "▸" }}
+                        </span>
+                        <span class="live-unit-drawer-label">"Replays"</span>
                     </button>
-                    <span class="panel-muted small">
-                        {move || if sorted_matches.get().is_empty() {
-                            "No replays discovered yet — on desktop your library appears here automatically."
-                        } else {
-                            "Your replay library — picking one loads it in place."
+                    <div id="tg-replay-list" class="live-unit-editor" hidden=move || !panel_open.get()>
+                        {move || {
+                            let list = sorted_matches.get();
+                            if list.is_empty() {
+                                view! {
+                                    <p class="panel-muted small">
+                                        "No replays discovered yet — on desktop your library appears here automatically."
+                                    </p>
+                                }.into_any()
+                            } else {
+                                view! {
+                                    <ul class="tg-replay-list">
+                                        {list.into_iter().map(|entry| {
+                                            let selected = {
+                                                let key = entry.key.clone();
+                                                Signal::derive(move || {
+                                                    selected_key.get().as_deref() == Some(key.as_str())
+                                                })
+                                            };
+                                            let click_key = entry.key.clone();
+                                            view! {
+                                                <li>
+                                                    <button
+                                                        type="button"
+                                                        class="tg-replay-item"
+                                                        class:is-selected=move || selected.get()
+                                                        title=entry.played_tooltip.clone()
+                                                        on:click=move |_| {
+                                                            selected_key.set(Some(click_key.clone()));
+                                                            on_open_match.run(click_key.clone());
+                                                        }
+                                                    >
+                                                        <span class="tg-replay-name">{entry.opponent_name.clone()}</span>
+                                                        <span class="tg-replay-time mono">{entry.played_label.clone()}</span>
+                                                    </button>
+                                                </li>
+                                            }
+                                        }).collect_view()}
+                                    </ul>
+                                }.into_any()
+                            }
                         }}
-                    </span>
-                </div>
+                        <button class="live-control tg-import" type="button" on:click=move |_| on_import.run(())>
+                            "Import file"
+                        </button>
+                    </div>
+                </aside>
+                <div class="tg-main">
                 {move || match current.get() {
                     None => view! {
                         <div class="live-card tg-empty">
@@ -162,7 +195,7 @@ pub fn TestingGroundsView(
                                 {move || if selected_key.get().is_some() {
                                     "Loading replay…"
                                 } else {
-                                    "Pick a replay above to run what-ifs against one of its rounds."
+                                    "Pick a replay on the left to run what-ifs against one of its rounds."
                                 }}
                             </p>
                         </div>
@@ -442,6 +475,8 @@ pub fn TestingGroundsView(
                         }.into_any()
                     }
                 }}
+                </div>
+                </div>
             </div>
         </section>
     }
