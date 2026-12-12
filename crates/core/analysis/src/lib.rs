@@ -35,8 +35,8 @@ pub use surrogate::{
     SurrogateModel, benchmark_models,
 };
 pub use tech_counters::{
-    CounterAction, CounterRecommendation, TechCounterReport, TechThreatTag, analyze_matchup_tech,
-    analyze_opponent_tech, analyze_round_tech_counters,
+    CounterAction, CounterRecommendation, ModAnswerNote, TechCounterReport, TechThreatTag,
+    analyze_matchup_tech, analyze_opponent_tech, analyze_round_tech_counters, mod_answer_notes,
 };
 pub use testing_grounds::{
     PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, ScenarioResult, apply_edits,

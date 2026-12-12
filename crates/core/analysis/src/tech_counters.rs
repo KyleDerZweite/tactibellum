@@ -253,6 +253,29 @@ const ANSWERS: [Answer; 18] = [
 /// Score taken from air recommendations while the opponent already fields anti-air tech.
 const ACTIVE_AA_PENALTY: u32 = 1;
 
+/// One tech-based answer for a unit, as shown in reference views (Armory).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModAnswerNote {
+    /// Catalog tech ID, when the answer names a specific tech.
+    pub tech_id: Option<String>,
+    /// Threat tag label this answer addresses (e.g. "Armor or regen").
+    pub threat_label: &'static str,
+    pub reason: &'static str,
+}
+
+/// Recommended techs for one unit from the hardcoded answer table.
+pub fn mod_answer_notes(unit_id: &str) -> Vec<ModAnswerNote> {
+    ANSWERS
+        .iter()
+        .filter(|answer| answer.unit == unit_id)
+        .map(|answer| ModAnswerNote {
+            tech_id: answer.tech.map(ToOwned::to_owned),
+            threat_label: answer.threat.label(),
+            reason: answer.reason,
+        })
+        .collect()
+}
+
 fn has(ids: &[&str], id: &str) -> bool {
     ids.contains(&id)
 }
