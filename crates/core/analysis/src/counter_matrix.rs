@@ -87,6 +87,10 @@ pub struct CounterMatrix {
     /// Data format version.
     pub version: u32,
     pub game_build: String,
+    /// Bundled patch catalog the matrix was curated against (builds that share the
+    /// catalog format are read with it; see the architecture doc).
+    #[serde(default)]
+    pub catalog_version: String,
     /// Keyed by the enemy's catalog unit ID.
     pub units: BTreeMap<String, MatrixUnit>,
 }

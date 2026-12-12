@@ -65,6 +65,9 @@ pub struct CounterRecommendation {
     pub tags: Vec<TechThreatTag>,
     pub reason: String,
     pub pivot_warning: Option<String>,
+    /// Enemy squads carrying the answered threats, e.g. "Sledgehammer ×2".
+    #[serde(default)]
+    pub threat_units: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -337,6 +340,8 @@ fn analyze_tech(
     patch: &PatchData,
 ) -> TechCounterReport {
     let mut threats = BTreeMap::<TechThreatTag, u32>::new();
+    // Threat tag -> enemy unit name -> squads carrying that threat.
+    let mut threat_unit_counts = BTreeMap::<TechThreatTag, BTreeMap<String, u32>>::new();
     // Threats triggered by at least one ground unit; the others come only from air units.
     let mut ground_threats = BTreeSet::new();
     let mut culling_mustang = false;
@@ -392,8 +397,16 @@ fn analyze_tech(
         if !is_air {
             ground_threats.extend(tags.iter().copied());
         }
+        let carrier_name = patch
+            .unit(id)
+            .map_or_else(|| id.to_owned(), |u| u.name.clone());
         for tag in tags {
             *threats.entry(tag).or_default() += 1;
+            *threat_unit_counts
+                .entry(tag)
+                .or_default()
+                .entry(carrier_name.clone())
+                .or_default() += 1;
         }
     }
 
@@ -456,6 +469,7 @@ fn analyze_tech(
         best: u32,
         reason: &'static str,
         tags: BTreeSet<TechThreatTag>,
+        threat_units: BTreeSet<String>,
     }
     let mut drafts: BTreeMap<(&str, Option<&str>), Draft> = BTreeMap::new();
     for answer in &ANSWERS {
@@ -504,9 +518,21 @@ fn analyze_tech(
             best: 0,
             reason: "",
             tags: BTreeSet::new(),
+            threat_units: BTreeSet::new(),
         });
         draft.score += score;
         draft.tags.insert(answer.threat);
+        if let Some(carriers) = threat_unit_counts.get(&answer.threat) {
+            let mut ranked: Vec<_> = carriers.iter().collect();
+            ranked.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+            for (name, count) in ranked.into_iter().take(3) {
+                draft.threat_units.insert(if *count > 1 {
+                    format!("{name} ×{count}")
+                } else {
+                    name.clone()
+                });
+            }
+        }
         if score > draft.best {
             draft.best = score;
             draft.reason = answer.reason;
@@ -535,6 +561,7 @@ fn analyze_tech(
                 tags: draft.tags.into_iter().collect(),
                 reason: draft.reason.to_owned(),
                 pivot_warning: warning.clone().filter(|_| unit.is_air),
+                threat_units: draft.threat_units.into_iter().collect(),
             })
         })
         .collect();
