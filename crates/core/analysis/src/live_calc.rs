@@ -13,7 +13,7 @@ use crate::counter_matrix::{CounterMatrix, MAX_SCORE, Placement, Timing};
 use crate::counters::{MAX_SQUADS, matchup};
 use crate::metrics::unit_value;
 use crate::tech_counters::{MAX_RECOMMENDATIONS, rank_matchup_tech};
-use crate::{CounterRecommendation, SurrogateModel};
+use crate::{CounterAction, CounterRecommendation, SurrogateModel};
 
 pub type UnitId = u32;
 pub type LiveArmy = Vec<(UnitId, u32, u8)>;
@@ -76,6 +76,15 @@ pub const SIM_SQUADS_PER_SIDE: usize = 96;
 /// Most counters returned for one enemy army.
 pub const MAX_COUNTERS: usize = 10;
 
+/// How one candidate answers one enemy unit type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TargetAnswer {
+    pub target_name: String,
+    /// Curated/heuristic score for this pair, 0 to 5.
+    pub score: f64,
+    pub reason: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveCounter {
     pub unit_id: UnitId,
@@ -97,6 +106,25 @@ pub struct LiveCounter {
     /// Enemy unit this answers best.
     pub target_name: String,
     pub reason: String,
+    /// Every enemy unit this candidate answers, strongest first.
+    pub answers: Vec<TargetAnswer>,
+    /// Enemy units that punish this candidate, by enemy supply descending.
+    pub punishers: Vec<String>,
+    /// Points (0-100 scale) removed because the own board already covers part of the army.
+    pub gap_discount_pts: f64,
+    /// Points (0-100 scale) removed for enemy units that punish the candidate.
+    pub avoid_penalty_pts: f64,
+    /// The placement of the best target suits the inferred play style (+10%).
+    pub style_bonus: bool,
+    /// Own chaff is saturated, so more chaff ranked lower (×0.8).
+    pub chaff_saturated: bool,
+    /// Supply cost of one squad and its unlock (0 when already fielded/unlocked).
+    pub unit_cost: f64,
+    pub unlock_cost: f64,
+    /// Win-probability change in percentage points from adding one squad, when simulated.
+    pub delta_pp: Option<f64>,
+    /// Win probability with the added squad, when simulated.
+    pub prob_with: Option<f64>,
 }
 
 /// A unit not to build into the selected enemy army.
@@ -112,11 +140,20 @@ pub struct AvoidRecommendation {
     pub share_pct: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LiveTechRecommendation {
     pub recommendation: CounterRecommendation,
     /// None means the slot configuration is unknown.
     pub equipped: Option<bool>,
+    /// Total supply for the tech plus, for a new unit, the squad and its unlock.
+    /// None when the catalog has no verified tech cost.
+    pub cost: Option<f64>,
+    /// The purchase exceeds the remaining supply this round.
+    pub over_budget: bool,
+    /// Win-probability change in percentage points from applying the recommendation.
+    pub delta_pp: Option<f64>,
+    /// Win probability after applying it.
+    pub prob_with: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +198,10 @@ pub struct LiveEvaluation {
     pub simulation_over_limit: bool,
     /// Positions the fight estimate used.
     pub sim_positions: SimPositions,
+    /// Squads that arrived with a position (logged, manual or estimated layout).
+    pub placed_squads: usize,
+    /// Total squads on both sides of the estimate.
+    pub total_squads: usize,
 }
 
 /// Where the fight estimate placed the squads.
@@ -186,6 +227,9 @@ pub struct EmpiricalMatchup {
     /// `win_rate` minus 50%, in percentage points.
     pub delta_pct: f64,
     pub rounds: u32,
+    /// Wilson 95% interval around the smoothed rate (small samples stay wide).
+    pub win_rate_lo: f64,
+    pub win_rate_hi: f64,
 }
 
 /// Unit types on each side of decided 1v1 rounds in loaded replays.
@@ -269,10 +313,18 @@ impl ReplayMatchupIndex {
             return None;
         }
         let win_rate = (f64::from(wins) + 1.0) / (f64::from(rounds) + 2.0);
+        // Wilson score interval on the smoothed rate; with few rounds it stays wide.
+        let n = f64::from(rounds) + 2.0;
+        let z = 1.96f64;
+        let denom = 1.0 + z * z / n;
+        let centre = (win_rate + z * z / (2.0 * n)) / denom;
+        let margin = z * (win_rate * (1.0 - win_rate) / n + z * z / (4.0 * n * n)).sqrt() / denom;
         Some(EmpiricalMatchup {
             win_rate,
             delta_pct: (win_rate - 0.5) * 100.0,
             rounds,
+            win_rate_lo: (centre - margin).clamp(0.0, 1.0),
+            win_rate_hi: (centre + margin).clamp(0.0, 1.0),
         })
     }
 }
@@ -536,11 +588,14 @@ pub fn rank_counters(
         .filter_map(|candidate| {
             let mut best: Option<BestTarget<'_>> = None;
             let (mut weighted, mut gap_weighted, mut punished) = (0.0, 0.0, 0.0);
+            let mut answers: Vec<(f64, TargetAnswer)> = Vec::new();
+            let mut punishers: Vec<(f64, String)> = Vec::new();
             for &(target, spend) in &enemies {
                 let (score, reason, placement, timing) = match answer(candidate, target) {
                     None => continue,
                     Some(Answer::Avoid) => {
                         punished += spend;
+                        punishers.push((spend, target.unit.name.clone()));
                         continue;
                     }
                     Some(Answer::Counter {
@@ -552,6 +607,14 @@ pub fn rank_counters(
                 };
                 weighted += score * spend;
                 gap_weighted += score * spend * gap_weight[target.unit.id.as_str()];
+                answers.push((
+                    score * spend,
+                    TargetAnswer {
+                        target_name: target.unit.name.clone(),
+                        score,
+                        reason: reason.clone(),
+                    },
+                ));
                 if best.as_ref().is_none_or(|best| score * spend > best.weight) {
                     best = Some(BestTarget {
                         weight: score * spend,
@@ -562,6 +625,8 @@ pub fn rank_counters(
                     });
                 }
             }
+            answers.sort_by(|a, b| b.0.total_cmp(&a.0));
+            punishers.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
             let BestTarget {
                 name: target_name,
                 reason,
@@ -575,19 +640,21 @@ pub fn rank_counters(
             if score <= 0.0 {
                 return None;
             }
-            if chaff_saturated && candidate.has_role("chaff") {
+            let chaff_applied = chaff_saturated && candidate.has_role("chaff");
+            if chaff_applied {
                 score *= SATURATED_CHAFF_FACTOR;
             }
-            if style
+            let style_applied = style
                 .zip(placement)
-                .is_some_and(|(style, at)| style.suits(at))
-            {
+                .is_some_and(|(style, at)| style.suits(at));
+            if style_applied {
                 score *= STYLE_BONUS;
             }
             let over_budget = is_over_budget(candidate, &own_army, context);
             if over_budget {
                 score *= OVER_BUDGET_FACTOR;
             }
+            let pts = 100.0 / f64::from(MAX_SCORE);
             Some(LiveCounter {
                 unit_id: candidate.unit.id.parse().ok()?,
                 unit_name: candidate.unit.name.clone(),
@@ -600,6 +667,16 @@ pub fn rank_counters(
                 timing,
                 target_name: target_name.to_owned(),
                 reason,
+                answers: answers.into_iter().map(|(_, answer)| answer).collect(),
+                punishers: punishers.into_iter().map(|(_, name)| name).collect(),
+                gap_discount_pts: (weighted - gap_weighted) / supply * pts,
+                avoid_penalty_pts: AVOID_PENALTY * punished / supply * pts,
+                style_bonus: style_applied,
+                chaff_saturated: chaff_applied,
+                unit_cost: candidate.unit.cost,
+                unlock_cost: unlock_cost(candidate, &own_army, context),
+                delta_pp: None,
+                prob_with: None,
             })
         })
         .collect();
@@ -617,6 +694,24 @@ pub fn rank_counters(
 
 /// One squad plus its unlock, unless the own board fields or already unlocked the unit, exceeds the
 /// remaining supply. Without a known supply, only titans before [`TITAN_ROUND`] count.
+/// Unlock already paid when the own board fields the unit or it was unlocked this match.
+fn unlock_cost(
+    candidate: &ArmoryUnit<'_>,
+    own_army: &BTreeMap<&str, f64>,
+    context: &CounterContext<'_>,
+) -> f64 {
+    let unit = candidate.unit;
+    let unlocked = context
+        .unlocked_units
+        .iter()
+        .any(|id| id.to_string() == unit.id);
+    if unlocked || own_army.contains_key(unit.id.as_str()) {
+        0.0
+    } else {
+        unit.unlock_cost.unwrap_or(0.0)
+    }
+}
+
 fn is_over_budget(
     candidate: &ArmoryUnit<'_>,
     own_army: &BTreeMap<&str, f64>,
@@ -624,18 +719,7 @@ fn is_over_budget(
 ) -> bool {
     let unit = candidate.unit;
     match (context.remaining_supply, context.round) {
-        (Some(remaining), _) => {
-            let unlocked = context
-                .unlocked_units
-                .iter()
-                .any(|id| id.to_string() == unit.id);
-            let unlock = if unlocked || own_army.contains_key(unit.id.as_str()) {
-                0.0
-            } else {
-                unit.unlock_cost.unwrap_or(0.0)
-            };
-            unit.cost + unlock > remaining
-        }
+        (Some(remaining), _) => unit.cost + unlock_cost(candidate, own_army, context) > remaining,
         (None, Some(round)) => round < TITAN_ROUND && unit.has_role("titan"),
         (None, None) => false,
     }
@@ -684,16 +768,39 @@ pub fn evaluate_live(
         .into_iter()
         .filter_map(|recommendation| {
             let name = recommendation.suggested_tech.as_ref()?;
-            let (tech_id, _) = patch
-                .unit(&recommendation.unit_id)?
-                .techs
-                .iter()
-                .find(|(_, tech)| &tech.name == name)?;
+            let unit = patch.unit(&recommendation.unit_id)?;
+            let (tech_id, tech) = unit.techs.iter().find(|(_, tech)| &tech.name == name)?;
             let equipped = own_loadout
                 .map(|loadout| tech_is_equipped(loadout, &recommendation.unit_id, tech_id));
+            let already_fielded = own_side
+                .squads
+                .iter()
+                .any(|squad| squad.unit_id.to_string() == recommendation.unit_id)
+                || recommendation
+                    .unit_id
+                    .parse()
+                    .is_ok_and(|id| own_side.unlocked_units.contains(&id));
+            let new_unit_cost = if recommendation.action == CounterAction::Buy {
+                unit.cost
+                    + if already_fielded {
+                        0.0
+                    } else {
+                        unit.unlock_cost.unwrap_or(0.0)
+                    }
+            } else {
+                0.0
+            };
+            let cost = tech.cost.map(|tech_cost| tech_cost + new_unit_cost);
+            let over_budget = own_side
+                .remaining_supply
+                .is_some_and(|supply| cost.is_some_and(|value| value > f64::from(supply)));
             Some(LiveTechRecommendation {
                 recommendation,
                 equipped,
+                cost,
+                over_budget,
+                delta_pp: None,
+                prob_with: None,
             })
         })
         .collect();
@@ -707,10 +814,17 @@ pub fn evaluate_live(
     report.simulation_over_limit = own.units.len().max(enemy.units.len()) > SIM_SQUADS_PER_SIDE;
     if !report.simulation_over_limit {
         let squads = || own_side.squads.iter().chain(&enemy_side.squads);
+        report.placed_squads = squads().filter(|squad| squad.position.is_some()).count();
+        report.total_squads = squads().count();
         report.sim_positions = if !squads().all(|squad| squad.position.is_some()) {
-            position_army(&mut own, -1.0, patch);
-            position_army(&mut enemy, 1.0, patch);
-            SimPositions::DefaultFormations
+            // Keep every known/estimated position; only unplaced squads get a default slot.
+            position_unplaced(&mut own, -1.0, patch);
+            position_unplaced(&mut enemy, 1.0, patch);
+            if squads().all(|squad| squad.position.is_none()) {
+                SimPositions::DefaultFormations
+            } else {
+                SimPositions::Mixed
+            }
         } else if squads().any(|squad| squad.estimated) {
             SimPositions::Mixed
         } else {
@@ -734,9 +848,178 @@ pub fn evaluate_live(
             report.round_win_prob = Some(probability);
             report.sim_winner = outcome.winner;
             report.sim_value_diff = Some(outcome.p0_remaining_value - outcome.p1_remaining_value);
+            apply_deltas(&mut report, &round, own_side, patch, probability);
         }
     }
     report
+}
+
+/// What-if deltas for the shown counters and tech upgrades (top 5 each, matching the UI).
+/// Each hypothetical re-runs the surrogate/simulation with one squad or tech added.
+fn apply_deltas(
+    report: &mut LiveEvaluation,
+    round: &RoundSnapshot,
+    own_side: &LiveSide,
+    patch: &PatchData,
+    baseline_prob: f64,
+) {
+    let Some(base_own) = round.players.get("own") else {
+        return;
+    };
+    let prob_with = |own: &PlayerRoundState| {
+        let mut hypothetical = round.clone();
+        hypothetical.players.insert("own".to_owned(), own.clone());
+        SurrogateModel::baseline()
+            .predict_round_win(&hypothetical, "own", "enemy", patch)
+            .map(|(prob, _)| prob)
+    };
+    let level_of = |unit_id: UnitId| {
+        own_side
+            .squads
+            .iter()
+            .find(|squad| squad.unit_id == unit_id)
+            .map_or(1, |squad| squad.level.clamp(1, 9))
+    };
+    let bought_techs = |unit_id: UnitId| {
+        own_side
+            .bought_techs
+            .get(&unit_id)
+            .into_iter()
+            .flatten()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+    };
+
+    for counter in report.counters.iter_mut().take(5) {
+        let unit_id = counter.unit_id.to_string();
+        let Some(unit) = patch.unit(&unit_id) else {
+            continue;
+        };
+        let (x, y) = slot_position(base_own, unit, counter.placement, -1.0, patch);
+        let squad = BoardUnit {
+            instance_id: "hypothetical".to_owned(),
+            unit_id: unit_id.clone(),
+            level: level_of(counter.unit_id),
+            x,
+            y,
+            orientation: None,
+            position_known: false,
+            tech_ids: bought_techs(counter.unit_id),
+            item_id: None,
+            status: UnitStatus::New,
+        };
+        let mut own = base_own.clone();
+        own.estimated_army_value += unit_value(&squad, patch);
+        own.units.push(squad);
+        if let Some(prob) = prob_with(&own) {
+            counter.delta_pp = Some((prob - baseline_prob) * 100.0);
+            counter.prob_with = Some(prob);
+        }
+    }
+
+    for tech_rec in report.tech_recommendations.iter_mut().take(5) {
+        let recommendation = &tech_rec.recommendation;
+        let (Some(unit), Some(tech_name)) = (
+            patch.unit(&recommendation.unit_id),
+            recommendation.suggested_tech.as_ref(),
+        ) else {
+            continue;
+        };
+        let Some((tech_id, _)) = unit.techs.iter().find(|(_, tech)| &tech.name == tech_name) else {
+            continue;
+        };
+        let mut own = base_own.clone();
+        let applied = match recommendation.action {
+            CounterAction::OnBoardTech => own
+                .units
+                .iter_mut()
+                .find(|squad| {
+                    squad.unit_id == recommendation.unit_id
+                        && !squad.tech_ids.iter().any(|owned| owned == tech_id)
+                })
+                .map(|squad| {
+                    squad.tech_ids.push(tech_id.clone());
+                })
+                .is_some(),
+            CounterAction::Buy => {
+                let unit_id: UnitId = recommendation.unit_id.parse().unwrap_or_default();
+                let (x, y) = slot_position(base_own, unit, None, -1.0, patch);
+                let squad = BoardUnit {
+                    instance_id: "hypothetical".to_owned(),
+                    unit_id: recommendation.unit_id.clone(),
+                    level: level_of(unit_id),
+                    x,
+                    y,
+                    orientation: None,
+                    position_known: false,
+                    tech_ids: vec![tech_id.clone()],
+                    item_id: None,
+                    status: UnitStatus::New,
+                };
+                own.estimated_army_value += unit_value(&squad, patch);
+                own.units.push(squad);
+                true
+            }
+        };
+        if applied && let Some(prob) = prob_with(&own) {
+            tech_rec.delta_pp = Some((prob - baseline_prob) * 100.0);
+            tech_rec.prob_with = Some(prob);
+        }
+    }
+}
+
+/// Formation rank by role/range, mirroring `position_army`.
+fn formation_rank(unit: &tb_domain::PatchUnit) -> u32 {
+    let range = unit.range.unwrap_or_default();
+    if unit.has_role("chaff") || range < 60.0 {
+        0
+    } else if range < 110.0 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Next free default slot for one additional squad, by placement or formation rank.
+fn slot_position(
+    state: &PlayerRoundState,
+    unit: &tb_domain::PatchUnit,
+    placement: Option<Placement>,
+    direction: f64,
+    patch: &PatchData,
+) -> (f64, f64) {
+    let rank = match placement {
+        Some(Placement::Frontline) => 0,
+        Some(Placement::Midline) => 1,
+        Some(Placement::Backline) => 2,
+        _ => formation_rank(unit),
+    };
+    let index = state
+        .units
+        .iter()
+        .filter(|squad| {
+            patch
+                .unit(&squad.unit_id)
+                .is_some_and(|existing| formation_rank(existing) == rank)
+        })
+        .count() as u32;
+    let y = direction * (35.0 + f64::from(rank * 80) + f64::from(index / 17) * 13.0);
+    if placement == Some(Placement::Flank) {
+        let side = if index.is_multiple_of(2) {
+            -340.0
+        } else {
+            340.0
+        };
+        return (side, y);
+    }
+    let column = index % 17;
+    let offset = f64::from(column.div_ceil(2)) * 16.0;
+    let x = if column.is_multiple_of(2) {
+        -offset
+    } else {
+        offset
+    };
+    (x, y)
 }
 
 fn avoid_recommendations(
@@ -783,20 +1066,20 @@ fn avoid_recommendations(
     avoid
 }
 
-fn position_army(state: &mut PlayerRoundState, direction: f64, patch: &PatchData) {
+/// Give squads without any position a default slot; squads that already carry a logged,
+/// manual or estimated position keep it.
+fn position_unplaced(state: &mut PlayerRoundState, direction: f64, patch: &PatchData) {
     let mut ranks = [0u32; 3];
     for squad in &mut state.units {
-        let unit = &patch.units[&squad.unit_id];
-        let range = unit.range.unwrap_or_default();
-        let rank = if unit.has_role("chaff") || range < 60.0 {
-            0
-        } else if range < 110.0 {
-            1
-        } else {
-            2
+        let Some(unit) = patch.unit(&squad.unit_id) else {
+            continue;
         };
+        let rank = formation_rank(unit) as usize;
         let index = ranks[rank];
         ranks[rank] += 1;
+        if squad.position_known || squad.x != 0.0 || squad.y != 0.0 {
+            continue;
+        }
         // Start on the centre lane, then alternate out to either side in each rank.
         let column = index % 17;
         let offset = f64::from(column.div_ceil(2)) * 16.0;

@@ -2729,6 +2729,74 @@ h1.section-heading {
   border-color: color-mix(in srgb, var(--accent-oxide) 35%, transparent);
 }
 
+.live-badge-replay.is-small {
+  opacity: 0.72;
+}
+
+.live-badge-delta {
+  color: var(--status-ok);
+  border-color: color-mix(in srgb, var(--status-ok) 35%, transparent);
+  font-family: var(--font-mono);
+}
+
+.live-badge-delta.is-negative {
+  color: var(--accent-oxide);
+  border-color: color-mix(in srgb, var(--accent-oxide) 35%, transparent);
+}
+
+.live-counter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+
+.live-chip {
+  font-size: 0.72rem;
+  border-radius: var(--radius-sm);
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.live-chip-good {
+  color: var(--status-ok);
+  border-color: color-mix(in srgb, var(--status-ok) 35%, transparent);
+}
+
+.live-chip-bad {
+  color: var(--accent-oxide);
+  border-color: color-mix(in srgb, var(--accent-oxide) 45%, transparent);
+}
+
+.live-counter-breakdown {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  margin: 0.25rem 0 0;
+}
+
+.counter-manual-context {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.counter-manual-context label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.counter-manual-context input {
+  width: 5.2rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.4rem;
+}
+
 .live-avoid {
   border: 1px solid color-mix(in srgb, var(--accent-oxide) 40%, transparent);
   border-left: 3px solid var(--accent-oxide);

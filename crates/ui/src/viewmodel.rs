@@ -2055,6 +2055,7 @@ mod tests {
                     tags: vec![TechThreatTag::HiddenAntiAir],
                     reason: "One line.".to_owned(),
                     pivot_warning: Some("Same AA warning".to_owned()),
+                    threat_units: vec![],
                 })
                 .collect(),
         };
@@ -2083,6 +2084,16 @@ mod tests {
                 timing: None,
                 target_name: "Fortress".to_owned(),
                 reason: "Ramping beam melts Giants".to_owned(),
+                answers: vec![],
+                punishers: vec![],
+                gap_discount_pts: 0.0,
+                avoid_penalty_pts: 0.0,
+                style_bonus: false,
+                chaff_saturated: false,
+                unit_cost: 400.0,
+                unlock_cost: 0.0,
+                delta_pp: None,
+                prob_with: None,
             }],
             avoid: vec![],
             enemy_techs: vec![tb_analysis::live_calc::EnemyCounterTech {

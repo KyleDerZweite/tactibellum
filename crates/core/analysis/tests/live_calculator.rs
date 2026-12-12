@@ -40,6 +40,7 @@ fn counter_matrix_parses_and_references_catalog_units() {
     let matrix = CounterMatrix::bundled();
     let patch = PatchData::bundled();
     assert_eq!(matrix.game_build, "2.1.0.3.2386");
+    assert_eq!(matrix.catalog_version, patch.version);
     let units = roster(patch, UnitReferenceData::bundled());
     for unit in &units {
         assert!(
@@ -198,10 +199,20 @@ fn logged_positions_drive_the_round_estimate() {
     let own_estimated = evaluate_live(&side(10, 40.0), &mixed, None);
     assert_eq!(own_estimated.sim_positions, SimPositions::Mixed);
     mixed.squads[1].position = None;
+    // Known positions survive; only the unplaced squad gets a default slot.
     assert_eq!(
         evaluate_live(&side(10, 40.0), &mixed, None).sim_positions,
-        SimPositions::DefaultFormations
+        SimPositions::Mixed
     );
+
+    // Nothing placed at all falls back to default formations on both sides.
+    let unplaced = evaluate_live(
+        &LiveSide::from_army(&[(10, 2, 1)], None),
+        &LiveSide::from_army(&[(18, 2, 1)], None),
+        None,
+    );
+    assert_eq!(unplaced.sim_positions, SimPositions::DefaultFormations);
+    assert_eq!((unplaced.placed_squads, unplaced.total_squads), (0, 4));
 }
 
 #[test]
@@ -252,4 +263,69 @@ fn replay_matchup_index_reports_deltas_and_hides_small_samples() {
             .empirical_delta(MELTING_POINT, &[STEEL_BALL])
             .is_none()
     );
+}
+
+#[test]
+fn counter_card_data_carries_answers_punishers_and_cost() {
+    // Steel Ball hard-counters Fortress but Crawlers punish it: both sides must be visible.
+    let report = evaluate_live_calculator(&[(FORTRESS, 1, 1), (10, 1, 1)], &[], None, None);
+    let ball = report
+        .counters
+        .iter()
+        .find(|counter| counter.unit_id == STEEL_BALL)
+        .expect("Steel Ball ranked");
+    assert!(
+        ball.answers
+            .iter()
+            .any(|answer| answer.target_name == "Fortress"),
+        "{:?}",
+        ball.answers
+    );
+    assert!(
+        ball.punishers.iter().any(|name| name == "Crawler"),
+        "{:?}",
+        ball.punishers
+    );
+    assert!(ball.avoid_penalty_pts > 0.0);
+    assert!(ball.unit_cost > 0.0);
+}
+
+#[test]
+fn adding_an_air_counter_turns_the_simulated_fight() {
+    // Crawlers cannot hit Wasps; one Wraith must move the estimate up.
+    let report = evaluate_live_calculator(&[(6, 2, 1)], &[(10, 4, 1)], None, None);
+    let baseline = report.round_win_prob.expect("both armies present");
+    let wraith = report
+        .counters
+        .iter()
+        .find(|counter| counter.unit_id == WRAITH)
+        .expect("Wraith ranked against Wasps");
+    let delta = wraith.delta_pp.expect("delta simulated for top counters");
+    let with = wraith.prob_with.expect("probability with the added squad");
+    assert!(delta > 0.0, "delta {delta}");
+    assert!((with - baseline - delta / 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn tech_recommendation_carries_cost_budget_and_threat() {
+    let mut enemy = LiveSide::from_army(&[(13, 2, 1)], None);
+    enemy.bought_techs = BTreeMap::from([(13, vec![3013])]);
+    let mut own = LiveSide::from_army(&[(15, 1, 1)], None);
+    own.remaining_supply = Some(100);
+    let report = evaluate_live(&enemy, &own, Some(3));
+    let rec = report
+        .tech_recommendations
+        .iter()
+        .find(|tech| tech.recommendation.unit_id == "15")
+        .expect("Arclight Charged Shot recommended against armored Sledgehammers");
+    assert!(
+        rec.recommendation
+            .threat_units
+            .iter()
+            .any(|name| name.contains("Sledgehammer")),
+        "{:?}",
+        rec.recommendation.threat_units
+    );
+    let cost = rec.cost.expect("catalog tech cost present");
+    assert_eq!(rec.over_budget, cost > 100.0);
 }

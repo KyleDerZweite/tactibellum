@@ -626,12 +626,13 @@ impl SurrogateModel {
         };
         let before = probability(s.own);
         let mut augmented = s.own.clone();
+        let (x, y) = slot_position(s.own, patch, unit_id);
         let unit = BoardUnit {
             instance_id: String::new(),
             unit_id: unit_id.to_owned(),
             level: 1,
-            x: 0.0,
-            y: 0.0,
+            x,
+            y,
             orientation: None,
             position_known: false,
             tech_ids: Vec::new(),
@@ -643,6 +644,80 @@ impl SurrogateModel {
         let delta = probability(&augmented) - before;
         delta.is_finite().then_some(delta)
     }
+
+    /// Win-probability change from adding one tech to a deployed squad of `unit_id`.
+    pub fn what_if_tech(
+        &self,
+        snapshot: &MatchSnapshot,
+        round_index: usize,
+        own_player_idx: usize,
+        unit_id: &str,
+        tech_id: &str,
+    ) -> Option<f64> {
+        let patch = PatchData::bundled();
+        patch.unit(unit_id)?;
+        patch.tech(unit_id, tech_id)?;
+        let s = round_states(snapshot, round_index, own_player_idx)?;
+        let probability = |state: &PlayerRoundState| {
+            let mut round = s.round.clone();
+            round.players.insert(s.own_id.to_owned(), state.clone());
+            let sim = sim_features(&round, s.own_id, s.opponent_id, patch);
+            sigmoid(
+                self.score(
+                    RoundFeatures::from_states(round.round_number, state, s.opponent, patch, sim)
+                        .predictors(),
+                ),
+            )
+        };
+        let before = probability(s.own);
+        let mut augmented = s.own.clone();
+        let squad = augmented.units.iter_mut().find(|unit| {
+            unit.unit_id == unit_id && !unit.tech_ids.iter().any(|owned| owned == tech_id)
+        })?;
+        squad.tech_ids.push(tech_id.to_owned());
+        let delta = probability(&augmented) - before;
+        delta.is_finite().then_some(delta)
+    }
+}
+
+/// Next free default slot for an additional squad, in the owning side's half.
+/// Mirrors the live calculator's formation ranks by role/range.
+fn slot_position(state: &PlayerRoundState, patch: &PatchData, unit_id: &str) -> (f64, f64) {
+    let rank_of = |id: &str| {
+        patch.unit(id).map_or(1, |unit| {
+            let range = unit.range.unwrap_or_default();
+            if unit.has_role("chaff") || range < 60.0 {
+                0
+            } else if range < 110.0 {
+                1
+            } else {
+                2
+            }
+        })
+    };
+    let rank = rank_of(unit_id);
+    // Known own positions tell which half is theirs; default to the south half.
+    let own_sign = state
+        .units
+        .iter()
+        .filter(|unit| unit.position_known)
+        .map(|unit| unit.y.signum())
+        .sum::<f64>();
+    let direction = if own_sign > 0.0 { 1.0 } else { -1.0 };
+    let index = state
+        .units
+        .iter()
+        .filter(|unit| rank_of(&unit.unit_id) == rank)
+        .count() as u32;
+    let column = index % 17;
+    let offset = f64::from(column.div_ceil(2)) * 16.0;
+    let x = if column.is_multiple_of(2) {
+        -offset
+    } else {
+        offset
+    };
+    let y = direction * (35.0 + f64::from(rank * 80) + f64::from(index / 17) * 13.0);
+    (x, y)
 }
 
 /// Held-out and in-fold metrics for one model family under match-grouped CV.
@@ -1129,16 +1204,61 @@ mod tests {
                 .what_if_add_unit(&snapshot, usize::MAX, 0, &squad.unit_id, patch)
                 .is_none()
         );
+        let (slot_x, slot_y) = slot_position(own, patch, &squad.unit_id);
         squad.level = 1;
         squad.tech_ids.clear();
         squad.instance_id.clear();
-        (squad.x, squad.y, squad.orientation, squad.position_known) = (0.0, 0.0, None, false);
+        (squad.x, squad.y, squad.orientation, squad.position_known) = (slot_x, slot_y, None, false);
         squad.item_id = None;
         squad.status = UnitStatus::New;
         let own = snapshot.rounds[0].players.get_mut(&id).unwrap();
         own.estimated_army_value += patch.unit(&squad.unit_id).unwrap().cost;
         own.units.push(squad);
         let after = model.predict_round(&snapshot, 0, 0).unwrap().win_prob;
+        assert!((after - before - delta).abs() < 1e-12);
+    }
+
+    #[test]
+    fn what_if_tech_matches_prediction_after_adding_the_tech() {
+        let snapshot = ranked();
+        let patch = PatchData::bundled();
+        let model = SurrogateModel::baseline();
+        let id = &snapshot.meta.players[0].id;
+        let own = &snapshot.rounds[0].players[id];
+        let (unit_id, tech_id) = own
+            .units
+            .iter()
+            .find_map(|unit| {
+                let def = patch.unit(&unit.unit_id)?;
+                let (tech_id, _) = def
+                    .techs
+                    .iter()
+                    .find(|(tech_id, _)| !unit.tech_ids.contains(*tech_id))?;
+                Some((unit.unit_id.clone(), tech_id.clone()))
+            })
+            .expect("a deployed squad with an unpurchased tech");
+        let before = model.predict_round(&snapshot, 0, 0).unwrap().win_prob;
+        let delta = model
+            .what_if_tech(&snapshot, 0, 0, &unit_id, &tech_id)
+            .unwrap();
+        assert!(delta.is_finite());
+        assert!(
+            model
+                .what_if_tech(&snapshot, 0, 0, "unknown", &tech_id)
+                .is_none()
+        );
+        let mut modified = snapshot.clone();
+        let state = modified.rounds[0].players.get_mut(id).unwrap();
+        state
+            .units
+            .iter_mut()
+            .find(|unit| {
+                unit.unit_id == unit_id && !unit.tech_ids.iter().any(|owned| owned == &tech_id)
+            })
+            .unwrap()
+            .tech_ids
+            .push(tech_id);
+        let after = model.predict_round(&modified, 0, 0).unwrap().win_prob;
         assert!((after - before - delta).abs() < 1e-12);
     }
 
