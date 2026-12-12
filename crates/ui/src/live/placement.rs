@@ -112,7 +112,7 @@ impl BoardControls {
 }
 
 #[component]
-pub(super) fn UnitSelectionPanel(controls: BoardControls) -> impl IntoView {
+pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) -> impl IntoView {
     let own = RwSignal::new(true);
     let level = RwSignal::new(1);
     let active = RwSignal::new(Category::All);
@@ -127,9 +127,25 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls) -> impl IntoView {
     });
 
     view! {
-        <details class="live-card live-board-panel" open>
-            <summary><h2>"Unit selection"</h2></summary>
-            <div class="live-unit-editor">
+        <aside
+            class="live-card live-board-panel live-unit-drawer"
+            class:is-collapsed=move || !open.get()
+            aria-label="Unit selection"
+        >
+            <button
+                type="button"
+                class="live-unit-drawer-toggle"
+                aria-expanded=move || open.get().to_string()
+                aria-controls="live-unit-editor"
+                title=move || if open.get() { "Collapse unit selection" } else { "Expand unit selection" }
+                on:click=move |_| open.update(|is_open| *is_open = !*is_open)
+            >
+                <span class="live-unit-drawer-chevron" aria-hidden="true">
+                    {move || if open.get() { "◂" } else { "▸" }}
+                </span>
+                <span class="live-unit-drawer-label">"Unit selection"</span>
+            </button>
+            <div id="live-unit-editor" class="live-unit-editor" hidden=move || !open.get()>
                 <div class="live-board-actions" role="group" aria-label="Placement side and level">
                     <button class="live-control" type="button" aria-pressed=move || own.get().to_string()
                         on:click=move |_| own.set(true)>"Own"</button>
@@ -204,7 +220,7 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls) -> impl IntoView {
                     </div>
                 </div>
             </div>
-        </details>
+        </aside>
     }
 }
 
