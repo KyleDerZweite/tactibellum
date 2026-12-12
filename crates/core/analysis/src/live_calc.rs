@@ -313,12 +313,12 @@ impl ReplayMatchupIndex {
             return None;
         }
         let win_rate = (f64::from(wins) + 1.0) / (f64::from(rounds) + 2.0);
-        // Wilson score interval on the smoothed rate; with few rounds it stays wide.
-        let n = f64::from(rounds) + 2.0;
+        // Wilson score interval on the raw counts; with few rounds it stays wide.
+        let (raw_rate, n) = (f64::from(wins) / f64::from(rounds), f64::from(rounds));
         let z = 1.96f64;
         let denom = 1.0 + z * z / n;
-        let centre = (win_rate + z * z / (2.0 * n)) / denom;
-        let margin = z * (win_rate * (1.0 - win_rate) / n + z * z / (4.0 * n * n)).sqrt() / denom;
+        let centre = (raw_rate + z * z / (2.0 * n)) / denom;
+        let margin = z * (raw_rate * (1.0 - raw_rate) / n + z * z / (4.0 * n * n)).sqrt() / denom;
         Some(EmpiricalMatchup {
             win_rate,
             delta_pct: (win_rate - 0.5) * 100.0,
@@ -818,8 +818,10 @@ pub fn evaluate_live(
         report.total_squads = squads().count();
         report.sim_positions = if !squads().all(|squad| squad.position.is_some()) {
             // Keep every known/estimated position; only unplaced squads get a default slot.
-            position_unplaced(&mut own, -1.0, patch);
-            position_unplaced(&mut enemy, 1.0, patch);
+            // The live board may be the north side, so derive both halves from the own army.
+            let own_direction = side_direction(&own);
+            position_unplaced(&mut own, own_direction, patch);
+            position_unplaced(&mut enemy, -own_direction, patch);
             if squads().all(|squad| squad.position.is_none()) {
                 SimPositions::DefaultFormations
             } else {
@@ -873,13 +875,8 @@ fn apply_deltas(
             .predict_round_win(&hypothetical, "own", "enemy", patch)
             .map(|(prob, _)| prob)
     };
-    let level_of = |unit_id: UnitId| {
-        own_side
-            .squads
-            .iter()
-            .find(|squad| squad.unit_id == unit_id)
-            .map_or(1, |squad| squad.level.clamp(1, 9))
-    };
+    // Hypothetical purchases are new level-1 squads at the plain squad cost shown in the UI.
+    let own_direction = side_direction(base_own);
     let bought_techs = |unit_id: UnitId| {
         own_side
             .bought_techs
@@ -895,11 +892,11 @@ fn apply_deltas(
         let Some(unit) = patch.unit(&unit_id) else {
             continue;
         };
-        let (x, y) = slot_position(base_own, unit, counter.placement, -1.0, patch);
+        let (x, y) = slot_position(base_own, unit, counter.placement, own_direction, patch);
         let squad = BoardUnit {
             instance_id: "hypothetical".to_owned(),
             unit_id: unit_id.clone(),
-            level: level_of(counter.unit_id),
+            level: 1,
             x,
             y,
             orientation: None,
@@ -930,24 +927,24 @@ fn apply_deltas(
         };
         let mut own = base_own.clone();
         let applied = match recommendation.action {
-            CounterAction::OnBoardTech => own
-                .units
-                .iter_mut()
-                .find(|squad| {
+            // A bought tech applies to every squad of the unit, not just the first.
+            CounterAction::OnBoardTech => {
+                let mut applied = false;
+                for squad in own.units.iter_mut().filter(|squad| {
                     squad.unit_id == recommendation.unit_id
                         && !squad.tech_ids.iter().any(|owned| owned == tech_id)
-                })
-                .map(|squad| {
+                }) {
                     squad.tech_ids.push(tech_id.clone());
-                })
-                .is_some(),
+                    applied = true;
+                }
+                applied
+            }
             CounterAction::Buy => {
-                let unit_id: UnitId = recommendation.unit_id.parse().unwrap_or_default();
-                let (x, y) = slot_position(base_own, unit, None, -1.0, patch);
+                let (x, y) = slot_position(base_own, unit, None, own_direction, patch);
                 let squad = BoardUnit {
                     instance_id: "hypothetical".to_owned(),
                     unit_id: recommendation.unit_id.clone(),
-                    level: level_of(unit_id),
+                    level: 1,
                     x,
                     y,
                     orientation: None,
@@ -965,6 +962,15 @@ fn apply_deltas(
             tech_rec.delta_pp = Some((prob - baseline_prob) * 100.0);
             tech_rec.prob_with = Some(prob);
         }
+    }
+}
+
+/// Which half an army stands on: +1 north (positive y), -1 south (the default).
+fn side_direction(state: &PlayerRoundState) -> f64 {
+    if state.units.iter().map(|unit| unit.y.signum()).sum::<f64>() > 0.0 {
+        1.0
+    } else {
+        -1.0
     }
 }
 
@@ -1005,12 +1011,15 @@ fn slot_position(
         .count() as u32;
     let y = direction * (35.0 + f64::from(rank * 80) + f64::from(index / 17) * 13.0);
     if placement == Some(Placement::Flank) {
+        // Flank zones lie in the opponent's half beyond |x| = 300 (see tb-board), so a
+        // flank purchase also carries the sim's flank deployment delay.
         let side = if index.is_multiple_of(2) {
-            -340.0
+            -330.0
         } else {
-            340.0
+            330.0
         };
-        return (side, y);
+        let flank_y = -direction * (50.0 + f64::from(index % 8) * 13.0);
+        return (side, flank_y);
     }
     let column = index % 17;
     let offset = f64::from(column.div_ceil(2)) * 16.0;
@@ -1255,6 +1264,23 @@ mod tests {
             },
         );
         assert!(position(&chaff_heavy, STORMCALLER) < position(&chaff_heavy, CRAWLER));
+    }
+
+    #[test]
+    fn flank_slots_land_in_the_opponent_half_on_the_own_side() {
+        let patch = PatchData::bundled();
+        let wasp = patch.unit("6").unwrap();
+        let south = placed(WASP, &[(0.0, -200.0)]);
+        let (x, y) = slot_position(&south, wasp, Some(Placement::Flank), -1.0, patch);
+        assert!(y > 0.0 && x.abs() > 300.0, "south flank slot ({x}, {y})");
+        let north = placed(WASP, &[(0.0, 200.0)]);
+        assert_eq!(side_direction(&north), 1.0);
+        let (x, y) = slot_position(&north, wasp, Some(Placement::Flank), 1.0, patch);
+        assert!(y < 0.0 && x.abs() > 300.0, "north flank slot ({x}, {y})");
+        // A north-side army's default slots stay in the north half.
+        let (front_x, front_y) =
+            slot_position(&north, wasp, Some(Placement::Frontline), 1.0, patch);
+        assert!(front_y > 0.0, "north frontline slot ({front_x}, {front_y})");
     }
 
     #[test]

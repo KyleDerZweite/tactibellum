@@ -671,10 +671,17 @@ impl SurrogateModel {
         };
         let before = probability(s.own);
         let mut augmented = s.own.clone();
-        let squad = augmented.units.iter_mut().find(|unit| {
+        // A bought tech applies to every squad of the unit.
+        let mut applied = false;
+        for squad in augmented.units.iter_mut().filter(|unit| {
             unit.unit_id == unit_id && !unit.tech_ids.iter().any(|owned| owned == tech_id)
-        })?;
-        squad.tech_ids.push(tech_id.to_owned());
+        }) {
+            squad.tech_ids.push(tech_id.to_owned());
+            applied = true;
+        }
+        if !applied {
+            return None;
+        }
         let delta = probability(&augmented) - before;
         delta.is_finite().then_some(delta)
     }
@@ -1249,15 +1256,11 @@ mod tests {
         );
         let mut modified = snapshot.clone();
         let state = modified.rounds[0].players.get_mut(id).unwrap();
-        state
-            .units
-            .iter_mut()
-            .find(|unit| {
-                unit.unit_id == unit_id && !unit.tech_ids.iter().any(|owned| owned == &tech_id)
-            })
-            .unwrap()
-            .tech_ids
-            .push(tech_id);
+        for unit in state.units.iter_mut().filter(|unit| {
+            unit.unit_id == unit_id && !unit.tech_ids.iter().any(|owned| owned == &tech_id)
+        }) {
+            unit.tech_ids.push(tech_id.clone());
+        }
         let after = model.predict_round(&modified, 0, 0).unwrap().win_prob;
         assert!((after - before - delta).abs() < 1e-12);
     }

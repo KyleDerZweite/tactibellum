@@ -252,6 +252,12 @@ fn replay_matchup_index_reports_deltas_and_hides_small_samples() {
     assert_eq!(good.rounds, 4);
     assert!((good.win_rate - 4.0 / 6.0).abs() < 1e-12);
     assert!(good.delta_pct > 0.0);
+    // Interval uses the raw 3-of-4 counts, so it stays wide and brackets the smoothed rate.
+    assert!(
+        good.win_rate_lo < 4.0 / 6.0 && good.win_rate_hi > 4.0 / 6.0,
+        "{good:?}"
+    );
+    assert!(good.win_rate_hi - good.win_rate_lo > 0.4, "{good:?}");
 
     let bad = index.empirical_delta(FORTRESS, &[MELTING_POINT]).unwrap();
     assert_eq!(bad.rounds, 4);
