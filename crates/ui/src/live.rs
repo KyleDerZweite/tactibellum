@@ -115,14 +115,15 @@ pub fn LiveView(
         .live_board
         .expect("LiveView needs a live calculator");
     let controls = BoardControls::new(board, session);
+    let unit_panel_open = RwSignal::new(false);
     view! {
         <section class="live-stage" aria-labelledby="live-heading">
             <div class="live-content">
                 <div class="live-page-heading">
                     <h1 class="section-heading" id="live-heading">"Live battle"</h1>
                 </div>
-                <div class="live-board-layout">
-                    <UnitSelectionPanel controls=controls />
+                <div class="live-board-layout" class:is-unit-panel-open=move || unit_panel_open.get()>
+                    <UnitSelectionPanel controls=controls open=unit_panel_open />
                     <div class="live-board-center">
                         <LiveHud
                             session=session
