@@ -18,6 +18,7 @@ use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
+use tb_ui::testing_grounds::TestingGroundsView;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
@@ -37,6 +38,7 @@ enum ActiveView {
     Match,
     Live,
     Counter,
+    TestingGrounds,
     Analytics,
     Armory,
 }
@@ -525,6 +527,18 @@ fn App() -> impl IntoView {
                         <span class="brand-name">"TACTIBELLUM"</span>
                     </button>
 
+                    {move || (active_view.get() == ActiveView::Match).then(|| {
+                        let opp = breadcrumb_opponent.get().unwrap_or_else(|| "Match".to_owned());
+                        view! {
+                            <div class="topbar-breadcrumb" aria-label="Current match">
+                                <span class="crumb-sep" aria-hidden="true">"/"</span>
+                                <span class="crumb-label">{format!("vs. {opp}")}</span>
+                            </div>
+                        }
+                    })}
+                </div>
+
+                <div class="topbar-center" data-tauri-drag-region=is_desktop.then_some("")>
                     <nav class="primary-nav" aria-label="Primary">
                         <button
                             type="button"
@@ -549,6 +563,7 @@ fn App() -> impl IntoView {
                         </button>
                         {[
                             (ActiveView::Counter, "Counter"),
+                            (ActiveView::TestingGrounds, "Testing Grounds"),
                             (ActiveView::Analytics, "Analytics"),
                             (ActiveView::Armory, "Armory"),
                         ]
@@ -571,19 +586,7 @@ fn App() -> impl IntoView {
                                 >{label}</button>
                             }).collect_view()}
                     </nav>
-
-                    {move || (active_view.get() == ActiveView::Match).then(|| {
-                        let opp = breadcrumb_opponent.get().unwrap_or_else(|| "Match".to_owned());
-                        view! {
-                            <div class="topbar-breadcrumb" aria-label="Current match">
-                                <span class="crumb-sep" aria-hidden="true">"/"</span>
-                                <span class="crumb-label">{format!("vs. {opp}")}</span>
-                            </div>
-                        }
-                    })}
                 </div>
-
-                <div class="topbar-center" aria-hidden="true" data-tauri-drag-region=is_desktop.then_some("")></div>
 
                 <div class="topbar-right">
                     {move || (active_view.get() == ActiveView::Match).then(|| view! {
@@ -805,6 +808,12 @@ fn App() -> impl IntoView {
                     }.into_any(),
                     ActiveView::Counter => view! {
                         <CounterView calculator=calculator />
+                    }.into_any(),
+                    ActiveView::TestingGrounds => view! {
+                        <TestingGroundsView
+                            snapshot=active_snapshot.into()
+                            on_import=trigger_import
+                        />
                     }.into_any(),
                 }}
 

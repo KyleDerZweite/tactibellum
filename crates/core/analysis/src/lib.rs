@@ -21,6 +21,7 @@ pub mod scenario;
 pub mod sim;
 pub mod surrogate;
 pub mod tech_counters;
+pub mod testing_grounds;
 
 use std::collections::BTreeMap;
 
@@ -36,6 +37,10 @@ pub use surrogate::{
 pub use tech_counters::{
     CounterAction, CounterRecommendation, TechCounterReport, TechThreatTag, analyze_matchup_tech,
     analyze_opponent_tech, analyze_round_tech_counters,
+};
+pub use testing_grounds::{
+    PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, ScenarioResult, apply_edits,
+    counter_scenarios, evaluate_scenarios, placement_slot, placement_sweep,
 };
 
 pub const REPORT_SCHEMA_VERSION: &str = "1.0.0";

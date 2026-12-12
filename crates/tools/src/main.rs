@@ -2,6 +2,7 @@
 
 mod catalog;
 mod eval_sim;
+mod eval_whatifs;
 mod export;
 mod train_surrogate;
 
@@ -29,6 +30,8 @@ enum Command {
     },
     /// Measure how often the fight simulator predicts the recorded round winner.
     EvalSim { replay_dir: PathBuf },
+    /// Score top counter purchases per decided round against the simulator (Testing Grounds batch).
+    EvalWhatifs { replay_dir: PathBuf },
     /// Build the patch catalog and unit reference from an export.
     Catalog {
         #[arg(long)]
@@ -59,6 +62,7 @@ fn main() -> Result<()> {
             benchmark,
         } => train_surrogate::run(&replay_dir, &out, benchmark),
         Command::EvalSim { replay_dir } => eval_sim::run(&replay_dir),
+        Command::EvalWhatifs { replay_dir } => eval_whatifs::run(&replay_dir),
         Command::Catalog {
             export,
             previous,
