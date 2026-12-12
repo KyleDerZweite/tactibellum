@@ -6,10 +6,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use tb_analysis::armory::{ArmoryUnit, roster};
+use tb_analysis::counter_matrix::CounterMatrix;
 use tb_analysis::counters::armory_matchups;
 use tb_analysis::live_calc::{CounterContext, CounterRanking, rank_counters};
 use tb_analysis::{
     CounterAction, TechCounterReport, TechThreatTag, analyze_match, analyze_matchup_tech,
+    mod_answer_notes,
 };
 use tb_board::{Side, board_side};
 use tb_domain::TechNotesData;
@@ -316,9 +318,25 @@ pub struct UnitDetailVM {
     pub speed: Option<u32>,
     pub roles: Vec<String>,
     pub techs: Vec<UnitTechDetailVM>,
+    /// Recommended modifications for this unit, derived from the tech-answer
+    /// table, catalog roles/modifiers and the curated counter matrix.
+    pub mod_recommendations: Vec<UnitModVM>,
     pub strong_against: Vec<(String, String)>,
     pub weak_against: Vec<(String, String)>,
     pub has_art: bool,
+}
+
+/// One recommended modification in the Armory's Unit Modifications section.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitModVM {
+    pub tech_id: Option<String>,
+    pub tech_name: String,
+    pub cost: Option<u32>,
+    /// Short role tags, e.g. "Anti-Air", "Armor", or a threat label.
+    pub tags: Vec<String>,
+    pub reason: String,
+    /// Enemy units this modification helps answer (matrix-backed), when known.
+    pub counters: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -830,7 +848,7 @@ pub struct HeatmapCellVM {
     pub intensity: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlacementHeatmapVM {
     pub cols: u32,
     pub rows: u32,
@@ -1839,10 +1857,189 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         speed: unit.speed.map(|s| s.round() as u32),
         roles,
         techs,
+        mod_recommendations: build_mod_recommendations(unit, patch),
         strong_against: matchups.strong_against,
         weak_against: matchups.weak_against,
         has_art: true,
     })
+}
+
+/// Recommended modifications for one unit: tech-answer table entries first,
+/// then catalog-derived anti-air/armor/damage techs. Anti-air mods name the
+/// air units the curated matrix says this unit answers.
+fn build_mod_recommendations(unit: &PatchUnit, patch: &PatchData) -> Vec<UnitModVM> {
+    let matrix = CounterMatrix::bundled();
+    let mut mods: Vec<UnitModVM> = Vec::new();
+    let mut seen_techs: BTreeSet<String> = BTreeSet::new();
+
+    // Air units worth answering (the matrix lists a strong counter for them) that
+    // this unit reaches once the given tech is active. The matrix itself is
+    // base-stat based, so AA-tech units never appear as its air counters.
+    let refs = UnitReferenceData::bundled();
+    let roster_units = roster(patch, refs);
+    let inspected = ArmoryUnit {
+        unit,
+        reference: refs.units.get(unit.id.as_str()),
+    };
+    let air_threats: Vec<&ArmoryUnit> = roster_units
+        .iter()
+        .filter(|other| {
+            other.unit.is_air
+                && matrix
+                    .units
+                    .get(other.unit.id.as_str())
+                    .is_some_and(|entry| {
+                        entry.countered_by.iter().any(|counter| counter.score >= 4)
+                    })
+        })
+        .collect();
+    let air_counters_for = |tech_id: &str| -> Vec<String> {
+        air_threats
+            .iter()
+            .filter(|other| inspected.reaches_with_techs(other, &[tech_id.to_owned()]))
+            .map(|other| other.unit.name.clone())
+            .collect()
+    };
+
+    for note in mod_answer_notes(&unit.id) {
+        let tech = note
+            .tech_id
+            .as_ref()
+            .and_then(|tech_id| patch.tech(&unit.id, tech_id));
+        if let Some(tech_id) = &note.tech_id {
+            seen_techs.insert(tech_id.clone());
+        }
+        let mut tags = vec![note.threat_label.to_owned()];
+        let mut counters = Vec::new();
+        if let Some(tech) = tech {
+            if tech.added_roles.iter().any(|role| role == "anti-air") {
+                tags.push("Anti-Air".to_owned());
+                if let Some(tech_id) = &note.tech_id {
+                    counters = air_counters_for(tech_id);
+                }
+            }
+            if tech
+                .combat_modifier
+                .as_ref()
+                .and_then(|modifier| modifier.armor_per_level)
+                .is_some()
+            {
+                tags.push("Armor".to_owned());
+            }
+        }
+        mods.push(UnitModVM {
+            tech_name: tech.map_or_else(|| unit.name.clone(), |tech| tech.name.clone()),
+            cost: tech
+                .and_then(|tech| tech.cost)
+                .map(|cost| cost.round() as u32),
+            tech_id: note.tech_id,
+            tags,
+            reason: note.reason.to_owned(),
+            counters,
+        });
+    }
+
+    for (tech_id, tech) in &unit.techs {
+        if seen_techs.contains(tech_id) {
+            continue;
+        }
+        let is_anti_air = tech.added_roles.iter().any(|role| role == "anti-air")
+            || tech.name == "Aerial Specialization";
+        let armor = tech
+            .combat_modifier
+            .as_ref()
+            .and_then(|modifier| modifier.armor_per_level)
+            .is_some();
+        let damage = tech
+            .combat_modifier
+            .as_ref()
+            .and_then(|modifier| modifier.damage_rate)
+            .is_some_and(|rate| rate > 1.0);
+        let durability = tech
+            .combat_modifier
+            .as_ref()
+            .and_then(|modifier| modifier.hp_rate)
+            .is_some_and(|rate| rate >= 0.3);
+        let range_up = tech
+            .stat_modifiers
+            .get("range")
+            .is_some_and(|value| *value >= 40.0);
+        let missile_defense = tech
+            .added_roles
+            .iter()
+            .any(|role| role == "missile-interception");
+        let speed_up = tech
+            .stat_modifiers
+            .get("speed")
+            .is_some_and(|value| *value >= 3.0);
+        if !is_anti_air
+            && !armor
+            && !damage
+            && !durability
+            && !range_up
+            && !missile_defense
+            && !speed_up
+        {
+            continue;
+        }
+        let mut tags = Vec::new();
+        let mut reason = String::new();
+        if is_anti_air {
+            tags.push("Anti-Air".to_owned());
+            reason = "Lets this unit hit air targets it normally cannot reach.".to_owned();
+        }
+        if armor {
+            tags.push("Armor".to_owned());
+            if reason.is_empty() {
+                reason = "Flat armor per level blunts multi-hit, low-attack fire.".to_owned();
+            }
+        }
+        if damage {
+            tags.push("Damage".to_owned());
+            if reason.is_empty() {
+                reason = "Raises per-hit damage.".to_owned();
+            }
+        }
+        if durability {
+            tags.push("Durability".to_owned());
+            if reason.is_empty() {
+                reason = "Raises HP and survivability.".to_owned();
+            }
+        }
+        if range_up {
+            tags.push("Range".to_owned());
+            if reason.is_empty() {
+                reason = "Extends attack range.".to_owned();
+            }
+        }
+        if missile_defense {
+            tags.push("Missile Defense".to_owned());
+            if reason.is_empty() {
+                reason = "Intercepts incoming missiles.".to_owned();
+            }
+        }
+        if speed_up {
+            tags.push("Speed".to_owned());
+            if reason.is_empty() {
+                reason = "Moves faster into position.".to_owned();
+            }
+        }
+        mods.push(UnitModVM {
+            tech_id: Some(tech_id.clone()),
+            tech_name: tech.name.clone(),
+            cost: tech.cost.map(|cost| cost.round() as u32),
+            tags,
+            reason,
+            counters: if is_anti_air {
+                air_counters_for(tech_id)
+            } else {
+                Vec::new()
+            },
+        });
+    }
+
+    mods.truncate(8);
+    mods
 }
 
 #[cfg(test)]
@@ -2055,6 +2252,7 @@ mod tests {
                     tags: vec![TechThreatTag::HiddenAntiAir],
                     reason: "One line.".to_owned(),
                     pivot_warning: Some("Same AA warning".to_owned()),
+                    threat_units: vec![],
                 })
                 .collect(),
         };
@@ -2083,6 +2281,16 @@ mod tests {
                 timing: None,
                 target_name: "Fortress".to_owned(),
                 reason: "Ramping beam melts Giants".to_owned(),
+                answers: vec![],
+                punishers: vec![],
+                gap_discount_pts: 0.0,
+                avoid_penalty_pts: 0.0,
+                style_bonus: false,
+                chaff_saturated: false,
+                unit_cost: 400.0,
+                unlock_cost: 0.0,
+                delta_pp: None,
+                prob_with: None,
             }],
             avoid: vec![],
             enemy_techs: vec![tb_analysis::live_calc::EnemyCounterTech {
@@ -2275,5 +2483,38 @@ mod tests {
         assert_eq!(detail.name, "Phoenix");
         assert_eq!(detail.class_label, "Air");
         assert!(!detail.techs.is_empty());
+    }
+
+    #[test]
+    fn unit_modifications_recommend_answer_and_catalog_backed_mods() {
+        // Sledgehammer: Armor-Piercing Bullets is the tech-answer table entry vs armor.
+        let sledgehammer = build_unit_detail("13", &[]).unwrap();
+        let ap = sledgehammer
+            .mod_recommendations
+            .iter()
+            .find(|m| m.tech_name == "Armor-Piercing Bullets")
+            .expect("AP Bullets recommended");
+        assert_eq!(ap.tech_id.as_deref(), Some("10613"));
+        assert!(ap.tags.iter().any(|tag| tag.contains("Armor")));
+
+        // Fortress: Anti-Air Barrage from the catalog, naming air units it answers.
+        let fortress = build_unit_detail("1", &[]).unwrap();
+        let barrage = fortress
+            .mod_recommendations
+            .iter()
+            .find(|m| m.tech_name == "Anti-Air Barrage")
+            .expect("Anti-Air Barrage recommended");
+        assert!(barrage.tags.iter().any(|tag| tag == "Anti-Air"));
+        assert!(
+            barrage.counters.iter().any(|name| name == "Wraith"),
+            "{:?}",
+            barrage.counters
+        );
+
+        // Every catalog unit gets at least one derived recommendation.
+        for id in PatchData::bundled().units.keys() {
+            let detail = build_unit_detail(id, &[]).unwrap();
+            assert!(!detail.mod_recommendations.is_empty(), "unit {id}");
+        }
     }
 }

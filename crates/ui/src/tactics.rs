@@ -96,13 +96,25 @@ pub fn TacticsPanel(
                                             CounterAction::Buy => ("BUY", false),
                                             CounterAction::OnBoardTech => ("UPGRADE", true),
                                         };
-                                        let delta = if upgrade {
-                                            None
-                                        } else {
+                                        let delta = {
                                             let own = own_player_idx.get();
                                             let buyer = if inspect_own.get() { 1 - own } else { own };
+                                            let tech_id = c.suggested_tech.as_ref().and_then(|name| {
+                                                PatchData::bundled().unit(&id).and_then(|unit| {
+                                                    unit.techs
+                                                        .iter()
+                                                        .find(|(_, tech)| &tech.name == name)
+                                                        .map(|(tech_id, _)| tech_id.clone())
+                                                })
+                                            });
                                             outcome_model.with(|model| snapshot.with_value(|snap| {
-                                                model.what_if_add_unit(snap, round_index.get(), buyer, &id, PatchData::bundled())
+                                                if upgrade {
+                                                    tech_id.and_then(|tech_id| {
+                                                        model.what_if_tech(snap, round_index.get(), buyer, &id, &tech_id)
+                                                    })
+                                                } else {
+                                                    model.what_if_add_unit(snap, round_index.get(), buyer, &id, PatchData::bundled())
+                                                }
                                             }))
                                         };
                                         view! {

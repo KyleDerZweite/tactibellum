@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use tb_analysis::CounterAction;
+use tb_analysis::SurrogateModel;
 use tb_analysis::armory::roster;
 use tb_analysis::counters::MAX_SQUADS;
 use tb_analysis::live_calc::{
-    LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, LiveSide, ReplayMatchupIndex,
-    SIM_SQUADS_PER_SIDE, UnitId, evaluate_live,
+    LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, LiveSide, LiveTechRecommendation,
+    ReplayMatchupIndex, SIM_SQUADS_PER_SIDE, SimPositions, UnitId, evaluate_live,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
@@ -26,6 +27,9 @@ pub struct CounterCalculator {
     pub(crate) evaluation: Memo<LiveEvaluation>,
     pub(crate) live_board: Option<LiveBoardState>,
     replays: Memo<ReplayMatchupIndex>,
+    /// Manual round/supply for the Counter tab (ignored while a live board is attached).
+    pub(crate) manual_round: RwSignal<Option<u32>>,
+    pub(crate) manual_supply: RwSignal<Option<i32>>,
 }
 
 impl CounterCalculator {
@@ -91,8 +95,14 @@ impl CounterCalculator {
             }
             (enemy_side, own_side)
         });
-        // Round and reactor HP feed the estimate in live mode only.
+        let manual_round = RwSignal::new(None);
+        let manual_supply = RwSignal::new(None);
+        // Round and reactor HP feed the estimate in live mode; the Counter tab
+        // falls back to the manually entered round/supply.
         let fight_context = Memo::new(move |_| {
+            if live_board.is_none() {
+                return Some((manual_round.get(), None, None, manual_supply.get()));
+            }
             live_board.and_then(|_| {
                 session.with(|session| {
                     let hp = |local: bool| {
@@ -158,6 +168,8 @@ impl CounterCalculator {
             evaluation,
             live_board,
             replays,
+            manual_round,
+            manual_supply,
         }
     }
 
@@ -222,6 +234,26 @@ fn ArmyEditor(calculator: CounterCalculator) -> impl IntoView {
                         </button>
                     }).collect_view()}
             </div>
+            {calculator.live_board.is_none().then(|| view! {
+                <div class="counter-manual-context">
+                    <label>
+                        <span>"Round"</span>
+                        <input type="number" min="1" max="30" placeholder="—"
+                            prop:value=move || calculator.manual_round.get().map_or_else(String::new, |round| round.to_string())
+                            on:input=move |ev| {
+                                calculator.manual_round.set(event_target_value(&ev).parse().ok());
+                            } />
+                    </label>
+                    <label>
+                        <span>"Supply left"</span>
+                        <input type="number" min="0" placeholder="—"
+                            prop:value=move || calculator.manual_supply.get().map_or_else(String::new, |supply| supply.to_string())
+                            on:input=move |ev| {
+                                calculator.manual_supply.set(event_target_value(&ev).parse().ok());
+                            } />
+                    </label>
+                </div>
+            })}
             <ArmyBuilder
                 army=Signal::derive(move || if my_army.get() { calculator.own } else { calculator.enemy })
             />
@@ -462,10 +494,21 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                             Some(_) => "Enemy army wins",
                             None => "Fight unresolved",
                         };
+                        let positions_label = match result.sim_positions {
+                            SimPositions::Exact => "Exact positions",
+                            SimPositions::Mixed => "Mixed / estimated positions",
+                            SimPositions::DefaultFormations => "Default formation — rough estimate",
+                        };
                         view! {
                             <strong class="mono live-probability">{format!("{percentage:.0}%")}</strong>
                             <meter min="0" max="1" value=probability aria-label="Round win probability"></meter>
                             <p>{format!("Battle sim · {winner} · {value_diff:+.0} surviving value")}</p>
+                            <p class="panel-muted">
+                                {format!(
+                                    "{positions_label} · {} of {} squads placed",
+                                    result.placed_squads, result.total_squads,
+                                )}
+                            </p>
                         }.into_any()
                     } else {
                         let hint = if result.simulation_over_limit {
@@ -475,6 +518,7 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                         };
                         view! { <p class="panel-muted">{hint}</p> }.into_any()
                     };
+                    let checkpoint = SurrogateModel::baseline().checkpoint().clone();
                     view! {
                         <section class="live-estimate" aria-label="Round estimate">
                             <h3>"Round win probability"</h3>
@@ -482,6 +526,13 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                             {move || unknown_squads.get().then(|| view! {
                                 <p class="panel-muted">"Unknown unit IDs are omitted from the estimate."</p>
                             })}
+                            <p class="panel-muted">
+                                {format!(
+                                    "Bundled model · trained on {} matches · CV accuracy {:.0}%",
+                                    checkpoint.trained_matches,
+                                    checkpoint.cv_accuracy.unwrap_or_default() * 100.0,
+                                )}
+                            </p>
                         </section>
                         {(!result.enemy_techs.is_empty()).then(|| view! {
                             <ul class="live-tech-notes">
@@ -497,8 +548,8 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                                 view! { <p class="panel-muted">{hint}</p> }
                             })}
                             <ul>
-                                {result.counters.iter().take(5).map(|counter| view! {
-                                    <CounterCard counter=counter.clone()
+                                {result.counters.iter().take(5).enumerate().map(|(rank, counter)| view! {
+                                    <CounterCard rank=rank counter=counter.clone()
                                         enemy_ids=enemy_ids replays=calculator.replays />
                                 }).collect_view()}
                             </ul>
@@ -519,35 +570,31 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                                 </ul>
                             </section>
                         })}
-                        {(!result.tech_recommendations.is_empty()).then(|| view! {
-                            <div class="live-recommendations">
-                                <h3>"Tech upgrades"</h3>
-                                <ul>
-                                    {result.tech_recommendations.iter().take(5).map(|tech| {
-                                        let rec = &tech.recommendation;
-                                        let label = if rec.action == CounterAction::OnBoardTech {
-                                            format!("Upgrade {}", rec.unit_name)
-                                        } else {
-                                            rec.unit_name.clone()
-                                        };
-                                        let status = match tech.equipped {
-                                            Some(true) => "Equipped",
-                                            Some(false) => "Outside your loadout",
-                                            None => "Loadout unknown",
-                                        };
-                                        view! {
-                                            <li class="live-recommendation">
-                                                <UnitPortrait id=rec.unit_id.clone() />
-                                                <div>
-                                                    <strong>{label}" · "{rec.suggested_tech.clone()}</strong>
-                                                    <span class="live-tech-status" class:live-tech-key=tech.equipped==Some(true)>{status}</span>
-                                                    <p class="panel-muted">{rec.reason.clone()}</p>
-                                                </div>
-                                            </li>
-                                        }
-                                    }).collect_view()}
-                                </ul>
-                            </div>
+                        {(!result.tech_recommendations.is_empty()).then(|| {
+                            let (buyable, hangar_change): (Vec<_>, Vec<_>) = result
+                                .tech_recommendations
+                                .iter()
+                                .partition(|tech| tech.equipped != Some(false));
+                            view! {
+                                <div class="live-recommendations">
+                                    <h3>"Tech upgrades"</h3>
+                                    <ul>
+                                        {buyable.iter().take(5).map(|tech| view! {
+                                            <TechCard tech=(*tech).clone() />
+                                        }).collect_view()}
+                                    </ul>
+                                    {(!hangar_change.is_empty()).then(|| view! {
+                                        <div>
+                                            <h4 class="panel-muted">"Needs a Hangar change"</h4>
+                                            <ul>
+                                                {hangar_change.iter().take(3).map(|tech| view! {
+                                                    <TechCard tech=(*tech).clone() />
+                                                }).collect_view()}
+                                            </ul>
+                                        </div>
+                                    })}
+                                </div>
+                            }
                         })}
                     }
                 })}
@@ -558,6 +605,7 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
 
 #[component]
 fn CounterCard(
+    rank: usize,
     counter: LiveCounter,
     enemy_ids: Memo<Vec<UnitId>>,
     replays: Memo<ReplayMatchupIndex>,
@@ -570,18 +618,63 @@ fn CounterCard(
         counter.placement.map(|placement| placement.label()),
         counter.timing.map(|timing| timing.label()),
     ];
+    // One-line score decomposition: where the ranking score differs from raw efficiency.
+    let mut breakdown = String::new();
+    if counter.gap_discount_pts >= 1.0 {
+        breakdown.push_str(&format!(
+            "already covered −{:.0} · ",
+            counter.gap_discount_pts
+        ));
+    }
+    if counter.avoid_penalty_pts >= 1.0 {
+        breakdown.push_str(&format!("punished −{:.0} · ", counter.avoid_penalty_pts));
+    }
+    if counter.style_bonus {
+        breakdown.push_str("play-style fit +10% · ");
+    }
+    if counter.chaff_saturated {
+        breakdown.push_str("chaff-heavy board · ");
+    }
+    if counter.over_budget {
+        breakdown.push_str("over budget · ");
+    }
+    let breakdown = (!breakdown.is_empty()).then(|| {
+        format!(
+            "Score {:.0} · base {:.0}% EFF · {breakdown}",
+            counter.score, counter.eff_pct
+        )
+        .trim_end()
+        .trim_end_matches('·')
+        .trim()
+        .to_owned()
+    });
+    let cost_line = format!(
+        "{:.0} supply{}",
+        counter.unit_cost,
+        if counter.unlock_cost > 0.0 {
+            format!(" + {:.0} unlock", counter.unlock_cost)
+        } else {
+            String::new()
+        }
+    );
     view! {
         <li class="live-recommendation">
             <UnitPortrait id=id.to_string() />
             <div class="live-counter-body">
                 <div class="live-counter-title">
-                    <strong>{counter.unit_name.clone()}</strong>
-                    <span class="mono live-counter-stat" title="Counter efficiency against this army">
+                    <strong>{format!("{} · {}", rank + 1, counter.unit_name.clone())}</strong>
+                    <span class="mono live-counter-stat" title="Counter efficiency against this army, before coverage/budget adjustments">
                         {format!("{:.0}% EFF", counter.eff_pct)}
                     </span>
                     <span class="mono live-counter-stat" title="Efficiency per 100 supply">
                         {format!("VAL {:.0}", counter.val_per_100)}
                     </span>
+                    {counter.delta_pp.map(|delta| view! {
+                        <span class="live-badge live-badge-delta" class:is-negative=delta < 0.0
+                            title="Simulated win-chance change from adding one squad to your current army">
+                            {format!("{delta:+.1} pp with +1")}
+                        </span>
+                    })}
                 </div>
                 <div class="live-counter-badges">
                     {badges.into_iter().flatten().map(|label| view! {
@@ -594,23 +687,100 @@ fn CounterCard(
                     })}
                     {move || empirical.get().map(|matchup| {
                         let positive = matchup.delta_pct >= 0.0;
+                        let small_sample = matchup.rounds < 8;
                         view! {
                             <span class="live-badge live-badge-replay"
-                                class:is-positive=positive class:is-negative=!positive
+                                class:is-positive=positive class:is-negative=!positive class:is-small=small_sample
                                 title=format!(
-                                    "Your replays: {:.0}% smoothed round win rate over {} decided rounds against these units",
-                                    matchup.win_rate * 100.0, matchup.rounds,
+                                    "Your replays: {:.0}% smoothed round win rate (95% CI {:.0}–{:.0}%) over {} decided rounds against these units",
+                                    matchup.win_rate * 100.0,
+                                    matchup.win_rate_lo * 100.0,
+                                    matchup.win_rate_hi * 100.0,
+                                    matchup.rounds,
                                 )>
                                 <span class="visually-hidden">"Your replays: "</span>
-                                {format!("{:+.0}% WR · {}r", matchup.delta_pct, matchup.rounds)}
+                                {format!(
+                                    "{:+.0}% WR · {}r{}",
+                                    matchup.delta_pct,
+                                    matchup.rounds,
+                                    if small_sample { " · small n" } else { "" },
+                                )}
                             </span>
                         }
                     })}
                 </div>
+                {(!counter.answers.is_empty()).then(|| view! {
+                    <div class="live-counter-chips">
+                        {counter.answers.iter().take(3).map(|answer| view! {
+                            <span class="live-chip live-chip-good" title=answer.reason.clone()>
+                                {format!("✓ {}", answer.target_name)}
+                            </span>
+                        }).collect_view()}
+                        {counter.punishers.iter().take(2).map(|name| view! {
+                            <span class="live-chip live-chip-bad">
+                                {format!("⚠ punished by {name}")}
+                            </span>
+                        }).collect_view()}
+                    </div>
+                })}
                 <p class="panel-muted">
                     <strong>{format!("Best into {}: ", counter.target_name)}</strong>
                     {counter.reason.clone()}
                 </p>
+                {breakdown.map(|text| view! {
+                    <p class="live-counter-breakdown">{text}</p>
+                })}
+                <p class="live-counter-breakdown">{cost_line}</p>
+            </div>
+        </li>
+    }
+}
+
+#[component]
+fn TechCard(tech: LiveTechRecommendation) -> impl IntoView {
+    let rec = &tech.recommendation;
+    let label = if rec.action == CounterAction::OnBoardTech {
+        format!("Upgrade {}", rec.unit_name)
+    } else {
+        rec.unit_name.clone()
+    };
+    let status = match tech.equipped {
+        Some(true) => "In your loadout",
+        Some(false) => "Outside your loadout",
+        None => "Loadout unknown",
+    };
+    view! {
+        <li class="live-recommendation">
+            <UnitPortrait id=rec.unit_id.clone() />
+            <div>
+                <strong>{label}" · "{rec.suggested_tech.clone()}</strong>
+                <span class="live-tech-status" class:live-tech-key=tech.equipped==Some(true)>{status}</span>
+                <div class="live-counter-badges">
+                    {tech.cost.map(|cost| view! {
+                        <span class="live-badge" title="Supply for this tech (plus unit/unlock for a new purchase)">
+                            {format!("{cost:.0} supply")}
+                        </span>
+                    })}
+                    {tech.over_budget.then(|| view! {
+                        <span class="live-badge">"Over budget"</span>
+                    })}
+                    {tech.delta_pp.map(|delta| view! {
+                        <span class="live-badge live-badge-delta" class:is-negative=delta < 0.0
+                            title="Simulated win-chance change from applying this tech">
+                            {format!("{delta:+.1} pp")}
+                        </span>
+                    })}
+                </div>
+                {(!rec.threat_units.is_empty()).then(|| view! {
+                    <p class="panel-muted">
+                        <strong>"Answers: "</strong>
+                        {rec.threat_units.join(", ")}
+                    </p>
+                })}
+                <p class="panel-muted">{rec.reason.clone()}</p>
+                {rec.pivot_warning.clone().map(|warning| view! {
+                    <p class="live-tech-status">{warning}</p>
+                })}
             </div>
         </li>
     }
