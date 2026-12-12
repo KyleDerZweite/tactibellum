@@ -3621,6 +3621,27 @@ button.tier-chip:focus-visible {
   max-width: 34rem;
 }
 
+.tg-replay-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.tg-replay-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.tg-replay-picker select {
+  min-width: 16rem;
+  max-width: 26rem;
+}
+
 .tg-row,
 .tg-presets {
   display: flex;

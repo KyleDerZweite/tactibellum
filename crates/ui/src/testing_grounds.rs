@@ -10,14 +10,30 @@ use tb_analysis::{
 use tb_domain::{FightResult, MatchSnapshot, PatchData};
 
 use crate::counter::picker_units;
+use crate::viewmodel::MatchSummaryVM;
 
 #[component]
 pub fn TestingGroundsView(
     snapshot: Signal<Option<MatchSnapshot>>,
+    matches: Signal<Vec<MatchSummaryVM>>,
+    active_key: Signal<Option<String>>,
+    on_open_match: Callback<String>,
     on_import: Callback<()>,
 ) -> impl IntoView {
     let round_idx = RwSignal::new(0usize);
     let own_idx = RwSignal::new(0usize);
+    let selected_key = RwSignal::new(active_key.get_untracked());
+    // Keep the selector in sync with the replay opened elsewhere in the app.
+    Effect::new(move |_| {
+        if let Some(key) = active_key.get() {
+            selected_key.set(Some(key));
+        }
+    });
+    let sorted_matches = Memo::new(move |_| {
+        let mut list = matches.get();
+        list.sort_by_key(|entry| std::cmp::Reverse(entry.played_unix.unwrap_or_default()));
+        list
+    });
     let scenarios = RwSignal::new(Vec::<Scenario>::new());
     let evaluation = RwSignal::new(None::<ScenarioEvaluation>);
     let run_ms = RwSignal::new(None::<f64>);
@@ -104,13 +120,51 @@ pub fn TestingGroundsView(
                 <div class="live-page-heading">
                     <h1 class="section-heading" id="testing-grounds-heading">"Testing Grounds"</h1>
                 </div>
+                <div class="live-card tg-replay-picker">
+                    <label>
+                        <span>"Replay"</span>
+                        <select class="live-control"
+                            prop:value=move || selected_key.get().unwrap_or_default()
+                            on:change=move |ev| {
+                                let key = event_target_value(&ev);
+                                if !key.is_empty() {
+                                    selected_key.set(Some(key.clone()));
+                                    on_open_match.run(key);
+                                }
+                            }>
+                            <option value="">"Select a replay…"</option>
+                            {move || sorted_matches.get().into_iter().map(|entry| {
+                                let label = format!(
+                                    "{} · {} · {} rounds",
+                                    entry.opponent_name,
+                                    entry.played_label,
+                                    entry.rounds_count.unwrap_or_default(),
+                                );
+                                view! { <option value=entry.key.clone()>{label}</option> }
+                            }).collect_view()}
+                        </select>
+                    </label>
+                    <button class="live-control" type="button" on:click=move |_| on_import.run(())>
+                        "Import file"
+                    </button>
+                    <span class="panel-muted small">
+                        {move || if sorted_matches.get().is_empty() {
+                            "No replays discovered yet — on desktop your library appears here automatically."
+                        } else {
+                            "Your replay library — picking one loads it in place."
+                        }}
+                    </span>
+                </div>
                 {move || match current.get() {
                     None => view! {
                         <div class="live-card tg-empty">
-                            <p>"No replay loaded. Open a match from the Dashboard or import a .grbr file, then come back here to test what-ifs against the simulator."</p>
-                            <button class="live-control" type="button" on:click=move |_| on_import.run(())>
-                                "Import replay"
-                            </button>
+                            <p>
+                                {move || if selected_key.get().is_some() {
+                                    "Loading replay…"
+                                } else {
+                                    "Pick a replay above to run what-ifs against one of its rounds."
+                                }}
+                            </p>
                         </div>
                     }.into_any(),
                     Some((snap, round, own, opponent)) => {

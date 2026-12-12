@@ -382,13 +382,15 @@ fn App() -> impl IntoView {
         Some(opp)
     });
 
-    let open_match = Callback::new(move |key: String| {
+    let open_match_impl = move |key: String, navigate: bool| {
         load_error.set(None);
         load_seq.update(|s| *s += 1);
         let seq = load_seq.get_untracked();
         if snapshots.with_untracked(|m| m.contains_key(&key)) {
             active_key.set(Some(key));
-            active_view.set(ActiveView::Match);
+            if navigate {
+                active_view.set(ActiveView::Match);
+            }
             return;
         }
         if !is_desktop {
@@ -411,12 +413,16 @@ fn App() -> impl IntoView {
                         m.insert(key.clone(), (mtime, snap));
                     });
                     active_key.set(Some(key));
-                    active_view.set(ActiveView::Match);
+                    if navigate {
+                        active_view.set(ActiveView::Match);
+                    }
                 }
                 Err(msg) => load_error.set(Some(msg)),
             }
         });
-    });
+    };
+    let open_match = Callback::new(move |key: String| open_match_impl(key, true));
+    let load_for_grounds = Callback::new(move |key: String| open_match_impl(key, false));
 
     let load_demo = Callback::new(move |()| {
         load_error.set(None);
@@ -830,6 +836,9 @@ fn App() -> impl IntoView {
                     ActiveView::TestingGrounds => view! {
                         <TestingGroundsView
                             snapshot=active_snapshot.into()
+                            matches=matches.into()
+                            active_key=active_key.read_only().into()
+                            on_open_match=load_for_grounds
                             on_import=trigger_import
                         />
                     }.into_any(),
