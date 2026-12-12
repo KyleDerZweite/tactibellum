@@ -76,7 +76,7 @@ impl UpdateState {
             Self::Downloading => "Downloading and verifying the update…".to_owned(),
             Self::UpToDate => "Tactibellum is up to date.".to_owned(),
             Self::Ready(version) => {
-                format!("Version {version} is ready. Reopen Tactibellum to use it.")
+                format!("Version {version} is ready. Restart Tactibellum to use it.")
             }
             Self::Failed(message) | Self::Reopen(message) => message.clone(),
         }
@@ -166,6 +166,20 @@ impl DesktopRuntime {
         spawn_local(async move {
             self.listen().await;
             self.discover(String::new(), true).await;
+        });
+    }
+
+    pub fn restart_app(self) {
+        spawn_local(async move {
+            if invoke::<(), _>("restart_app", &NoArgs {}).await.is_err() {
+                self.update_status.update(|status| {
+                    if let Some(status) = status {
+                        status.state = UpdateState::Failed(
+                            "Could not restart. Close and reopen Tactibellum.".to_owned(),
+                        );
+                    }
+                });
+            }
         });
     }
 

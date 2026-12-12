@@ -25,6 +25,7 @@ pub fn run() {
             commands::stop_watching,
             updates::update_status,
             updates::retry_update,
+            updates::restart_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
