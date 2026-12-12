@@ -1,6 +1,7 @@
 {
   "version": 1,
   "game_build": "2.1.0.3.2386",
+  "catalog_version": "2.1.0.2.2379",
   "units": {
     "1": {
       "name": "Fortress",

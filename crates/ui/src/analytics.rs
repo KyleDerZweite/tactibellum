@@ -20,8 +20,20 @@ pub fn AnalyticsView(
     on_recalculate: Callback<()>,
 ) -> impl IntoView {
     let show_chaff = RwSignal::new(true);
-    let units = Memo::new(move |_| matches.with(|list| compute_unit_stats(list)));
-    let specialists = Memo::new(move |_| matches.with(|list| compute_specialist_stats(list)));
+    // Compute the heavy aggregates only while the tab is visible; while hidden
+    // keep the last result so reopening (and unrelated updates) stay instant.
+    let units = Memo::new(move |previous| {
+        if !visible.get() {
+            return previous.cloned().unwrap_or_default();
+        }
+        matches.with(|list| compute_unit_stats(list))
+    });
+    let specialists = Memo::new(move |previous| {
+        if !visible.get() {
+            return previous.cloned().unwrap_or_default();
+        }
+        matches.with(|list| compute_specialist_stats(list))
+    });
 
     view! {
         <div class="dashboard-scroll" hidden=move || !visible.get()>
@@ -81,7 +93,7 @@ pub fn AnalyticsView(
                     }}
                 </section>
 
-                <OpeningPlacements snapshots=snapshots />
+                <OpeningPlacements snapshots=snapshots visible=visible />
 
                 <section class="kpi-card analytics-card" aria-labelledby="unit-performance">
                     <header class="analytics-header">
@@ -231,11 +243,22 @@ pub fn AnalyticsView(
 
 /// Where units were placed in rounds 1 to 3, mirrored onto the South side.
 #[component]
-fn OpeningPlacements(snapshots: Signal<Vec<MatchSnapshot>>) -> impl IntoView {
+fn OpeningPlacements(
+    snapshots: Signal<Vec<MatchSnapshot>>,
+    visible: Signal<bool>,
+) -> impl IntoView {
     let unit_filter = RwSignal::new(String::new());
     let winners_only = RwSignal::new(false);
-    let units = Memo::new(move |_| snapshots.with(|list| opening_placement_units(list)));
-    let heatmap = Memo::new(move |_| {
+    let units = Memo::new(move |previous| {
+        if !visible.get() {
+            return previous.cloned().unwrap_or_default();
+        }
+        snapshots.with(|list| opening_placement_units(list))
+    });
+    let heatmap = Memo::new(move |previous| {
+        if !visible.get() {
+            return previous.cloned().unwrap_or_default();
+        }
         let unit = unit_filter.get();
         let unit = (!unit.is_empty()).then_some(unit.as_str());
         snapshots.with(|list| compute_opening_heatmap(list, unit, winners_only.get()))

@@ -78,6 +78,67 @@ pub fn UnitsPanel(
                                     </div>
                                 </dl>
 
+                                {(!detail.mod_recommendations.is_empty()).then(|| view! {
+                                    <section class="unit-detail-section">
+                                        <h4 class="section-heading">"Unit Modifications"</h4>
+                                        <p class="panel-muted small">
+                                            "Recommended mods for this unit. Equip them into your Hangar loadout below."
+                                        </p>
+                                        <ul class="mod-rec-list">
+                                            {detail.mod_recommendations.iter().map(|m| {
+                                                let equip = m.tech_id.clone().map(|tech_id| {
+                                                    let toggle_unit = unit_id.clone();
+                                                    let click_tech = tech_id.clone();
+                                                    let equipped = {
+                                                        let unit_id = unit_id.clone();
+                                                        Signal::derive(move || loadout.with(|l| {
+                                                            l.get(&unit_id).is_some_and(|v| v.contains(&tech_id))
+                                                        }))
+                                                    };
+                                                    let full = {
+                                                        let unit_id = unit_id.clone();
+                                                        Signal::derive(move || loadout.with(|l| {
+                                                            l.get(&unit_id).is_some_and(|v| v.len() >= MAX_EQUIPPED_TECHS)
+                                                        }))
+                                                    };
+                                                    view! {
+                                                        <button
+                                                            type="button"
+                                                            class="equip-toggle"
+                                                            aria-pressed=move || equipped.get().to_string()
+                                                            disabled=move || full.get() && !equipped.get()
+                                                            on:click=move |_| loadout.update(|l| {
+                                                                toggle_loadout_tech(l, &toggle_unit, &click_tech);
+                                                            })
+                                                        >{move || if equipped.get() { "Equipped" } else { "Equip" }}</button>
+                                                    }
+                                                });
+                                                view! {
+                                                    <li class="mod-rec-row">
+                                                        <div class="tech-detail-head">
+                                                            <strong>{m.tech_name.clone()}</strong>
+                                                            {m.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c} supply")}</span> })}
+                                                            {equip}
+                                                        </div>
+                                                        <div class="mod-rec-tags">
+                                                            {m.tags.iter().map(|tag| view! {
+                                                                <span class="filter-chip" aria-hidden="true">{tag.clone()}</span>
+                                                            }).collect_view()}
+                                                        </div>
+                                                        <span class="tech-detail-summary">{m.reason.clone()}</span>
+                                                        {(!m.counters.is_empty()).then(|| view! {
+                                                            <p class="tech-note">
+                                                                <span class="tech-note-label is-best">"Answers"</span>
+                                                                {m.counters.join(", ")}
+                                                            </p>
+                                                        })}
+                                                    </li>
+                                                }
+                                            }).collect_view()}
+                                        </ul>
+                                    </section>
+                                })}
+
                                 <section class="unit-detail-section">
                                     <div class="tech-upgrades-head">
                                         <h4 class="section-heading">"Tech Upgrades"</h4>

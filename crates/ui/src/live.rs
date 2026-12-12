@@ -14,7 +14,7 @@ use tb_domain::catalog::{CatalogEntry, unit_drop};
 use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData};
 
-use crate::counter::{CounterCalculator, TacticalOutput};
+use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
 use crate::player_names::PlayerNames;
 
 fn specialists_storage_key(battle_id: &str) -> String {
@@ -153,6 +153,7 @@ fn LiveHud(
     watching: Signal<bool>,
     is_desktop: bool,
 ) -> impl IntoView {
+    let _ = is_desktop;
     let has_players = Memo::new(move |_| watching.get() && session.with(|s| !s.players.is_empty()));
     let battle_id = Memo::new(move |_| session.with(|s| s.battle_id.clone()));
     let initial_battle = battle_id.get_untracked();
@@ -165,41 +166,12 @@ fn LiveHud(
         let current = load_specialists(current_battle.as_deref());
         specialists.set((current_battle, current));
     });
+    // The HUD only renders once players are known: the nav-bar live indicator
+    // already signals watching state, so the board sits directly at the top
+    // while waiting for a match.
     view! {
-        <section class="live-card live-hud" aria-label="Live session">
-            <div class="live-panel-heading">
-                <h2>"Match status"</h2>
-                <div class="live-session-status" role="status">
-                    {move || {
-                        if !is_desktop {
-                            return "Live monitoring is available in the desktop app.".to_owned();
-                        }
-                        if !watching.get() {
-                            return "Monitoring paused".to_owned();
-                        }
-                        session.with(|session| {
-                            let phase = match session.phase {
-                                LivePhase::Idle => "Waiting for a match",
-                                LivePhase::Starting => "Match starting",
-                                LivePhase::Deploying => "Deployment",
-                                LivePhase::Fighting => "Combat",
-                                LivePhase::Finished => "Match finished",
-                            };
-                            let mode = match session.mode {
-                                Some(MatchMode::OneVsOne) => Some("1v1"),
-                                Some(MatchMode::TwoVsTwo) => Some("2v2"),
-                                Some(MatchMode::Ffa) => Some("Brawl"),
-                                _ => None,
-                            };
-                            let opponent = session.opponent.as_deref().filter(|_| session.players.is_empty());
-                            [mode.map(str::to_owned), session.round.map(|round| format!("Round {round}")),
-                                Some(phase.to_owned()), opponent.map(|name| format!("vs. {}", player_names.display(name)))]
-                                .into_iter().flatten().collect::<Vec<_>>().join(" · ")
-                        })
-                    }}
-                </div>
-            </div>
-            <Show when=move || has_players.get()>
+        <Show when=move || has_players.get()>
+        <section class="live-card live-hud" aria-label="Players">
                 <div class="live-player-grid">
                     {move || session.with(|session| {
                         let brawl = session.mode == Some(MatchMode::Ffa);
@@ -318,8 +290,8 @@ fn LiveHud(
                         }).collect_view()
                     })}
                 </div>
-            </Show>
         </section>
+        </Show>
     }
 }
 
@@ -358,8 +330,24 @@ fn reinforcement_name(round: u32, id: u32) -> String {
         .map_or_else(|| format!("Card #{id}"), |entry| entry.name.clone())
 }
 
-/// Labelled lists of what the opponent bought or activated, newest first.
-fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
+/// One opponent purchase as a chip: text plus the portrait unit when known.
+#[derive(Debug, Clone, PartialEq)]
+struct PurchaseChip {
+    text: String,
+    unit_id: Option<u32>,
+}
+
+impl PurchaseChip {
+    fn text(text: String) -> Self {
+        Self {
+            text,
+            unit_id: None,
+        }
+    }
+}
+
+/// Labelled purchases of what the opponent bought or activated, newest first.
+fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<PurchaseChip>)> {
     let patch = PatchData::bundled();
     let techs = board
         .bought_techs
@@ -369,7 +357,10 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
                 let name = patch
                     .tech(&unit.to_string(), &tech.to_string())
                     .map_or_else(|| format!("Tech #{tech}"), |tech| tech.name.clone());
-                format!("{} · {name}", unit_name(unit))
+                PurchaseChip {
+                    text: format!("{} · {name}", unit_name(unit)),
+                    unit_id: Some(unit),
+                }
             })
         })
         .collect();
@@ -377,18 +368,21 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
         .unlocked_units
         .iter()
         .rev()
-        .map(|&id| unit_name(id))
+        .map(|&id| PurchaseChip {
+            text: unit_name(id),
+            unit_id: Some(id),
+        })
         .collect();
     let reinforcements = board
         .reinforcements
         .iter()
         .rev()
         .map(|pick| {
-            format!(
+            PurchaseChip::text(format!(
                 "R{} · {}",
                 pick.round,
                 reinforcement_name(pick.round, pick.id)
-            )
+            ))
         })
         .collect();
     let equipment = board
@@ -396,13 +390,16 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
         .iter()
         .rev()
         .map(|item| {
-            let target = board
+            let target_id = board
                 .squads
                 .get(item.card_index as usize)
-                .and_then(|squad| squad.unit_id)
-                .map_or_else(|| format!("squad {}", item.card_index), unit_name);
+                .and_then(|squad| squad.unit_id);
+            let target = target_id.map_or_else(|| format!("squad {}", item.card_index), unit_name);
             let name = entry_name(&patch.items, item.equipment_id, "Item");
-            format!("R{} · {name} on {target}", item.round)
+            PurchaseChip {
+                text: format!("R{} · {name} on {target}", item.round),
+                unit_id: target_id,
+            }
         })
         .collect();
     let devices = board
@@ -417,14 +414,14 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<String>)> {
                 .map(|at| format!("({}, {})", at.x, at.y))
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("R{} · {name} · {at}", device.round)
+            PurchaseChip::text(format!("R{} · {name} · {at}", device.round))
         })
         .collect();
     let picks = |picks: &[tb_domain::live::LiveRoundPick], name: &dyn Fn(u32) -> String| {
         picks
             .iter()
             .rev()
-            .map(|pick| format!("R{} · {}", pick.round, name(pick.id)))
+            .map(|pick| PurchaseChip::text(format!("R{} · {}", pick.round, name(pick.id))))
             .collect::<Vec<_>>()
     };
     vec![
@@ -474,79 +471,106 @@ fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> i
     view! {
         <section class="live-opponent-context">
             <h3>"Opponent context"</h3>
-            <details class="live-loadouts" open>
-                <summary>"Opponent purchases"</summary>
+            <div class="op-block">
+                <h4>"Opponent purchases"</h4>
                 {move || purchases.with(|sections| {
                     if sections.iter().all(|(_, items)| items.is_empty()) {
                         return view! { <p class="panel-muted">"No opponent purchases observed."</p> }.into_any();
                     }
                     view! {
-                        <dl class="live-purchases">
+                        <div class="op-purchases">
                             {sections.iter().filter(|(_, items)| !items.is_empty()).map(|(label, items)| view! {
-                                <dt>{*label}</dt>
-                                <dd><ul>{items.iter().map(|item| view! { <li>{item.clone()}</li> }).collect_view()}</ul></dd>
+                                <div class="op-sub">
+                                    <span class="op-sub-label">{*label}" "</span>
+                                    <span class="op-count mono">{items.len()}</span>
+                                    <span class="op-chips">
+                                        {items.iter().map(|item| view! {
+                                            <span class="op-chip">
+                                                {item.unit_id.map(|id| view! { <UnitPortrait id=id.to_string() /> })}
+                                                <span>{item.text.clone()}</span>
+                                            </span>
+                                        }).collect_view()}
+                                    </span>
+                                </div>
                             }).collect_view()}
-                        </dl>
+                        </div>
                     }.into_any()
                 })}
-            </details>
-            <details class="live-loadouts">
-                <summary>"Equipped unit techs"</summary>
+            </div>
+            <div class="op-block">
+                <h4>"Equipped unit techs"</h4>
                 <LoadoutComparison session=session player_names=player_names />
-            </details>
-            <details class="live-loadouts" open>
-                <summary>"Commander skills"</summary>
+            </div>
+            <div class="op-block">
+                <h4>"Commander skills"</h4>
                 {move || skills.with(|rounds| {
                     if rounds.is_empty() {
                         return view! { <p class="panel-muted">"No releases observed."</p> }.into_any();
                     }
                     view! {
-                        <ul>
+                        <div class="op-rows">
                             {rounds.iter().rev().flat_map(|(&round, skills)| skills.iter().map(move |skill| {
                                 let positions = skill.positions.iter().map(|pos| format!("({}, {})", pos.x, pos.y))
                                     .collect::<Vec<_>>().join(", ");
-                                let mut label = format!("R{round} · Skill slot {}", skill.skill_index);
+                                let mut label = format!("Skill slot {}", skill.skill_index);
                                 if skill.card_index >= 0 {
                                     label.push_str(&format!(" · card {}", skill.card_index));
                                 }
                                 if skill.construction_index >= 0 {
                                     label.push_str(&format!(" · construction {}", skill.construction_index));
                                 }
-                                if !positions.is_empty() {
-                                    label.push_str(&format!(" · {positions}"));
+                                view! {
+                                    <div class="op-row">
+                                        <span class="op-round mono">{format!("R{round}")}</span>
+                                        <span>{label}</span>
+                                        {(!positions.is_empty()).then(|| view! {
+                                            <span class="mono panel-muted">{positions}</span>
+                                        })}
+                                    </div>
                                 }
-                                view! { <li>{label}</li> }
                             })).collect_view()}
-                        </ul>
+                        </div>
                     }.into_any()
                 })}
-            </details>
-            <details class="live-loadouts" open>
-                <summary>"Round supply"</summary>
+            </div>
+            <div class="op-block">
+                <h4>"Round supply"</h4>
                 {move || supply.with(|players| {
                     if players.iter().all(|(_, rounds)| rounds.is_empty()) {
                         return view! { <p class="panel-muted">"No opponent supply observed."</p> }.into_any();
                     }
                     view! {
-                        <ul>
-                            {players.iter().flat_map(|(name, rounds)| rounds.iter().rev().map(move |(&round, supply)| {
-                                let mut label = format!("{name} · R{round}");
-                                if let Some(opening) = supply.opening {
-                                    label.push_str(&format!(" · {opening} opening"));
+                        <div class="op-rows">
+                            {players.iter().flat_map(|(name, rounds)| rounds.iter().rev().take(8).map(move |(&round, supply)| {
+                                let flow = match (supply.opening, supply.remaining) {
+                                    (Some(opening), Some(remaining)) => {
+                                        format!("{opening} → {remaining}")
+                                    }
+                                    (Some(opening), None) => format!("{opening} opening"),
+                                    (None, Some(remaining)) => format!("{remaining} left"),
+                                    (None, None) => "—".to_owned(),
+                                };
+                                let spent = match (supply.opening, supply.remaining) {
+                                    (Some(opening), Some(remaining)) => {
+                                        Some(i64::from(opening) - i64::from(remaining))
+                                    }
+                                    _ => None,
+                                };
+                                view! {
+                                    <div class="op-row">
+                                        <span class="op-round mono">{format!("R{round}")}</span>
+                                        <span class="panel-muted">{name.clone()}</span>
+                                        <span class="mono op-supply-flow">{flow}</span>
+                                        {spent.map(|value| view! {
+                                            <span class="mono op-spent">{format!("−{value}")}</span>
+                                        })}
+                                    </div>
                                 }
-                                if let Some(remaining) = supply.remaining {
-                                    label.push_str(&format!(" · {remaining} remaining"));
-                                }
-                                if let (Some(opening), Some(remaining)) = (supply.opening, supply.remaining) {
-                                    let spent = i64::from(opening) - i64::from(remaining);
-                                    label.push_str(&format!(" · {spent} net spent"));
-                                }
-                                view! { <li>{label}</li> }
                             })).collect_view()}
-                        </ul>
+                        </div>
                     }.into_any()
                 })}
-            </details>
+            </div>
         </section>
     }
 }
@@ -573,39 +597,42 @@ fn LoadoutComparison(session: Signal<LiveSession>, player_names: PlayerNames) ->
         })
     });
     view! {
-        <div class="live-player-grid">
+        <div class="op-loadouts">
             <p class="panel-muted" hidden=move || !players.with(Vec::is_empty)>"No opponent loadouts observed."</p>
             {move || players.with(|players| players.iter().map(|(name, local, techs)| {
                 view! {
                     <div class="live-loadout-player">
-                        <h3>{name.clone()}{local.then_some(" (you)")}</h3>
+                        <h4>{name.clone()}{local.then_some(" (you)")}</h4>
                         {techs.is_empty().then(|| view! { <p class="panel-muted">"Loadout unavailable"</p> })}
-                        <dl>
+                        <ul class="op-loadout-rows">
                             {techs.iter().map(|(id, equipped)| {
                                 let key = id.to_string();
                                 let unit = patch.unit(&key);
                                 let unit_name = unit.map_or_else(|| format!("Unknown unit #{id}"), |u| u.name.clone());
-                                let mut labels: Vec<_> = equipped.iter().map(|id| {
-                                    let tech = patch.tech(&key, &id.to_string());
+                                let mut labels: Vec<_> = equipped.iter().map(|tid| {
+                                    let tech = patch.tech(&key, &tid.to_string());
                                     let key_tech = !local && tech.is_some_and(is_air_counter_tech);
-                                    (tech.map_or_else(|| format!("Unknown tech #{id}"), |t| t.name.clone()), key_tech, false)
+                                    (tech.map_or_else(|| format!("Unknown tech #{tid}"), |t| t.name.clone()), key_tech, false)
                                 }).collect();
                                 if !local && let Some(unit) = unit {
-                                    labels.extend(unit.techs.iter().filter(|(id, tech)| {
-                                        is_air_counter_tech(tech) && id.parse().is_ok_and(|id| !equipped.contains(&id))
+                                    labels.extend(unit.techs.iter().filter(|(tid, tech)| {
+                                        is_air_counter_tech(tech) && tid.parse().is_ok_and(|tid| !equipped.contains(&tid))
                                     }).map(|(_, tech)| (format!("Missing {}", tech.name), false, true)));
                                 }
                                 view! {
-                                    <dt>{unit_name}</dt>
-                                    <dd>
-                                        {labels.is_empty().then_some("No equipped techs")}
-                                        {labels.into_iter().map(|(label, key_tech, missing)| view! {
-                                            <span class:live-tech-key=key_tech class:live-tech-gap=missing>{label}</span>
-                                        }).collect_view()}
-                                    </dd>
+                                    <li class="op-loadout-row">
+                                        <UnitPortrait id=key.clone() />
+                                        <span class="op-loadout-unit">{unit_name}</span>
+                                        <span class="op-chips">
+                                            {labels.is_empty().then_some(view! { <span class="panel-muted">"No equipped techs"</span> })}
+                                            {labels.into_iter().map(|(label, key_tech, missing)| view! {
+                                                <span class="op-tech-chip" class:live-tech-key=key_tech class:live-tech-gap=missing>{label}</span>
+                                            }).collect_view()}
+                                        </span>
+                                    </li>
                                 }
                             }).collect_view()}
-                        </dl>
+                        </ul>
                     </div>
                 }
             }).collect_view())}
