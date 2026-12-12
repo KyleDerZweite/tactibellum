@@ -44,6 +44,10 @@ pub struct LiveSide {
     pub remaining_supply: Option<i32>,
     /// Units unlocked this match, so their unlock cost is not charged again.
     pub unlocked_units: Vec<UnitId>,
+    /// Simulate what-if deltas for the top counters/techs. Expensive (up to
+    /// twenty extra fights); enable only for user-driven manual evaluation,
+    /// not for streaming live updates.
+    pub compute_deltas: bool,
 }
 
 impl LiveSide {
@@ -850,7 +854,9 @@ pub fn evaluate_live(
             report.round_win_prob = Some(probability);
             report.sim_winner = outcome.winner;
             report.sim_value_diff = Some(outcome.p0_remaining_value - outcome.p1_remaining_value);
-            apply_deltas(&mut report, &round, own_side, patch, probability);
+            if own_side.compute_deltas {
+                apply_deltas(&mut report, &round, own_side, patch, probability);
+            }
         }
     }
     report

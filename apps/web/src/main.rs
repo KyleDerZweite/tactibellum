@@ -25,7 +25,6 @@ use tb_ui::viewmodel::{
     infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
 };
 use tb_ui::{ReplayWorkspace, RightDrawerMode};
-use wasm_bindgen::JsCast;
 
 use crate::surrogate_cache::{SurrogateCache, corpus_key};
 
@@ -246,23 +245,10 @@ fn App() -> impl IntoView {
         surrogate_refresh.track();
         get_surrogate(false)
     });
-    // Warm the surrogate cache during idle time after the corpus changes, so
-    // opening Analytics never waits on the fit (720-round sim pass).
-    Effect::new(move |_| {
-        let _key = surrogate_key.get();
-        if snapshots.with_untracked(|map| map.is_empty()) {
-            return;
-        }
-        if let Some(window) = web_sys::window() {
-            let callback = wasm_bindgen::closure::Closure::once_into_js(move || {
-                let _ = get_surrogate(false);
-            });
-            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-                callback.unchecked_ref::<js_sys::Function>(),
-                1,
-            );
-        }
-    });
+    // No background warmup: a corpus-wide fit is seconds of synchronous sim
+    // work and froze the UI whenever the key changed during replay loading.
+    // The fit runs lazily on first use and is cached (24h localStorage), so
+    // Analytics is instant from the second open onwards.
     let analytics_fit = Memo::new(move |previous| {
         // Keep the rendered result while hidden. Check freshness when Analytics opens again.
         if !analytics_visible.get()

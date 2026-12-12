@@ -20,11 +20,9 @@ fn evaluate_live_calculator(
     enemy_loadout: Option<&LiveLoadout>,
     own_loadout: Option<&LiveLoadout>,
 ) -> LiveEvaluation {
-    evaluate_live(
-        &LiveSide::from_army(enemy, enemy_loadout),
-        &LiveSide::from_army(own, own_loadout),
-        None,
-    )
+    let mut own_side = LiveSide::from_army(own, own_loadout);
+    own_side.compute_deltas = true;
+    evaluate_live(&LiveSide::from_army(enemy, enemy_loadout), &own_side, None)
 }
 
 fn fit(report: &LiveEvaluation, unit: u32) -> f64 {

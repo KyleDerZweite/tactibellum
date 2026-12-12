@@ -156,6 +156,14 @@ impl CounterCalculator {
                         squads: own_squads,
                         reactor_hp: own_hp,
                         remaining_supply,
+                        // What-if deltas cost up to twenty extra fights per
+                        // evaluation; skip them while idle/waiting and only
+                        // compute them for the manual Counter tab or during
+                        // an actually running match.
+                        compute_deltas: live_board.is_none()
+                            || session.with(|s| {
+                                matches!(s.phase, LivePhase::Deploying | LivePhase::Fighting)
+                            }),
                         ..own_side.clone()
                     },
                     round,
