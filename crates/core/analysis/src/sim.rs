@@ -120,8 +120,16 @@ impl SimSquad {
         }
     }
 
+    #[inline]
+    fn distance_sq(&self, other: &SimSquad) -> f64 {
+        let dx = other.x - self.x;
+        let dy = other.y - self.y;
+        dx * dx + dy * dy
+    }
+
+    #[inline]
     fn distance(&self, other: &SimSquad) -> f64 {
-        (other.x - self.x).hypot(other.y - self.y)
+        self.distance_sq(other).sqrt()
     }
 
     fn reach(&self, target: &SimSquad) -> f64 {
@@ -161,11 +169,19 @@ impl SimSquad {
     }
 
     /// Apply `hits` hits of `damage` each. Overkill on one member is lost.
+    #[inline]
     fn take(&mut self, damage: f64, hits: u32) {
-        if damage <= 0.0 {
+        if damage <= 0.0 || hits == 0 || !self.alive() {
             return;
         }
         let per_hit = (damage - self.armor).max(1.0);
+        if per_hit >= self.hp_per_member {
+            // Every hit kills one member outright.
+            let killed = hits.min(self.members_alive);
+            self.members_alive -= killed;
+            self.current_lead_hp = self.hp_per_member;
+            return;
+        }
         for _ in 0..hits {
             if !self.alive() {
                 return;
@@ -232,9 +248,12 @@ struct Barrier {
 }
 
 impl Barrier {
-    /// Distance from the dome's surface, negative inside.
-    fn surface(&self, (x, y): (f64, f64)) -> f64 {
-        (x - self.x).hypot(y - self.y) - self.radius
+    /// Whether `(x, y)` lies strictly inside the dome.
+    #[inline]
+    fn contains(&self, (x, y): (f64, f64)) -> bool {
+        let dx = x - self.x;
+        let dy = y - self.y;
+        dx * dx + dy * dy < self.radius * self.radius
     }
 }
 
@@ -338,9 +357,9 @@ impl Battle {
             if !enemy.alive() || !squad.can_hit(enemy) {
                 continue;
             }
-            let distance = squad.distance(enemy);
-            if best.is_none_or(|(b, _)| distance < b) {
-                best = Some((distance, i));
+            let dist_sq = squad.distance_sq(enemy);
+            if best.is_none_or(|(b, _)| dist_sq < b) {
+                best = Some((dist_sq, i));
             }
         }
         best.map(|(_, i)| i)
@@ -348,11 +367,11 @@ impl Battle {
 
     /// Active barrier of `side` between `from` and `to`.
     fn barrier(&self, side: usize, from: (f64, f64), to: (f64, f64)) -> Option<usize> {
+        if self.barriers[side].is_empty() {
+            return None;
+        }
         self.barriers[side].iter().position(|b| {
-            b.energy > 0.0
-                && b.active_from <= self.elapsed
-                && b.surface(to) < 0.0
-                && b.surface(from) >= 0.0
+            b.energy > 0.0 && b.active_from <= self.elapsed && b.contains(to) && !b.contains(from)
         })
     }
 
@@ -428,7 +447,10 @@ impl Battle {
             return next;
         }
         let enemies = &self.sides[1 - side];
-        let in_range = |enemy: &SimSquad| squad.distance(enemy) <= squad.reach(enemy);
+        let in_range = |enemy: &SimSquad| {
+            let reach = squad.reach(enemy);
+            squad.distance_sq(enemy) <= reach * reach
+        };
         // Groups look for a closer enemy in turn, not all in the same tick.
         let every = (RETARGET_SECONDS / dt).round().max(1.0) as u32;
         let may_switch = (self.ticks + index as u32).is_multiple_of(every);
@@ -467,11 +489,11 @@ impl Battle {
             if self.weakened(side) {
                 step *= TOWER_LOSS_SPEED;
             }
-            // Slightly past the edge, so that rounding cannot leave the group short of it.
-            let wanted = squad.distance(enemy) - squad.reach(enemy) * 0.999;
-            let step = step.min(wanted.max(0.0));
             let (dx, dy) = (enemy.x - squad.x, enemy.y - squad.y);
-            let distance = dx.hypot(dy).max(1e-9);
+            let distance = (dx * dx + dy * dy).sqrt().max(1e-9);
+            // Slightly past the edge, so that rounding cannot leave the group short of it.
+            let wanted = distance - squad.reach(enemy) * 0.999;
+            let step = step.min(wanted.max(0.0));
             next.x += dx / distance * step;
             next.y += dy / distance * step;
         }
@@ -494,17 +516,33 @@ impl Battle {
         } else {
             1.0
         };
+        if splash_radius <= 0.0 {
+            if let Some(i) = target {
+                let squad = &mut self.sides[side][i];
+                if squad.alive() {
+                    let factor = if squad.is_tower { 1.0 } else { taken };
+                    squad.take(damage * factor, count);
+                }
+            }
+            return;
+        }
         for (i, squad) in self.sides[side].iter_mut().enumerate() {
+            if !squad.alive() || !at_air.is_none_or(|air| air == squad.is_air) {
+                continue;
+            }
+            let max_r = splash_radius + squad.radius + squad.extent;
+            let dx = squad.x - x;
+            let dy = squad.y - y;
+            let dist_sq = dx * dx + dy * dy;
+            if dist_sq > max_r * max_r {
+                continue;
+            }
             let direct = target == Some(i);
-            let hits = if splash_radius <= 0.0 {
-                u32::from(direct)
-            } else if at_air.is_none_or(|air| air == squad.is_air) {
-                squad.splash_hits(splash_radius, (squad.x - x).hypot(squad.y - y), direct)
-            } else {
-                0
-            };
-            let factor = if squad.is_tower { 1.0 } else { taken };
-            squad.take(damage * factor, hits * count);
+            let hits = squad.splash_hits(splash_radius, dist_sq.sqrt(), direct);
+            if hits > 0 {
+                let factor = if squad.is_tower { 1.0 } else { taken };
+                squad.take(damage * factor, hits * count);
+            }
         }
     }
 
@@ -565,8 +603,12 @@ impl Battle {
         for shot in landing {
             self.land(shot);
         }
-        self.run_events(dt);
-        self.fire_sentries();
+        if !self.events.is_empty() {
+            self.run_events(dt);
+        }
+        if !self.sentries[0].is_empty() || !self.sentries[1].is_empty() {
+            self.fire_sentries();
+        }
         for (side, before) in towers.into_iter().enumerate() {
             let lost = before - self.towers(side);
             if lost > 0 {
@@ -592,7 +634,7 @@ impl Battle {
                 } => {
                     let shield = self.barriers[side]
                         .iter_mut()
-                        .find(|b| b.energy > 0.0 && b.surface((x, y)) < 0.0);
+                        .find(|b| b.energy > 0.0 && b.contains((x, y)));
                     match shield {
                         Some(shield) => shield.energy -= damage,
                         None => self.strike(side, None, (x, y), radius, (damage, 1), None),
@@ -606,9 +648,13 @@ impl Battle {
                     until,
                 } => {
                     for squad in &mut self.sides[side] {
-                        let inside = (squad.x - x).hypot(squad.y - y) < radius + squad.radius;
-                        if inside && !squad.is_air && !squad.is_tower {
-                            squad.burn(damage_per_second * dt);
+                        if !squad.is_air && !squad.is_tower && squad.alive() {
+                            let dx = squad.x - x;
+                            let dy = squad.y - y;
+                            let r = radius + squad.radius;
+                            if dx * dx + dy * dy < r * r {
+                                squad.burn(damage_per_second * dt);
+                            }
                         }
                     }
                     if self.elapsed < until {

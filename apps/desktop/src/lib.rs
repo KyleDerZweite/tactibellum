@@ -5,13 +5,13 @@
 pub mod commands;
 mod updates;
 
-use commands::{ReplayCacheState, WatcherState};
+use commands::{AppStoreState, WatcherState};
 
 /// Build and run the Tauri application.
 pub fn run() {
     tauri::Builder::default()
         .manage(WatcherState::default())
-        .manage(ReplayCacheState::default())
+        .manage(AppStoreState::default())
         .manage(updates::UpdateState::default())
         .setup(|app| {
             updates::setup(app.handle());
@@ -21,6 +21,9 @@ pub fn run() {
             commands::discover_installs,
             commands::list_replays,
             commands::load_replay,
+            commands::fit_surrogate_model,
+            commands::kv_get,
+            commands::kv_set,
             commands::start_watching,
             commands::stop_watching,
             updates::update_status,

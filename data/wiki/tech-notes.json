@@ -168,8 +168,28 @@
     },
     "11": {
       "1211": {
-        "best_when": "Best when Overlord can stay safe and keep producing",
-        "tradeoff": "Expensive investment that anti-air can delete"
+        "best_when": "Best when Overlord can stay safe and flood the air with Wasps to distract anti-air",
+        "tradeoff": "Expensive investment that dedicated anti-air can delete quickly"
+      },
+      "10311": {
+        "best_when": "Best for burst-deleting giants and frontlines when Overlord is protected",
+        "tradeoff": "Shortens range; needs chaff or Wasp cover to avoid getting focused"
+      },
+      "180311": {
+        "best_when": "Best vs EMP, acid, fire, and status-heavy boards to shield nearby air and ground pushes",
+        "tradeoff": "Lower value if the opponent has no debuffs or burst spells"
+      },
+      "10211": {
+        "best_when": "Best to outrange medium anti-air and safely shell from the backline",
+        "tradeoff": "Does not help against deep flanks or long-range Melting Points"
+      },
+      "1611": {
+        "best_when": "Best for repositioning away from hard anti-air counters or threatening weak flanks",
+        "tradeoff": "Costs a full tech slot with no direct combat stat increase"
+      },
+      "1108": {
+        "best_when": "Niche siege option only when opponent has zero anti-air and immobile ground",
+        "tradeoff": "Heavily nerfed in the current patch — generally avoid over Mothership, Overload, or Range"
       }
     },
     "19": {

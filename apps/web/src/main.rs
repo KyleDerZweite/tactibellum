@@ -5,6 +5,7 @@ mod surrogate_cache;
 mod tauri_bridge;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -121,10 +122,10 @@ fn App() -> impl IntoView {
     );
     let player_names = PlayerNames::new(streamer_mode.read_only().into());
 
-    // Loaded snapshots cache (key -> (modified_unix, MatchSnapshot)) + active match
-    let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, MatchSnapshot)>::new());
+    // Loaded snapshots cache (key -> (modified_unix, Arc<MatchSnapshot>)) + active match
+    let snapshots = RwSignal::new(BTreeMap::<String, (Option<u64>, Arc<MatchSnapshot>)>::new());
     let loaded_snapshots = Memo::new(move |_| {
-        snapshots.with(|map| map.values().map(|(_, s)| s.clone()).collect::<Vec<_>>())
+        snapshots.with(|map| map.values().map(|(_, s)| Arc::clone(s)).collect::<Vec<_>>())
     });
     let active_key = RwSignal::new(None::<String>);
     let load_error = RwSignal::new(None::<String>);
@@ -160,6 +161,7 @@ fn App() -> impl IntoView {
                 });
             });
             spawn_local(async move {
+                let mut batch: Vec<(String, Option<u64>, Arc<MatchSnapshot>)> = Vec::new();
                 for (path, mtime) in discovered {
                     if runtime.replay_list_generation.get_untracked() != generation {
                         return;
@@ -175,10 +177,24 @@ fn App() -> impl IntoView {
                         if runtime.replay_list_generation.get_untracked() != generation {
                             return;
                         }
-                        snapshots.update(|m| {
-                            m.insert(path, (mtime, snap));
-                        });
+                        batch.push((path, mtime, Arc::new(snap)));
+                        if batch.len() >= 16 {
+                            let to_insert = std::mem::take(&mut batch);
+                            snapshots.update(|m| {
+                                for (p, ts, s) in to_insert {
+                                    m.insert(p, (ts, s));
+                                }
+                            });
+                        }
                     }
+                }
+                if !batch.is_empty() && runtime.replay_list_generation.get_untracked() == generation
+                {
+                    snapshots.update(|m| {
+                        for (p, ts, s) in batch {
+                            m.insert(p, (ts, s));
+                        }
+                    });
                 }
                 if runtime.replay_list_generation.get_untracked() == generation {
                     hydrated_generation.set(Some(generation));
@@ -222,102 +238,171 @@ fn App() -> impl IntoView {
         let player = effective_player.get();
         let baseline = tb_analysis::SurrogateModel::baseline();
         snapshots.with(|map| {
-            let loaded: Vec<_> = map.values().map(|(_, snapshot)| snapshot).collect();
+            let loaded: Vec<_> = map
+                .values()
+                .map(|(_, snapshot)| snapshot.as_ref())
+                .collect();
             corpus_key(&loaded, baseline.checkpoint(), &player)
         })
     });
     let surrogate_cache = StoredValue::new(SurrogateCache::default());
-    let surrogate_refresh = RwSignal::new(());
-    let get_surrogate = move |force| {
-        let key = surrogate_key.get();
-        surrogate_cache
-            .try_update_value(|cache| {
-                cache.get_or_fit(key, force, || {
-                    snapshots.with_untracked(|map| {
-                        let loaded: Vec<_> = map.values().map(|(_, snapshot)| snapshot).collect();
-                        tb_analysis::SurrogateModel::fit(&loaded)
-                    })
-                })
-            })
-            .expect("the surrogate cache belongs to the app")
-    };
-    let surrogate = Signal::derive(move || {
-        surrogate_refresh.track();
-        get_surrogate(false)
-    });
-    // No background warmup: a corpus-wide fit is seconds of synchronous sim
-    // work and froze the UI whenever the key changed during replay loading.
-    // The fit runs lazily on first use and is cached (24h localStorage), so
-    // Analytics is instant from the second open onwards.
-    let analytics_fit = Memo::new(move |previous| {
-        // Keep the rendered result while hidden. Check freshness when Analytics opens again.
-        if !analytics_visible.get()
-            && let Some(previous) = previous.cloned()
+    let initial_surrogate = surrogate_cache
+        .try_update_value(|cache| cache.load_latest())
+        .flatten()
+        .unwrap_or_else(|| tb_analysis::SurrogateModel::fit(&[]));
+    let surrogate_state = RwSignal::new(initial_surrogate);
+    let surrogate_fit_seq = RwSignal::new(0u64);
+    let run_surrogate_fit = move |force: bool| {
+        let key = surrogate_key.get_untracked();
+        if !force
+            && let Some(cached) = surrogate_cache
+                .try_update_value(|cache| cache.get_cached(&key))
+                .flatten()
         {
-            return previous;
+            surrogate_state.set(cached);
+            return;
         }
-        surrogate.get()
-    });
+        surrogate_fit_seq.update(|s| *s += 1);
+        let seq = surrogate_fit_seq.get_untracked();
+
+        // On Desktop, offload the fit to a native Tauri background thread so the
+        // webview UI thread never blocks and the fit runs at native CPU speed.
+        let desktop_paths = if is_desktop {
+            snapshots.with_untracked(|map| {
+                let all_disk = map
+                    .keys()
+                    .all(|k| k != DEMO_KEY && !k.starts_with("imported-"));
+                all_disk.then(|| map.keys().cloned().collect::<Vec<_>>())
+            })
+        } else {
+            None
+        };
+        if let Some(paths) = desktop_paths {
+            spawn_local(async move {
+                if let Ok(fit) = desktop::DesktopRuntime::fit_surrogate_model(paths).await {
+                    if surrogate_fit_seq.get_untracked() != seq {
+                        return;
+                    }
+                    let saved = surrogate_cache
+                        .try_update_value(|cache| cache.save_fit(key, fit))
+                        .expect("the surrogate cache belongs to the app");
+                    if let Ok(json) = serde_json::to_string(&saved) {
+                        let _ = desktop::DesktopRuntime::kv_set("surrogate_fit", &json).await;
+                    }
+                    surrogate_state.set(saved);
+                }
+            });
+            return;
+        }
+
+        // Web fallback: let the browser paint before running the fit.
+        request_animation_frame(move || {
+            request_animation_frame(move || {
+                if surrogate_fit_seq.get_untracked() != seq {
+                    return;
+                }
+                let key = surrogate_key.get_untracked();
+                let fit = surrogate_cache
+                    .try_update_value(|cache| {
+                        cache.get_or_fit(key, force, || {
+                            snapshots.with_untracked(|map| {
+                                let loaded: Vec<_> = map
+                                    .values()
+                                    .map(|(_, snapshot)| snapshot.as_ref())
+                                    .collect();
+                                tb_analysis::SurrogateModel::fit(&loaded)
+                            })
+                        })
+                    })
+                    .expect("the surrogate cache belongs to the app");
+                if surrogate_fit_seq.get_untracked() == seq {
+                    surrogate_state.set(fit);
+                }
+            });
+        });
+    };
+    let analytics_fit = Signal::derive(move || surrogate_state.get());
     let recalculate_surrogate = Callback::new(move |()| {
-        get_surrogate(true);
-        surrogate_refresh.notify();
+        run_surrogate_fit(true);
     });
-    let outcome_model = Signal::derive(move || surrogate.with(|(model, _)| model.clone()));
+    let outcome_model = Signal::derive(move || surrogate_state.with(|(model, _)| model.clone()));
 
     // Unified list of MatchSummaryVMs combining desktop replay entries and loaded snapshots.
     let matches = Memo::new(move |_| {
         let now = now_unix_secs();
         let pref = effective_player.get();
-        let mut loaded = snapshots.get();
-        runtime.ratings.with(|ratings| {
-            for (_, snapshot) in loaded.values_mut() {
-                apply_match_ratings(snapshot, ratings);
-            }
-        });
-        let mut out = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
+        snapshots.with(|loaded| {
+            runtime.ratings.with(|ratings| {
+                let mut out = Vec::with_capacity(loaded.len());
+                let mut seen = std::collections::BTreeSet::new();
 
-        if is_desktop {
-            runtime.replays.with(|files| {
-                for f in files {
-                    seen.insert(f.path.clone());
-                    if let Some((_, snap)) = loaded.get(&f.path) {
-                        out.push(MatchSummaryVM::from_snapshot(
-                            f.path.clone(),
-                            snap,
-                            f.modified_unix,
-                            now,
-                            &pref,
-                        ));
-                    } else {
-                        out.push(MatchSummaryVM::from_file_entry(
-                            f.path.clone(),
-                            &f.file_name,
-                            f.modified_unix,
-                            now,
-                            &pref,
-                        ));
+                if is_desktop {
+                    runtime.replays.with(|files| {
+                        for f in files {
+                            seen.insert(f.path.clone());
+                            if let Some((_, snap)) = loaded.get(&f.path) {
+                                if ratings.is_empty() {
+                                    out.push(MatchSummaryVM::from_snapshot(
+                                        f.path.clone(),
+                                        snap,
+                                        f.modified_unix,
+                                        now,
+                                        &pref,
+                                    ));
+                                } else {
+                                    let mut rated = snap.as_ref().clone();
+                                    apply_match_ratings(&mut rated, ratings);
+                                    out.push(MatchSummaryVM::from_snapshot(
+                                        f.path.clone(),
+                                        &rated,
+                                        f.modified_unix,
+                                        now,
+                                        &pref,
+                                    ));
+                                }
+                            } else {
+                                out.push(MatchSummaryVM::from_file_entry(
+                                    f.path.clone(),
+                                    &f.file_name,
+                                    f.modified_unix,
+                                    now,
+                                    &pref,
+                                ));
+                            }
+                        }
+                    });
+                }
+
+                for (key, (_, snap)) in loaded.iter().rev() {
+                    if !seen.contains(key) {
+                        if ratings.is_empty() {
+                            out.push(MatchSummaryVM::from_snapshot(
+                                key.clone(),
+                                snap,
+                                None,
+                                now,
+                                &pref,
+                            ));
+                        } else {
+                            let mut rated = snap.as_ref().clone();
+                            apply_match_ratings(&mut rated, ratings);
+                            out.push(MatchSummaryVM::from_snapshot(
+                                key.clone(),
+                                &rated,
+                                None,
+                                now,
+                                &pref,
+                            ));
+                        }
                     }
                 }
-            });
-        }
-
-        for (key, (_, snap)) in loaded.iter().rev() {
-            if !seen.contains(key) {
-                out.push(MatchSummaryVM::from_snapshot(
-                    key.clone(),
-                    snap,
-                    None,
-                    now,
-                    &pref,
-                ));
-            }
-        }
-        for summary in &mut out {
-            summary.player_name = player_names.display(&summary.player_name);
-            summary.opponent_name = player_names.display(&summary.opponent_name);
-        }
-        out
+                for summary in &mut out {
+                    summary.player_name = player_names.display(&summary.player_name);
+                    summary.opponent_name = player_names.display(&summary.opponent_name);
+                }
+                out
+            })
+        })
     });
 
     let cached_kpis =
@@ -337,8 +422,15 @@ fn App() -> impl IntoView {
         if let Some(fresh) = fresh
             && dashboard_kpis.with_untracked(|current| *current != fresh)
         {
-            if let (Some(storage), Ok(json)) = (local_storage(), serde_json::to_string(&fresh)) {
-                let _ = storage.set_item(DASHBOARD_KPIS_KEY, &json);
+            if let Ok(json) = serde_json::to_string(&fresh) {
+                if let Some(storage) = local_storage() {
+                    let _ = storage.set_item(DASHBOARD_KPIS_KEY, &json);
+                }
+                if is_desktop {
+                    spawn_local(async move {
+                        let _ = desktop::DesktopRuntime::kv_set("dashboard_kpis", &json).await;
+                    });
+                }
             }
             dashboard_kpis.set(fresh);
         }
@@ -346,7 +438,7 @@ fn App() -> impl IntoView {
 
     let active_snapshot = Memo::new(move |_| {
         let key = active_key.get()?;
-        let mut snapshot = snapshots.with(|map| map.get(&key).map(|(_, s)| s.clone()))?;
+        let mut snapshot = snapshots.with(|map| map.get(&key).map(|(_, s)| s.as_ref().clone()))?;
         runtime
             .ratings
             .with(|ratings| apply_match_ratings(&mut snapshot, ratings));
@@ -396,7 +488,7 @@ fn App() -> impl IntoView {
             match res {
                 Ok(snap) => {
                     snapshots.update(|m| {
-                        m.insert(key.clone(), (mtime, snap));
+                        m.insert(key.clone(), (mtime, Arc::new(snap)));
                     });
                     active_key.set(Some(key));
                     if navigate {
@@ -416,7 +508,7 @@ fn App() -> impl IntoView {
         match parse_bytes(DEMO_BYTES, DEMO_NAME) {
             Ok(snap) => {
                 snapshots.update(|m| {
-                    m.insert(DEMO_KEY.to_owned(), (None, snap));
+                    m.insert(DEMO_KEY.to_owned(), (None, Arc::new(snap)));
                 });
                 active_key.set(Some(DEMO_KEY.to_owned()));
                 active_view.set(ActiveView::Match);
@@ -458,7 +550,7 @@ fn App() -> impl IntoView {
                 Ok(snap) => {
                     let key = format!("imported-{seq:06}");
                     snapshots.update(|m| {
-                        m.insert(key.clone(), (None, snap));
+                        m.insert(key.clone(), (None, Arc::new(snap)));
                     });
                     active_key.set(Some(key));
                     active_view.set(ActiveView::Match);
@@ -489,10 +581,85 @@ fn App() -> impl IntoView {
                 )
             })
     });
+    let last_match_equipped = Signal::derive(move || {
+        let from_live = runtime.live_session.with(|session| {
+            let Some(local) = session.players.iter().find(|player| player.is_local) else {
+                return BTreeMap::new();
+            };
+            local
+                .equipped_techs
+                .iter()
+                .map(|(uid, tids)| {
+                    (
+                        uid.to_string(),
+                        tids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<BTreeMap<String, Vec<String>>>()
+        });
+        if !from_live.is_empty() {
+            return from_live;
+        }
+        // Fallback when no live Player.log loadout is active: infer recently used techs
+        // per unit from the player's loaded replays (most recent first, up to 4 per unit).
+        let pref = effective_player.get();
+        snapshots.with(|map| {
+            let mut entries: Vec<(Option<u64>, &MatchSnapshot)> = map
+                .values()
+                .map(|(ts, snap)| (*ts, snap.as_ref()))
+                .collect();
+            entries.sort_by_key(|a| std::cmp::Reverse(a.0));
+            let mut inferred: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (_, snap) in entries {
+                let own_idx = resolve_own_player_index(snap, &pref);
+                let Some(own_player) = snap.meta.players.get(own_idx) else {
+                    continue;
+                };
+                for round in snap.rounds.iter().rev() {
+                    if let Some(state) = round.players.get(&own_player.id) {
+                        for unit in &state.units {
+                            let list = inferred.entry(unit.unit_id.clone()).or_default();
+                            for tid in &unit.tech_ids {
+                                if list.len() < 4 && !list.contains(tid) {
+                                    list.push(tid.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            inferred
+        })
+    });
     let empty_techs = Signal::derive(Vec::<String>::new);
     let loadout = RwSignal::new(load_hangar_loadout());
+    if is_desktop {
+        // Hydrate persisted SQLite state on Desktop so data survives dev/release rebuilds.
+        spawn_local(async move {
+            if let Ok(Some(json)) = desktop::DesktopRuntime::kv_get("hangar_loadout").await
+                && let Ok(saved) = serde_json::from_str::<HangarLoadout>(&json)
+                && !saved.is_empty()
+            {
+                loadout.set(saved);
+            }
+            if let Ok(Some(json)) = desktop::DesktopRuntime::kv_get("dashboard_kpis").await
+                && let Some(saved) = decode_dashboard_kpis(Some(&json))
+            {
+                dashboard_kpis.set(saved);
+            }
+            if let Ok(Some(json)) = desktop::DesktopRuntime::kv_get("surrogate_fit").await
+                && let Ok(saved) = serde_json::from_str::<(
+                    tb_analysis::SurrogateModel,
+                    tb_analysis::SurrogateEval,
+                )>(&json)
+            {
+                surrogate_state.set(saved);
+            }
+        });
+    }
     let replay_matchups = Memo::new(move |_| {
-        snapshots.with(|map| ReplayMatchupIndex::from_snapshots(map.values().map(|(_, s)| s)))
+        snapshots
+            .with(|map| ReplayMatchupIndex::from_snapshots(map.values().map(|(_, s)| s.as_ref())))
     });
     let calculator = CounterCalculator::new(
         runtime.live_session.into(),
@@ -507,7 +674,16 @@ fn App() -> impl IntoView {
         replay_matchups,
     );
     let peak_hp = reactor_hp_peaks(runtime.live_session.into());
-    Effect::new(move |_| loadout.with(save_hangar_loadout));
+    Effect::new(move |_| {
+        loadout.with(|current| {
+            save_hangar_loadout(current);
+            if is_desktop && let Ok(json) = serde_json::to_string(current) {
+                spawn_local(async move {
+                    let _ = desktop::DesktopRuntime::kv_set("hangar_loadout", &json).await;
+                });
+            }
+        });
+    });
 
     view! {
         <div class="app-shell">
@@ -751,7 +927,7 @@ fn App() -> impl IntoView {
                 <Show when=move || analytics_opened.get()>
                     <AnalyticsView
                         matches=matches.into()
-                        surrogate=analytics_fit.into()
+                        surrogate=analytics_fit
                         snapshots=loaded_snapshots.into()
                         visible=analytics_visible
                         on_inspect_unit=on_inspect_unit_global
@@ -802,7 +978,14 @@ fn App() -> impl IntoView {
                         <section class="armory-stage" aria-labelledby="armory-heading">
                             <div class="armory-content">
                                 <h1 id="armory-heading" class="section-heading">"Armory"</h1>
-                                <UnitsPanel selected_unit_id=inspected_unit_id active_tech_ids=empty_techs loadout=loadout />
+                                <UnitsPanel
+                                    selected_unit_id=inspected_unit_id
+                                    active_tech_ids=empty_techs
+                                    loadout=loadout
+                                    last_match_equipped=last_match_equipped
+                                    snapshots=loaded_snapshots.into()
+                                    preferred_player=effective_player.into()
+                                />
                             </div>
                         </section>
                     }.into_any(),

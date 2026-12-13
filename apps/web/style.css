@@ -2142,6 +2142,20 @@ h1.section-heading {
   gap: 0.5rem;
 }
 
+.tech-detail-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.tech-record {
+  min-width: 5.5rem;
+  text-align: right;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .loadout-count {
   font-size: 0.72rem;
   color: var(--text-muted);
