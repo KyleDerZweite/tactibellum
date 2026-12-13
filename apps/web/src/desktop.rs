@@ -241,6 +241,33 @@ impl DesktopRuntime {
         invoke::<MatchSnapshot, _>("load_replay", &PathArgs { path }).await
     }
 
+    pub async fn fit_surrogate_model(
+        paths: Vec<String>,
+    ) -> Result<(tb_analysis::SurrogateModel, tb_analysis::SurrogateEval), String> {
+        #[derive(Serialize)]
+        struct FitArgs {
+            paths: Vec<String>,
+        }
+        invoke("fit_surrogate_model", &FitArgs { paths }).await
+    }
+
+    pub async fn kv_get(key: &str) -> Result<Option<String>, String> {
+        #[derive(Serialize)]
+        struct KeyArgs<'a> {
+            key: &'a str,
+        }
+        invoke("kv_get", &KeyArgs { key }).await
+    }
+
+    pub async fn kv_set(key: &str, value: &str) -> Result<(), String> {
+        #[derive(Serialize)]
+        struct KvArgs<'a> {
+            key: &'a str,
+            value: &'a str,
+        }
+        invoke::<(), _>("kv_set", &KvArgs { key, value }).await
+    }
+
     fn refresh_replays(self) {
         spawn_local(self.list_replays(self.generation.get_untracked()));
     }

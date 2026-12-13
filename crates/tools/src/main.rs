@@ -1,6 +1,7 @@
 //! Native tools for rebuilding the catalog and training the outcome model.
 
 mod catalog;
+mod eval_perf;
 mod eval_sim;
 mod eval_whatifs;
 mod export;
@@ -30,6 +31,24 @@ enum Command {
     },
     /// Measure how often the fight simulator predicts the recorded round winner.
     EvalSim { replay_dir: PathBuf },
+    /// Measure end-to-end latency of app operations (replay parse, hydration, Analytics open, Match open, sim).
+    EvalPerf {
+        /// Directory of .grbr replays (defaults to fixtures/replays).
+        #[arg(long, default_value = "fixtures/replays")]
+        replay_dir: PathBuf,
+        /// Target corpus size (replays are cycled to simulate a realistic library size).
+        #[arg(long, default_value_t = 40)]
+        corpus_size: usize,
+        /// Number of timed iterations per metric.
+        #[arg(long, default_value_t = 5)]
+        iters: usize,
+        /// Optional path to write JSON results.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Optional path to a baseline JSON file to compare against.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+    },
     /// Score top counter purchases per decided round against the simulator (Testing Grounds batch).
     EvalWhatifs { replay_dir: PathBuf },
     /// Build the patch catalog and unit reference from an export.
@@ -62,6 +81,19 @@ fn main() -> Result<()> {
             benchmark,
         } => train_surrogate::run(&replay_dir, &out, benchmark),
         Command::EvalSim { replay_dir } => eval_sim::run(&replay_dir),
+        Command::EvalPerf {
+            replay_dir,
+            corpus_size,
+            iters,
+            out,
+            baseline,
+        } => eval_perf::run(
+            &replay_dir,
+            corpus_size,
+            iters,
+            out.as_deref(),
+            baseline.as_deref(),
+        ),
         Command::EvalWhatifs { replay_dir } => eval_whatifs::run(&replay_dir),
         Command::Catalog {
             export,

@@ -11,6 +11,7 @@ publish.workspace = true
 name = "tb_desktop"
 
 [dependencies]
+tb-analysis.workspace = true
 tb-domain.workspace = true
 tb-ingest.workspace = true
 serde.workspace = true

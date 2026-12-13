@@ -123,11 +123,21 @@ pub fn DashboardView(
                                 } else {
                                     None
                                 };
+                                let peaks_line = match (k.peak_ranked_mmr, k.peak_ranked_mmr_7d) {
+                                    (Some(all), Some(week)) => {
+                                        Some(format!("Peak {all} · 7d Peak {week}"))
+                                    }
+                                    (Some(all), None) => Some(format!("Peak {all}")),
+                                    _ => None,
+                                };
                                 view! {
                                     <div class="kpi-mmr-value">
                                         <span class="kpi-value mono">{mmr_label}</span>
                                         {delta_view}
                                     </div>
+                                    {peaks_line.map(|text| view! {
+                                        <div class="kpi-sub mono">{text}</div>
+                                    })}
                                     {poly.map(|points| view! {
                                         <svg class="kpi-sparkline" viewBox="0 0 100 28" aria-label="Ranked MMR progression">
                                             <polyline points=points fill="none" stroke="var(--accent-brass)" stroke-width="2" />

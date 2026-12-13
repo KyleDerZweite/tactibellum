@@ -119,6 +119,10 @@ pub struct DashboardKpisVM {
     pub casual_win_rate_pct: Option<u32>,
     pub current_ranked_mmr: Option<i32>,
     pub ranked_mmr_delta: Option<i32>,
+    #[serde(default)]
+    pub peak_ranked_mmr: Option<i32>,
+    #[serde(default)]
+    pub peak_ranked_mmr_7d: Option<i32>,
     pub ranked_mmr_progression: Vec<i32>,
     pub most_played_units: Vec<UnitStatVM>,
     pub chaff_stats: Vec<UnitStatVM>,
@@ -346,6 +350,9 @@ pub struct UnitTechDetailVM {
     pub cost: Option<u32>,
     pub summary: String,
     pub active: bool,
+    pub recommended: bool,
+    pub tags: Vec<String>,
+    pub counters: Vec<String>,
     pub best_when: Option<String>,
     pub tradeoff: Option<String>,
 }
@@ -1193,6 +1200,8 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         [only] => only.1,
         [] => None,
     };
+    let peak_ranked_mmr = ranked_mmr_points.iter().map(|(_, _, mmr, _)| *mmr).max();
+    let peak_ranked_mmr_7d = window_7d.iter().map(|(mmr, _)| *mmr).max();
 
     let (chaff_stats, mut most_played_units): (Vec<_>, Vec<_>) = compute_unit_stats(matches)
         .into_iter()
@@ -1223,6 +1232,8 @@ pub fn compute_dashboard_kpis(matches: &[MatchSummaryVM]) -> DashboardKpisVM {
         casual_win_rate_pct,
         current_ranked_mmr,
         ranked_mmr_delta,
+        peak_ranked_mmr,
+        peak_ranked_mmr_7d,
         ranked_mmr_progression,
         most_played_units,
         chaff_stats,
@@ -1792,6 +1803,12 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         .and_then(|c| c.attack.as_ref().map(|a| a.damage))
         .or_else(|| unit_ref.map(|r| r.damage.round() as u32));
 
+    let mod_recommendations = build_mod_recommendations(unit, patch);
+    let rec_by_id: BTreeMap<&str, &UnitModVM> = mod_recommendations
+        .iter()
+        .filter_map(|m| m.tech_id.as_deref().map(|id| (id, m)))
+        .collect();
+
     let mut techs: Vec<UnitTechDetailVM> = unit
         .techs
         .iter()
@@ -1820,18 +1837,33 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
                 parts.join(" · ")
             };
             let note = TechNotesData::bundled().note(unit_id, id);
+            let rec = rec_by_id.get(id.as_str()).copied();
+            let best_when = note
+                .map(|n| n.best_when.clone())
+                .or_else(|| rec.map(|m| m.reason.clone()))
+                .or_else(|| default_tech_guidance(&tech.name, &tech.added_roles));
+            let tags = rec.map_or_else(|| tech.added_roles.clone(), |m| m.tags.clone());
+            let counters = rec.map_or_else(Vec::new, |m| m.counters.clone());
             UnitTechDetailVM {
-                best_when: note.map(|n| n.best_when.clone()),
+                best_when,
                 tradeoff: note.map(|n| n.tradeoff.clone()),
                 id: id.clone(),
                 name: tech.name.clone(),
                 cost: tech.cost.map(|c| c.round() as u32),
                 summary,
                 active: active_set.contains(id.as_str()),
+                recommended: rec.is_some(),
+                tags,
+                counters,
             }
         })
         .collect();
-    techs.sort_by(|a, b| b.active.cmp(&a.active).then_with(|| a.name.cmp(&b.name)));
+    techs.sort_by(|a, b| {
+        b.active
+            .cmp(&a.active)
+            .then_with(|| b.recommended.cmp(&a.recommended))
+            .then_with(|| a.name.cmp(&b.name))
+    });
 
     let inspected = ArmoryUnit {
         unit,
@@ -1857,11 +1889,130 @@ pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<Un
         speed: unit.speed.map(|s| s.round() as u32),
         roles,
         techs,
-        mod_recommendations: build_mod_recommendations(unit, patch),
+        mod_recommendations,
         strong_against: matchups.strong_against,
         weak_against: matchups.weak_against,
         has_art: true,
     })
+}
+
+/// Concise tactical guidance for techs that do not have a hand-written entry in `tech-notes.json`.
+fn default_tech_guidance(tech_name: &str, added_roles: &[String]) -> Option<String> {
+    let lower = tech_name.to_lowercase();
+    if added_roles.iter().any(|r| r == "anti-air")
+        || lower.contains("anti-air")
+        || lower.contains("aerial")
+    {
+        return Some(
+            "Use when enemy air units (Wasps, Phoenix, Overlord) threaten your board.".to_owned(),
+        );
+    }
+    if lower.contains("emp") {
+        return Some(
+            "Use to disable enemy tech-heavy carries, shields, regen, and range upgrades."
+                .to_owned(),
+        );
+    }
+    if lower.contains("range") || lower.contains("elite marksman") {
+        return Some(
+            "Use to outrange enemy counters and deal damage safely from the backline.".to_owned(),
+        );
+    }
+    if lower.contains("armor") {
+        return Some(
+            "Use against rapid-fire low-damage units like Mustangs, Fangs, and Crawlers."
+                .to_owned(),
+        );
+    }
+    if lower.contains("shield") || lower.contains("barrier") {
+        return Some("Use to absorb opening burst from artillery, snipers, or spells.".to_owned());
+    }
+    if lower.contains("high-explosive")
+        || lower.contains("incendiary")
+        || lower.contains("napalm")
+        || lower.contains("splash")
+    {
+        return Some("Use when the opponent floods chaff (Crawlers, Fangs, Wasps).".to_owned());
+    }
+    if lower.contains("maintenance")
+        || lower.contains("regen")
+        || lower.contains("absorption")
+        || lower.contains("nanobot")
+    {
+        return Some(
+            "Use in prolonged fights where this unit survives sustained chip damage.".to_owned(),
+        );
+    }
+    if lower.contains("photon") {
+        return Some(
+            "Use against EMP, acid, fire, and status-heavy enemy compositions.".to_owned(),
+        );
+    }
+    if lower.contains("jump drive")
+        || lower.contains("mobile beacon")
+        || lower.contains("underground")
+    {
+        return Some("Use to dodge hard counters or threaten an undefended flank.".to_owned());
+    }
+    if lower.contains("mechanical division")
+        || lower.contains("reproduction")
+        || lower.contains("production")
+        || lower.contains("mothership")
+    {
+        return Some(
+            "Use to generate extra chaff mid-fight and absorb single-target shots.".to_owned(),
+        );
+    }
+    if lower.contains("charged")
+        || lower.contains("overload")
+        || lower.contains("double shot")
+        || lower.contains("rapid")
+    {
+        return Some("Use to burst down high-HP giants and frontlines faster.".to_owned());
+    }
+    None
+}
+
+/// Per-tech match history `(wins, decided_matches)` for `unit_id` across the player's loaded replays.
+pub fn compute_unit_tech_history<'a>(
+    snapshots: impl IntoIterator<Item = &'a MatchSnapshot>,
+    preferred_player: &str,
+    unit_id: &str,
+) -> BTreeMap<String, (u32, u32)> {
+    let mut stats: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    for snap in snapshots {
+        if snap.meta.players.len() != 2 {
+            continue;
+        }
+        let own_idx = resolve_own_player_index(snap, preferred_player);
+        let Some(own_player) = snap.meta.players.get(own_idx) else {
+            continue;
+        };
+        if snap.meta.result.winner_player_ids.is_empty() {
+            continue;
+        }
+        let won = snap.meta.result.winner_player_ids.contains(&own_player.id);
+        let mut used_techs: BTreeSet<&str> = BTreeSet::new();
+        for round in &snap.rounds {
+            if let Some(state) = round.players.get(&own_player.id) {
+                for u in &state.units {
+                    if u.unit_id == unit_id {
+                        for tid in &u.tech_ids {
+                            used_techs.insert(tid.as_str());
+                        }
+                    }
+                }
+            }
+        }
+        for tid in used_techs {
+            let entry = stats.entry(tid.to_owned()).or_insert((0, 0));
+            if won {
+                entry.0 += 1;
+            }
+            entry.1 += 1;
+        }
+    }
+    stats
 }
 
 /// Recommended modifications for one unit: tech-answer table entries first,

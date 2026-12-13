@@ -1,10 +1,14 @@
 //! Searchable unit library and detail inspector for the Armory and replay drawer.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
 use leptos::prelude::*;
-use tb_domain::PatchData;
+use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::viewmodel::{
-    HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail, toggle_loadout_tech,
+    HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail,
+    compute_unit_tech_history, toggle_loadout_tech,
 };
 
 #[component]
@@ -12,6 +16,9 @@ pub fn UnitsPanel(
     selected_unit_id: RwSignal<Option<String>>,
     active_tech_ids: Signal<Vec<String>>,
     loadout: RwSignal<HangarLoadout>,
+    #[prop(optional)] last_match_equipped: Option<Signal<BTreeMap<String, Vec<String>>>>,
+    #[prop(optional)] snapshots: Option<Signal<Vec<Arc<MatchSnapshot>>>>,
+    #[prop(optional)] preferred_player: Option<Signal<String>>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -31,6 +38,31 @@ pub fn UnitsPanel(
             {move || match selected_unit_id.get() {
                 Some(unit_id) => {
                     let active = active_tech_ids.get();
+                    let last_match_set: BTreeSet<String> = last_match_equipped
+                        .map(|sig| {
+                            sig.with(|map| {
+                                map.get(&unit_id)
+                                    .into_iter()
+                                    .flatten()
+                                    .cloned()
+                                    .collect()
+                            })
+                        })
+                        .unwrap_or_default();
+                    let tech_history: BTreeMap<String, (u32, u32)> = snapshots
+                        .map(|snaps| {
+                            let pref = preferred_player
+                                .map(|p| p.get())
+                                .unwrap_or_default();
+                            snaps.with(|list| {
+                                compute_unit_tech_history(
+                                    list.iter().map(Arc::as_ref),
+                                    &pref,
+                                    &unit_id,
+                                )
+                            })
+                        })
+                        .unwrap_or_default();
                     match build_unit_detail(&unit_id, &active) {
                         Some(detail) => view! {
                             <div class="unit-inspector">
@@ -78,79 +110,21 @@ pub fn UnitsPanel(
                                     </div>
                                 </dl>
 
-                                {(!detail.mod_recommendations.is_empty()).then(|| view! {
-                                    <section class="unit-detail-section">
-                                        <h4 class="section-heading">"Unit Modifications"</h4>
-                                        <p class="panel-muted small">
-                                            "Recommended mods for this unit. Equip them into your Hangar loadout below."
-                                        </p>
-                                        <ul class="mod-rec-list">
-                                            {detail.mod_recommendations.iter().map(|m| {
-                                                let equip = m.tech_id.clone().map(|tech_id| {
-                                                    let toggle_unit = unit_id.clone();
-                                                    let click_tech = tech_id.clone();
-                                                    let equipped = {
-                                                        let unit_id = unit_id.clone();
-                                                        Signal::derive(move || loadout.with(|l| {
-                                                            l.get(&unit_id).is_some_and(|v| v.contains(&tech_id))
-                                                        }))
-                                                    };
-                                                    let full = {
-                                                        let unit_id = unit_id.clone();
-                                                        Signal::derive(move || loadout.with(|l| {
-                                                            l.get(&unit_id).is_some_and(|v| v.len() >= MAX_EQUIPPED_TECHS)
-                                                        }))
-                                                    };
-                                                    view! {
-                                                        <button
-                                                            type="button"
-                                                            class="equip-toggle"
-                                                            aria-pressed=move || equipped.get().to_string()
-                                                            disabled=move || full.get() && !equipped.get()
-                                                            on:click=move |_| loadout.update(|l| {
-                                                                toggle_loadout_tech(l, &toggle_unit, &click_tech);
-                                                            })
-                                                        >{move || if equipped.get() { "Equipped" } else { "Equip" }}</button>
-                                                    }
-                                                });
-                                                view! {
-                                                    <li class="mod-rec-row">
-                                                        <div class="tech-detail-head">
-                                                            <strong>{m.tech_name.clone()}</strong>
-                                                            {m.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c} supply")}</span> })}
-                                                            {equip}
-                                                        </div>
-                                                        <div class="mod-rec-tags">
-                                                            {m.tags.iter().map(|tag| view! {
-                                                                <span class="filter-chip" aria-hidden="true">{tag.clone()}</span>
-                                                            }).collect_view()}
-                                                        </div>
-                                                        <span class="tech-detail-summary">{m.reason.clone()}</span>
-                                                        {(!m.counters.is_empty()).then(|| view! {
-                                                            <p class="tech-note">
-                                                                <span class="tech-note-label is-best">"Answers"</span>
-                                                                {m.counters.join(", ")}
-                                                            </p>
-                                                        })}
-                                                    </li>
-                                                }
-                                            }).collect_view()}
-                                        </ul>
-                                    </section>
-                                })}
-
                                 <section class="unit-detail-section">
                                     <div class="tech-upgrades-head">
-                                        <h4 class="section-heading">"Tech Upgrades"</h4>
-                                        <span class="loadout-count mono">
-                                            {
-                                                let unit_id = unit_id.clone();
-                                                move || format!(
-                                                    "Equipped ({}/{MAX_EQUIPPED_TECHS})",
-                                                    loadout.with(|l| l.get(&unit_id).map_or(0, Vec::len)),
-                                                )
-                                            }
-                                        </span>
+                                        <h4 class="section-heading">"Tech Loadout & Upgrades"</h4>
+                                        <div class="tech-detail-right">
+                                            <span class="tech-record mono">"Personal Record"</span>
+                                            <span class="loadout-count mono">
+                                                {
+                                                    let unit_id = unit_id.clone();
+                                                    move || format!(
+                                                        "Equipped ({}/{MAX_EQUIPPED_TECHS})",
+                                                        loadout.with(|l| l.get(&unit_id).map_or(0, Vec::len)),
+                                                    )
+                                                }
+                                            </span>
+                                        </div>
                                     </div>
                                     <ul class="tech-detail-list">
                                         {detail.techs.into_iter().map(|t| {
@@ -166,6 +140,15 @@ pub fn UnitsPanel(
                                                     l.get(&unit_id).is_some_and(|v| v.len() >= MAX_EQUIPPED_TECHS)
                                                 }))
                                             };
+                                            let in_last_match = last_match_set.contains(&t.id);
+                                            let record_text = tech_history.get(&t.id).map_or_else(
+                                                || "—".to_owned(),
+                                                |&(wins, total)| {
+                                                    let losses = total.saturating_sub(wins);
+                                                    let pct = (wins * 100).checked_div(total).unwrap_or(0);
+                                                    format!("{wins}W–{losses}L ({pct}%)")
+                                                },
+                                            );
                                             let (toggle_unit, toggle_tech) = (unit_id.clone(), t.id.clone());
                                             let cls = if t.active { "tech-detail-row is-active" } else { "tech-detail-row" };
                                             view! {
@@ -173,19 +156,37 @@ pub fn UnitsPanel(
                                                     <div class="tech-detail-head">
                                                         <strong>{t.name}</strong>
                                                         {t.active.then(|| view! { <span class="tech-active-badge">"ACTIVE"</span> })}
+                                                        {t.recommended.then(|| view! { <span class="filter-chip">"Recommended"</span> })}
+                                                        {in_last_match.then(|| view! { <span class="filter-chip">"Used Recently"</span> })}
                                                         {t.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c}")}</span> })}
-                                                        <button
-                                                            type="button"
-                                                            class="equip-toggle"
-                                                            aria-pressed=move || equipped.get().to_string()
-                                                            disabled=move || full.get() && !equipped.get()
-                                                            on:click=move |_| loadout.update(|l| {
-                                                                toggle_loadout_tech(l, &toggle_unit, &toggle_tech);
-                                                            })
-                                                        >{move || if equipped.get() { "Equipped" } else { "Equip" }}</button>
+                                                        <div class="tech-detail-right">
+                                                            <span class="tech-record mono">{record_text}</span>
+                                                            <button
+                                                                type="button"
+                                                                class="equip-toggle"
+                                                                aria-pressed=move || equipped.get().to_string()
+                                                                disabled=move || full.get() && !equipped.get()
+                                                                on:click=move |_| loadout.update(|l| {
+                                                                    toggle_loadout_tech(l, &toggle_unit, &toggle_tech);
+                                                                })
+                                                            >{move || if equipped.get() { "Equipped" } else { "Equip" }}</button>
+                                                        </div>
                                                     </div>
+                                                    {(!t.tags.is_empty()).then(|| view! {
+                                                        <div class="mod-rec-tags">
+                                                            {t.tags.iter().map(|tag| view! {
+                                                                <span class="filter-chip" aria-hidden="true">{tag.clone()}</span>
+                                                            }).collect_view()}
+                                                        </div>
+                                                    })}
                                                     <span class="tech-detail-summary">{t.summary}</span>
                                                     {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">"Best when"</span>{b}</p> })}
+                                                    {(!t.counters.is_empty()).then(|| view! {
+                                                        <p class="tech-note">
+                                                            <span class="tech-note-label is-best">"Answers"</span>
+                                                            {t.counters.join(", ")}
+                                                        </p>
+                                                    })}
                                                     {t.tradeoff.map(|r| view! { <p class="tech-note"><span class="tech-note-label is-tradeoff">"Trade-off"</span>{r}</p> })}
                                                 </li>
                                             }

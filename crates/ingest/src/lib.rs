@@ -5,6 +5,7 @@ pub mod cache;
 pub mod discovery;
 pub mod live_log;
 pub mod replays;
+pub mod store;
 pub mod watcher;
 
 pub use discovery::{

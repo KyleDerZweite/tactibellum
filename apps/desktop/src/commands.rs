@@ -9,10 +9,12 @@ use std::sync::mpsc::Receiver;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tb_analysis::{SurrogateEval, SurrogateModel};
 use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
-use tb_ingest::cache::{LiveSessionCache, RatingsCache, ReplayCache};
+use tb_ingest::cache::{LiveSessionCache, RatingsCache};
 use tb_ingest::live_log::LiveLogParser;
+use tb_ingest::store::AppStore;
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
 
 pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
@@ -278,23 +280,80 @@ pub fn list_replays(scan_root: String) -> Result<Vec<ReplayEntryDto>, String> {
 }
 
 #[derive(Debug)]
-pub struct ReplayCacheState(Mutex<ReplayCache>);
+pub struct AppStoreState(Mutex<AppStore>);
 
-impl Default for ReplayCacheState {
+impl Default for AppStoreState {
     fn default() -> Self {
-        Self(Mutex::new(ReplayCache::open(ReplayCache::default_path())))
+        Self(Mutex::new(AppStore::open(AppStore::default_path())))
     }
+}
+
+#[tauri::command]
+pub async fn kv_get(key: String, app: AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppStoreState>();
+        let store = state
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Ok(store.get_kv(&key))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn kv_set(key: String, value: String, app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppStoreState>();
+        let store = state
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        store.set_kv(&key, &value)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn load_replay(path: String, app: AppHandle) -> Result<MatchSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<ReplayCacheState>()
+        let state = app.state::<AppStoreState>();
+        state
             .0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .load(Path::new(&path))
+            .load_replay(Path::new(&path))
             .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Fit the local surrogate outcome model on a native background thread using
+/// the cached snapshots in SQLite, keeping the webview UI thread completely free.
+#[tauri::command]
+pub async fn fit_surrogate_model(
+    paths: Vec<String>,
+    app: AppHandle,
+) -> Result<(SurrogateModel, SurrogateEval), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut snapshots = Vec::with_capacity(paths.len());
+        {
+            let state = app.state::<AppStoreState>();
+            let store = state
+                .0
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for path in &paths {
+                if let Ok(snap) = store.load_replay(Path::new(path)) {
+                    snapshots.push(snap);
+                }
+            }
+        }
+        let refs: Vec<&MatchSnapshot> = snapshots.iter().collect();
+        Ok(SurrogateModel::fit(&refs))
     })
     .await
     .map_err(|e| e.to_string())?

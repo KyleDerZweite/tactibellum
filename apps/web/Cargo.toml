@@ -18,7 +18,6 @@ js-sys = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-digest-io.workspace = true
 hex.workspace = true
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"

@@ -1,5 +1,7 @@
 //! Performance across the player's loaded replays.
 
+use std::sync::Arc;
+
 use leptos::prelude::*;
 use tb_analysis::{SurrogateEval, SurrogateModel};
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
@@ -14,7 +16,7 @@ use crate::viewmodel::{
 pub fn AnalyticsView(
     matches: Signal<Vec<MatchSummaryVM>>,
     surrogate: Signal<(SurrogateModel, SurrogateEval)>,
-    snapshots: Signal<Vec<MatchSnapshot>>,
+    snapshots: Signal<Vec<Arc<MatchSnapshot>>>,
     visible: Signal<bool>,
     on_inspect_unit: Callback<String>,
     on_recalculate: Callback<()>,
@@ -244,7 +246,7 @@ pub fn AnalyticsView(
 /// Where units were placed in rounds 1 to 3, mirrored onto the South side.
 #[component]
 fn OpeningPlacements(
-    snapshots: Signal<Vec<MatchSnapshot>>,
+    snapshots: Signal<Vec<Arc<MatchSnapshot>>>,
     visible: Signal<bool>,
 ) -> impl IntoView {
     let unit_filter = RwSignal::new(String::new());
@@ -253,7 +255,7 @@ fn OpeningPlacements(
         if !visible.get() {
             return previous.cloned().unwrap_or_default();
         }
-        snapshots.with(|list| opening_placement_units(list))
+        snapshots.with(|list| opening_placement_units(list.iter().map(Arc::as_ref)))
     });
     let heatmap = Memo::new(move |previous| {
         if !visible.get() {
@@ -261,7 +263,9 @@ fn OpeningPlacements(
         }
         let unit = unit_filter.get();
         let unit = (!unit.is_empty()).then_some(unit.as_str());
-        snapshots.with(|list| compute_opening_heatmap(list, unit, winners_only.get()))
+        snapshots.with(|list| {
+            compute_opening_heatmap(list.iter().map(Arc::as_ref), unit, winners_only.get())
+        })
     });
     let bounds = tb_board::BOUNDS;
 

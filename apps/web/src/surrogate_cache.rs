@@ -1,10 +1,9 @@
 //! App-session and browser storage for the replay corpus fit.
 
-use digest_io::HashWriter;
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use tb_analysis::{SurrogateCheckpoint, SurrogateEval, SurrogateModel};
-use tb_domain::MatchSnapshot;
+use tb_domain::{FightResult, MatchSnapshot};
 
 use crate::local_storage;
 
@@ -24,10 +23,74 @@ pub(crate) fn corpus_key(
     baseline: &SurrogateCheckpoint,
     local_player: &str,
 ) -> String {
-    let mut digest = HashWriter::<Sha256, _>::new(std::io::sink());
-    serde_json::to_writer(&mut digest, &(snapshots, baseline, local_player))
-        .expect("replay snapshots and the bundled checkpoint serialize to JSON");
-    format!("{CACHE_PREFIX}{}", hex::encode(digest.finalize()))
+    let mut h = Sha256::new();
+    h.update(baseline.schema_version.to_le_bytes());
+    h.update((baseline.trained_matches as u64).to_le_bytes());
+    h.update((baseline.trained_rounds as u64).to_le_bytes());
+    for w in &baseline.weights {
+        h.update(w.to_bits().to_le_bytes());
+    }
+    h.update(baseline.bias.to_bits().to_le_bytes());
+    h.update((local_player.len() as u64).to_le_bytes());
+    h.update(local_player.as_bytes());
+    h.update((snapshots.len() as u64).to_le_bytes());
+    for snap in snapshots {
+        if let Some(id) = &snap.meta.battle_id {
+            h.update([1u8]);
+            h.update((id.len() as u64).to_le_bytes());
+            h.update(id.as_bytes());
+        } else {
+            h.update([0u8]);
+        }
+        h.update((snap.meta.players.len() as u64).to_le_bytes());
+        for p in &snap.meta.players {
+            h.update((p.id.len() as u64).to_le_bytes());
+            h.update(p.id.as_bytes());
+            h.update((p.name.len() as u64).to_le_bytes());
+            h.update(p.name.as_bytes());
+        }
+        h.update((snap.rounds.len() as u64).to_le_bytes());
+        for round in &snap.rounds {
+            h.update(round.round_number.to_le_bytes());
+            if let Some(outcome) = &round.outcome {
+                h.update([1u8]);
+                h.update((outcome.players.len() as u64).to_le_bytes());
+                for po in &outcome.players {
+                    h.update((po.player_id.len() as u64).to_le_bytes());
+                    h.update(po.player_id.as_bytes());
+                    let r: u8 = match po.result {
+                        Some(FightResult::Win) => 1,
+                        Some(FightResult::Lose) => 2,
+                        Some(FightResult::Draw) => 3,
+                        None => 0,
+                    };
+                    h.update([r]);
+                    h.update(po.damage_dealt.unwrap_or(0).to_le_bytes());
+                }
+            } else {
+                h.update([0u8]);
+            }
+            h.update((round.players.len() as u64).to_le_bytes());
+            for (pid, state) in &round.players {
+                h.update((pid.len() as u64).to_le_bytes());
+                h.update(pid.as_bytes());
+                h.update(state.reactor_hp.unwrap_or(-1).to_le_bytes());
+                h.update(state.estimated_army_value.to_bits().to_le_bytes());
+                h.update((state.units.len() as u64).to_le_bytes());
+                for u in &state.units {
+                    h.update((u.unit_id.len() as u64).to_le_bytes());
+                    h.update(u.unit_id.as_bytes());
+                    h.update([u.level]);
+                    h.update((u.tech_ids.len() as u64).to_le_bytes());
+                    for t in &u.tech_ids {
+                        h.update((t.len() as u64).to_le_bytes());
+                        h.update(t.as_bytes());
+                    }
+                }
+            }
+        }
+    }
+    format!("{CACHE_PREFIX}{}", hex::encode(h.finalize()))
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -69,6 +132,61 @@ pub(crate) struct SurrogateCache {
 }
 
 impl SurrogateCache {
+    /// Load the most recently saved local fit from browser storage without running a fit.
+    pub(crate) fn load_latest(&mut self) -> Option<Fit> {
+        let now_ms = js_sys::Date::now();
+        if let Some((_, entry)) = &self.current
+            && entry.is_fresh(now_ms)
+        {
+            return Some(entry.fit.clone());
+        }
+        let storage = local_storage()?;
+        let mut newest: Option<(String, CachedFit)> = None;
+        for index in 0..storage.length().unwrap_or_default() {
+            if let Some(key) = storage.key(index).ok().flatten()
+                && key.starts_with(CACHE_PREFIX)
+                && let Some(entry) = CachedFit::load(&storage, &key)
+                && entry.is_fresh(now_ms)
+                && newest
+                    .as_ref()
+                    .is_none_or(|(_, best)| entry.saved_at_ms > best.saved_at_ms)
+            {
+                newest = Some((key, entry));
+            }
+        }
+        let (key, entry) = newest?;
+        let fit = entry.fit.clone();
+        self.current = Some((key, entry));
+        Some(fit)
+    }
+
+    pub(crate) fn get_cached(&mut self, key: &str) -> Option<Fit> {
+        let now_ms = js_sys::Date::now();
+        if let Some((current_key, entry)) = &self.current
+            && current_key == key
+            && entry.is_fresh(now_ms)
+        {
+            return Some(entry.fit.clone());
+        }
+        let storage = local_storage()?;
+        let entry = CachedFit::load(&storage, key).filter(|entry| entry.is_fresh(now_ms))?;
+        let fit = entry.fit.clone();
+        self.current = Some((key.to_owned(), entry));
+        Some(fit)
+    }
+
+    pub(crate) fn save_fit(&mut self, key: String, fit: Fit) -> Fit {
+        let entry = CachedFit {
+            saved_at_ms: js_sys::Date::now(),
+            fit: fit.clone(),
+        };
+        if let Some(storage) = local_storage() {
+            entry.save(&storage, &key);
+        }
+        self.current = Some((key, entry));
+        fit
+    }
+
     pub(crate) fn get_or_fit(
         &mut self,
         key: String,
