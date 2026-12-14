@@ -123,26 +123,37 @@ pub fn DashboardView(
                                 } else {
                                     None
                                 };
-                                let peaks_line = match (k.peak_ranked_mmr, k.peak_ranked_mmr_7d) {
-                                    (Some(all), Some(week)) => {
-                                        Some(format!("Peak {all} · 7d Peak {week}"))
+                                let peaks_view = k.peak_ranked_mmr.map(|all| {
+                                    let week = k.peak_ranked_mmr_7d;
+                                    view! {
+                                        <div class="kpi-mmr-peaks mono">
+                                            <span>{format!("Peak {all}")}</span>
+                                            {week.map(|w| view! { <span>{format!("7d Peak {w}")}</span> })}
+                                        </div>
                                     }
-                                    (Some(all), None) => Some(format!("Peak {all}")),
-                                    _ => None,
-                                };
+                                });
                                 view! {
                                     <div class="kpi-mmr-value">
                                         <span class="kpi-value mono">{mmr_label}</span>
                                         {delta_view}
                                     </div>
-                                    {peaks_line.map(|text| view! {
-                                        <div class="kpi-sub mono">{text}</div>
-                                    })}
                                     {poly.map(|points| view! {
-                                        <svg class="kpi-sparkline" viewBox="0 0 100 28" aria-label="Ranked MMR progression">
-                                            <polyline points=points fill="none" stroke="var(--accent-brass)" stroke-width="2" />
+                                        <svg
+                                            class="kpi-sparkline"
+                                            viewBox="0 0 100 28"
+                                            preserveAspectRatio="none"
+                                            aria-label="Ranked MMR progression"
+                                        >
+                                            <polyline
+                                                points=points
+                                                fill="none"
+                                                stroke="var(--accent-brass)"
+                                                stroke-width="2"
+                                                vector-effect="non-scaling-stroke"
+                                            />
                                         </svg>
                                     })}
+                                    {peaks_view}
                                 }
                             }}
                         </div>

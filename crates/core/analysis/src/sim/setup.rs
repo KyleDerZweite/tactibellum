@@ -139,6 +139,7 @@ impl SimSquad {
         let mut air_range = 0.0;
         let (mut shots, mut armor_per_level) = (projectiles, 0);
         let mut can_target_air = info.can_target_air;
+        let mut loses_round_on_death = false;
 
         let techs = || unit.tech_ids.iter().filter_map(|id| info.techs.get(id));
         for tech in techs() {
@@ -181,6 +182,7 @@ impl SimSquad {
             speed += e.speed;
             splash += e.splash;
             shots += e.shots;
+            loses_round_on_death |= e.loses_round_on_death;
         }
 
         // `linear-1-to-9`: HP and damage scale with level.
@@ -223,6 +225,7 @@ impl SimSquad {
             beam_seconds: 0.0,
             target_members: 0,
             value: info.cost * level,
+            dominion_squad: loses_round_on_death.then_some(0),
         })
     }
 
@@ -264,6 +267,7 @@ impl SimSquad {
             beam_seconds: 0.0,
             target_members: 0,
             value: 0.0,
+            dominion_squad: None,
         }
     }
 
@@ -328,6 +332,11 @@ fn deploy(
         if unit.orientation == Some(90.0) {
             std::mem::swap(&mut width, &mut depth);
         }
+        if squad.dominion_squad.is_some() {
+            let id = battle.dominion_squads[side].len() as u32;
+            squad.dominion_squad = Some(id);
+            battle.dominion_squads[side].push(id);
+        }
         battle.sides[side].extend(squad.split(width, depth, facing));
     }
     for x in [-TOWER_X, TOWER_X] {
@@ -348,6 +357,7 @@ fn deploy(
                 });
             }
             "20001" => battle.sentries[side].push((at.x, at.y)),
+            "30001" => battle.interceptors[side].push((at.x, at.y)),
             _ => {}
         }
     }
@@ -370,18 +380,20 @@ fn cast_spells(
                 kind,
             });
         };
-        let strike = |x: f64, y: f64, radius: f64, damage: f64| EventKind::Strike {
-            x,
-            y,
-            radius,
-            damage,
-        };
+        let strike =
+            |x: f64, y: f64, radius: f64, damage: f64, interceptable: bool| EventKind::Strike {
+                x,
+                y,
+                radius,
+                damage,
+                interceptable,
+            };
         // Repeated strikes scattered over a 130 m disk.
         let barrage = |count: u32, gap: f64, damage: f64| {
             (0..count).map(move |i| {
                 let (dx, dy) = scatter(i, count, 130.0);
                 let time = SPELL_DELAY + gap * f64::from(i);
-                (time, strike(at.x + dx, at.y + dy, 30.0, damage))
+                (time, strike(at.x + dx, at.y + dy, 30.0, damage, false))
             })
         };
         let foe = 1 - side;
@@ -395,13 +407,13 @@ fn cast_spells(
                 active_from: 1.0,
             }),
             // Missile Strike
-            "300001" => push(SPELL_DELAY, foe, strike(at.x, at.y, 40.0, 3_000.0)),
+            "300001" => push(SPELL_DELAY, foe, strike(at.x, at.y, 40.0, 3_000.0, true)),
             // Heavy Missile Strike
-            "300016" => push(SPELL_DELAY, foe, strike(at.x, at.y, 40.0, 12_000.0)),
+            "300016" => push(SPELL_DELAY, foe, strike(at.x, at.y, 40.0, 12_000.0, true)),
             // Nuke
-            "300004" => push(15.0, foe, strike(at.x, at.y, 100.0, 70_000.0)),
+            "300004" => push(15.0, foe, strike(at.x, at.y, 100.0, 70_000.0, false)),
             // Orbital Javelin
-            "300007" => push(SPELL_DELAY, foe, strike(at.x, at.y, 30.0, 70_000.0)),
+            "300007" => push(SPELL_DELAY, foe, strike(at.x, at.y, 30.0, 70_000.0, false)),
             // Orbital Bombardment
             "300003" => barrage(15, 1.0, 2_500.0).for_each(|(time, kind)| push(time, foe, kind)),
             // Lightning Storm
@@ -450,7 +462,7 @@ fn cast_spells(
                 }
                 for wave in 0..waves {
                     let time = 1.5 + 0.7 * f64::from(wave);
-                    push(time, side, EventKind::Spawn(squad.clone()));
+                    push(time, side, EventKind::Spawn(Box::new(squad.clone())));
                 }
             }
         }

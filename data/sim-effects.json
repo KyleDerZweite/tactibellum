@@ -94,6 +94,7 @@
   },
   "items": {
     "13030001": {"name": "Laser Sights", "range": 20},
+    "13030010": {"name": "Dominion Core", "losesRoundOnDeath": true},
     "13030521": {"name": "Basic Laser Sight", "range": 8},
     "13150101": {"name": "Explosive Ammo", "splash": 5},
     "13030005": {"name": "Haste Module", "speed": 5}

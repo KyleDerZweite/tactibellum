@@ -8,8 +8,9 @@ use tb_analysis::SurrogateModel;
 use tb_analysis::armory::roster;
 use tb_analysis::counters::MAX_SQUADS;
 use tb_analysis::live_calc::{
-    LiveArmy, LiveCounter, LiveEvaluation, LiveLoadout, LiveSide, LiveTechRecommendation,
-    ReplayMatchupIndex, SIM_SQUADS_PER_SIDE, SimPositions, UnitId, evaluate_live,
+    LiveArmy, LiveCounter, LiveDeviceInput, LiveEvaluation, LiveLoadout, LiveSide,
+    LiveTechRecommendation, ReplayMatchupIndex, SIM_SQUADS_PER_SIDE, SimPositions, UnitId,
+    evaluate_live,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
@@ -65,16 +66,32 @@ impl CounterCalculator {
                         .filter(|player| !player.equipped_techs.is_empty())
                         .map(|player| player.equipped_techs.clone())
                 };
+                let devices = |board: &tb_domain::live::LiveBoard| {
+                    let round = session.round;
+                    board
+                        .contraptions
+                        .iter()
+                        .filter(|c| round.is_none_or(|r| c.round == r))
+                        .flat_map(|c| {
+                            c.positions.iter().map(move |pos| LiveDeviceInput {
+                                id: c.id,
+                                position: (f64::from(pos.x), f64::from(pos.y)),
+                            })
+                        })
+                        .collect()
+                };
                 (
                     LiveSide {
                         loadout: loadout(opponent),
                         bought_techs: session.enemy_board.bought_techs.clone(),
+                        devices: devices(&session.enemy_board),
                         ..LiveSide::default()
                     },
                     LiveSide {
                         loadout: loadout(local),
                         bought_techs: session.own_board.bought_techs.clone(),
                         unlocked_units: session.own_board.unlocked_units.clone(),
+                        devices: devices(&session.own_board),
                         ..LiveSide::default()
                     },
                 )

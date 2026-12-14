@@ -179,6 +179,7 @@ fn logged_positions_drive_the_round_estimate() {
             level: 1,
             position: Some((0.0, y)),
             estimated: false,
+            item_id: None,
         }],
         ..LiveSide::default()
     };
@@ -193,6 +194,7 @@ fn logged_positions_drive_the_round_estimate() {
         level: 1,
         position: Some((40.0, -120.0)),
         estimated: true,
+        item_id: None,
     });
     let own_estimated = evaluate_live(&side(10, 40.0), &mixed, None);
     assert_eq!(own_estimated.sim_positions, SimPositions::Mixed);

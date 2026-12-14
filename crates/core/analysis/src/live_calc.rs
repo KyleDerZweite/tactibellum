@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
-    BoardUnit, FightResult, MatchSnapshot, PatchData, PatchTech, PlayerRoundState, RoundSnapshot,
-    UnitStatus,
+    ActionRef, BoardUnit, FightResult, MatchSnapshot, PatchData, PatchTech, PlayerRoundState,
+    Position, RoundSnapshot, UnitStatus,
 };
 
 use crate::armory::{ArmoryUnit, roster};
@@ -28,6 +28,15 @@ pub struct LiveSquadInput {
     pub position: Option<(f64, f64)>,
     /// `position` is a layout estimate rather than a logged or manual placement.
     pub estimated: bool,
+    /// Equipped item ID on this squad, when known.
+    pub item_id: Option<u32>,
+}
+
+/// One placed battlefield device (shield generator, sentry missile, interceptor).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LiveDeviceInput {
+    pub id: u32,
+    pub position: (f64, f64),
 }
 
 /// One side of the calculator: squads plus what is known about its techs.
@@ -44,6 +53,8 @@ pub struct LiveSide {
     pub remaining_supply: Option<i32>,
     /// Units unlocked this match, so their unlock cost is not charged again.
     pub unlocked_units: Vec<UnitId>,
+    /// Battlefield devices placed for this round.
+    pub devices: Vec<LiveDeviceInput>,
     /// Simulate what-if deltas for the top counters/techs. Expensive (up to
     /// twenty extra fights); enable only for user-driven manual evaluation,
     /// not for streaming live updates.
@@ -63,6 +74,7 @@ impl LiveSide {
                             level,
                             position: None,
                             estimated: false,
+                            item_id: None,
                         },
                         count as usize,
                     )
@@ -1141,11 +1153,28 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
             orientation: None,
             position_known: squad.position.is_some() && !squad.estimated,
             tech_ids,
-            item_id: None,
+            item_id: squad.item_id.map(|id| id.to_string()),
             status: UnitStatus::New,
             unit_id,
         });
     }
+    let devices = side
+        .devices
+        .iter()
+        .map(|device| {
+            let id = device.id.to_string();
+            let known = patch.devices.get(&id);
+            ActionRef {
+                id,
+                name: known.map(|d| d.name.clone()).unwrap_or_default(),
+                is_unknown: known.is_none(),
+                position: Some(Position {
+                    x: device.position.0,
+                    y: device.position.1,
+                }),
+            }
+        })
+        .collect();
     PlayerRoundState {
         player_id: id.to_owned(),
         specialist_id: None,
@@ -1159,7 +1188,7 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
         unlocked_units: Vec::new(),
         active_spells: Vec::new(),
         tower_upgrades: Vec::new(),
-        devices: Vec::new(),
+        devices,
         units,
         removed_units: Vec::new(),
         actions: Vec::new(),
@@ -1200,6 +1229,7 @@ mod tests {
                     level: 1,
                     position: Some(position),
                     estimated: false,
+                    item_id: None,
                 })
                 .collect(),
             ..LiveSide::default()
