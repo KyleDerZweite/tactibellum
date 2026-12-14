@@ -69,6 +69,8 @@ pub struct Effect {
     pub splash: f64,
     /// Extra projectiles per attack.
     pub shots: u32,
+    /// When the equipped squad dies, its owner immediately loses the round (e.g. Dominion Core).
+    pub loses_round_on_death: bool,
 }
 
 impl Effect {

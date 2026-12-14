@@ -625,6 +625,49 @@ fn shield_generators_come_from_devices() {
 }
 
 #[test]
+fn missile_interceptors_negate_sentry_missiles() {
+    let mut r = round(vec![board("Fortress", 1, 0.0, -100.0)], vec![]);
+    r.players.get_mut("a").expect("player a").devices =
+        vec![reference("30001", Some((0.0, -100.0)))];
+    r.players.get_mut("b").expect("player b").devices =
+        vec![reference("20001", Some((0.0, -30.0)))];
+    let mut battle = deployed(&r);
+    for _ in 0..8 {
+        battle.step(0.5);
+    }
+    let fortress = &battle.sides[0][0];
+    assert_eq!(fortress.current_lead_hp, fortress.hp_per_member);
+    assert!(battle.sentries[1].is_empty());
+}
+
+#[test]
+fn dominion_core_loses_round_immediately_on_death() {
+    // Side A has a frontline Typhoon with Dominion Core plus a strong backline of Fortresses
+    // that would otherwise win easily; Side B has Raidens + Fortresses right in front of the
+    // Typhoon so it dies first.
+    let mut typhoon = board("Typhoon", 1, 0.0, -40.0);
+    typhoon.item_id = Some("13030010".into());
+    let side_a = vec![
+        typhoon,
+        board("Fortress", 3, -150.0, -240.0),
+        board("Fortress", 3, 150.0, -240.0),
+    ];
+    let side_b = vec![
+        board("Raiden", 1, -20.0, 20.0),
+        board("Raiden", 1, 20.0, 20.0),
+        board("Fortress", 1, 0.0, 40.0),
+    ];
+    let r = round(side_a, side_b);
+    let mut battle = deployed(&r);
+    let outcome = battle.run(SimConfig::default());
+    assert_eq!(outcome.winner, Some(1));
+    assert!(
+        outcome.p0_remaining_members > 0,
+        "side A should lose while its backline Fortresses are still alive"
+    );
+}
+
+#[test]
 fn anti_air_tech_lets_ground_units_hit_air() {
     let patch = PatchData::bundled();
     let (unit, tech) = patch

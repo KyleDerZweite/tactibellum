@@ -40,6 +40,7 @@ pub(super) struct Squad {
     /// Placed by the even default layout, not by the log or the user.
     pub estimated: bool,
     pub source: Option<LiveSquadSource>,
+    pub item_id: Option<u32>,
 }
 
 impl Squad {
@@ -54,6 +55,7 @@ impl Squad {
             manually_positioned: false,
             estimated: false,
             source: None,
+            item_id: None,
         }
     }
 }
@@ -123,6 +125,7 @@ impl LiveBoardState {
                     level: squad.level.clamp(1, 9) as u8,
                     position: squad.position.map(|at| (f64::from(at.x), f64::from(at.y))),
                     estimated: squad.estimated,
+                    item_id: squad.item_id,
                 });
             }
             (own, enemy)
@@ -332,6 +335,7 @@ fn observations(session: &LiveSession) -> Observations {
                     xp: entry.map(|reported| reported.xp),
                     round: (squad.source != LiveSquadSource::Starter).then_some(squad.round),
                     source: Some(squad.source),
+                    item_id: squad.equipment.last().copied(),
                     ..Squad::new(true, unit, squad.level)
                 },
             );
@@ -404,6 +408,7 @@ fn observations(session: &LiveSession) -> Observations {
                     position: squad.position,
                     round: (squad.source != LiveSquadSource::Starter).then_some(squad.round),
                     source: Some(squad.source),
+                    item_id: squad.equipment.last().copied(),
                     ..Squad::new(false, unit, squad.level)
                 },
             );

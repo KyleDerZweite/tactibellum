@@ -33,6 +33,9 @@ const SENTRY_DAMAGE: f64 = 5_000.0;
 const SENTRY_MISSILE_SPEED: f64 = 65.0;
 const SENTRY_MISSILE_HEIGHT: f64 = 60.0;
 
+/// Radius within which a Missile Interceptor negates incoming missile strikes.
+const INTERCEPTOR_RADIUS: f64 = 80.0;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimConfig {
     pub dt: f64,
@@ -105,6 +108,8 @@ pub struct SimSquad {
     pub target_members: u32,
     /// Supply value of the full group.
     pub value: f64,
+    /// Shared ID across split groups of a squad whose death immediately loses the round.
+    pub dominion_squad: Option<u32>,
 }
 
 impl SimSquad {
@@ -272,6 +277,7 @@ enum EventKind {
         y: f64,
         radius: f64,
         damage: f64,
+        interceptable: bool,
     },
     Burn {
         x: f64,
@@ -280,7 +286,7 @@ enum EventKind {
         damage_per_second: f64,
         until: f64,
     },
-    Spawn(SimSquad),
+    Spawn(Box<SimSquad>),
 }
 
 /// Offset of shot `index` of `count` in an even pattern over a disk, instead of random scatter.
@@ -301,6 +307,10 @@ pub struct Battle {
     barriers: [Vec<Barrier>; 2],
     /// Sentry missiles that have not fired yet.
     sentries: [Vec<(f64, f64)>; 2],
+    /// Missile interceptors positioned on each side.
+    interceptors: [Vec<(f64, f64)>; 2],
+    /// Squad IDs equipped with a round-loss-on-death item (e.g. Dominion Core).
+    dominion_squads: [Vec<u32>; 2],
     events: Vec<Event>,
     /// When each side recovers from its last tower loss.
     weak_until: [f64; 2],
@@ -326,13 +336,23 @@ impl Battle {
             shots: Vec::new(),
             barriers: [Vec::new(), Vec::new()],
             sentries: [Vec::new(), Vec::new()],
+            interceptors: [Vec::new(), Vec::new()],
+            dominion_squads: [Vec::new(), Vec::new()],
             events: Vec::new(),
             weak_until: [0.0; 2],
         }
     }
 
+    fn dominion_lost(&self, side: usize) -> bool {
+        self.dominion_squads[side].iter().any(|&id| {
+            !self.sides[side]
+                .iter()
+                .any(|q| q.alive() && q.dominion_squad == Some(id))
+        })
+    }
+
     fn side_alive(&self, side: usize) -> bool {
-        self.sides[side].iter().any(|q| q.alive() && !q.is_tower)
+        !self.dominion_lost(side) && self.sides[side].iter().any(|q| q.alive() && !q.is_tower)
     }
 
     pub fn finished(&self) -> bool {
@@ -631,7 +651,17 @@ impl Battle {
                     y,
                     radius,
                     damage,
+                    interceptable,
                 } => {
+                    if interceptable
+                        && self.interceptors[side].iter().any(|&(ix, iy)| {
+                            let dx = x - ix;
+                            let dy = y - iy;
+                            dx * dx + dy * dy <= INTERCEPTOR_RADIUS * INTERCEPTOR_RADIUS
+                        })
+                    {
+                        continue;
+                    }
                     let shield = self.barriers[side]
                         .iter_mut()
                         .find(|b| b.energy > 0.0 && b.contains((x, y)));
@@ -665,7 +695,7 @@ impl Battle {
                         });
                     }
                 }
-                EventKind::Spawn(squad) => self.sides[side].push(squad),
+                EventKind::Spawn(squad) => self.sides[side].push(*squad),
             }
         }
     }
@@ -693,6 +723,7 @@ impl Battle {
                         y: squad.y,
                         radius: SENTRY_RADIUS,
                         damage: SENTRY_DAMAGE,
+                        interceptable: true,
                     },
                 });
                 false
