@@ -257,6 +257,9 @@ impl Augmentation {
 
     fn reference(self, reference: &mut ActionRef) {
         reference.position = reference.position.map(|p| self.point(p));
+        for p in &mut reference.additional_positions {
+            *p = self.point(*p);
+        }
     }
 
     /// The round seen through this augmentation. Player IDs are unchanged; with

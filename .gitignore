@@ -6,3 +6,5 @@ data/local-replays/
 .DS_Store
 *.swp
 *~
+
+__pycache__/

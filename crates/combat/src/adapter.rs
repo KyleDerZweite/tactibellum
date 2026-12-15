@@ -32,11 +32,7 @@
 //!   `record_position`, and `record_rotated` are not tracked in `BoardUnit` and
 //!   are left `None`.
 //! - **Recovered delivered squads**: `Side::recovered` is always empty.
-//! - **Multi-point battle skills & standing objects**: `tb_domain::ActionRef`
-//!   stores at most one `position`. Path/line skills (such as Sticky Oil Bomb)
-//!   that require two control points in `mechcore-document` only carry the first
-//!   point here, and standing effects from prior rounds are not separately
-//!   represented in `RoundSnapshot`.
+//! - Standing effects from prior rounds are not separately represented.
 //! - **Non-fight-visible tower skills**: Energy tower skills outside
 //!   `FIGHT_VISIBLE_ENERGY_TOWER_SKILLS` (such as supply/discount skills) are
 //!   omitted because `Layout` only models fight-visible effects.
@@ -57,9 +53,7 @@
 //!   type names on `Layout` without a public name-to-ID reverse lookup, so
 //!   `ContraptionPlacement` and `StaticPlacement` are emitted as `ActionRef`
 //!   entries using their `type_name` as both `id` and `name`.
-//! - **Multi-point & standing battle skills**: only the first position / control
-//!   point is preserved in `ActionRef::position`, and standing oil grid masks are
-//!   not represented.
+//! - Standing oil grid masks are not represented.
 //! - **Economy, actions, reactor HP, outcome**: zeroed / `None` / empty in the
 //!   synthesized `RoundSnapshot`.
 
@@ -388,10 +382,12 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         }
         let type_name = mechcore_document::battle_skill_type_from_id(skill_id)
             .ok_or_else(|| format!("side {side_name}: unknown battle skill ID {skill_id}"))?;
-        let positions = match spell.position {
-            Some(pos) => vec![world_to_local(pos.x, pos.y, is_red)?],
-            None => Vec::new(),
-        };
+        let positions = spell
+            .position
+            .iter()
+            .chain(&spell.additional_positions)
+            .map(|pos| world_to_local(pos.x, pos.y, is_red))
+            .collect::<Result<Vec<_>, _>>()?;
         battle_skills.push(BattleSkillEntry::Release(BattleSkillRelease {
             type_name,
             positions,
@@ -495,6 +491,7 @@ fn player_from_side(
         for (native_idx, &count) in native_levels.iter().enumerate() {
             for _ in 0..count.max(0) {
                 tower_upgrades.push(ActionRef {
+                    additional_positions: Vec::new(),
                     id: format!("strengthen:{native_idx}"),
                     name: format!("Strengthen tower {}", native_idx + 1),
                     is_unknown: false,
@@ -505,6 +502,7 @@ fn player_from_side(
     }
     for &skill_id in &side.energy_tower_skills {
         tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: skill_id.to_string(),
             name: format!("energy_tower_skill:{skill_id}"),
             is_unknown: false,
@@ -513,6 +511,7 @@ fn player_from_side(
     }
     for &bp_id in &side.blueprints {
         tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: bp_id.to_string(),
             name: format!("blueprint:{bp_id}"),
             is_unknown: false,
@@ -525,6 +524,7 @@ fn player_from_side(
         Vec::with_capacity(side.contraptions.len() + side.constructions.len());
     for contraption in &side.contraptions {
         devices.push(ActionRef {
+            additional_positions: Vec::new(),
             id: contraption.type_name.clone(),
             name: contraption.type_name.clone(),
             is_unknown: false,
@@ -533,6 +533,7 @@ fn player_from_side(
     }
     for construction in &side.constructions {
         devices.push(ActionRef {
+            additional_positions: Vec::new(),
             id: construction.type_name.clone(),
             name: construction.type_name.clone(),
             is_unknown: false,
@@ -555,6 +556,12 @@ fn player_from_side(
                     .first()
                     .map(|&p| local_to_world(p, is_red));
                 active_spells.push(ActionRef {
+                    additional_positions: release
+                        .positions
+                        .iter()
+                        .skip(1)
+                        .map(|&p| local_to_world(p, is_red))
+                        .collect(),
                     id,
                     name: release.type_name.clone(),
                     is_unknown: skill_id.is_none(),
@@ -570,6 +577,7 @@ fn player_from_side(
                         .map(|&p| local_to_world(p, is_red)),
                 };
                 active_spells.push(ActionRef {
+                    additional_positions: Vec::new(),
                     id: standing.skill().to_string(),
                     name: standing.skill_name().to_owned(),
                     is_unknown: false,
@@ -634,6 +642,7 @@ mod tests {
     fn intensive_training_is_resolved_before_combat() {
         let mut p = empty_player("blue");
         p.active_spells.push(ActionRef {
+            additional_positions: Vec::new(),
             id: "1100001".into(),
             name: "Intensive Training".into(),
             is_unknown: false,
@@ -728,12 +737,14 @@ mod tests {
     fn tower_strengthen_swaps_for_red_and_round_trips() {
         let mut blue = empty_player("b");
         blue.tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: "strengthen:0".to_owned(),
             name: "Strengthen tower 1".to_owned(),
             is_unknown: false,
             position: None,
         });
         blue.tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: RANGE_ENHANCEMENT_SKILL.to_string(),
             name: "Range".to_owned(),
             is_unknown: false,
@@ -743,18 +754,21 @@ mod tests {
         let mut red = empty_player("r");
         // Native index 0 on red is Research Center (doc index 1).
         red.tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: "strengthen:0".to_owned(),
             name: "Strengthen tower 1".to_owned(),
             is_unknown: false,
             position: None,
         });
         red.tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: "strengthen:0".to_owned(),
             name: "Strengthen tower 1".to_owned(),
             is_unknown: false,
             position: None,
         });
         red.tower_upgrades.push(ActionRef {
+            additional_positions: Vec::new(),
             id: MOVEMENT_ENHANCEMENT_SKILL.to_string(),
             name: "Movement".to_owned(),
             is_unknown: false,

@@ -391,6 +391,7 @@ fn barriers_stop_shots_from_outside_only() {
 
 fn reference(id: &str, position: Option<(f64, f64)>) -> ActionRef {
     ActionRef {
+        additional_positions: Vec::new(),
         id: id.into(),
         name: String::new(),
         is_unknown: false,

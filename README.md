@@ -23,7 +23,7 @@ Tactibellum reads `.grbr` replays on your device, rebuilds every deployment roun
 
 Counter and Live rank responses using matchups, army composition and available supply. For the leading options, the calculator can estimate how adding a squad or researching a tech changes the round forecast. These estimates depend on placement. During live play, check the estimated positions on the board and correct them when you can.
 
-In [Simulator](docs/simulator.md), edit a deployment for a fast comparison or choose **Simulate baseline (detailed)** on desktop to replay the original 1v1 fight under build 2386 rules. Only the original fight has a recorded result. The [coaching roadmap](docs/internals/02_coaching.md) explains how future versions will compare affordable plays across plausible enemy formations.
+In [Simulator](docs/simulator.md), edit a deployment for a fast comparison or choose **Simulate baseline (detailed)** on desktop to replay the original 1v1 fight under build 2386 rules. Only the original fight has a recorded result. On desktop, **Coach** compares extra plays with saving supply in Live and Simulator. It shows the average and worst reactor damage margin across completed scenarios.
 
 ## Download
 

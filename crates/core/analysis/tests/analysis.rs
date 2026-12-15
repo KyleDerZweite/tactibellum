@@ -170,6 +170,7 @@ fn tech(unit_id: &str, id: &str, cost: Option<f64>, undone: bool) -> RoundAction
         instance_id: None,
         unit_id: Some(unit_id.into()),
         reference: Some(ActionRef {
+            additional_positions: Vec::new(),
             id: id.into(),
             name: id.into(),
             is_unknown: false,

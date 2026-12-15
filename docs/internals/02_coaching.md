@@ -1,25 +1,22 @@
 # Coaching
 
-The goal is to recommend a legal play, its placement and its downside within five seconds. Aim for a first estimate within one second. A replay with a known board and seed measures combat fidelity. Live estimates also depend on hidden placements and purchases.
+Desktop Live and Simulator share a `Decision` and run the [detailed engine](03_mechcore.md) off the UI thread. The existing Counter and instant estimates retain the fast simulator and surrogate. Local surrogate fitting affects replay analysis only.
 
-## Current behavior
+## Decision contract
 
-Live and Counter rank counters heuristically and estimate individual purchase deltas with the bundled surrogate. Local fitting affects replay analysis only. The [Simulator](../simulator.md) compares edits locally. Desktop also runs detailed baselines.
+1. **Observe.** Use two seats, one round, the board, reactor HP, map, remaining supply, slots and available loadouts. Strip player identities, action history and results before IPC. Project missing positions into free grid cells and flag inferred inputs.
+2. **Generate.** Always include saving. Check unlock and purchase cost, slots, footprint, towers and round gates. Sample single actions and pairs. Replay tech choices and XP-based upgrades are hypothetical. Sales, devices, spells and free repositioning require additional eligibility data.
+3. **Shortlist.** Rank changed squads against the opposing mix. Use the [purchase models](../../tools/coach/README.md) to break close calls. Prefer distinct actions before alternate placements. Preserve saving regardless of rank.
+4. **Compare.** Evaluate up to six plays against the visible board and one inferred response. Use identical enemy scenarios for every ranked row. Drop incomplete comparisons. Refused fights never count as losses. Rank by mean reactor damage margin, then worst margin, wins and cost.
+5. **Deliver.** Cancel superseded work. Stop after five seconds and report completed comparisons, elapsed time and refusals. Cache up to 128 inputs in process. Win counts across scenarios are descriptive.
 
-## Implementation order
+## Evaluation
 
-1. **Evidence.** Split by match, build and event. Compare winner, reactor damage, refusals and latency on the same rounds. Reserve fresh games for validation.
-2. **State.** Share one decision snapshot across live, replay and search. Preserve observed placements and mark inferred fields. Exclude future actions and outcomes.
-3. **Combat.** Implement the [engine spec](04_engine_spec.md) in small independent slices. Compare against recorded results and the detailed baseline.
-4. **Search.** Include saving supply. Reject unaffordable or overlapping plays. Compare shortlists with exhaustive search on small boards.
-5. **Uncertainty.** Test each play against the same plausible enemy boards. Validate scenario weights on paired live observations.
-6. **Delivery.** Cancel stale work on board edits. Return the best completed comparison by the deadline, with cost, location and a failure case.
-7. **Strategy.** Validate multi-round search against real decisions before using self-play.
+```sh
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
+  cargo run --profile sim -p tb-tools -- eval-coach data/corpus/local.jsonl.gz --limit 6 --self-play
+```
 
-## Testing Grounds
+Score the bundled surrogate on labelled 2386 fights. Stress the first selected boards with 400 additional supply and two slots per side. The optional restricted self-play experiment enumerates up to three actions per seat, then iterates best responses to empirical frequencies for 256 steps. The bounds apply only to that one-round payoff matrix.
 
-Reserve this desktop tab for future in-game automation. A suite should load a controlled scenario, run the fight in the game and capture the outcome with its build and seed. Stop on an unexpected game state. Keep local simulation in Simulator.
-
-## When to retire the surrogate
-
-Compare calibrated simulation alone with the combined model on held-out live positions. Require comparable Brier score, log loss, legal-play quality and p95 latency. Retain the fast shortlist if it saves time without losing strong candidates.
+Keep the surrogate until paired live observations show comparable calibration, legal-play quality and latency without it. Validate the value model against HP and test multi-round economy transitions before training an RL policy. Reserve Testing Grounds for future in-game verification. Independent engine experiments follow the [behavior spec](04_engine_spec.md).

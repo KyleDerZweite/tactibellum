@@ -11,10 +11,9 @@ publish.workspace = true
 mechcore-document = { git = "https://github.com/qbisi/mechcore", rev = "35ee93db11d068c7c55a787aa31d1f759fb8de80", features = ["convert"] }
 mechcore-engine = { git = "https://github.com/qbisi/mechcore", rev = "35ee93db11d068c7c55a787aa31d1f759fb8de80", default-features = false }
 tb-domain.workspace = true
+tb-analysis.workspace = true
+serde_json.workspace = true
 tb-grbr.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

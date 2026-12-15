@@ -3,6 +3,7 @@
 mod activity;
 pub mod analytics;
 pub mod board;
+pub mod coach;
 pub mod counter;
 pub mod dashboard;
 pub mod icons;

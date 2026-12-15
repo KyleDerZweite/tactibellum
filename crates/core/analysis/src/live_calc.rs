@@ -1119,7 +1119,7 @@ fn position_unplaced(state: &mut PlayerRoundState, direction: f64, patch: &Patch
     }
 }
 
-fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool {
+pub(crate) fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool {
     unit_id
         .parse::<UnitId>()
         .ok()
@@ -1165,6 +1165,7 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
             let id = device.id.to_string();
             let known = patch.devices.get(&id);
             ActionRef {
+                additional_positions: Vec::new(),
                 id,
                 name: known.map(|d| d.name.clone()).unwrap_or_default(),
                 is_unknown: known.is_none(),
