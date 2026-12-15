@@ -7,7 +7,6 @@ use std::path::Path;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use tb_analysis::SurrogateModel;
 use tb_analysis::live_calc::ReplayMatchupIndex;
 use tb_analysis::sim::{SimConfig, simulate_round};
 use tb_domain::catalog::UnitReferenceData;
@@ -103,7 +102,6 @@ pub fn run(
         snap.meta.battle_id = Some(format!("bench-{i:04}"));
         corpus.push(snap);
     }
-    let corpus_refs: Vec<&MatchSnapshot> = corpus.iter().collect();
 
     // Pick a 1v1 replay for single-match and sim benchmarks.
     let (ranked_name, ranked_bytes) = raw_files
@@ -121,7 +119,6 @@ pub fn run(
         .map(|p| p.name.clone())
         .unwrap_or_default();
     let own_idx = resolve_own_player_index(ranked_snap, &pref_player);
-    let baseline_model = SurrogateModel::baseline();
 
     // Pre-build summaries for Analytics view benchmark.
     let now = 1_750_000_000u64;
@@ -166,12 +163,6 @@ pub fn run(
         black_box(idx);
     }));
 
-    // 4. Analytics cold surrogate fit (the primary Analytics bottleneck)
-    metrics.push(measure("analytics_surrogate_fit", iters.min(3), || {
-        let fit = SurrogateModel::fit(&corpus_refs);
-        black_box(fit);
-    }));
-
     // 5. Analytics view aggregates (units, tiers, specialists, opening heatmap)
     metrics.push(measure("analytics_open_view", iters, || {
         let units = compute_unit_stats(&summaries);
@@ -182,12 +173,11 @@ pub fn run(
         black_box((units, tiers, specs, placement_units, heatmap));
     }));
 
-    // 6. Match open (rounds, board, tactics, context, win-probability curve)
+    // 6. Match open (rounds, board, tactics, context)
     let empty_loadout = BTreeMap::new();
     let display_name = |name: &str| name.to_owned();
     metrics.push(measure("match_open", iters, || {
-        let curve = baseline_model.predict_match_curve(ranked_snap, own_idx);
-        let rounds = build_round_vms(ranked_snap, own_idx, &curve);
+        let rounds = build_round_vms(ranked_snap, own_idx);
         let round_idx = ranked_snap.rounds.len().saturating_sub(1);
         let board = build_board_units(ranked_snap, round_idx, own_idx, display_name);
         let tactics = build_tactics_vm(
@@ -199,7 +189,7 @@ pub fn run(
             display_name,
         );
         let ctx = build_match_context(ranked_snap, round_idx, display_name);
-        black_box((rounds, board, tactics, ctx, curve));
+        black_box((rounds, board, tactics, ctx));
     }));
 
     // 7. Single late-game fight simulation
@@ -254,10 +244,10 @@ pub fn run(
                 deltas.push(pct);
                 format!("{pct:+.1}%")
             } else {
-                "—".to_owned()
+                "n/a".to_owned()
             }
         } else {
-            "—".to_owned()
+            "n/a".to_owned()
         };
         println!(
             "{:<28} {:>10.2} {:>10.2} {:>10.2} {:>12}",
