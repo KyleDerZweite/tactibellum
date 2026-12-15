@@ -41,6 +41,8 @@ pub(crate) struct UpdateState {
     status: Mutex<Status>,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     image: std::sync::OnceLock<linux::AppImage>,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    restarting: std::sync::atomic::AtomicBool,
 }
 
 fn snapshot(app: &AppHandle, status: &Status) -> UpdateStatus {
@@ -67,13 +69,7 @@ pub(crate) fn retry_update(app: AppHandle) {
 #[tauri::command]
 pub(crate) fn restart_app(app: AppHandle, state: State<'_, UpdateState>) {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    if matches!(
-        *state.status.lock().expect("update status lock"),
-        Status::Ready(_)
-    ) {
-        // Tauri relaunches the path in `APPIMAGE`, which now holds the new version.
-        app.request_restart();
-    }
+    linux::restart(&app, &state);
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     let _ = (app, state);
 }
@@ -110,6 +106,36 @@ mod linux {
             let mut current = self.status.lock().expect("update status lock");
             *current = status;
             let _ = app.emit(STATUS_EVENT, snapshot(app, &current));
+        }
+
+        fn begin_restart(&self) -> bool {
+            let current = self.status.lock().expect("update status lock");
+            matches!(*current, Status::Ready(_))
+                && !self
+                    .restarting
+                    .swap(true, std::sync::atomic::Ordering::AcqRel)
+        }
+    }
+
+    pub(super) fn restart(app: &AppHandle, state: &UpdateState) {
+        if !state.begin_restart() {
+            return;
+        }
+        let Some(image) = state.image.get() else {
+            state
+                .restarting
+                .store(false, std::sync::atomic::Ordering::Release);
+            return;
+        };
+        let app_dir = app.env().appdir;
+        match crate::restart::spawn_relaunch(image.path(), app_dir.as_deref().map(Path::new)) {
+            Ok(()) => app.exit(0),
+            Err(error) => {
+                eprintln!("could not relaunch the updated AppImage: {error}");
+                state
+                    .restarting
+                    .store(false, std::sync::atomic::Ordering::Release);
+            }
         }
     }
 
@@ -291,6 +317,10 @@ mod linux {
     }
 
     impl AppImage {
+        fn path(&self) -> &Path {
+            &self.path
+        }
+
         fn open(path: &Path, running_version: &str) -> Result<Self, InstallError> {
             let path = path.canonicalize()?;
             let original = File::open(&path)?;
@@ -441,6 +471,16 @@ mod linux {
             ));
             assert_eq!(std::fs::read(&path).unwrap(), OLD);
             assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+
+        #[test]
+        fn restart_guard_allows_only_one_launch_from_ready() {
+            let state = UpdateState::default();
+            assert!(!state.begin_restart());
+
+            *state.status.lock().unwrap() = Status::Ready(NEW_VERSION.to_owned());
+            assert!(state.begin_restart());
+            assert!(!state.begin_restart());
         }
     }
 }
