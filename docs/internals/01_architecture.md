@@ -11,9 +11,9 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 
 The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
 
-The current deterministic simulator groups squad members and models movement, target selection, projectile travel, splash, towers and selected effects. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
+The fast deterministic simulator groups squad members and models movement, target selection, projectile travel, splash, towers and selected effects. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
 
-Use [mechcore as a versioned reference](03_mechcore.md) for combat mechanics, paired benchmarks and upstream fixes. Keep Tactibellum independently runnable and judge both engines against observed fights.
+Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-combat. Testing Grounds runs detailed baselines off the UI thread. Live, Counter and edited scenarios retain the fast Rust path. See the [user guide](../testing-grounds.md) and [round archive](../../data/corpus/README.md).
 
 ## Roadmap
 
@@ -27,7 +27,7 @@ Use [mechcore as a versioned reference](03_mechcore.md) for combat mechanics, pa
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
-The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12-01). Builds 2367 and 2386 share the same format and IDs and are read with the 2379 catalog (verified on local replays). Replays from other builds are rejected rather than handled by legacy code paths.
+The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12-01). Builds 2367 and 2386 share the same format and IDs and are read with the 2379 catalog (verified on local replays). The reader also accepts historical build 2340 with a balance warning. The optional `tb-grbr` tournament feature parses the separate 2340 YAML format. The native CLI streams those records into [round JSONL](../operations/00_development.md#import-historical-tournaments). Other builds are rejected.
 
 ## Workspace
 
@@ -37,13 +37,14 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 | `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
 | `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
 | `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, combat simulation, surrogate training and inference, Testing Grounds | Active |
+| `crates/combat` | `tb-combat` | Native replay projection, snapshot adapters and detailed 1v1 simulation | Active |
 | `crates/tools` | `tb-tools` | Native catalog generation, model training and engine benchmarks | Active |
 | `crates/ui` | `tb-ui` | Shared Leptos interface components for web and desktop | In progress |
 | `crates/ingest` | `tb-ingest` | Native: Linux Steam, Proton and Flatpak path discovery, replay scanning, SQLite snapshot storage, read-only `Player.log` tailing and file watching | Linux |
 | `apps/web` | `tb-web` | Trunk build and Docker image, replay import, round roster, fight outcomes, rule findings and unknown IDs | Replay viewer |
 | `apps/desktop` | `tb-desktop` | Tauri v2 client: hosts the web frontend and exposes `tb-ingest` discovery, replay listing and loading, and live watching over IPC | Linux, in progress |
 
-Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. The bundled data in `data/` is embedded at compile time. The Rust analysis matched the former TypeScript implementation exactly on every fixture and on all unit pairs before the catalog moved to build 2379.
+Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. Catalogs and model weights are embedded at compile time. The benchmark archives stay outside the app. The Rust analysis matched the former TypeScript implementation exactly on every fixture and on all unit pairs before the catalog moved to build 2379.
 
 ## Interface design
 

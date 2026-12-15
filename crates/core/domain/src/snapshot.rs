@@ -326,6 +326,15 @@ pub struct MatchSnapshot {
 }
 
 impl MatchSnapshot {
+    /// Historical tournament replays use different balance data from the bundled catalog.
+    pub fn is_historical_2340(&self) -> bool {
+        self.meta
+            .game_version
+            .as_deref()
+            .and_then(|v| v.rsplit('.').next())
+            == Some("2340")
+    }
+
     pub fn round(&self, round_number: u32) -> Option<&RoundSnapshot> {
         self.rounds.iter().find(|r| r.round_number == round_number)
     }

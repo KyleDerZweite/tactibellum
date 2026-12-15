@@ -1,0 +1,160 @@
+{
+  "kind": "layout",
+  "map_id": 1031,
+  "seed": 574875703,
+  "round": 1,
+  "blue": {
+    "officers": [
+      "training_specialist"
+    ],
+    "units": [
+      {
+        "name": "void_eye",
+        "index": 0,
+        "position": {
+          "x": 80,
+          "y": -170
+        },
+        "source": "joined"
+      },
+      {
+        "name": "void_eye",
+        "index": 1,
+        "position": {
+          "x": -40,
+          "y": -170
+        },
+        "source": "joined"
+      },
+      {
+        "name": "void_eye",
+        "index": 2,
+        "position": {
+          "x": 20,
+          "y": -170
+        },
+        "source": "joined"
+      },
+      {
+        "name": "mustang",
+        "index": 3,
+        "position": {
+          "x": 45,
+          "y": -300
+        },
+        "exp": "1200/1200",
+        "source": "joined"
+      },
+      {
+        "name": "mustang",
+        "index": 4,
+        "position": {
+          "x": 95,
+          "y": -300
+        },
+        "source": "joined"
+      },
+      {
+        "name": "mustang",
+        "index": 5,
+        "position": {
+          "x": -5,
+          "y": -300
+        },
+        "source": "joined"
+      }
+    ],
+    "constructions": [
+      {
+        "name": "defensive_wall",
+        "index": 0,
+        "position": {
+          "x": 140,
+          "y": -55
+        }
+      }
+    ]
+  },
+  "red": {
+    "officers": [
+      "missile_specialist"
+    ],
+    "units": [
+      {
+        "name": "marksman",
+        "index": 0,
+        "position": {
+          "x": -90,
+          "y": -170
+        },
+        "source": "joined"
+      },
+      {
+        "name": "marksman",
+        "index": 1,
+        "position": {
+          "x": 90,
+          "y": -170
+        },
+        "source": "joined"
+      },
+      {
+        "name": "marksman",
+        "index": 2,
+        "position": {
+          "x": -190,
+          "y": -170
+        },
+        "source": "joined"
+      },
+      {
+        "name": "tarantula",
+        "index": 3,
+        "position": {
+          "x": 115,
+          "y": -145
+        },
+        "source": "joined"
+      },
+      {
+        "name": "tarantula",
+        "index": 4,
+        "position": {
+          "x": -115,
+          "y": -145
+        },
+        "source": "joined"
+      },
+      {
+        "name": "crawler",
+        "index": 5,
+        "position": {
+          "x": -140,
+          "y": -205
+        },
+        "rotated": true,
+        "source": "joined"
+      },
+      {
+        "name": "crawler",
+        "index": 6,
+        "position": {
+          "x": 140,
+          "y": -205
+        },
+        "rotated": true,
+        "source": "joined"
+      }
+    ],
+    "constructions": [
+      {
+        "name": "defensive_wall",
+        "index": 0,
+        "position": {
+          "x": -140,
+          "y": -55
+        }
+      }
+    ]
+  }
+}

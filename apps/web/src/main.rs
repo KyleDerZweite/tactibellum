@@ -19,7 +19,7 @@ use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
-use tb_ui::testing_grounds::TestingGroundsView;
+use tb_ui::testing_grounds::{DetailedFightRequest, TestingGroundsView};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
@@ -501,6 +501,26 @@ fn App() -> impl IntoView {
     };
     let open_match = Callback::new(move |key: String| open_match_impl(key, true));
     let load_for_grounds = Callback::new(move |key: String| open_match_impl(key, false));
+    let run_detailed_fight = is_desktop.then(|| {
+        Callback::new(move |req: DetailedFightRequest| {
+            let path = active_key.get_untracked().filter(|key| {
+                runtime
+                    .replays
+                    .with_untracked(|files| files.iter().any(|f| f.path == *key))
+            });
+            spawn_local(async move {
+                let result = desktop::DesktopRuntime::detailed_fight(
+                    path,
+                    &req.round,
+                    &req.blue_id,
+                    &req.red_id,
+                    req.map_id,
+                )
+                .await;
+                let _ = req.on_complete.try_run(result);
+            });
+        })
+    });
 
     let load_demo = Callback::new(move |()| {
         load_error.set(None);
@@ -1009,6 +1029,7 @@ fn App() -> impl IntoView {
                             active_key=active_key.read_only().into()
                             on_open_match=load_for_grounds
                             on_import=trigger_import
+                            on_detailed_fight=run_detailed_fight
                         />
                     }.into_any(),
                 }}

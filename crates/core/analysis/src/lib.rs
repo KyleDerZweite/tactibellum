@@ -29,7 +29,9 @@ use tb_board::{board_side, has_standard_board};
 use tb_domain::{MatchSnapshot, PatchData};
 
 pub use report::*;
-pub use sim::{Battle, SimConfig, SimOutcome, SimSquad, simulate_round};
+pub use sim::{
+    Battle, SimConfig, SimOutcome, SimSquad, simulate_experimental_round, simulate_round,
+};
 pub use surrogate::{
     BenchmarkRow, Gbdt, Mlp, RoundFeatures, RoundPrediction, SurrogateCheckpoint, SurrogateEval,
     SurrogateModel, benchmark_models,

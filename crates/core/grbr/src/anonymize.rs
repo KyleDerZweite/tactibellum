@@ -6,7 +6,8 @@
 
 use crate::{ReplayError, envelope};
 
-const BATTLE_ID: &str = "20260101--00000001";
+/// Shared replacement ID. It cannot identify a unique match for deduplication.
+pub const BATTLE_ID: &str = "20260101--00000001";
 
 fn player_label(index: usize) -> String {
     let letter = u8::try_from(index)

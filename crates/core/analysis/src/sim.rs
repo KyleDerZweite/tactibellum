@@ -137,8 +137,14 @@ impl SimSquad {
         self.distance_sq(other).sqrt()
     }
 
-    fn reach(&self, target: &SimSquad) -> f64 {
-        self.range + if target.is_air { self.air_range } else { 0.0 }
+    fn reach(&self, target: &SimSquad, experimental: bool) -> f64 {
+        self.range
+            + if target.is_air { self.air_range } else { 0.0 }
+            + if experimental {
+                self.radius + target.radius
+            } else {
+                0.0
+            }
     }
 
     /// Members of this group a blast at `distance` from its center hits. `direct` means it was
@@ -303,6 +309,7 @@ pub struct Battle {
     pub sides: [Vec<SimSquad>; 2],
     pub elapsed: f64,
     ticks: u32,
+    experimental: bool,
     shots: Vec<Shot>,
     barriers: [Vec<Barrier>; 2],
     /// Sentry missiles that have not fired yet.
@@ -333,6 +340,7 @@ impl Battle {
             sides: [p0, p1],
             elapsed: 0.0,
             ticks: 0,
+            experimental: false,
             shots: Vec::new(),
             barriers: [Vec::new(), Vec::new()],
             sentries: [Vec::new(), Vec::new()],
@@ -370,16 +378,22 @@ impl Battle {
             .count()
     }
 
-    /// Nearest living enemy `squad` can hit; ties go to the lower index.
+    /// Nearest living enemy `squad` can hit (edge-to-edge); ties go to the lower index.
     fn target(&self, squad: &SimSquad) -> Option<usize> {
         let mut best: Option<(f64, usize)> = None;
         for (i, enemy) in self.sides[1 - squad.side].iter().enumerate() {
             if !enemy.alive() || !squad.can_hit(enemy) {
                 continue;
             }
-            let dist_sq = squad.distance_sq(enemy);
-            if best.is_none_or(|(b, _)| dist_sq < b) {
-                best = Some((dist_sq, i));
+            // Subtracting `enemy.radius` orders targets by edge-to-edge distance
+            // (`squad.radius` is constant across candidates).
+            let edge_dist = if self.experimental {
+                squad.distance(enemy) - enemy.radius
+            } else {
+                squad.distance_sq(enemy)
+            };
+            if best.is_none_or(|(b, _)| edge_dist < b) {
+                best = Some((edge_dist, i));
             }
         }
         best.map(|(_, i)| i)
@@ -395,10 +409,13 @@ impl Battle {
         })
     }
 
-    /// Shots of `attacks` simultaneous attacks by `squad` on enemy `target`.
+    /// Shots of `attacks` attacks by `squad` from `from` at `fire_at` on enemy `target`.
+    #[allow(clippy::too_many_arguments)]
     fn fire(
         &self,
         squad: &SimSquad,
+        from: (f64, f64),
+        fire_at: f64,
         target: usize,
         attacks: u32,
         beam_seconds: f64,
@@ -418,16 +435,20 @@ impl Battle {
             if self.weakened(squad.side) {
                 damage *= TOWER_LOSS_DAMAGE;
             }
-            let flight = if squad.projectile_speed > 0.0 {
+            let flight = if squad.projectile_speed > 0.0 && !self.experimental {
                 squad.distance(enemy) / squad.projectile_speed
+            } else if squad.projectile_speed > 0.0 {
+                let dist = (enemy.x - from.0).hypot(enemy.y - from.1);
+                let edge = (dist - squad.radius - enemy.radius).max(0.0);
+                edge / squad.projectile_speed
             } else {
                 0.0
             };
             Shot {
-                lands_at: self.elapsed + flight,
+                lands_at: fire_at + flight,
                 side,
                 target,
-                from: (squad.x, squad.y),
+                from,
                 to: (enemy.x, enemy.y),
                 damage,
                 count,
@@ -452,6 +473,59 @@ impl Battle {
         }
     }
 
+    /// Fire every attack due within `[fire_start, dt]` from `from`, updating `next`.
+    #[allow(clippy::too_many_arguments)]
+    fn attack_window(
+        &self,
+        squad: &SimSquad,
+        from: (f64, f64),
+        target: usize,
+        fire_start: f64,
+        dt: f64,
+        next: &mut Move,
+        shots: &mut Vec<Shot>,
+    ) {
+        let rem_dt = (dt - fire_start).max(0.0);
+        let cd_at_start = (squad.cooldown - fire_start).max(0.0);
+        if !self.experimental || (!squad.beam && squad.projectile_speed <= 0.0) {
+            next.cooldown = cd_at_start - rem_dt;
+            let mut attacks = 0;
+            // The tolerance keeps rounding from delaying an attack by a whole tick.
+            while next.cooldown <= 1e-9 {
+                next.cooldown += squad.attack_interval;
+                attacks += 1;
+            }
+            if attacks > 0 {
+                self.fire(
+                    squad,
+                    from,
+                    self.elapsed + fire_start,
+                    target,
+                    attacks,
+                    next.beam_seconds,
+                    shots,
+                );
+            }
+        } else {
+            let mut offset = fire_start + cd_at_start;
+            while offset <= dt + 1e-9 {
+                let beam_at = next.beam_seconds + (offset - fire_start);
+                self.fire(
+                    squad,
+                    from,
+                    self.elapsed + offset,
+                    target,
+                    1,
+                    beam_at,
+                    shots,
+                );
+                offset += squad.attack_interval;
+            }
+            next.cooldown = (offset - dt).max(0.0);
+        }
+        next.beam_seconds += rem_dt;
+    }
+
     /// Decide what group `index` of `side` does this tick.
     fn act(&self, side: usize, index: usize, dt: f64, shots: &mut Vec<Shot>) -> Move {
         let squad = &self.sides[side][index];
@@ -468,7 +542,7 @@ impl Battle {
         }
         let enemies = &self.sides[1 - side];
         let in_range = |enemy: &SimSquad| {
-            let reach = squad.reach(enemy);
+            let reach = squad.reach(enemy, self.experimental);
             squad.distance_sq(enemy) <= reach * reach
         };
         // Groups look for a closer enemy in turn, not all in the same tick.
@@ -493,29 +567,33 @@ impl Battle {
         if in_range(enemy) {
             // Fire every attack that falls due within this tick, so intervals shorter than
             // `dt` keep their full rate.
-            next.cooldown = squad.cooldown - dt;
-            let mut attacks = 0;
-            // The tolerance keeps rounding from delaying an attack by a whole tick.
-            while next.cooldown <= 1e-9 {
-                next.cooldown += squad.attack_interval;
-                attacks += 1;
-            }
-            if attacks > 0 {
-                self.fire(squad, target, attacks, next.beam_seconds, shots);
-            }
-            next.beam_seconds += dt;
+            self.attack_window(squad, (squad.x, squad.y), target, 0.0, dt, &mut next, shots);
         } else {
-            let mut step = squad.speed * dt;
+            let mut move_speed = squad.speed;
             if self.weakened(side) {
-                step *= TOWER_LOSS_SPEED;
+                move_speed *= TOWER_LOSS_SPEED;
             }
+            let max_step = move_speed * dt;
             let (dx, dy) = (enemy.x - squad.x, enemy.y - squad.y);
             let distance = (dx * dx + dy * dy).sqrt().max(1e-9);
             // Slightly past the edge, so that rounding cannot leave the group short of it.
-            let wanted = distance - squad.reach(enemy) * 0.999;
-            let step = step.min(wanted.max(0.0));
+            let wanted = (distance - squad.reach(enemy, self.experimental) * 0.999).max(0.0);
+            let step = max_step.min(wanted);
             next.x += dx / distance * step;
             next.y += dy / distance * step;
+            if self.experimental && move_speed > 0.0 && wanted < max_step {
+                // Reached attack range mid-tick; spend the remaining time firing.
+                let move_dt = wanted / move_speed;
+                self.attack_window(
+                    squad,
+                    (next.x, next.y),
+                    target,
+                    move_dt,
+                    dt,
+                    &mut next,
+                    shots,
+                );
+            }
         }
         next
     }
@@ -615,9 +693,9 @@ impl Battle {
         self.ticks += 1;
 
         let towers = [self.towers(0), self.towers(1)];
-        let (landing, flying) = shots
-            .into_iter()
-            .partition(|shot| shot.lands_at <= self.elapsed);
+        let (landing, flying) = shots.into_iter().partition(|shot| {
+            shot.lands_at <= self.elapsed + if self.experimental { 1e-9 } else { 0.0 }
+        });
         self.shots = flying;
         let landing: Vec<Shot> = landing;
         for shot in landing {
@@ -769,6 +847,21 @@ pub fn simulate_round(
     config: SimConfig,
 ) -> SimOutcome {
     setup::battle(round, [p0_id, p1_id], patch, refs).run(config)
+}
+
+/// Offline challenger with edge distances and sub-tick firing. Keep the
+/// live surrogate on its training-time rules until validation supports a switch.
+pub fn simulate_experimental_round(
+    round: &RoundSnapshot,
+    p0_id: &str,
+    p1_id: &str,
+    patch: &PatchData,
+    refs: &UnitReferenceData,
+    config: SimConfig,
+) -> SimOutcome {
+    let mut battle = setup::battle(round, [p0_id, p1_id], patch, refs);
+    battle.experimental = true;
+    battle.run(config)
 }
 
 #[cfg(test)]

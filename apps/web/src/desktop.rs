@@ -251,6 +251,35 @@ impl DesktopRuntime {
         invoke("fit_surrogate_model", &FitArgs { paths }).await
     }
 
+    pub async fn detailed_fight(
+        path: Option<String>,
+        round: &tb_domain::RoundSnapshot,
+        blue: &str,
+        red: &str,
+        map_id: Option<i32>,
+    ) -> Result<([i32; 2], bool), String> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct DetailedFightArgs<'a> {
+            path: Option<String>,
+            round: &'a tb_domain::RoundSnapshot,
+            blue: &'a str,
+            red: &'a str,
+            map_id: Option<i32>,
+        }
+        invoke(
+            "detailed_fight",
+            &DetailedFightArgs {
+                path,
+                round,
+                blue,
+                red,
+                map_id,
+            },
+        )
+        .await
+    }
+
     pub async fn kv_get(key: &str) -> Result<Option<String>, String> {
         #[derive(Serialize)]
         struct KeyArgs<'a> {

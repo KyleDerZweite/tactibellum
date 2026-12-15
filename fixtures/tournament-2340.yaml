@@ -1,0 +1,69 @@
+---
+kind: match
+build: 2.0.0.5.2340
+---
+kind: state
+round: 0
+blue:
+  reactor_core: 4500
+red:
+  reactor_core: 4500
+---
+kind: action
+round: 0
+blue:
+  - type: select_specialist
+red:
+  - type: select_specialist
+---
+kind: state
+round: 1
+blue:
+  reactor_core: 5000
+  supply: 200
+  units:
+    - name: fang
+      value: 100
+    - name: steel_ball
+      value: 200
+red:
+  reactor_core: 4800
+  supply: 250
+  units:
+    - name: crawler
+      value: 100
+---
+kind: action
+round: 1
+blue:
+  - type: buy_unit
+    name: crawler
+red: []
+---
+kind: state
+round: 2
+blue:
+  reactor_core: 4600
+  supply: 400
+  units:
+    - name: fang
+      value: 100
+red:
+  reactor_core: 4800
+  supply: 400
+  units: []
+---
+kind: action
+round: 2
+blue: []
+red:
+  - type: buy_unit
+    name: mustang
+---
+kind: result
+round: 2
+winner: red
+blue:
+  reactor_core: -150
+red:
+  reactor_core: 4800

@@ -21,6 +21,7 @@ pub fn run() {
             commands::discover_installs,
             commands::list_replays,
             commands::load_replay,
+            commands::detailed_fight,
             commands::fit_surrogate_model,
             commands::kv_get,
             commands::kv_set,

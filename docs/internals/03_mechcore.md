@@ -1,8 +1,8 @@
-# Using mechcore as a simulator reference
+# Detailed combat and the fast simulator
 
-Use [qbisi/mechcore](https://github.com/qbisi/mechcore/tree/master) as a second implementation for 1v1 combat. Reimplement useful behavior in Tactibellum's Rust core. Compare both engines with recorded game evidence. A disagreement identifies a case worth investigating. The game decides which result is correct.
+[tb-combat](../../crates/combat/src/lib.rs) uses the upstream engine directly for native detailed fights. Cargo fetches the pinned Rust dependencies at build time. The installed app needs no separate checkout, network connection or game process. Tactibellum maintains its own fast simulator for WASM, edited boards and live forecasts. The offline experimental variant measures reach from squad edges and schedules firing within movement ticks.
 
-This is the comparison design for [coaching milestones 1 and 3](02_coaching.md#implementation-order). The current `eval-sim` runs Tactibellum alone. No external checkout, game decompilation or network access should be needed to run the app or its regression tests.
+Each recorded turn starts from its own checkpoint and actions. A simulated result never becomes the next input. The desktop command verifies the selected round and player order before using an on-disk replay. A [snapshot adapter](../../crates/combat/src/adapter.rs) provides a less complete fallback and reverses the red coordinate frame. The UI displays the source and damage taken. Switching rounds invalidates pending results.
 
 ## Starting reference
 
@@ -19,13 +19,13 @@ The [workspace manifest](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7
 | [Deployment rules](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/docs/rules/action_legality.md) and [state transitions](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/crates/engine/src/state.rs) | Do both engines accept the same purchase sequence, charge the same supply and produce the same deployment? |
 | [Reactor damage](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/docs/rules/reactor_damage.md) and [outcome extraction](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/crates/engine/src/outcome.rs) | Do the survivors explain the recorded reactor loss? Which effects remain unresolved? |
 
-## Proposed offline comparison
+## Offline comparison
 
-1. Build the adapter in `tb-tools`. Accept versioned local reference outputs from a pinned engine run. Keep upstream types out of the core and UI. Store the upstream SHA, game build, catalog fingerprints, configuration, local SHA and input digest with each run. Keep raw replays private.
-2. Start both simulations from the same pre-fight deployment. Map sides, coordinates, facing, member order, squad IDs, levels, techs, equipment, towers, devices, spells and activation times explicitly. Compare the deployment preview before comparing fights. Reject lossy conversions from the matched sample and count them by reason.
-3. Compare winner, draw, timeout, unresolved status and reactor damage separately. For disputed rounds collect limited traces of first target, first impact, casualty order and tower loss. Compare times in common units. Mark observations unavailable when a replay only records the final result.
-4. Save a compact report with four counts on the same decided rounds. Both correct, only Tactibellum correct, only mechcore correct, both wrong. Report excluded cases and coverage for each engine. Measure reactor damage error only where the game and both implementations expose comparable damage. Time both on the same machine with equivalent trace collection.
-5. Turn the earliest meaningful divergence into a minimal scenario. Preserve the observed game result separately from each simulator prediction. Use pseudonymous fixtures, document the build and keep unresolved hypotheses out of expected game labels.
+[eval-corpus](../../crates/tools/src/eval_corpus.rs) scores each [published row](../../data/corpus/README.md) independently. It sends the layout directly to the detailed engine and converts the same deployment to a snapshot for the fast simulator. This conversion loses some effects. Read the adapter limitations before attributing a disagreement to combat rules. Group results by source build and projection. A refused or missing fight has no predicted damage.
+
+Tournament conversion upgrades 2340 decisions to 2386 rules using the upstream upgrade API. It may change costs, supply and retired entities. Local 2379 conversion uses a temporary copy with a 2386 version header to test schema-compatible decisions against the newer rules. The original source build and observations stay in every row. These are cross-build stress tests. Only native 2386 replays support same-build claims. For historical rules, the last upstream [2340 revision](https://github.com/qbisi/mechcore/tree/8d5b950b44da9051464a97fbc597b602a62f3fb0) would require a separate benchmark.
+
+To investigate a disagreement, compare the pre-fight layout, first target, first impact, casualty order and tower losses. Preserve a minimal regression fixture with the original observed result. A direct library call establishes parity for identical layouts. It provides no independent evidence of better combat mechanics.
 
 **Success criterion.** On an untouched set of matches, Tactibellum should win more disagreements than it loses, with uncertainty estimated by resampling matches. Check coverage, damage error, important matchup slices and the live decision budget before claiming an improvement. Agreement with mechcore alone cannot demonstrate progress. Test the final coaching policy separately on legal alternatives.
 
@@ -43,6 +43,6 @@ The [mechcore-replay snapshot at 2b38fc5b](https://github.com/qbisi/mechcore-rep
 
 The [collection notes](https://github.com/qbisi/mechcore-replay/blob/2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d/README.md) describe converted multi-document YAML. Native GRBR files are absent from this tree. Documents may start late or end early. Validate round continuity and distinguish recorded decisions, final results and inferred fight outcomes before using a sample. A simulator verification pass can include skipped comparisons.
 
-Use this historical corpus to study opening patterns, action sequences and candidate scenario diversity. Test any resulting hypotheses on current-build matches before using them in coaching. Keep historical distributions separate from current training, calibration and evaluation. Do not add a legacy parser to the app for this collection.
+Use this historical corpus to study opening patterns, action sequences and candidate scenario diversity. Test any resulting hypotheses on current-build matches before using them in coaching. Keep historical distributions separate from current training, calibration and evaluation. Use the [historical importer](../operations/00_development.md#import-historical-tournaments) for this collection. Its YAML dependency is enabled by the native tools. The app can read native 2340 replays with a balance warning.
 
 For a new snapshot, pin its commit, verify each YAML blob against the Git tree and inventory build headers before conversion. Keep the archive and per-file manifest outside the repository. Group repeated BattleIDs and overlapping captures together, then reserve entire events for evaluation. Check for overlap with local replays before anonymization. Keep names and raw IDs out of fixtures and reports. The engine's license statement covers a different repository.

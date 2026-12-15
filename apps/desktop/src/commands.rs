@@ -331,6 +331,98 @@ pub async fn load_replay(path: String, app: AppHandle) -> Result<MatchSnapshot, 
     .map_err(|e| e.to_string())?
 }
 
+// Use original actions and the recorded seed only when the selected file still
+// matches the displayed checkpoint. Imported files may have no path on disk.
+fn verified_replay(
+    path: &Path,
+    round: &tb_domain::RoundSnapshot,
+    blue: &str,
+    red: &str,
+) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !path.extension()?.eq_ignore_ascii_case("grbr") || !path.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(tb_grbr::envelope::MAX_REPLAY_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let snapshot = tb_grbr::parse_replay(&bytes, "", Some(tb_domain::PatchData::bundled())).ok()?;
+    let [a, b] = snapshot.meta.players.as_slice() else {
+        return None;
+    };
+    if a.id != blue || b.id != red || !snapshot.rounds.contains(round) {
+        return None;
+    }
+    Some(bytes)
+}
+
+/// Run the detailed baseline away from the webview. A single native worker
+/// bounds the cost of switching between rounds while a fight is in progress.
+#[tauri::command]
+pub async fn detailed_fight(
+    path: Option<String>,
+    round: tb_domain::RoundSnapshot,
+    blue: String,
+    red: String,
+    map_id: Option<i32>,
+) -> Result<([i32; 2], bool), String> {
+    static GATE: Mutex<()> = Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = GATE
+            .try_lock()
+            .map_err(|_| "A detailed fight is already running. Try again shortly.")?;
+        if blue == red
+            || round.players.len() != 2
+            || round
+                .players
+                .values()
+                .any(|s| s.units.len() > tb_analysis::live_calc::SIM_SQUADS_PER_SIDE)
+        {
+            return Err("Choose a 1v1 round with up to 96 squads per side.".into());
+        }
+        if round
+            .players
+            .values()
+            .flat_map(|p| &p.actions)
+            .any(|a| a.kind == tb_domain::ActionKind::Concede)
+        {
+            return Err("This round ended in a concession.".into());
+        }
+        let bytes = path
+            .as_deref()
+            .and_then(|p| verified_replay(Path::new(p), &round, &blue, &red));
+        let recorded = bytes.as_deref().and_then(|data| {
+            tb_combat::replay(data)
+                .ok()?
+                .remove(&round.round_number)?
+                .ok()
+        });
+        let original = recorded.is_some();
+        let layout = match recorded {
+            Some(layout) => layout,
+            None => {
+                if round.players.values().any(|p| p.units.is_empty()) {
+                    return Err(
+                        "Both armies are required. This replay is missing a deployment.".into(),
+                    );
+                }
+                let mut layout = tb_combat::adapter::from_snapshot(&round, &blue, &red, map_id)?;
+                layout.seed = bytes
+                    .as_deref()
+                    .and_then(tb_combat::recorded_seed)
+                    .or(layout.seed);
+                layout
+            }
+        };
+        tb_combat::fight(layout, &std::sync::atomic::AtomicBool::new(false)).map(|d| (d, original))
+    })
+    .await
+    .map_err(|_| "The detailed simulation worker stopped.".to_string())?
+}
+
 /// Fit the local surrogate outcome model on a native background thread using
 /// the cached snapshots in SQLite, keeping the webview UI thread completely free.
 #[tauri::command]

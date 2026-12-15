@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "crates/core/analysis", "crates/ui", "apps/web", "crates/tools", "crates/ingest", "apps/desktop"]
+members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "crates/core/analysis", "crates/ui", "apps/web", "crates/tools", "crates/combat", "crates/ingest", "apps/desktop"]
 
 [workspace.package]
 version = "0.1.4"
@@ -41,3 +41,15 @@ all = { level = "warn", priority = -1 }
 lto = true
 codegen-units = 1
 opt-level = "z"
+
+# Optimize native combat for throughput. Keep the web bundle size profile separate.
+[profile.sim]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+
+# The native desktop app shares the size-optimized web release profile.
+# Optimize the combat hot loop separately to keep interactive fights responsive.
+[profile.release.package.mechcore-simulation]
+opt-level = 3

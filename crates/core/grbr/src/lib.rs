@@ -16,6 +16,8 @@ mod error;
 pub mod outcome;
 pub mod raw;
 pub mod reduce;
+#[cfg(feature = "tournament")]
+pub mod tournament;
 pub mod validate;
 pub mod xml;
 
@@ -158,6 +160,13 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
     if mode != MatchMode::OneVsOne || raw.players.len() != 2 {
         warnings.push(ReplayWarning {
             message: "Only 1v1 replay reconstruction has been verified.".into(),
+            player_id: None,
+            round_number: None,
+        });
+    }
+    if raw.build() == Some(2340) {
+        warnings.push(ReplayWarning {
+            message: "Historical build 2340. Combat estimates use newer balance data.".into(),
             player_id: None,
             round_number: None,
         });
