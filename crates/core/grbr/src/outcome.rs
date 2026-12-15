@@ -54,6 +54,29 @@ pub fn consistent(a: FightResult, b: FightResult, final_fight: bool) -> bool {
         || (final_fight && matches!((a, b), (Draw, Lose) | (Lose, Draw)))
 }
 
+/// The player whose `reactorCore` checkpoint tracks `player`'s team HP in 2v2.
+///
+/// In real 2v2 replays, only the team lead's `reactorCore` updates across rounds while the ally
+/// stays at initial HP. Explicit teams are preserved; when a player's team is unknown, no guess is
+/// made and the player's own record is used.
+pub(crate) fn reactor_hp_owner<'a>(
+    active: &[&'a RawPlayer],
+    player: &'a RawPlayer,
+    mode: MatchMode,
+) -> &'a RawPlayer {
+    if mode != MatchMode::TwoVsTwo || active.len() != 4 {
+        return player;
+    }
+    let Some(team) = player.team.as_deref() else {
+        return player;
+    };
+    active
+        .iter()
+        .copied()
+        .find(|candidate| candidate.team.as_deref() == Some(team))
+        .unwrap_or(player)
+}
+
 fn reactor_hp(player: &RawPlayer, round: u32) -> Option<i64> {
     player
         .round(round)?
@@ -78,12 +101,54 @@ pub(crate) struct Outcomes {
     pub result: MatchResult,
 }
 
+/// Whether four 2v2 results describe one team fight: teammates agree and opposing teams are
+/// consistent.
+fn consistent_two_vs_two(
+    players: &[&RawPlayer],
+    results: &[Option<FightResult>],
+    final_fight: bool,
+) -> bool {
+    if players.len() != 4 || results.len() != 4 {
+        return false;
+    }
+    let mut team_a: Option<(&str, FightResult)> = None;
+    let mut team_b: Option<(&str, FightResult)> = None;
+    for (player, result) in players.iter().zip(results) {
+        let (Some(team), Some(res)) = (player.team.as_deref(), *result) else {
+            return false;
+        };
+        match team_a {
+            None => team_a = Some((team, res)),
+            Some((ta, ra)) if ta == team => {
+                if ra != res {
+                    return false;
+                }
+            }
+            _ => match team_b {
+                None => team_b = Some((team, res)),
+                Some((tb, rb)) if tb == team => {
+                    if rb != res {
+                        return false;
+                    }
+                }
+                _ => return false,
+            },
+        }
+    }
+    matches!((team_a, team_b), (Some((_, a)), Some((_, b))) if consistent(a, b, final_fight))
+}
+
 pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
-    let lists: Vec<Vec<&str>> = raw.players.iter().map(fight_result_list).collect();
-    let conceded: Vec<bool> = raw.players.iter().map(conceded_during_deployment).collect();
+    let active: Vec<&RawPlayer> = raw.players.iter().filter(|p| !p.is_ffa_center).collect();
+    let lists: Vec<Vec<&str>> = active.iter().map(|p| fight_result_list(p)).collect();
+    let conceded: Vec<bool> = active
+        .iter()
+        .map(|p| conceded_during_deployment(p))
+        .collect();
     // The players' last recorded round, as validation counts it; match checkpoints can run longer.
-    let last_round = raw.players.iter().filter_map(RawPlayer::last_round).max();
-    let one_vs_one = mode == MatchMode::OneVsOne && raw.players.len() == 2;
+    let last_round = active.iter().filter_map(|p| p.last_round()).max();
+    let one_vs_one = mode == MatchMode::OneVsOne && active.len() == 2;
+    let two_vs_two = mode == MatchMode::TwoVsTwo && active.len() == 4;
     let result_of = |player: usize, round: u32| {
         lists[player]
             .get((round as usize).checked_sub(1)?)
@@ -96,31 +161,30 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
             continue;
         }
         // Game bots in brawls have no round records.
-        let recorded = raw
-            .players
+        let recorded = active
             .iter()
             .filter(|p| !p.rounds.is_empty())
             .all(|p| p.round(round).is_some());
-        let mut results: Vec<Option<FightResult>> = (0..raw.players.len())
+        let mut results: Vec<Option<FightResult>> = (0..active.len())
             .map(|i| result_of(i, round).filter(|_| recorded))
             .collect();
-        if one_vs_one
-            && !matches!(results[..], [Some(a), Some(b)] if consistent(a, b, Some(round) == last_round))
+        if (one_vs_one
+            && !matches!(results[..], [Some(a), Some(b)] if consistent(a, b, Some(round) == last_round)))
+            || (two_vs_two && !consistent_two_vs_two(&active, &results, Some(round) == last_round))
         {
-            results = vec![None, None];
+            results = vec![None; active.len()];
         }
-        let players: Vec<PlayerRoundOutcome> = raw
-            .players
+        let players: Vec<PlayerRoundOutcome> = active
             .iter()
             .zip(results)
-            .enumerate()
-            .map(|(i, (player, result))| {
-                let report = fight_report(raw, round, i);
+            .map(|(player, result)| {
+                let report = fight_report(raw, round, player.index);
+                let hp_owner = reactor_hp_owner(&active, player, mode);
                 PlayerRoundOutcome {
                     player_id: player.id.clone(),
                     result,
-                    reactor_hp_before: reactor_hp(player, round),
-                    reactor_hp_after: reactor_hp(player, round + 1),
+                    reactor_hp_before: reactor_hp(hp_owner, round),
+                    reactor_hp_after: reactor_hp(hp_owner, round + 1),
                     damage_dealt: report.and_then(|r| r.field("Score")?.parse().ok()),
                     alive_mech_count: report
                         .and_then(|r| u32::try_from(index(r.field("AliveMechCount"))?).ok()),
@@ -144,17 +208,28 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
         }
     }
 
-    let conceded_by = raw
-        .players
+    let conceded_by = active
         .iter()
         .zip(&conceded)
         .find(|(_, c)| **c)
         .map(|(p, _)| p.id.clone());
     let won: Vec<bool> = if conceded_by.is_some() {
-        conceded.iter().map(|c| !c).collect()
+        if two_vs_two {
+            active
+                .iter()
+                .map(|player| {
+                    let team_conceded = active
+                        .iter()
+                        .zip(&conceded)
+                        .any(|(other, &c)| c && other.team == player.team);
+                    !team_conceded
+                })
+                .collect()
+        } else {
+            conceded.iter().map(|c| !c).collect()
+        }
     } else {
-        let last: Vec<Option<FightResult>> = raw
-            .players
+        let last: Vec<Option<FightResult>> = active
             .iter()
             .enumerate()
             .map(|(i, p)| p.last_round().and_then(|r| result_of(i, r)))
@@ -163,7 +238,17 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
             .enumerate()
             .map(|(i, result)| match result {
                 Some(FightResult::Win) => true,
-                // A draw that emptied every other reactor.
+                // A draw that emptied every other (or opposing team's) reactor.
+                Some(FightResult::Draw) if two_vs_two => {
+                    let my_team = active[i].team.as_deref();
+                    last.iter().enumerate().all(|(j, r)| {
+                        if active[j].team.as_deref() == my_team {
+                            *r == Some(FightResult::Draw)
+                        } else {
+                            *r == Some(FightResult::Lose)
+                        }
+                    })
+                }
                 Some(FightResult::Draw) => last
                     .iter()
                     .enumerate()
@@ -172,8 +257,7 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
             })
             .collect()
     };
-    let winner_player_ids: Vec<String> = raw
-        .players
+    let winner_player_ids: Vec<String> = active
         .iter()
         .zip(&won)
         .filter(|(_, w)| **w)

@@ -22,11 +22,11 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | Term | Meaning |
 | --- | --- |
 | **Round win probability** | Current estimate that a side wins a decided 1v1 fight given the supplied board. Draws and mutual wins are excluded from training. |
-| **Surrogate** | A fitted predictor of round results. The bundled logistic model includes two simulated fight features, so inference still runs the simulator. |
+| **Surrogate** | Legacy offline/CLI predictor of round results (no longer active in the app or UI model fitting). |
 | **Calibration** | Agreement between probabilities and observed frequencies. Among comparable rounds assigned 70%, about seven in ten should be wins. |
 | **Brier score** | Mean squared difference between a probability and a binary outcome. Lower is better. A constant 50% prediction scores 0.25. |
 | **What-if delta** | Forecast for an edited board minus the baseline forecast, in percentage points. The edited outcome is hypothetical. |
-| **Simulator** | Local replay and what-if comparisons. |
+| **Simulator** | Desktop Mechcore sequential detailed comparisons of edited and recorded boards. |
 | **Testing Grounds** | In-game mode for controlled fights. Desktop automation is planned. |
 | **Opponent scenario** | One plausible enemy deployment consistent with what the player knew at decision time. |
 | **Legal play** | A sequence of actions satisfying placement, supply, unlock, loadout and deployment rules at a particular decision point. |

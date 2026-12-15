@@ -15,6 +15,39 @@ enum OutcomeFilter {
     Losses,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum DashboardLibraryState {
+    #[default]
+    Ready,
+    Loading,
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum EmptyViewKind {
+    FilteredOut,
+    Loading,
+    Error(String),
+    EmptyDesktop,
+    EmptyWeb,
+}
+
+fn resolve_empty_view(
+    has_any_matches: bool,
+    library_state: &DashboardLibraryState,
+    has_rescan: bool,
+) -> EmptyViewKind {
+    if has_any_matches {
+        return EmptyViewKind::FilteredOut;
+    }
+    match library_state {
+        DashboardLibraryState::Loading => EmptyViewKind::Loading,
+        DashboardLibraryState::Error(msg) => EmptyViewKind::Error(msg.clone()),
+        DashboardLibraryState::Ready if has_rescan => EmptyViewKind::EmptyDesktop,
+        DashboardLibraryState::Ready => EmptyViewKind::EmptyWeb,
+    }
+}
+
 #[component]
 pub fn DashboardView(
     matches: Signal<Vec<MatchSummaryVM>>,
@@ -23,6 +56,8 @@ pub fn DashboardView(
     on_inspect_unit: Callback<String>,
     on_load_demo: Callback<()>,
     on_import_file: Callback<()>,
+    library_state: Signal<DashboardLibraryState>,
+    on_rescan: Option<Callback<()>>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let outcome_filter = RwSignal::new(OutcomeFilter::All);
@@ -87,7 +122,7 @@ pub fn DashboardView(
                                 let k = kpis.get();
                                 let mmr_label = k
                                     .current_ranked_mmr
-                                    .map_or_else(|| "—".to_owned(), |m| m.to_string());
+                                    .map_or_else(|| "n/a".to_owned(), |m| m.to_string());
                                 let delta_view = k.ranked_mmr_delta.map(|d| {
                                     let cls = if d > 0 {
                                         "kpi-delta is-up mono"
@@ -167,14 +202,14 @@ pub fn DashboardView(
                         <div class="kpi-body">
                             {move || {
                                 let k = kpis.get();
-                                let pct = k.win_rate_pct.map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
+                                let pct = k.win_rate_pct.map_or_else(|| "n/a".to_owned(), |p| format!("{p}%"));
                                 let bar_w = k.win_rate_pct.unwrap_or(0);
                                 let ranked_pct = k
                                     .ranked_win_rate_pct
-                                    .map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
+                                    .map_or_else(|| "n/a".to_owned(), |p| format!("{p}%"));
                                 let casual_pct = k
                                     .casual_win_rate_pct
-                                    .map_or_else(|| "—".to_owned(), |p| format!("{p}%"));
+                                    .map_or_else(|| "n/a".to_owned(), |p| format!("{p}%"));
                                 view! {
                                     <div class="kpi-wl-row">
                                         <span class="kpi-value mono">{pct}</span>
@@ -206,7 +241,7 @@ pub fn DashboardView(
                                     <ul class="kpi-unit-list">
                                         {units.into_iter().map(|u| {
                                             let id = u.unit_id.clone();
-                                            let wr = u.win_rate_pct.map_or_else(|| "—".to_owned(), |w| format!("{w}% WR"));
+                                            let wr = u.win_rate_pct.map_or_else(|| "n/a".to_owned(), |w| format!("{w}% WR"));
                                             view! {
                                                 <li>
                                                     <button
@@ -232,7 +267,7 @@ pub fn DashboardView(
                                             <summary>{format!("Chaff (Crawler / Fang) · {}% of matches", k.chaff_pick_rate_pct)}</summary>
                                             <ul class="kpi-unit-list">
                                                 {k.chaff_stats.into_iter().map(|u| {
-                                                    let win_rate = u.win_rate_pct.map_or_else(|| "—".to_owned(), |rate| format!("{rate}%"));
+                                                    let win_rate = u.win_rate_pct.map_or_else(|| "n/a".to_owned(), |rate| format!("{rate}%"));
                                                     view! { <li>{format!("{} · {}% picks · {win_rate} WR", u.name, u.pick_rate_pct)}</li> }
                                                 }).collect_view()}
                                             </ul>
@@ -252,7 +287,7 @@ pub fn DashboardView(
                             {move || {
                                 let k = kpis.get();
                                 let avg = k.avg_rounds.map_or_else(
-                                    || "Avg rounds: —".to_owned(),
+                                    || "Avg rounds: n/a".to_owned(),
                                     |r| format!("Avg {r:.1} rounds"),
                                 );
                                 view! {
@@ -330,14 +365,28 @@ pub fn DashboardView(
                                 view! { <option value=id>{name}</option> }
                             }).collect_view()}
                         </select>
+                        {on_rescan.map(|rescan| {
+                            let is_loading = move || library_state.get() == DashboardLibraryState::Loading;
+                            view! {
+                                <button
+                                    type="button"
+                                    class="btn-secondary"
+                                    disabled=is_loading
+                                    on:click=move |_| rescan.run(())
+                                >
+                                    {move || if is_loading() { "Scanning…" } else { "Rescan" }}
+                                </button>
+                            }
+                        })}
                     </div>
 
                     {move || {
                         let list = filtered.get();
                         if list.is_empty() {
                             let has_any = matches.with(|m| !m.is_empty());
-                            if has_any {
-                                return view! {
+                            let state = library_state.get();
+                            return match resolve_empty_view(has_any, &state, on_rescan.is_some()) {
+                                EmptyViewKind::FilteredOut => view! {
                                     <div class="empty-state">
                                         <p class="empty-title">"No matches match the current filter."</p>
                                         <button
@@ -351,28 +400,88 @@ pub fn DashboardView(
                                             }
                                         >"Reset Filters"</button>
                                     </div>
-                                }.into_any();
-                            }
-                            return view! {
-                                <div class="empty-state">
-                                    <h2 class="empty-title">"No Replays Loaded"</h2>
-                                    <p class="empty-copy">
-                                        "Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters."
-                                    </p>
-                                    <div class="empty-actions">
-                                        <button
-                                            type="button"
-                                            class="btn-primary"
-                                            on:click=move |_| on_load_demo.run(())
-                                        >"Load Demo Replay"</button>
-                                        <button
-                                            type="button"
-                                            class="btn-secondary"
-                                            on:click=move |_| on_import_file.run(())
-                                        >"Import Replay File"</button>
+                                }.into_any(),
+                                EmptyViewKind::Loading => view! {
+                                    <div class="empty-state" role="status" aria-live="polite">
+                                        <h2 class="empty-title">"Scanning Replays…"</h2>
+                                        <p class="empty-copy">
+                                            "Looking for your Mechabellum install and local replay files."
+                                        </p>
                                     </div>
-                                </div>
-                            }.into_any();
+                                }.into_any(),
+                                EmptyViewKind::Error(message) => view! {
+                                    <div class="empty-state" role="alert">
+                                        <h2 class="empty-title">"Could Not Load Replays"</h2>
+                                        <p class="empty-copy">{message}</p>
+                                        <div class="empty-actions">
+                                            {on_rescan.map(|rescan| view! {
+                                                <button
+                                                    type="button"
+                                                    class="btn-primary"
+                                                    on:click=move |_| rescan.run(())
+                                                >"Rescan"</button>
+                                            })}
+                                            <button
+                                                type="button"
+                                                class="btn-secondary"
+                                                on:click=move |_| on_import_file.run(())
+                                            >"Import Replay File"</button>
+                                            <button
+                                                type="button"
+                                                class="btn-secondary"
+                                                on:click=move |_| on_load_demo.run(())
+                                            >"Load Demo Replay"</button>
+                                        </div>
+                                    </div>
+                                }.into_any(),
+                                EmptyViewKind::EmptyDesktop => view! {
+                                    <div class="empty-state">
+                                        <h2 class="empty-title">"No Replays Found"</h2>
+                                        <p class="empty-copy">
+                                            "No local Mechabellum replays were found yet. Rescan after playing a match, import a replay file, or load the bundled demo."
+                                        </p>
+                                        <div class="empty-actions">
+                                            {on_rescan.map(|rescan| view! {
+                                                <button
+                                                    type="button"
+                                                    class="btn-primary"
+                                                    on:click=move |_| rescan.run(())
+                                                >"Rescan"</button>
+                                            })}
+                                            <button
+                                                type="button"
+                                                class="btn-secondary"
+                                                on:click=move |_| on_import_file.run(())
+                                            >"Import Replay File"</button>
+                                            <button
+                                                type="button"
+                                                class="btn-secondary"
+                                                on:click=move |_| on_load_demo.run(())
+                                            >"Load Demo Replay"</button>
+                                        </div>
+                                    </div>
+                                }.into_any(),
+                                EmptyViewKind::EmptyWeb => view! {
+                                    <div class="empty-state">
+                                        <h2 class="empty-title">"No Replays Loaded"</h2>
+                                        <p class="empty-copy">
+                                            "Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters."
+                                        </p>
+                                        <div class="empty-actions">
+                                            <button
+                                                type="button"
+                                                class="btn-primary"
+                                                on:click=move |_| on_load_demo.run(())
+                                            >"Load Demo Replay"</button>
+                                            <button
+                                                type="button"
+                                                class="btn-secondary"
+                                                on:click=move |_| on_import_file.run(())
+                                            >"Import Replay File"</button>
+                                        </div>
+                                    </div>
+                                }.into_any(),
+                            };
                         }
 
                         view! {
@@ -456,5 +565,38 @@ pub fn DashboardView(
                 </section>
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_empty_view_distinguishes_loading_error_and_empty_states() {
+        assert_eq!(
+            resolve_empty_view(false, &DashboardLibraryState::Loading, true),
+            EmptyViewKind::Loading
+        );
+        assert_eq!(
+            resolve_empty_view(
+                false,
+                &DashboardLibraryState::Error("Timed out.".to_owned()),
+                true,
+            ),
+            EmptyViewKind::Error("Timed out.".to_owned())
+        );
+        assert_eq!(
+            resolve_empty_view(false, &DashboardLibraryState::Ready, true),
+            EmptyViewKind::EmptyDesktop
+        );
+        assert_eq!(
+            resolve_empty_view(false, &DashboardLibraryState::Ready, false),
+            EmptyViewKind::EmptyWeb
+        );
+        assert_eq!(
+            resolve_empty_view(true, &DashboardLibraryState::Loading, true),
+            EmptyViewKind::FilteredOut
+        );
     }
 }

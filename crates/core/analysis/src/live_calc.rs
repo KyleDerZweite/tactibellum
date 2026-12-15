@@ -1,4 +1,5 @@
-//! Counter recommendations and a synthetic fight estimate for manually entered armies.
+//! Catalog-only counter recommendations for manually entered armies, plus an opt-in
+//! experimental fight estimate for legacy tests and benchmarks.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -741,20 +742,90 @@ fn is_over_budget(
     }
 }
 
-/// Rank responses to the enemy side and estimate the fight. The estimate uses the given
-/// positions, exact or estimated, when every squad has one and default formations otherwise.
-/// `round_number` defaults to 1 when unknown.
+/// Rank catalog-only responses to the enemy side without running fight simulation or
+/// surrogate models. `round_number` defaults to `None` when unknown.
 pub fn evaluate_live(
     enemy_side: &LiveSide,
     own_side: &LiveSide,
     round_number: Option<u32>,
 ) -> LiveEvaluation {
+    let (report, _, _) =
+        evaluate_live_catalog(enemy_side, own_side, round_number, PatchData::bundled());
+    report
+}
+
+/// Opt-in experimental extension of [`evaluate_live`] that adds a legacy surrogate/fast
+/// fight estimate and optional what-if deltas. Intended for legacy tests and benchmarks
+/// only; active app callers should use [`evaluate_live`].
+pub fn evaluate_live_experimental(
+    enemy_side: &LiveSide,
+    own_side: &LiveSide,
+    round_number: Option<u32>,
+) -> LiveEvaluation {
     let patch = PatchData::bundled();
-    let mut enemy = build_state("enemy", enemy_side, patch);
-    let mut own = build_state("own", own_side, patch);
+    let (mut report, mut enemy, mut own) =
+        evaluate_live_catalog(enemy_side, own_side, round_number, patch);
+    if enemy.units.is_empty() || own.units.is_empty() {
+        return report;
+    }
+    report.simulation_over_limit = own.units.len().max(enemy.units.len()) > SIM_SQUADS_PER_SIDE;
+    if !report.simulation_over_limit {
+        let squads = || own_side.squads.iter().chain(&enemy_side.squads);
+        report.placed_squads = squads().filter(|squad| squad.position.is_some()).count();
+        report.total_squads = squads().count();
+        report.sim_positions = if !squads().all(|squad| squad.position.is_some()) {
+            // Keep every known/estimated position; only unplaced squads get a default slot.
+            // The live board may be the north side, so derive both halves from the own army.
+            let own_direction = side_direction(&own);
+            position_unplaced(&mut own, own_direction, patch);
+            position_unplaced(&mut enemy, -own_direction, patch);
+            if squads().all(|squad| squad.position.is_none()) {
+                SimPositions::DefaultFormations
+            } else {
+                SimPositions::Mixed
+            }
+        } else if squads().any(|squad| squad.estimated) {
+            SimPositions::Mixed
+        } else {
+            SimPositions::Exact
+        };
+        for state in [&mut own, &mut enemy] {
+            state.estimated_army_value =
+                state.units.iter().map(|unit| unit_value(unit, patch)).sum();
+        }
+        let round = RoundSnapshot {
+            round_number: round_number.unwrap_or(1),
+            players: BTreeMap::from([
+                (own.player_id.clone(), own),
+                (enemy.player_id.clone(), enemy),
+            ]),
+            outcome: None,
+        };
+        if let Some((probability, outcome)) =
+            SurrogateModel::baseline().predict_round_win(&round, "own", "enemy", patch)
+        {
+            report.round_win_prob = Some(probability);
+            report.sim_winner = outcome.winner;
+            report.sim_value_diff = Some(outcome.p0_remaining_value - outcome.p1_remaining_value);
+            if own_side.compute_deltas {
+                apply_deltas(&mut report, &round, own_side, patch, probability);
+            }
+        }
+    }
+    report
+}
+
+fn evaluate_live_catalog(
+    enemy_side: &LiveSide,
+    own_side: &LiveSide,
+    round_number: Option<u32>,
+    patch: &PatchData,
+) -> (LiveEvaluation, PlayerRoundState, PlayerRoundState) {
+    let enemy = build_state("enemy", enemy_side, patch);
+    let own = build_state("own", own_side, patch);
     let mut report = LiveEvaluation::default();
     if enemy.units.is_empty() {
-        return report;
+        return (report, enemy, own);
     }
     let tech_report = rank_matchup_tech(&own, &enemy, patch);
     let suppressed: Vec<String> = tech_report
@@ -824,54 +895,7 @@ pub fn evaluate_live(
         .tech_recommendations
         .sort_by_key(|tech| tech.equipped == Some(false));
     report.tech_recommendations.truncate(MAX_RECOMMENDATIONS);
-    if own.units.is_empty() {
-        return report;
-    }
-    report.simulation_over_limit = own.units.len().max(enemy.units.len()) > SIM_SQUADS_PER_SIDE;
-    if !report.simulation_over_limit {
-        let squads = || own_side.squads.iter().chain(&enemy_side.squads);
-        report.placed_squads = squads().filter(|squad| squad.position.is_some()).count();
-        report.total_squads = squads().count();
-        report.sim_positions = if !squads().all(|squad| squad.position.is_some()) {
-            // Keep every known/estimated position; only unplaced squads get a default slot.
-            // The live board may be the north side, so derive both halves from the own army.
-            let own_direction = side_direction(&own);
-            position_unplaced(&mut own, own_direction, patch);
-            position_unplaced(&mut enemy, -own_direction, patch);
-            if squads().all(|squad| squad.position.is_none()) {
-                SimPositions::DefaultFormations
-            } else {
-                SimPositions::Mixed
-            }
-        } else if squads().any(|squad| squad.estimated) {
-            SimPositions::Mixed
-        } else {
-            SimPositions::Exact
-        };
-        for state in [&mut own, &mut enemy] {
-            state.estimated_army_value =
-                state.units.iter().map(|unit| unit_value(unit, patch)).sum();
-        }
-        let round = RoundSnapshot {
-            round_number: round_number.unwrap_or(1),
-            players: BTreeMap::from([
-                (own.player_id.clone(), own),
-                (enemy.player_id.clone(), enemy),
-            ]),
-            outcome: None,
-        };
-        if let Some((probability, outcome)) =
-            SurrogateModel::baseline().predict_round_win(&round, "own", "enemy", patch)
-        {
-            report.round_win_prob = Some(probability);
-            report.sim_winner = outcome.winner;
-            report.sim_value_diff = Some(outcome.p0_remaining_value - outcome.p1_remaining_value);
-            if own_side.compute_deltas {
-                apply_deltas(&mut report, &round, own_side, patch, probability);
-            }
-        }
-    }
-    report
+    (report, enemy, own)
 }
 
 /// What-if deltas for the shown counters and tech upgrades (top 5 each, matching the UI).
@@ -1457,13 +1481,41 @@ mod tests {
     }
 
     #[test]
-    fn round_number_and_reactor_hp_reach_the_estimate() {
+    fn evaluate_live_is_catalog_only_and_skips_simulation() {
+        let enemy = LiveSide::from_army(&[(FORTRESS, 2, 1), (WASP, 2, 1)], None);
+        let mut own = LiveSide::from_army(&[(CRAWLER, 2, 1)], None);
+        own.compute_deltas = true;
+        let report = evaluate_live(&enemy, &own, Some(3));
+        assert!(!report.counters.is_empty());
+        assert_eq!(report.round_win_prob, None);
+        assert_eq!(report.sim_winner, None);
+        assert_eq!(report.sim_value_diff, None);
+        assert!(!report.simulation_over_limit);
+        assert_eq!(report.sim_positions, SimPositions::DefaultFormations);
+        assert_eq!(report.placed_squads, 0);
+        assert_eq!(report.total_squads, 0);
+        assert!(
+            report
+                .counters
+                .iter()
+                .all(|counter| counter.delta_pp.is_none() && counter.prob_with.is_none())
+        );
+        assert!(
+            report
+                .tech_recommendations
+                .iter()
+                .all(|tech| tech.delta_pp.is_none() && tech.prob_with.is_none())
+        );
+    }
+
+    #[test]
+    fn round_number_and_reactor_hp_reach_the_experimental_estimate() {
         let side = |unit, hp| LiveSide {
             reactor_hp: hp,
             ..LiveSide::from_army(&[(unit, 2, 1)], None)
         };
         let prob = |own_hp, enemy_hp, round| {
-            evaluate_live(&side(CRAWLER, enemy_hp), &side(WRAITH, own_hp), round)
+            evaluate_live_experimental(&side(CRAWLER, enemy_hp), &side(WRAITH, own_hp), round)
                 .round_win_prob
                 .unwrap()
         };

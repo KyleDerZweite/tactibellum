@@ -58,6 +58,14 @@ python3 .github/scripts/appimage_release.py manifest 0.1.1 "$staging_dir/feed/$n
   "$STAGING_URL/$new_image" "$staging_dir/feed/latest.json"
 ```
 
-Serve the files in `$staging_dir/feed` at `STAGING_URL`. Copy `Tactibellum_0.1.0_amd64.AppImage` to `$staging_dir/install/Tactibellum.AppImage`, make that copy executable and open it. Check Settings for version `0.1.0` and the ready status. Confirm that the installed file now matches the `0.1.1` asset and remains executable, then reopen it and confirm version `0.1.1` in Settings.
+Serve the files in `$staging_dir/feed` at `STAGING_URL`. Copy `Tactibellum_0.1.0_amd64.AppImage` to `$staging_dir/install/Tactibellum.AppImage`, make that copy executable and open it.
+
+Smoke checklist:
+
+1. Check Settings for version `0.1.0` and the ready status.
+2. Confirm that the installed file now matches the `0.1.1` asset and remains executable.
+3. Trigger the in-app restart from the ready state and confirm the old window closes cleanly, a single new window opens without reusing the old AppImage mount, and Settings shows version `0.1.1`.
+4. While `0.1.1` is running, launch `$staging_dir/install/Tactibellum.AppImage` a second time and confirm the second process exits cleanly without opening a duplicate window.
+5. Close the app, reopen `$staging_dir/install/Tactibellum.AppImage`, and confirm it starts normally and reports `0.1.1`.
 
 For failure checks, start again with a fresh copy of the `0.1.0` AppImage. Change the advertised version without re-signing, tamper with the download, or make the install directory read-only. Check that the original file stays executable and byte-for-byte identical, with the failure shown in Settings.

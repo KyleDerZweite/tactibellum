@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use tb_domain::live::{
-    LivePhase, LivePlayerInfo, LivePosition, LiveSession, LiveSquad, LiveUnitSummary, MatchRatings,
-    PlayerRating,
+    LiveBoard, LivePhase, LivePlayerInfo, LivePosition, LiveSession, LiveSquad, LiveUnitSummary,
+    MatchRatings, PlayerRating,
 };
 use tb_domain::{MatchMode, PatchData};
 
@@ -28,8 +28,8 @@ pub struct LiveLogParser {
     awaiting_settlement: bool,
     verified_draft_build: bool,
     specialist_draft: Option<SpecialistDraft>,
-    enemy_board: BoardTracker,
-    own_board: BoardTracker,
+    boards: BTreeMap<u32, BoardTracker>,
+    center_board: BoardTracker,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +44,8 @@ struct BattleInfo {
     battle_id: String,
     #[serde(rename = "Type", default)]
     battle_type: Option<u32>,
+    #[serde(rename = "SubType", default)]
+    sub_type: Option<u32>,
     #[serde(rename = "EnableAdvanceTeam", default)]
     enable_advance_team: bool,
 }
@@ -136,8 +138,17 @@ fn match_mode(info: &BattleInfo, players: &[Participant]) -> Option<MatchMode> {
             let mut teams = [a, b, c, d].map(|player| player.base_info.team);
             teams.sort_unstable();
             let [first, second, third, fourth] = teams;
-            (first != 0 && first == second && second != third && third == fourth)
-                .then_some(MatchMode::TwoVsTwo)
+            if first != 0 && first == second && second != third && third == fourth {
+                Some(MatchMode::TwoVsTwo)
+            } else if (first != second && second != third && third != fourth)
+                || (teams == [0, 0, 0, 0] && info.sub_type != Some(1))
+            {
+                Some(MatchMode::Ffa)
+            } else if info.sub_type == Some(1) {
+                Some(MatchMode::TwoVsTwo)
+            } else {
+                None
+            }
         }
         _ => None,
     }
@@ -165,6 +176,8 @@ struct StagePlayer {
 #[derive(Deserialize)]
 struct StagePlayerKey {
     userid: String,
+    #[serde(default)]
+    team: u32,
     #[serde(default)]
     index: u32,
 }
@@ -443,8 +456,10 @@ impl LiveLogParser {
                     self.sync_boards();
                 }
                 if self.session.round != Some(round) {
-                    self.enemy_board.start_round();
-                    self.own_board.start_round();
+                    for tracker in self.boards.values_mut() {
+                        tracker.start_round();
+                    }
+                    self.center_board.start_round();
                 }
                 self.session.phase = LivePhase::Deploying;
                 self.session.round = Some(round);
@@ -469,6 +484,16 @@ impl LiveLogParser {
             && self.session.phase != LivePhase::Idle
         {
             self.session.mode = Some(MatchMode::OneVsOne);
+        } else if line.starts_with("[Discord] UpdateRichPresence: Battle2V2 ")
+            && self.session.phase != LivePhase::Idle
+        {
+            self.session.mode = Some(MatchMode::TwoVsTwo);
+        } else if (line.starts_with("[Discord] UpdateRichPresence: Battle4")
+            || line.starts_with("[Discord] UpdateRichPresence: BattleFFA")
+            || line.starts_with("[Discord] UpdateRichPresence: BattleScuffle"))
+            && self.session.phase != LivePhase::Idle
+        {
+            self.session.mode = Some(MatchMode::Ffa);
         }
     }
 
@@ -486,18 +511,31 @@ impl LiveLogParser {
         if battle.is_empty() || message.playeres.is_empty() {
             return;
         }
-        let player_indices = message
+        let has_explicit_index = message
             .playeres
             .iter()
-            .zip(0..)
-            .map(|(player, position)| player.base_info.index.unwrap_or(position))
+            .any(|player| player.base_info.index.is_some());
+        let player_indices: Vec<u32> = message
+            .playeres
+            .iter()
+            .enumerate()
+            .map(|(position, player)| {
+                if has_explicit_index {
+                    player.base_info.index.unwrap_or(0)
+                } else {
+                    position as u32
+                }
+            })
             .collect();
         let players: Vec<_> = message
             .playeres
             .into_iter()
-            .map(|participant| {
+            .zip(&player_indices)
+            .map(|(participant, &seat)| {
                 let player = participant.base_info;
                 LivePlayerInfo {
+                    team: (player.team != 0).then_some(player.team),
+                    seat: Some(seat),
                     mmr: player.mmr(mode),
                     fun_mmr: player.fun_mmr(mode),
                     is_ranked: !player.is_fun,
@@ -580,10 +618,15 @@ impl LiveLogParser {
         if self.battle.as_ref() != Some(&snapshot.info.battle_id) {
             return;
         }
-        let before_selection =
-            stage.state == Some(1) && self.session.mode == Some(MatchMode::OneVsOne);
+        let is_two_vs_two = self.session.mode == Some(MatchMode::TwoVsTwo);
+        let before_selection = stage.state == Some(1)
+            && matches!(
+                self.session.mode,
+                Some(MatchMode::OneVsOne | MatchMode::TwoVsTwo)
+            );
         if self.verified_draft_build
             && before_selection
+            && self.session.mode == Some(MatchMode::OneVsOne)
             && self.session.phase == LivePhase::Starting
         {
             let valid_draft = snapshot.info.enable_advance_team
@@ -601,6 +644,7 @@ impl LiveLogParser {
                 self.specialist_draft = None;
             }
         }
+        let mut two_vs_two_team_cores: BTreeMap<u32, i64> = BTreeMap::new();
         for stage_player in snapshot.players {
             if let Some((player, index)) = self
                 .session
@@ -612,13 +656,38 @@ impl LiveLogParser {
                 if let Some(techs) = stage_player.detail.units_technology {
                     player.equipped_techs = equipped_techs(techs);
                 }
+                *index = stage_player.base_info.index;
+                player.seat = Some(stage_player.base_info.index);
+                if stage_player.base_info.team != 0 {
+                    player.team = Some(stage_player.base_info.team);
+                }
                 if let Some(hp) = stage_player.detail.reactor_core
                     && (!before_selection || self.session.phase == LivePhase::Starting)
                 {
-                    player.reactor_hp = (!before_selection).then_some(hp);
-                    player.unadjusted_reactor_hp = before_selection.then_some(i64::from(hp));
+                    if is_two_vs_two {
+                        if let Some(team) = player.team {
+                            *two_vs_two_team_cores.entry(team).or_insert(0) += i64::from(hp);
+                        }
+                    } else {
+                        player.reactor_hp = (!before_selection).then_some(hp);
+                        player.unadjusted_reactor_hp = before_selection.then_some(i64::from(hp));
+                    }
                 }
-                *index = stage_player.base_info.index;
+            }
+        }
+        if is_two_vs_two && !two_vs_two_team_cores.is_empty() {
+            for player in &mut self.session.players {
+                if let Some(team) = player.team
+                    && let Some(&team_hp) = two_vs_two_team_cores.get(&team)
+                {
+                    if before_selection {
+                        player.reactor_hp = None;
+                        player.unadjusted_reactor_hp = Some(team_hp);
+                    } else if let Ok(hp) = u32::try_from(team_hp) {
+                        player.reactor_hp = Some(hp);
+                        player.unadjusted_reactor_hp = None;
+                    }
+                }
             }
         }
     }
@@ -632,11 +701,63 @@ impl LiveLogParser {
             let index = index as usize;
             player.specialist_id = specialists.get(index).cloned().flatten();
             player.starter_pack = packs.get(index).cloned().flatten();
+        }
+        self.apply_specialist_hp_modifiers();
+    }
+
+    fn apply_specialist_hp_modifiers(&mut self) {
+        let patch = PatchData::bundled();
+        if self.session.mode == Some(MatchMode::TwoVsTwo) {
+            let mut team_members: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+            for (idx, player) in self.session.players.iter().enumerate() {
+                if let Some(team) = player.team {
+                    team_members.entry(team).or_default().push(idx);
+                }
+            }
+            for indices in team_members.values() {
+                if indices.len() != 2 {
+                    continue;
+                }
+                let Some(base_hp) = self.session.players[indices[0]].unadjusted_reactor_hp else {
+                    continue;
+                };
+                let mut total_modifier = 0i64;
+                let mut all_observed = true;
+                for &idx in indices {
+                    let player = &self.session.players[idx];
+                    let specialist = player
+                        .specialist_id
+                        .as_ref()
+                        .and_then(|id| patch.specialists.get(id))
+                        .and_then(|entry| entry.reactor_hp_modifier);
+                    let pack = player
+                        .starter_pack
+                        .as_ref()
+                        .map(|pack| pack.pack.reactor_hp_modifier);
+                    if let (Some(specialist), Some(pack)) = (specialist, pack) {
+                        total_modifier += i64::from(specialist) + i64::from(pack);
+                    } else {
+                        all_observed = false;
+                        break;
+                    }
+                }
+                if all_observed && let Ok(starting_hp) = u32::try_from(base_hp + total_modifier) {
+                    for &idx in indices {
+                        let player = &mut self.session.players[idx];
+                        player.starting_reactor_hp = Some(starting_hp);
+                        player.reactor_hp = Some(starting_hp);
+                        player.unadjusted_reactor_hp = None;
+                    }
+                }
+            }
+            return;
+        }
+        for player in &mut self.session.players {
             if let Some(hp) = player.unadjusted_reactor_hp
                 && let Some(specialist) = player
                     .specialist_id
                     .as_ref()
-                    .and_then(|id| PatchData::bundled().specialists.get(id))
+                    .and_then(|id| patch.specialists.get(id))
                     .and_then(|entry| entry.reactor_hp_modifier)
                 && let Some(starter_pack) = &player.starter_pack
                 && let Ok(starting_hp) = u32::try_from(
@@ -697,16 +818,44 @@ impl LiveLogParser {
         }
     }
 
+    fn local_player_index(&self) -> Option<u32> {
+        self.session
+            .players
+            .iter()
+            .zip(&self.player_indices)
+            .find(|(player, _)| player.is_local)
+            .map(|(_, &index)| index)
+    }
+
+    fn is_other_player_index(&self, target: u32) -> bool {
+        self.session
+            .players
+            .iter()
+            .zip(&self.player_indices)
+            .any(|(player, &index)| !player.is_local && index == target)
+    }
+
+    fn is_center_ai_index(&self, target: u32) -> bool {
+        self.session.mode == Some(MatchMode::Ffa) && !self.player_indices.contains(&target)
+    }
+
     fn deploy_round(&self) -> Option<u32> {
         (self.session.phase == LivePhase::Deploying).then(|| self.session.round.unwrap_or(1))
     }
 
-    /// A live opponent operation from PushOperate.
+    /// A live non-local operation from PushOperate.
     fn record_operation(&mut self, operation: Operation) {
-        if let Some(round) = self.deploy_round()
-            && self.player_index(false) == Some(operation.player_index)
-        {
-            self.enemy_board.apply(&operation.data.board, round);
+        let Some(round) = self.deploy_round() else {
+            return;
+        };
+        if self.is_other_player_index(operation.player_index) {
+            self.boards
+                .entry(operation.player_index)
+                .or_default()
+                .apply(&operation.data.board, round);
+            self.sync_boards();
+        } else if self.is_center_ai_index(operation.player_index) {
+            self.center_board.apply(&operation.data.board, round);
             self.sync_boards();
         }
     }
@@ -715,9 +864,12 @@ impl LiveLogParser {
     fn record_sent_operation(&mut self, sender: u32, operation: Operation) {
         if let Some(round) = self.deploy_round()
             && sender == operation.player_index
-            && self.player_index(true) == Some(sender)
+            && self.local_player_index() == Some(sender)
         {
-            self.own_board.apply(&operation.data.board, round);
+            self.boards
+                .entry(sender)
+                .or_default()
+                .apply(&operation.data.board, round);
             self.sync_boards();
         }
     }
@@ -734,42 +886,57 @@ impl LiveLogParser {
                 draft.select(batch.player_index, selection.index);
             }
         }
-        if self.player_index(false) != Some(batch.player_index)
-            || !matches!(
-                self.session.phase,
-                LivePhase::Deploying | LivePhase::Fighting
-            )
-        {
+        if !matches!(
+            self.session.phase,
+            LivePhase::Deploying | LivePhase::Fighting
+        ) {
             return;
         }
         let Some(round) = self.session.round else {
             return;
         };
-        // The batch is the opponent's authoritative operation list for this round.
-        self.enemy_board
-            .replace_round(batch.data.iter().map(|data| &data.board), round);
-        self.sync_boards();
+        if self.is_other_player_index(batch.player_index) {
+            // The batch is that player's authoritative operation list for this round.
+            self.boards
+                .entry(batch.player_index)
+                .or_default()
+                .replace_round(batch.data.iter().map(|data| &data.board), round);
+            self.sync_boards();
+        } else if self.is_center_ai_index(batch.player_index) {
+            self.center_board
+                .replace_round(batch.data.iter().map(|data| &data.board), round);
+            self.sync_boards();
+        }
     }
 
     fn sync_boards(&mut self) {
-        for (local, tracker) in [(false, &mut self.enemy_board), (true, &mut self.own_board)] {
-            if let Some(pack) = self
-                .session
-                .players
-                .iter()
-                .find(|player| player.is_local == local)
-                .and_then(|player| player.starter_pack.as_ref())
-                && tracker
-                    .board()
-                    .squads
-                    .iter()
-                    .any(|squad| squad.unit_id.is_none())
-            {
-                tracker.set_starter_units(&pack.pack.units);
+        for (player, &index) in self.session.players.iter_mut().zip(&self.player_indices) {
+            if let Some(tracker) = self.boards.get_mut(&index) {
+                if let Some(pack) = player.starter_pack.as_ref()
+                    && tracker
+                        .board()
+                        .squads
+                        .iter()
+                        .any(|squad| squad.unit_id.is_none())
+                {
+                    tracker.set_starter_units(&pack.pack.units);
+                }
+                player.board = tracker.board().clone();
+            } else {
+                player.board = LiveBoard::default();
             }
         }
-        self.session.enemy_board = self.enemy_board.board().clone();
-        self.session.own_board = self.own_board.board().clone();
+        self.session.center_board = self.center_board.board().clone();
+        self.session.own_board = self
+            .local_player_index()
+            .and_then(|index| self.boards.get(&index))
+            .map(|tracker| tracker.board().clone())
+            .unwrap_or_default();
+        self.session.enemy_board = self
+            .player_index(false)
+            .and_then(|index| self.boards.get(&index))
+            .map(|tracker| tracker.board().clone())
+            .unwrap_or_default();
     }
 
     fn record_fight(&mut self, mut result: FightResult) {
@@ -800,20 +967,52 @@ impl LiveLogParser {
                     .unadjusted_reactor_hp
                     .map(|hp| hp.saturating_sub(i64::from(damage)));
             }
+        } else if self.session.mode == Some(MatchMode::TwoVsTwo)
+            && self.session.players.len() == 4
+            && self.player_indices.len() == 4
+        {
+            let mut team_scores: BTreeMap<u32, u32> = BTreeMap::new();
+            for (player, &index) in self.session.players.iter().zip(&self.player_indices) {
+                if let Some(team) = player.team {
+                    let score = result
+                        .reports
+                        .get(&index)
+                        .map_or(0, |report| report.base.score);
+                    *team_scores.entry(team).or_insert(0) += score;
+                }
+            }
+            if team_scores.len() == 2 {
+                let mut teams = team_scores.into_iter();
+                if let (Some((team_a, score_a)), Some((team_b, score_b))) =
+                    (teams.next(), teams.next())
+                {
+                    for (target_team, total_damage) in [(team_a, score_b), (team_b, score_a)] {
+                        for player in &mut self.session.players {
+                            if player.team == Some(target_team) {
+                                player.reactor_hp =
+                                    player.reactor_hp.map(|hp| hp.saturating_sub(total_damage));
+                                player.unadjusted_reactor_hp = player
+                                    .unadjusted_reactor_hp
+                                    .map(|hp| hp.saturating_sub(i64::from(total_damage)));
+                            }
+                        }
+                    }
+                }
+            }
         }
-        if let Some(control) = self
-            .session
-            .players
-            .iter()
-            .zip(&self.player_indices)
-            .find(|(player, _)| player.is_local)
-            .and_then(|(_, index)| result.reports.remove(index))
-            .and_then(|report| report.control)
+        if let Some(local_index) = self.local_player_index()
+            && let Some(control) = result
+                .reports
+                .remove(&local_index)
+                .and_then(|report| report.control)
         {
             self.session.last_round_own_units =
                 summarize_units(control.units.iter().map(|unit| (unit.id, unit.level)));
             let squads: Vec<LiveSquad> = control.units.into_iter().map(Into::into).collect();
-            self.own_board.sync_from_report(&squads);
+            self.boards
+                .entry(local_index)
+                .or_default()
+                .sync_from_report(&squads);
             self.session.own_round_boards.insert(round, squads);
             self.sync_boards();
         }
@@ -1411,6 +1610,185 @@ mod tests {
         assert_eq!(parser.session().phase, LivePhase::Starting);
         assert_eq!(parser.session().opponent, None);
         assert!(ratings.is_empty());
+    }
+
+    #[test]
+    fn tracks_two_vs_two_boards_teams_hp_and_supply_by_player_index() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        let start = r#"[{"info":{"BattleID":"2v2-match","Type":3,"SubType":1},"playeres":[
+            {"baseInfo":{"userid":"281474976700000004","name":"Player D","team":2,"index":3,"eloScore2v2":1300}},
+            {"baseInfo":{"userid":"281474976700000001","name":"Player A","team":1,"eloScore2v2":1200}},
+            {"baseInfo":{"userid":"281474976700000003","name":"Player C","team":2,"index":2,"eloScore2v2":1250}},
+            {"baseInfo":{"userid":"281474976700000002","name":"Player B","team":1,"index":1,"eloScore2v2":1180}}
+        ]}]"#;
+        let stage = r#"[{"state":1,"snap":{"info":{"BattleID":"2v2-match","Type":3,"SubType":1},"players":[
+            {"baseInfo":{"userid":"281474976700000004","team":2,"index":3},"detail":{"reactorCore":3000}},
+            {"baseInfo":{"userid":"281474976700000001","team":1},"detail":{"reactorCore":3000}},
+            {"baseInfo":{"userid":"281474976700000003","team":2,"index":2},"detail":{"reactorCore":3000}},
+            {"baseInfo":{"userid":"281474976700000002","team":1,"index":1},"detail":{"reactorCore":3000}}
+        ]}}]"#;
+
+        for line in [
+            "[C] receive server id : 281474976700000003",
+            start,
+            stage,
+            ROUND_ONE,
+            "[C] [Player A] id : [281474976700000001] _ 0 round supply : 400",
+            "[C] [Player B] id : [281474976700000002] _ 1 round supply : 250",
+            "[C] [Player C] id : [281474976700000003] _ 2 round supply : 200",
+            "[C] [Player D] id : [281474976700000004] _ 3 round supply : 200",
+            // Local player (seat 2) buys unit 10.
+            r#"[C] send message : [47] - player message : GameRiver.PAD_BuyUnit for player : 2 - {"playerIndex":2,"data":{"BuyCard":{"cardId":10,"position":{"x":30,"y":120}}}}"#,
+            // Teammate (seat 3) buys unit 9, rolls back, then buys unit 11.
+            "[C] recv message [-1] - [PushOperate]",
+            r#"[{"playerIndex":3,"data":{"BuyCard":{"cardId":9}}}]"#,
+            "[C] recv message [-2] - [PushOperate]",
+            r#"[{"playerIndex":3,"data":{"RollBack":{}}}]"#,
+            "[C] recv message [-3] - [PushOperate]",
+            r#"[{"playerIndex":3,"data":{"BuyCard":{"cardId":11}}}]"#,
+            // Enemy 0 (omitted playerIndex -> 0) buys unit 7; Enemy 1 (seat 1) buys unit 8 via PushPlayerStatus.
+            "[C] recv message [-4] - [PushOperate]",
+            r#"[{"data":{"BuyCard":{"cardId":7}}}]"#,
+            "[C] recv message [-5] - [PushPlayerStatus]",
+            r#"[{"playerOps":[{"playerIndex":1,"data":[{"BuyCard":{"cardId":8}}]}]}]"#,
+            "[C] recv message [-8] - [PushEnterFightInfo]",
+            r#"[{"playerSupply":[50,100,0,50]}]"#,
+            "[C] match enter fight state",
+            r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{"score":560}},"1":{"base":{"score":200}},"2":{"base":{},"control":{"units":[{"id":10,"level":1,"position":{"x":30,"y":120},"index":5}]}},"3":{"base":{}}}}"#,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+
+        let session = parser.session();
+        assert_eq!(session.mode, Some(MatchMode::TwoVsTwo));
+        assert!(session.enemy_board.is_empty());
+        assert!(session.center_board.is_empty());
+        let by_seat = |seat: u32| {
+            session
+                .players
+                .iter()
+                .find(|player| player.seat == Some(seat))
+                .expect("player by seat")
+        };
+        assert_eq!(by_seat(0).team, Some(1));
+        assert_eq!(by_seat(1).team, Some(1));
+        assert_eq!(by_seat(2).team, Some(2));
+        assert_eq!(by_seat(3).team, Some(2));
+        assert!(by_seat(2).is_local);
+
+        // Four independent boards without mixing.
+        assert_eq!(by_seat(0).board.squads[5].unit_id, Some(7));
+        assert_eq!(by_seat(1).board.squads[5].unit_id, Some(8));
+        assert_eq!(by_seat(2).board.squads[5].unit_id, Some(10));
+        assert_eq!(by_seat(3).board.squads.len(), 6);
+        assert_eq!(by_seat(3).board.squads[5].unit_id, Some(11));
+        assert_eq!(session.own_board, by_seat(2).board);
+
+        // Per-player supply indexed by real seat.
+        assert_eq!(by_seat(0).round_supply[&1].opening, Some(400));
+        assert_eq!(by_seat(0).round_supply[&1].remaining, Some(50));
+        assert_eq!(by_seat(1).round_supply[&1].remaining, Some(100));
+        assert_eq!(by_seat(2).round_supply[&1].remaining, Some(0));
+        assert_eq!(by_seat(3).round_supply[&1].remaining, Some(50));
+
+        // Team 1 dealt 560 + 200 = 760 total damage to Team 2's shared 6000 HP pool.
+        // Without observed specialist modifiers, both teammates share unadjusted estimated HP.
+        assert_eq!(by_seat(0).reactor_hp, None);
+        assert_eq!(by_seat(1).reactor_hp, None);
+        assert_eq!(by_seat(0).unadjusted_reactor_hp, Some(6000));
+        assert_eq!(by_seat(1).unadjusted_reactor_hp, Some(6000));
+        assert_eq!(by_seat(2).reactor_hp, None);
+        assert_eq!(by_seat(3).reactor_hp, None);
+        assert_eq!(by_seat(2).unadjusted_reactor_hp, Some(5240));
+        assert_eq!(by_seat(3).unadjusted_reactor_hp, Some(5240));
+    }
+
+    #[test]
+    fn aggregates_two_vs_two_starting_cores_once_and_subtracts_full_damage_from_shared_pool() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        let start = r#"[{"info":{"BattleID":"2v2-hp","Type":3,"SubType":1},"playeres":[
+            {"baseInfo":{"userid":"281474976700000001","name":"A","team":1,"index":0}},
+            {"baseInfo":{"userid":"281474976700000002","name":"B","team":1,"index":1}},
+            {"baseInfo":{"userid":"281474976700000003","name":"C","team":2,"index":2}},
+            {"baseInfo":{"userid":"281474976700000004","name":"D","team":2,"index":3}}
+        ]}]"#;
+        let opening_stage = r#"[{"state":1,"snap":{"info":{"BattleID":"2v2-hp","Type":3,"SubType":1},"players":[
+            {"baseInfo":{"userid":"281474976700000001","team":1,"index":0},"detail":{"reactorCore":3000}},
+            {"baseInfo":{"userid":"281474976700000002","team":1,"index":1},"detail":{"reactorCore":3000}},
+            {"baseInfo":{"userid":"281474976700000003","team":2,"index":2},"detail":{"reactorCore":3000}},
+            {"baseInfo":{"userid":"281474976700000004","team":2,"index":3},"detail":{"reactorCore":3000}}
+        ]}}]"#;
+
+        for line in [
+            "[C] receive server id : 281474976700000001",
+            start,
+            opening_stage,
+            // Repeated opening stage snapshot must not double-aggregate.
+            opening_stage,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+        for player in &parser.session().players {
+            assert_eq!(player.reactor_hp, None);
+            assert_eq!(player.unadjusted_reactor_hp, Some(6000));
+        }
+
+        // Simulate confirmed post-specialist shared HP (e.g. 6000 + 700 = 6700) on Team 2.
+        for player in &mut parser.session.players {
+            if player.team == Some(2) {
+                player.starting_reactor_hp = Some(6700);
+                player.reactor_hp = Some(6700);
+                player.unadjusted_reactor_hp = None;
+            }
+        }
+
+        for line in [
+            ROUND_ONE,
+            "[C] match enter fight state",
+            r#"[C] send message : [514] - Protos.Fight.RequestFightResult / GameRiver.FightResultInfo - {"reports":{"0":{"base":{"score":560}},"1":{"base":{}},"2":{"base":{}},"3":{"base":{}}}}"#,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+
+        let players = &parser.session().players;
+        assert_eq!(players[0].unadjusted_reactor_hp, Some(6000));
+        assert_eq!(players[1].unadjusted_reactor_hp, Some(6000));
+        assert_eq!(players[2].reactor_hp, Some(6140));
+        assert_eq!(players[3].reactor_hp, Some(6140));
+    }
+
+    #[test]
+    fn detects_ffa_and_tracks_four_boards_plus_center_ai() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        let start = r#"[{"info":{"BattleID":"ffa-match","Type":3},"playeres":[
+            {"baseInfo":{"userid":"281474976700000001","name":"Player A","team":1}},
+            {"baseInfo":{"userid":"281474976700000002","name":"Player B","team":2,"index":1}},
+            {"baseInfo":{"userid":"281474976700000003","name":"Player C","team":3,"index":2}},
+            {"baseInfo":{"userid":"281474976700000004","name":"Player D","team":4,"index":3}}
+        ]}]"#;
+
+        for line in [
+            "[C] receive server id : 281474976700000001",
+            start,
+            ROUND_ONE,
+            r#"[C] send message : [47] - player message : GameRiver.PAD_BuyUnit for player : 0 - {"data":{"BuyCard":{"cardId":10}}}"#,
+            "[C] recv message [-1] - [PushOperate]",
+            r#"[{"playerIndex":1,"data":{"BuyCard":{"cardId":11}}},{"playerIndex":2,"data":{"BuyCard":{"cardId":12}}},{"playerIndex":3,"data":{"BuyCard":{"cardId":13}}},{"playerIndex":4,"data":{"BuyCard":{"cardId":24}}}]"#,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+
+        let session = parser.session();
+        assert_eq!(session.mode, Some(MatchMode::Ffa));
+        assert!(session.enemy_board.is_empty());
+        assert_eq!(session.players[0].board.squads[5].unit_id, Some(10));
+        assert_eq!(session.players[1].board.squads[5].unit_id, Some(11));
+        assert_eq!(session.players[2].board.squads[5].unit_id, Some(12));
+        assert_eq!(session.players[3].board.squads[5].unit_id, Some(13));
+        assert_eq!(session.center_board.squads[5].unit_id, Some(24));
     }
 }
 

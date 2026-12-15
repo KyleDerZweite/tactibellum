@@ -1,8 +1,8 @@
 //! Tactical counterplay in the replay drawer.
 
 use leptos::prelude::*;
-use tb_analysis::{CounterAction, SurrogateModel};
-use tb_domain::{MatchSnapshot, PatchData};
+use tb_analysis::CounterAction;
+use tb_domain::MatchSnapshot;
 
 use crate::player_names::PlayerNames;
 use crate::viewmodel::{HangarLoadout, build_tactics_vm};
@@ -11,7 +11,6 @@ use crate::viewmodel::{HangarLoadout, build_tactics_vm};
 pub fn TacticsPanel(
     snapshot: StoredValue<MatchSnapshot>,
     player_names: PlayerNames,
-    outcome_model: Signal<SurrogateModel>,
     round_index: ReadSignal<usize>,
     own_player_idx: Signal<usize>,
     loadout: Signal<HangarLoadout>,
@@ -96,27 +95,6 @@ pub fn TacticsPanel(
                                             CounterAction::Buy => ("BUY", false),
                                             CounterAction::OnBoardTech => ("UPGRADE", true),
                                         };
-                                        let delta = {
-                                            let own = own_player_idx.get();
-                                            let buyer = if inspect_own.get() { 1 - own } else { own };
-                                            let tech_id = c.suggested_tech.as_ref().and_then(|name| {
-                                                PatchData::bundled().unit(&id).and_then(|unit| {
-                                                    unit.techs
-                                                        .iter()
-                                                        .find(|(_, tech)| &tech.name == name)
-                                                        .map(|(tech_id, _)| tech_id.clone())
-                                                })
-                                            });
-                                            outcome_model.with(|model| snapshot.with_value(|snap| {
-                                                if upgrade {
-                                                    tech_id.and_then(|tech_id| {
-                                                        model.what_if_tech(snap, round_index.get(), buyer, &id, &tech_id)
-                                                    })
-                                                } else {
-                                                    model.what_if_add_unit(snap, round_index.get(), buyer, &id, PatchData::bundled())
-                                                }
-                                            }))
-                                        };
                                         view! {
                                             <li>
                                                 <button
@@ -137,10 +115,6 @@ pub fn TacticsPanel(
                                                         })}
                                                     </div>
                                                     <p class="counter-reason">{c.reason}</p>
-                                                    {delta.map(|delta| view! {
-                                                        <span class="mono">{format!("{:+.1}% {} round win chance", delta * 100.0,
-                                                            if inspect_own.get() { "enemy" } else { "your" })}</span>
-                                                    })}
                                                 </button>
                                             </li>
                                         }

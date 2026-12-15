@@ -2,14 +2,14 @@
 
 ## Current release
 
-Desktop owns local discovery, SQLite, live inputs and detailed coaching. The shared Leptos client also runs in a browser with its own local replay library. One selection feeds all replay views. Keep a single interactive client while the two surfaces share the same workflows.
+Desktop owns local discovery, SQLite, live inputs and Mechcore simulation/coaching. The shared Leptos client also runs in a browser with its own local replay library and no fight engine. One selection feeds all replay views. Keep a single interactive client while the two surfaces share the same workflows.
 
 Each Cargo manifest describes its package. Place a rule in the lowest crate that owns its inputs. Keep one implementation for both seats and all callers. Split a crate when it has a distinct contract, dependency boundary or release target. Keep the monorepo while changes need atomic updates. A separately operated service with different access controls or release cadence can move later.
 
 1. Desktop and CLI select an evaluator, shop and cache. Scope caches to one backend, build and configuration.
 2. Actions construct legal candidate boards. Inference orders the shortlist. Search compares complete pairs and returns a report. Production search has no normal dependency on Mechcore.
-3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. The fast simulator remains available for approximate comparisons.
-4. App builds consume checked-in artifacts under `models/`. CI verifies [purchase export](../../lab/coach/README.md#production-export) and removes the offline scripts before building. Corrupt or incompatible purchase weights fall back to counter coverage. The separate surrogate checkpoint retains its original catalog version. Training writes candidates under `target/` by default for the surrogate.
+3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. The fast simulator and surrogate remain legacy CLI/offline tools only, not active in the app.
+4. App builds consume checked-in artifacts under `models/`. CI verifies [purchase export](../../lab/coach/README.md#production-export) and removes the offline scripts before building. Corrupt or incompatible purchase weights fall back to counter coverage. Legacy surrogate tooling writes candidates under `target/` by default, and offline MLP training experiments on Mechcore board variations are research-only with no deployment.
 
 ## Replay and reference formats
 

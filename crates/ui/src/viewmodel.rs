@@ -18,7 +18,7 @@ use tb_domain::TechNotesData;
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
     ActionKind, BoardUnit, Catalog, CatalogKind, FightResult, MatchMode, MatchSnapshot, PatchData,
-    PatchUnit, RoundSnapshot, UnitStatus,
+    PatchUnit, PlayerMeta, RoundSnapshot, UnitStatus,
 };
 
 /// One match entry for the Dashboard list and Quick-Replay-Switcher.
@@ -576,6 +576,90 @@ fn find_own_player_index(snapshot: &MatchSnapshot, preferred_name: &str) -> Opti
         .position(|p| p.name.to_lowercase() == needle)
 }
 
+fn normalized_team(player: &PlayerMeta) -> Option<&str> {
+    player
+        .team
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+}
+
+/// Return opposing players for `own_player_idx`, never including confirmed allies.
+///
+/// In 2v2, only players with a confirmed opposing team are returned; when team
+/// metadata is missing or incomplete, no player is guessed as an opponent.
+/// In FFA, every other player is an opponent.
+pub fn opposing_players(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<&PlayerMeta> {
+    let Some(own) = snapshot.meta.players.get(own_player_idx) else {
+        return Vec::new();
+    };
+    let own_team = normalized_team(own);
+
+    match snapshot.meta.mode {
+        MatchMode::TwoVsTwo => {
+            let Some(own_team) = own_team else {
+                return Vec::new();
+            };
+            snapshot
+                .meta
+                .players
+                .iter()
+                .enumerate()
+                .filter(|(idx, player)| {
+                    *idx != own_player_idx
+                        && normalized_team(player).is_some_and(|team| team != own_team)
+                })
+                .map(|(_, player)| player)
+                .collect()
+        }
+        MatchMode::Ffa => snapshot
+            .meta
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| *idx != own_player_idx)
+            .map(|(_, player)| player)
+            .collect(),
+        MatchMode::OneVsOne | MatchMode::Unknown => snapshot
+            .meta
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(idx, player)| {
+                *idx != own_player_idx
+                    && match (own_team, normalized_team(player)) {
+                        (Some(ot), Some(pt)) => pt != ot,
+                        _ => true,
+                    }
+            })
+            .map(|(_, player)| player)
+            .collect(),
+    }
+}
+
+/// Format an opponent display label for `own_player_idx`, applying `display_name`
+/// to each opposing player individually before joining so anonymization aliases
+/// each player independently without leaking raw names or team groupings.
+pub fn format_opponent_label(
+    snapshot: &MatchSnapshot,
+    own_player_idx: usize,
+    display_name: impl Fn(&str) -> String,
+) -> String {
+    let opponents = opposing_players(snapshot, own_player_idx);
+    match opponents.as_slice() {
+        [] => match snapshot.meta.mode {
+            MatchMode::TwoVsTwo | MatchMode::Ffa => "Opponents".to_owned(),
+            MatchMode::OneVsOne | MatchMode::Unknown => "Opponent".to_owned(),
+        },
+        [single] => display_name(&single.name),
+        many => many
+            .iter()
+            .map(|player| display_name(&player.name))
+            .collect::<Vec<_>>()
+            .join(", "),
+    }
+}
+
 /// Parse a raw replay filename into clean player names without ever exposing `.grbr` or IDs.
 /// Handles Mechabellum format like `2379_20261203--68178406_[Kyle]VS[TheGoonGoblin].grbr`.
 pub fn parse_players_from_filename(file_name: &str) -> (String, String) {
@@ -679,13 +763,7 @@ impl MatchSummaryVM {
         let own = snapshot.meta.players.get(own_idx);
         // Spectated matches keep a display perspective but never count as the user's result.
         let participant_own = own.filter(|_| participant.is_some());
-        let opp = snapshot
-            .meta
-            .players
-            .iter()
-            .enumerate()
-            .find(|(idx, _)| *idx != own_idx)
-            .map(|(_, p)| p);
+        let opp = opposing_players(snapshot, own_idx).into_iter().next();
 
         let player_name = own.map_or_else(|| "Commander".to_owned(), |p| p.name.clone());
         let opponent_name = opp.map_or_else(|| "Opponent".to_owned(), |p| p.name.clone());
@@ -1267,11 +1345,7 @@ fn build_sparkline(matches: &[MatchSummaryVM]) -> Vec<usize> {
 
 /// Build clean `RoundVM` entries for the Round Timeline, eliminating `Win +0 HP`
 /// and ensuring the final round always carries a consistent outcome badge.
-pub fn build_round_vms(
-    snapshot: &MatchSnapshot,
-    own_player_idx: usize,
-    curve: &[(u32, f64)],
-) -> Vec<RoundVM> {
+pub fn build_round_vms(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<RoundVM> {
     let own_id = snapshot
         .meta
         .players
@@ -1280,39 +1354,22 @@ pub fn build_round_vms(
     let total = snapshot.rounds.len();
     let turning_point = (total >= 3)
         .then(|| {
-            curve
-                .windows(2)
+            snapshot
+                .rounds
+                .iter()
                 .rev()
-                .filter_map(|pair| {
-                    let [(before_round, before), (round, after)] = pair else {
-                        return None;
-                    };
-                    let swing = (after - before).abs();
-                    (before_round.checked_add(1) == Some(*round)
-                        && swing.is_finite()
-                        && swing > 0.0)
-                        .then_some((*round, swing))
+                .filter_map(|round| {
+                    let outcome = round.outcome.as_ref()?.player(own_id?)?;
+                    let damage = outcome.damage_dealt.unwrap_or_default().unsigned_abs();
+                    let hp_loss = outcome
+                        .reactor_hp_after
+                        .zip(outcome.reactor_hp_before)
+                        .map_or(0, |(after, before)| after.abs_diff(before));
+                    let swing = damage.max(hp_loss);
+                    (swing > 0).then_some((round.round_number, swing))
                 })
-                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .max_by_key(|&(_, swing)| swing)
                 .map(|(round, _)| round)
-                .or_else(|| {
-                    snapshot
-                        .rounds
-                        .iter()
-                        .rev()
-                        .filter_map(|round| {
-                            let outcome = round.outcome.as_ref()?.player(own_id?)?;
-                            let damage = outcome.damage_dealt.unwrap_or_default().unsigned_abs();
-                            let hp_loss = outcome
-                                .reactor_hp_after
-                                .zip(outcome.reactor_hp_before)
-                                .map_or(0, |(after, before)| after.abs_diff(before));
-                            let swing = damage.max(hp_loss);
-                            (swing > 0).then_some((round.round_number, swing))
-                        })
-                        .max_by_key(|&(_, swing)| swing)
-                        .map(|(round, _)| round)
-                })
         })
         .flatten();
 
@@ -1499,7 +1556,7 @@ fn to_board_unit_vm(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let tooltip = format!("{player_name} · {name} L{} — {tech_summary}", unit.level);
+    let tooltip = format!("{player_name} · {name} L{} · {tech_summary}", unit.level);
 
     BoardUnitVM {
         player_id: player_id.to_owned(),
@@ -1548,13 +1605,9 @@ pub fn build_tactics_vm(
         return None;
     }
     let own = snapshot.meta.players.get(own_player_idx)?;
-    let opp = snapshot
-        .meta
-        .players
-        .iter()
-        .enumerate()
-        .find(|(idx, _)| *idx != own_player_idx)
-        .map(|(_, p)| p)?;
+    let opp = opposing_players(snapshot, own_player_idx)
+        .into_iter()
+        .next()?;
 
     let (defender, attacker) = if inspect_own_weaknesses {
         (opp, own)
@@ -2367,7 +2420,7 @@ mod tests {
         let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
         let snapshot =
             tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled())).unwrap();
-        let rounds = build_round_vms(&snapshot, 0, &[]);
+        let rounds = build_round_vms(&snapshot, 0);
         assert!(!rounds.is_empty());
         for r in &rounds {
             assert!(
@@ -2667,5 +2720,99 @@ mod tests {
             let detail = build_unit_detail(id, &[]).unwrap();
             assert!(!detail.mod_recommendations.is_empty(), "unit {id}");
         }
+    }
+
+    #[test]
+    fn opposing_players_excludes_allies_in_2v2_and_includes_all_others_in_ffa() {
+        let player = |id: &str, name: &str, team: Option<&str>| PlayerMeta {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            team: team.map(str::to_owned),
+            mmr: None,
+            mmr_delta: None,
+            is_ranked: None,
+        };
+        let base = tb_grbr::parse_replay(
+            include_bytes!("../../../fixtures/replays/ranked-2379.grbr"),
+            "ranked-2379.grbr",
+            Some(PatchData::bundled()),
+        )
+        .unwrap();
+        let make_snap = |mode: MatchMode, players: Vec<PlayerMeta>| {
+            let mut snap = base.clone();
+            snap.meta.mode = mode;
+            snap.meta.map_id = None;
+            snap.meta.players = players;
+            snap.meta.result = tb_domain::MatchResult {
+                winner_player_ids: Vec::new(),
+                conceded_by: None,
+                settled: false,
+            };
+            snap.rounds.clear();
+            snap
+        };
+
+        // 2v2 with confirmed teams: ally at index 1 must never appear as opponent.
+        let snap_2v2 = make_snap(
+            MatchMode::TwoVsTwo,
+            vec![
+                player("p0", "Self", Some("A")),
+                player("p1", "Ally", Some("A")),
+                player("p2", "EnemyOne", Some("B")),
+                player("p3", "EnemyTwo", Some("B")),
+            ],
+        );
+        let opps: Vec<&str> = opposing_players(&snap_2v2, 0)
+            .into_iter()
+            .map(|p| p.name.as_str())
+            .collect();
+        assert_eq!(opps, vec!["EnemyOne", "EnemyTwo"]);
+
+        let summary = MatchSummaryVM::from_snapshot("k".to_owned(), &snap_2v2, None, 0, "Self");
+        assert_eq!(summary.opponent_name, "EnemyOne");
+        assert_ne!(summary.opponent_name, "Ally");
+
+        // Anonymization is applied per opposing player before joining.
+        let label = format_opponent_label(&snap_2v2, 0, |name| format!("anon:{name}"));
+        assert_eq!(label, "anon:EnemyOne, anon:EnemyTwo");
+
+        // 2v2 with missing team metadata: never guess an ally as opponent.
+        let snap_2v2_unconfirmed = make_snap(
+            MatchMode::TwoVsTwo,
+            vec![
+                player("p0", "Self", None),
+                player("p1", "MaybeAlly", None),
+                player("p2", "Other1", None),
+                player("p3", "Other2", None),
+            ],
+        );
+        assert!(opposing_players(&snap_2v2_unconfirmed, 0).is_empty());
+        assert_eq!(
+            format_opponent_label(&snap_2v2_unconfirmed, 0, |name| format!("anon:{name}")),
+            "Opponents"
+        );
+        let unconfirmed_summary =
+            MatchSummaryVM::from_snapshot("k".to_owned(), &snap_2v2_unconfirmed, None, 0, "Self");
+        assert_eq!(unconfirmed_summary.opponent_name, "Opponent");
+
+        // FFA: all other players are opponents.
+        let snap_ffa = make_snap(
+            MatchMode::Ffa,
+            vec![
+                player("p0", "Self", None),
+                player("p1", "Rival1", None),
+                player("p2", "Rival2", None),
+                player("p3", "Rival3", None),
+            ],
+        );
+        let ffa_opps: Vec<&str> = opposing_players(&snap_ffa, 0)
+            .into_iter()
+            .map(|p| p.name.as_str())
+            .collect();
+        assert_eq!(ffa_opps, vec!["Rival1", "Rival2", "Rival3"]);
+        assert_eq!(
+            format_opponent_label(&snap_ffa, 0, |name| format!("anon:{name}")),
+            "anon:Rival1, anon:Rival2, anon:Rival3"
+        );
     }
 }

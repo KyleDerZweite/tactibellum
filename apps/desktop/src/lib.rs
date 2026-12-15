@@ -4,6 +4,7 @@
 
 mod coach;
 pub mod commands;
+mod restart;
 pub mod triage;
 mod updates;
 
@@ -11,6 +12,18 @@ use commands::{AppStoreState, WatcherState};
 
 /// Build and run the Tauri application.
 pub fn run() {
+    let _instance_lock = match restart::InstanceLock::acquire_default() {
+        Ok(lock) => Some(lock),
+        Err(restart::LockError::AlreadyRunning) => {
+            eprintln!("Tactibellum is already running.");
+            return;
+        }
+        Err(restart::LockError::Io(error)) => {
+            eprintln!("could not acquire single-instance lock: {error}");
+            None
+        }
+    };
+
     tauri::Builder::default()
         .manage(coach::CoachState::default())
         .manage(WatcherState::default())
@@ -27,7 +40,6 @@ pub fn run() {
             commands::detailed_fight,
             coach::coach,
             coach::cancel_coach,
-            commands::fit_surrogate_model,
             commands::kv_get,
             commands::kv_set,
             commands::start_watching,

@@ -15,6 +15,7 @@ Local-first Mechabellum replay analyzer and live match assistant in Rust (Tauri 
 | Ranked external references and integration priorities | [docs/research/README.md](docs/research/README.md) |
 | Local setup, checks & fixtures | [docs/operations/00_development.md](docs/operations/00_development.md) |
 | Linux AppImage releases & signing | [docs/operations/01_appimage-release.md](docs/operations/01_appimage-release.md) |
+| Windows support plan | [docs/operations/02_windows-release.md](docs/operations/02_windows-release.md) |
 
 ## Contributing & agent workflow
 

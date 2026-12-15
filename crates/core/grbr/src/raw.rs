@@ -30,9 +30,13 @@ pub struct RawRound {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RawPlayer {
+    /// 0-based `PlayerRecord` slot index, matching `FightReport` order and `Seat`.
+    pub index: usize,
     pub id: String,
     pub name: String,
     pub team: Option<String>,
+    /// True for neutral/AI center wave slots in 4-player FFA (`VS_4_Scuffle`).
+    pub is_ffa_center: bool,
     /// Sorted by round number.
     pub rounds: Vec<RawRound>,
 }
@@ -104,9 +108,11 @@ fn action(fields: Element) -> RawAction {
 
 fn player(
     mut record: Element,
-    position: usize,
+    index: usize,
+    is_ffa: bool,
     seen: &mut BTreeSet<String>,
 ) -> Result<RawPlayer, ReplayError> {
+    let position = index + 1;
     let id = record
         .field("id")
         .map(str::to_owned)
@@ -115,10 +121,17 @@ fn player(
     let name = record
         .field("name")
         .map_or_else(|| format!("Player {position}"), str::to_owned);
+    let data = record.child("data");
     let team = record
         .field("team")
-        .or_else(|| record.child("data")?.field("team"))
+        .or_else(|| data?.field("team"))
         .map(str::to_owned);
+    let max_reactor_core = data
+        .and_then(|d| d.field("MaxReactorCore"))
+        .and_then(|v| v.parse::<i64>().ok());
+    let max_round_supply = data
+        .and_then(|d| d.field("maxRoundSupply"))
+        .and_then(|v| v.parse::<i64>().ok());
     let mut rounds_seen = BTreeSet::new();
     let records = record
         .children
@@ -153,12 +166,61 @@ fn player(
         })
         .collect::<Result<Vec<_>, ReplayError>>()?;
     rounds.sort_by_key(|r| r.round_number);
+    // In VS_4_Scuffle (FFA), slots 4..8 are neutral center AI waves with no round records,
+    // sentinel MaxReactorCore (i32::MAX / 2 = 1_073_741_823), and 0 supply.
+    let is_ffa_center = is_ffa
+        && rounds.is_empty()
+        && (index >= 4 || max_reactor_core == Some(1_073_741_823) || max_round_supply == Some(0));
     Ok(RawPlayer {
+        index,
         id,
         name,
         team,
+        is_ffa_center,
         rounds,
     })
+}
+
+/// Real replays write `<data><team>0</team>` for every player and assign teams by slot index.
+/// When all active players share the same raw team (or none), infer teams from `MatchMode` and slot.
+fn assign_default_teams(players: &mut [RawPlayer], match_mode: Option<&str>) {
+    let active_indices: Vec<usize> = players
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !p.is_ffa_center)
+        .map(|(i, _)| i)
+        .collect();
+    if active_indices.is_empty() {
+        return;
+    }
+    let first_team = players[active_indices[0]].team.as_deref();
+    let uniform = active_indices
+        .iter()
+        .all(|&i| players[i].team.as_deref() == first_team);
+    if !uniform {
+        return;
+    }
+    match (match_mode.map(str::trim), active_indices.len()) {
+        (Some("VS_1_1"), 2) => {
+            players[active_indices[0]].team = Some("0".to_owned());
+            players[active_indices[1]].team = Some("1".to_owned());
+        }
+        (Some("VS_2_2"), 4) => {
+            players[active_indices[0]].team = Some("0".to_owned());
+            players[active_indices[1]].team = Some("0".to_owned());
+            players[active_indices[2]].team = Some("1".to_owned());
+            players[active_indices[3]].team = Some("1".to_owned());
+        }
+        (Some("VS_4_Scuffle" | "FFA"), 4) => {
+            for (slot, &i) in active_indices.iter().enumerate() {
+                players[i].team = Some(slot.to_string());
+            }
+            for player in players.iter_mut().filter(|p| p.is_ffa_center) {
+                player.team = Some("4".to_owned());
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Read a replay file into its source records.
@@ -191,16 +253,22 @@ pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, Repl
         Some(_) => {}
     }
 
+    let match_mode = battle_info.field("MatchMode").map(str::to_owned);
+    let is_ffa = matches!(
+        match_mode.as_deref().map(str::trim),
+        Some("VS_4_Scuffle" | "FFA")
+    );
     let mut ids = BTreeSet::new();
-    let players = player_records
+    let mut players = player_records
         .into_iter()
         .filter(|p| p.name == "PlayerRecord")
         .enumerate()
-        .map(|(i, p)| player(p, i + 1, &mut ids))
+        .map(|(i, p)| player(p, i, is_ffa, &mut ids))
         .collect::<Result<Vec<_>, _>>()?;
     if players.is_empty() {
         return Err(ReplayError::NoPlayers);
     }
+    assign_default_teams(&mut players, match_mode.as_deref());
 
     let mut seen = BTreeSet::new();
     let match_checkpoints = match_datas

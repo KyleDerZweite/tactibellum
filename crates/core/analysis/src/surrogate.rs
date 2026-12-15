@@ -18,6 +18,14 @@ use crate::sim::{SimConfig, simulate_round};
 
 const FEATURE_COUNT: usize = 14;
 const SCHEMA_VERSION: u32 = 2;
+const CALIBRATION_BINS: usize = 10;
+const MIN_CALIBRATION_SCALE: f64 = 0.1;
+const MAX_CALIBRATION_SCALE: f64 = 10.0;
+const CALIBRATION_PENALTY: f64 = 0.01;
+
+fn default_calibration_temperature() -> f64 {
+    1.0
+}
 const LABELS: [&str; FEATURE_COUNT] = [
     "Reactor HP",
     "Army value",
@@ -212,6 +220,9 @@ pub struct SurrogateCheckpoint {
     pub weights: [f64; FEATURE_COUNT],
     /// Fixed at zero so swapping players complements the prediction.
     pub bias: f64,
+    /// Positive temperature divisor on log-odds, fit on battle-held-out logits.
+    #[serde(default = "default_calibration_temperature")]
+    pub calibration_temperature: f64,
     pub trained_matches: usize,
     pub trained_rounds: usize,
     pub cv_accuracy: Option<f64>,
@@ -241,8 +252,22 @@ impl TryFrom<SurrogateCheckpoint> for SurrogateModel {
         if checkpoint.bias != 0.0 || !checkpoint.weights.iter().all(|w| w.is_finite()) {
             return Err("surrogate requires finite weights and zero bias");
         }
+        if !checkpoint.calibration_temperature.is_finite()
+            || checkpoint.calibration_temperature <= 0.0
+        {
+            return Err("surrogate requires a finite positive calibration temperature");
+        }
         Ok(Self(checkpoint))
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CalibrationBin {
+    pub lower: f64,
+    pub upper: f64,
+    pub count: usize,
+    pub mean_predicted: f64,
+    pub empirical_win_rate: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -252,6 +277,9 @@ pub struct SurrogateEval {
     /// Per-round metrics. None when no rounds were evaluated.
     pub brier_score: Option<f64>,
     pub accuracy: Option<f64>,
+    /// Non-empty reliability bins over predicted win probability in `[0, 1]`.
+    #[serde(default)]
+    pub calibration_bins: Vec<CalibrationBin>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -355,6 +383,7 @@ struct Scores {
     brier: f64,
     log_loss: f64,
     correct: f64,
+    bins: [(usize, f64, f64); CALIBRATION_BINS],
 }
 
 impl Scores {
@@ -370,33 +399,84 @@ impl Scores {
             } else {
                 f64::from((p > 0.5) == (target == 1.0))
             };
+            let bin = ((p * CALIBRATION_BINS as f64).floor() as usize).min(CALIBRATION_BINS - 1);
+            self.bins[bin].0 += 1;
+            self.bins[bin].1 += p;
+            self.bins[bin].2 += target;
         }
     }
 
     fn evaluate(&self, n_matches: usize) -> SurrogateEval {
         let n = self.rounds as f64;
+        let calibration_bins = self
+            .bins
+            .iter()
+            .enumerate()
+            .filter(|(_, bin)| bin.0 > 0)
+            .map(|(idx, &(count, sum_p, sum_y))| CalibrationBin {
+                lower: idx as f64 / CALIBRATION_BINS as f64,
+                upper: (idx + 1) as f64 / CALIBRATION_BINS as f64,
+                count,
+                mean_predicted: sum_p / count as f64,
+                empirical_win_rate: sum_y / count as f64,
+            })
+            .collect();
         SurrogateEval {
             n_matches,
             n_rounds: self.rounds,
             brier_score: (self.rounds > 0).then(|| self.brier / n),
             accuracy: (self.rounds > 0).then(|| self.correct / n),
+            calibration_bins,
         }
     }
 }
 
+/// Fit a positive temperature `T` on battle-held-out `(raw_logit, target)` pairs
+/// by minimizing regularized logistic loss with respect to `scale = 1 / T`.
+fn fit_temperature(pairs: &[(f64, f64)]) -> f64 {
+    if pairs.is_empty() || pairs.iter().map(|(s, _)| s * s).sum::<f64>().abs() < 1e-12 {
+        return 1.0;
+    }
+    let n = pairs.len() as f64;
+    let mut scale = 1.0_f64;
+    for _ in 0..30 {
+        let mut grad = 0.0;
+        let mut hess = 0.0;
+        for &(s, y) in pairs {
+            let p = sigmoid(scale * s);
+            grad += (p - y) * s;
+            hess += p * (1.0 - p) * s * s;
+        }
+        grad = grad / n + CALIBRATION_PENALTY * (scale - 1.0);
+        hess = hess / n + CALIBRATION_PENALTY;
+        let next = (scale - grad / hess).clamp(MIN_CALIBRATION_SCALE, MAX_CALIBRATION_SCALE);
+        if (next - scale).abs() < 1e-12 {
+            scale = next;
+            break;
+        }
+        scale = next;
+    }
+    1.0 / scale
+}
+
 impl Scorer for SurrogateModel {
     fn score(&self, x: Predictors) -> f64 {
-        self.0.weights.iter().zip(x).map(|(w, v)| w * v).sum()
+        self.raw_score(x) / self.0.calibration_temperature
     }
 }
 
 impl SurrogateModel {
+    fn raw_score(&self, x: Predictors) -> f64 {
+        self.0.weights.iter().zip(x).map(|(w, v)| w * v).sum()
+    }
+
     fn seed() -> Self {
         Self(SurrogateCheckpoint {
             schema_version: SCHEMA_VERSION,
             catalog_version: PatchData::bundled().version.clone(),
             weights: SEED,
             bias: 0.0,
+            calibration_temperature: 1.0,
             trained_matches: 0,
             trained_rounds: 0,
             cv_accuracy: None,
@@ -427,7 +507,8 @@ impl SurrogateModel {
     /// The returned evaluation describes the training set.
     pub fn fit(snapshots: &[&MatchSnapshot]) -> (Self, SurrogateEval) {
         let matches = training_matches(snapshots);
-        let mut model = Self::baseline().fit_matches(matches.iter().map(Vec::as_slice));
+        let slices = matches.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let mut model = Self::baseline().fit_calibrated(&slices);
         if !matches.is_empty() {
             model.record_cv(Self::cross_validate(&matches));
         }
@@ -438,7 +519,8 @@ impl SurrogateModel {
     /// Train a replacement baseline from fixed seed weights.
     pub fn train_baseline(snapshots: &[&MatchSnapshot]) -> Self {
         let matches = training_matches(snapshots);
-        let mut model = Self::seed().fit_matches(matches.iter().map(Vec::as_slice));
+        let slices = matches.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let mut model = Self::seed().fit_calibrated(&slices);
         model.record_cv(Self::cross_validate(&matches));
         model
     }
@@ -461,8 +543,9 @@ impl SurrogateModel {
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| index % folds != fold)
-                .map(|(_, samples)| samples.as_slice());
-            let model = Self::seed().fit_matches(training);
+                .map(|(_, samples)| samples.as_slice())
+                .collect::<Vec<_>>();
+            let model = Self::seed().fit_calibrated(&training);
             for samples in matches.iter().skip(fold).step_by(folds) {
                 scores.add(&model, samples);
             }
@@ -470,9 +553,38 @@ impl SurrogateModel {
         scores.evaluate(matches.len())
     }
 
+    fn fit_calibrated(&self, matches: &[&[Sample]]) -> Self {
+        let mut model = self.fit_matches(matches.iter().copied());
+        let folds = matches.len().min(5);
+        if folds < 2 {
+            return model;
+        }
+        let mut oof = Vec::new();
+        for fold in 0..folds {
+            let training = matches
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| index % folds != fold)
+                .map(|(_, samples)| *samples);
+            let fold_model = self.fit_matches(training);
+            for samples in matches.iter().skip(fold).step_by(folds) {
+                for &(x, target) in *samples {
+                    oof.push((fold_model.raw_score(x), target));
+                }
+            }
+        }
+        model.0.calibration_temperature = fit_temperature(&oof);
+        model
+    }
+
     fn record_cv(&mut self, eval: SurrogateEval) {
         self.0.cv_accuracy = eval.accuracy;
         self.0.cv_brier = eval.brier_score;
+    }
+
+    /// Score a fixed checkpoint on exactly the same eligible rounds used for CV.
+    pub fn evaluate_snapshots(&self, snapshots: &[&MatchSnapshot]) -> SurrogateEval {
+        self.evaluate(&training_matches(snapshots))
     }
 
     fn evaluate(&self, matches: &[Vec<Sample>]) -> SurrogateEval {
@@ -496,6 +608,7 @@ impl SurrogateModel {
         }
         model.0.trained_matches = n_matches;
         model.0.trained_rounds = samples.len();
+        model.0.calibration_temperature = 1.0;
 
         let n = samples.len() as f64;
         // Keep small collections near the prior, with a regularization floor.
@@ -553,7 +666,13 @@ impl SurrogateModel {
         let x = Self::round_predictors(snapshot, round_index, own_player_idx)?;
         let mut drivers = LABELS
             .into_iter()
-            .zip(self.0.weights.iter().zip(x).map(|(w, v)| w * v))
+            .zip(
+                self.0
+                    .weights
+                    .iter()
+                    .zip(x)
+                    .map(|(w, v)| (w * v) / self.0.calibration_temperature),
+            )
             .collect::<Vec<_>>();
         drivers.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
         Some(RoundPrediction {
@@ -750,7 +869,7 @@ pub fn benchmark_models(snapshots: &[&MatchSnapshot]) -> Vec<BenchmarkRow> {
     type Trainer = fn(&[&[Sample]]) -> Box<dyn Fn(Predictors) -> f64>;
     let trainers: [(&'static str, Trainer); 3] = [
         ("Linear logistic", |m| {
-            let model = SurrogateModel::seed().fit_matches(m.iter().copied());
+            let model = SurrogateModel::seed().fit_calibrated(m);
             Box::new(move |x| model.score(x))
         }),
         ("MLP 14-8-1", |m| {
@@ -1381,5 +1500,86 @@ mod tests {
             assert!(row.cv_brier.is_finite() && row.cv_log_loss.is_finite());
             assert!((0.0..=1.0).contains(&row.cv_accuracy));
         }
+    }
+
+    #[test]
+    fn temperature_calibration_is_symmetric_and_improves_overconfident_logits() {
+        let pairs = [
+            (4.0, 1.0),
+            (4.0, 1.0),
+            (4.0, 0.0),
+            (-4.0, 0.0),
+            (-4.0, 0.0),
+            (-4.0, 1.0),
+        ];
+        let swapped = pairs.map(|(s, y)| (-s, 1.0 - y));
+        let temp = fit_temperature(&pairs);
+        let temp_swapped = fit_temperature(&swapped);
+        assert!(temp > 1.0 && temp.is_finite());
+        assert!((temp - temp_swapped).abs() < 1e-12);
+        let raw_brier: f64 = pairs
+            .iter()
+            .map(|&(s, y)| (sigmoid(s) - y).powi(2))
+            .sum::<f64>()
+            / pairs.len() as f64;
+        let cal_brier: f64 = pairs
+            .iter()
+            .map(|&(s, y)| (sigmoid(s / temp) - y).powi(2))
+            .sum::<f64>()
+            / pairs.len() as f64;
+        assert!(cal_brier < raw_brier, "{cal_brier} >= {raw_brier}");
+    }
+
+    #[test]
+    fn checkpoint_defaults_and_validates_calibration_temperature() {
+        let mut value = serde_json::to_value(SurrogateModel::baseline().checkpoint()).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("calibration_temperature");
+        let restored: SurrogateModel = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.checkpoint().calibration_temperature, 1.0);
+
+        let mut bad = SurrogateModel::baseline().checkpoint().clone();
+        for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            bad.calibration_temperature = invalid;
+            assert!(SurrogateModel::try_from(bad.clone()).is_err());
+        }
+    }
+
+    #[test]
+    fn battle_held_out_cv_reports_calibration_bins_and_preserves_symmetry() {
+        let first = ranked();
+        let second = tb_grbr::parse_replay(
+            include_bytes!("../../../../fixtures/replays/draw-final-2379.grbr"),
+            "draw-final-2379.grbr",
+            Some(PatchData::bundled()),
+        )
+        .unwrap();
+        let model = SurrogateModel::train_baseline(&[&first, &second]);
+        let temp = model.checkpoint().calibration_temperature;
+        assert!(temp.is_finite() && temp > 0.0);
+        for snapshot in [&first, &second] {
+            let a = model.predict_match_curve(snapshot, 0);
+            let b = model.predict_match_curve(snapshot, 1);
+            for ((_, p), (_, q)) in a.into_iter().zip(b) {
+                assert!((p + q - 1.0).abs() < 1e-12);
+            }
+        }
+
+        let eval = SurrogateModel::evaluate_cv(&[&first, &second]);
+        let bin_rounds: usize = eval.calibration_bins.iter().map(|b| b.count).sum();
+        assert_eq!(bin_rounds, eval.n_rounds);
+        for bin in &eval.calibration_bins {
+            assert!(bin.count > 0);
+            assert!(bin.lower >= 0.0 && bin.upper <= 1.0 && bin.lower < bin.upper);
+            assert!(
+                bin.mean_predicted >= bin.lower - 1e-12 && bin.mean_predicted <= bin.upper + 1e-12
+            );
+            assert!((0.0..=1.0).contains(&bin.empirical_win_rate));
+        }
+
+        let empty = SurrogateModel::evaluate_cv(&[&first]);
+        assert!(empty.calibration_bins.is_empty());
     }
 }

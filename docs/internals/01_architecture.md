@@ -4,30 +4,38 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 
 ## Scope
 
-- **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
-- **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, a live board, and a local replay cache.
+- **Web client:** unit reference, counter tools and replay analysis (no fight engine). Replays are read in the browser and never uploaded.
+- **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam/Proton path discovery, live match status, a live board, Mechcore combat simulation and coaching, and a local replay cache.
 
 ### Combat simulation and coaching
 
 The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
 
-The fast simulator groups squad members and models movement, targeting, projectiles, splash, towers and selected effects. Incendiary Bomb uses one terrain identity for both armies. Expired effects remain available for event lookup. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
-
-Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-combat. Simulator runs detailed baselines off the UI thread. Live and Simulator share native coaching search. Instant estimates and manual what-ifs retain the fast Rust path. See the [user guide](../simulator.md) and [round archive](../../data/corpus/README.md).
+Active app simulation is Mechcore-only on desktop (web has no fight engine). Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through `tb-combat`: **Live** automatically runs projected 1v1 simulations with loading and retry, **Simulator** runs edited and recorded boards sequentially in detail off the UI thread, and **Coach** compares 1v1 plays via native Mechcore runs. The fast simulator and surrogate remain legacy CLI/offline tools only (no active Fast Sim, surrogate, or UI model fitting in the app). See the [user guide](../simulator.md), [coaching roadmap](02_coaching.md), and [round archive](../../data/corpus/README.md).
 
 ## Roadmap
 
 | Phase | Milestone |
 | --- | --- |
-| 1. Core | The workspace builds natively and for wasm32. Replays reconstruct deployments and outcomes. Analysis is ported to `crates/core/analysis`. |
-| 2. Interface | `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
-| 3. Desktop | Tauri client, SQLite storage with JSONL export and deduplication, ingest with path discovery for Windows and Linux (Proton and Flatpak Steam), and the labeling review queue. |
-| 4. Release | Native builds for Linux and Windows in CI, and a self-hosted web image. |
-| 5. Coaching | [Staged evaluation, state reconstruction, simulation, decision search and coaching](02_coaching.md). |
+| 1. Core | Done. The workspace builds natively and for wasm32. Replays reconstruct deployments and outcomes. Analysis lives in `crates/core/analysis`. |
+| 2. Interface | Done for the current surfaces. `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
+| 3. Desktop | Done for Linux. Tauri client, SQLite storage with JSONL export and deduplication, Proton and Flatpak discovery, 2v2 and FFA grouping, manual **Rescan** and the labeling review queue. Windows discovery is the next slice. |
+| 4. Release | Linux AppImage ships with signing and in-app updates. Windows NSIS and a self-hosted web image are open. See the [Windows support plan](../operations/02_windows-release.md). |
+| 5. Coaching | In progress. Mechcore-only Live, Simulator and Coach run on desktop. Calibrated round probabilities and opponent models are open. |
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
 The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12-01). Builds 2367 and 2386 share the same format and IDs and are read with the 2379 catalog (verified on local replays). The reader also accepts historical build 2340 with a balance warning. The optional `tb-grbr` tournament feature parses the separate 2340 YAML format. The native CLI streams those records into [round JSONL](../operations/00_development.md#import-historical-tournaments). Other builds are rejected.
+
+## Next slices
+
+1. Release 0.1.5 with the AppImage restart fix, multiplayer grouping and Mechcore-only simulation. Run the [AppImage smoke checklist](../operations/01_appimage-release.md) before tagging.
+2. Replace the removed round-win curve with an estimate that reports its evidence, or leave it out until Mechcore beats the recorded-round baseline on held-out 2386 duels. The [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr) and its test keep the failure case visible.
+3. Measure Live and Coach latency on 40 and 60 squad boards, then record p95 for each surface.
+4. Windows discovery, installer and CI, in the order listed in the [Windows support plan](../operations/02_windows-release.md).
+5. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
+6. Give each surface one glanceable answer: a round diff strip on Replay, a next-play card on Live, and a damage margin with an uncertainty band instead of a bare percentage.
+
 
 ## Workspace
 
@@ -61,11 +69,9 @@ A player who sends `PAD_GiveUp` before finishing deployment in the last round lo
 
 Outcomes are the primary label source for datasets.
 
-## Forecasts and counter ranking
+## Counter ranking and live simulation
 
-[Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Simulator](../../crates/core/analysis/src/simulator.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
-
-The calculator scores up to five unit and five tech alternatives after ranking. Their probability changes leave the original ranking in place. A suggestion can exceed available supply. See [current limitations and planned decisions](02_coaching.md).
+Counter ranking runs on web and desktop from matchup coverage, army composition and supply without an active fight engine or UI model fitting. On desktop, Live automatically runs projected 1v1 Mechcore simulations with loading and retry, and Coach ranks plays via native comparisons. Fast Sim and surrogate model fitting remain legacy CLI tools only. See [current limitations and planned decisions](02_coaching.md).
 
 ## Live monitoring
 
@@ -73,7 +79,7 @@ The Counter tab works on web and desktop. Select unit portraits to build each ar
 
 Counter ranking starts from each candidate's efficiency against the enemy army. Enemy units that punish a candidate subtract from its score. With an own army, answers to enemy units it already covers rank lower, more chaff ranks lower once chaff holds 30% of its value, and answers whose matrix placement suits the play style read from placed squads (front-heavy or flank and one-sided) get a 10% bonus. Answers that cost more than the remaining supply, counting the unlock for units neither fielded nor already unlocked, are halved and marked "Over budget". Without a known supply, titans before round 4 count as over budget.
 
-On desktop, the Live tab is a three-column board. The left column is the unit selection panel. The center column holds the match status HUD (phase, round, ratings, reactor HP, specialist and starter pack) above the live board. The right column holds the counter results and opponent context: equipped techs, observed commander skill releases and per-round supply. The live board and Counter & Sim use your latest fight roster and the enemy's tracked purchases across the match. Both armies keep manual edits across live updates. Your fight roster confirms matching additions and removals, and you can remove manually added enemy squads in the editor. The Counter tab has a separate manual army editor.
+On desktop, the Live tab is a three-column board. The left column is the unit selection panel. The center column holds the match status HUD (phase, round, ratings, reactor HP, specialist and starter pack) above the live board. The right column holds the counter results and opponent context: equipped techs, observed commander skill releases and per-round supply. The live board and Counter & Sim use your latest fight roster and the enemy's tracked purchases across the match. Both armies keep manual edits across live updates. Your fight roster confirms matching additions and removals, and you can remove manually added enemy squads in the editor. The Counter tab has a separate manual army editor. In multiplayer, Live and Replay group 2v2 players by team and show 4 human seats in FFA (adding the central AI seat only when observed); coaching remains 1v1 duel-only.
 
 The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts. Five paired 1v1 replays on that build showed that the state-1 stage response carries base reactor HP before selection. On build `2.1.0.3.2386`, Live fills in confirmed specialists from the 1v1 draft log at the start of round 1 deployment. You can set or override a specialist in the dropdown. The draft log also confirms each player's starter pack. Live computes exact starting reactor HP from the pre-selection base plus the specialist and starter-pack catalog modifiers, then subtracts reported fight damage. Later stage HP is displayed as reported.
 

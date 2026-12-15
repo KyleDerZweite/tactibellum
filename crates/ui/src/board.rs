@@ -5,6 +5,8 @@
 //! proportional catalog unit footprints without overlap, mini tech badges,
 //! and North/South Commander HP bars.
 
+mod multiplayer;
+
 use std::collections::BTreeMap;
 
 use leptos::ev::{KeyboardEvent, MouseEvent};
@@ -383,7 +385,7 @@ pub fn TacticalBoard(
                             <div class="hp-fill" style=format!("width: {hp_pct:.1}%")></div>
                         </div>
                         <span class="hp-value mono">
-                            {hp.map_or_else(|| "—".to_owned(), |v| format!("{v} HP"))}
+                            {hp.map_or_else(|| "n/a".to_owned(), |v| format!("{v} HP"))}
                         </span>
                     </div>
                     <div class="player-bar-towers mono" title="Energy Tower & Research Center">
@@ -410,6 +412,28 @@ pub fn TacticalBoard(
                 .is_some_and(|r| r.round_number < FLANK_OPENS_IN_ROUND)
         })
     });
+
+    if snapshot.with_value(multiplayer::is_multiplayer_replay) {
+        return view! {
+            <multiplayer::MultiplayerReplayBoard
+                snapshot=snapshot
+                player_names=player_names
+                round=round
+                own_player_idx=own_player_idx
+                flipped=flipped
+                manual_flip=manual_flip
+                units=units
+                show_changed=show_changed
+                changed_count=changed_count
+                flanks_closed=flanks_closed
+                selected_instance=selected_instance
+                highlighted_unit=highlighted_unit
+                on_select=on_select
+                on_inspect_unit=on_inspect_unit
+            />
+        }
+        .into_any();
+    }
 
     view! {
         <div class="tactical-board-layout">
@@ -443,6 +467,7 @@ pub fn TacticalBoard(
             <div class="board-bottom-row">{render_player(Side::South)}</div>
         </div>
     }
+    .into_any()
 }
 
 #[component]

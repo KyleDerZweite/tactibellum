@@ -9,12 +9,11 @@ use std::sync::mpsc::Receiver;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tb_analysis::{SurrogateEval, SurrogateModel};
 use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
 use tb_ingest::cache::{LiveSessionCache, RatingsCache};
 use tb_ingest::live_log::LiveLogParser;
-use tb_ingest::store::AppStore;
+use tb_ingest::store::{AppStore, StoreError};
 use tb_ingest::{DiscoverySource, IngestEvent, IngestWatcher, MechabellumPaths, ReplayEntry};
 
 pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
@@ -272,19 +271,84 @@ pub fn discover_installs(
     )
 }
 
-#[tauri::command]
-pub fn list_replays(scan_root: String) -> Result<Vec<ReplayEntryDto>, String> {
-    tb_ingest::scan_replays(Path::new(&scan_root))
+fn list_replays_with_store(
+    state: &AppStoreState,
+    scan_root: &Path,
+) -> Result<Vec<ReplayEntryDto>, String> {
+    state.ensure_ready()?;
+    tb_ingest::scan_replays(scan_root)
         .map(|entries| entries.iter().map(ReplayEntryDto::from).collect())
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub async fn list_replays(
+    scan_root: String,
+    app: AppHandle,
+) -> Result<Vec<ReplayEntryDto>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppStoreState>();
+        list_replays_with_store(&state, Path::new(&scan_root))
+    })
+    .await
+    .map_err(|_| "Replay scanner worker failed. Please try again.".to_owned())?
+}
+
+/// Lazily initialized SQLite store state. Opening is deferred to background
+/// worker threads so the UI thread never blocks on disk I/O, and a failed open
+/// leaves the slot empty so subsequent IPC calls can retry without restarting.
 #[derive(Debug)]
-pub struct AppStoreState(Mutex<AppStore>);
+pub struct AppStoreState {
+    path: Option<PathBuf>,
+    store: Mutex<Option<AppStore>>,
+}
 
 impl Default for AppStoreState {
     fn default() -> Self {
-        Self(Mutex::new(AppStore::open(AppStore::default_path())))
+        Self::with_path(AppStore::default_path())
+    }
+}
+
+impl AppStoreState {
+    /// Construct a lazily initialized store state for `path`.
+    pub fn with_path(path: Option<PathBuf>) -> Self {
+        Self {
+            path,
+            store: Mutex::new(None),
+        }
+    }
+
+    /// Construct an explicit in-memory store state (for tests).
+    pub fn in_memory() -> Result<Self, StoreError> {
+        let store = AppStore::open_in_memory()?;
+        Ok(Self {
+            path: None,
+            store: Mutex::new(Some(store)),
+        })
+    }
+
+    /// Ensure the local SQLite store is open and initialized, returning an
+    /// actionable sanitized error if startup fails.
+    pub fn ensure_ready(&self) -> Result<(), String> {
+        self.with_store(|_| Ok(()))
+    }
+
+    /// Run `f` with the initialized [`AppStore`], lazily opening it on first
+    /// use (or retrying if a previous open failed).
+    pub fn with_store<T>(
+        &self,
+        f: impl FnOnce(&AppStore) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut guard = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.is_none() {
+            let store = AppStore::open(self.path.clone()).map_err(|err| err.sanitized_message())?;
+            *guard = Some(store);
+        }
+        let store = guard.as_ref().expect("store initialized above");
+        f(store)
     }
 }
 
@@ -292,43 +356,38 @@ impl Default for AppStoreState {
 pub async fn kv_get(key: String, app: AppHandle) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppStoreState>();
-        let store = state
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        Ok(store.get_kv(&key))
+        state.with_store(|store| store.get_kv(&key).map_err(|e| e.sanitized_message()))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|_| "Local storage worker failed. Please try again.".to_owned())?
 }
 
 #[tauri::command]
 pub async fn kv_set(key: String, value: String, app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppStoreState>();
-        let store = state
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        store.set_kv(&key, &value)
+        state.with_store(|store| {
+            store
+                .set_kv(&key, &value)
+                .map_err(|e| e.sanitized_message())
+        })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|_| "Local storage worker failed. Please try again.".to_owned())?
 }
 
 #[tauri::command]
 pub async fn load_replay(path: String, app: AppHandle) -> Result<MatchSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppStoreState>();
-        state
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .load_replay(Path::new(&path))
-            .map_err(|e| e.to_string())
+        state.with_store(|store| {
+            store
+                .load_replay(Path::new(&path))
+                .map_err(|e| e.to_string())
+        })
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|_| "Replay loader worker failed. Please try again.".to_owned())?
 }
 
 // Use original actions and the recorded seed only when the selected file still
@@ -419,34 +478,6 @@ pub async fn detailed_fight(
     })
     .await
     .map_err(|_| "The detailed simulation worker stopped.".to_string())?
-}
-
-/// Fit the local surrogate outcome model on a native background thread using
-/// the cached snapshots in SQLite, keeping the webview UI thread completely free.
-#[tauri::command]
-pub async fn fit_surrogate_model(
-    paths: Vec<String>,
-    app: AppHandle,
-) -> Result<(SurrogateModel, SurrogateEval), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut snapshots = Vec::with_capacity(paths.len());
-        {
-            let state = app.state::<AppStoreState>();
-            let store = state
-                .0
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            for path in &paths {
-                if let Ok(snap) = store.load_replay(Path::new(path)) {
-                    snapshots.push(snap);
-                }
-            }
-        }
-        let refs: Vec<&MatchSnapshot> = snapshots.iter().collect();
-        Ok(SurrogateModel::fit(&refs))
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -579,5 +610,61 @@ mod tests {
 
         state.clear();
         assert!(!state.is_active());
+    }
+
+    #[test]
+    fn app_store_state_is_lazy_and_retries_after_startup_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("blocked");
+        std::fs::write(&blocker, b"not a directory").unwrap();
+        let db_path = blocker.join("nested/tactibellum.db");
+
+        let state = AppStoreState::with_path(Some(db_path.clone()));
+        assert!(!db_path.exists());
+
+        // First call fails with a sanitized error and does not fall back to memory.
+        let err = list_replays_with_store(&state, dir.path()).unwrap_err();
+        assert!(!err.contains(&dir.path().display().to_string()));
+        assert!(!err.contains("blocked"));
+        assert!(err.contains("retry"));
+
+        // Clear the obstacle and retry without recreating AppStoreState.
+        std::fs::remove_file(&blocker).unwrap();
+        let replays = list_replays_with_store(&state, dir.path()).unwrap();
+        assert!(replays.is_empty());
+        assert!(db_path.exists());
+
+        state
+            .with_store(|store| {
+                store
+                    .set_kv("retry_key", r#"{"ok":true}"#)
+                    .map_err(|e| e.sanitized_message())
+            })
+            .unwrap();
+        let loaded = state
+            .with_store(|store| store.get_kv("retry_key").map_err(|e| e.sanitized_message()))
+            .unwrap();
+        assert_eq!(loaded.as_deref(), Some(r#"{"ok":true}"#));
+    }
+
+    #[test]
+    fn app_store_state_supports_explicit_in_memory_for_tests() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppStoreState::in_memory().unwrap();
+
+        let replays = list_replays_with_store(&state, dir.path()).unwrap();
+        assert!(replays.is_empty());
+
+        state
+            .with_store(|store| {
+                store
+                    .set_kv("mem_key", r#"123"#)
+                    .map_err(|e| e.sanitized_message())
+            })
+            .unwrap();
+        let value = state
+            .with_store(|store| store.get_kv("mem_key").map_err(|e| e.sanitized_message()))
+            .unwrap();
+        assert_eq!(value.as_deref(), Some("123"));
     }
 }
