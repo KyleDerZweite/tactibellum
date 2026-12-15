@@ -14,6 +14,7 @@ use tb_domain::live::{LivePhase, apply_match_ratings};
 use tb_domain::{MatchSnapshot, PatchData};
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
+use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
@@ -521,6 +522,19 @@ fn App() -> impl IntoView {
             });
         })
     });
+    let coach_callbacks = is_desktop.then(|| CoachCallbacks {
+        on_coach: Callback::new(move |req: CoachRequest| {
+            spawn_local(async move {
+                let result = desktop::DesktopRuntime::coach(&req.decision).await;
+                let _ = req.on_complete.try_run(result);
+            });
+        }),
+        on_cancel: Callback::new(move |()| {
+            spawn_local(async move {
+                let _ = desktop::DesktopRuntime::cancel_coach().await;
+            });
+        }),
+    });
 
     let load_demo = Callback::new(move |()| {
         load_error.set(None);
@@ -1017,6 +1031,7 @@ fn App() -> impl IntoView {
                             watching=runtime.watching.into()
                             is_desktop=is_desktop
                             calculator=live_calculator
+                            on_coach=coach_callbacks
                         />
                     }.into_any(),
                     ActiveView::Counter => view! {
@@ -1030,6 +1045,7 @@ fn App() -> impl IntoView {
                             on_open_match=load_for_simulator
                             on_import=trigger_import
                             on_detailed_fight=run_detailed_fight
+                            on_coach=coach_callbacks
                         />
                     }.into_any(),
                 }}

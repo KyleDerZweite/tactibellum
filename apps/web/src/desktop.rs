@@ -280,6 +280,20 @@ impl DesktopRuntime {
         .await
     }
 
+    pub async fn coach(
+        decision: &tb_analysis::decision::Decision,
+    ) -> Result<tb_analysis::coach::Report, String> {
+        #[derive(Serialize)]
+        struct CoachArgs<'a> {
+            decision: &'a tb_analysis::decision::Decision,
+        }
+        invoke("coach", &CoachArgs { decision }).await
+    }
+
+    pub async fn cancel_coach() -> Result<(), String> {
+        invoke::<(), _>("cancel_coach", &NoArgs {}).await
+    }
+
     pub async fn kv_get(key: &str) -> Result<Option<String>, String> {
         #[derive(Serialize)]
         struct KeyArgs<'a> {

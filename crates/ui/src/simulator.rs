@@ -3,12 +3,14 @@
 //! round and side, build scenarios, and run them against the unedited board.
 
 use leptos::prelude::*;
+use tb_analysis::decision::Decision;
 use tb_analysis::{
     PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, counter_scenarios,
     evaluate_scenarios, placement_sweep,
 };
 use tb_domain::{FightResult, MatchSnapshot, PatchData, RoundSnapshot};
 
+use crate::coach::{CoachCallbacks, CoachPanel};
 use crate::counter::picker_units;
 use crate::viewmodel::MatchSummaryVM;
 
@@ -47,6 +49,7 @@ pub fn SimulatorView(
     on_open_match: Callback<String>,
     on_import: Callback<()>,
     #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
+    #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
 ) -> impl IntoView {
     let round_idx = RwSignal::new(0usize);
     let own_idx = RwSignal::new(0usize);
@@ -68,6 +71,7 @@ pub fn SimulatorView(
     let run_ms = RwSignal::new(None::<f64>);
     let detailed_state = RwSignal::new(DetailedFightState::Idle);
     let detailed_seq = RwSignal::new(0u64);
+    let coach_revision = RwSignal::new(0u64);
 
     // Invalidate any in-flight or displayed detailed simulation when the replay or round changes.
     Effect::new(move |_| {
@@ -76,6 +80,15 @@ pub fn SimulatorView(
         let _ = snapshot.with(|snap| snap.as_ref().map(|m| m.rounds.len()));
         detailed_seq.update(|seq| *seq += 1);
         detailed_state.set(DetailedFightState::Idle);
+    });
+
+    // Invalidate coaching whenever the replay, round, or side changes.
+    Effect::new(move |_| {
+        let _ = active_key.get();
+        let _ = round_idx.get();
+        let _ = own_idx.get();
+        let _ = snapshot.with(|snap| snap.as_ref().map(|m| m.rounds.len()));
+        coach_revision.update(|rev| *rev += 1);
     });
 
     let units = StoredValue::new(picker_units());
@@ -205,6 +218,28 @@ pub fn SimulatorView(
             on_complete,
         });
     };
+
+    let default_coach_supply = Memo::new(move |_| {
+        current.with(|cur| {
+            cur.as_ref()
+                .and_then(|(_, round, own, _)| round.players.get(&own.id))
+                .and_then(|state| state.supply_available.or(state.checkpoint_supply))
+                .map(|value| value.max(0.0).round() as u32)
+                .unwrap_or(200)
+        })
+    });
+
+    let build_coach_decision = Callback::new(move |(supply, slots): (u32, u8)| {
+        let (snap, round, own, _) = current.get_untracked()?;
+        Decision::from_replay_round(
+            &snap,
+            round.round_number,
+            &own.id,
+            Some(supply),
+            Some(slots),
+        )
+        .ok()
+    });
 
     view! {
         <section class="live-stage" aria-labelledby="simulator-heading">
@@ -599,6 +634,16 @@ pub fn SimulatorView(
                                     <p class="panel-muted small">
                                         "Use these estimates to compare choices. Only the original fight has a recorded result."
                                     </p>
+                                    {on_coach.map(|callbacks| view! {
+                                        <CoachPanel
+                                            callbacks=callbacks
+                                            build_decision=build_coach_decision
+                                            invalidate_key=coach_revision.read_only().into()
+                                            default_supply=default_coach_supply.into()
+                                            empty_hint="Coaching requires a 2-player replay round."
+                                            projected_label="Projected board · Estimates only"
+                                        />
+                                    })}
                                     {on_detailed_fight.is_some().then(|| {
                                         let players = snap.meta.players.clone();
                                         let own_id = own.id.clone();

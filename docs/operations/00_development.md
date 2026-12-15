@@ -111,6 +111,7 @@ These commands use a Linux user systemd session. Use an equivalent memory limit 
 | `eval-sim` | Decided 1v1 winners and native fight timing | Simulated draws and timeouts count as misses. The mean and slowest fight exclude UI and search. |
 | `train-surrogate --benchmark` | Logistic, MLP and boosted trees on up to five match-grouped folds | Requires two eligible matches. Compare held-out Brier and log loss alongside accuracy. Training Brier helps identify overfitting. |
 | `eval-whatifs` | First player's best predicted gain among up to three heuristic purchases | The original winner is observed. Alternative outcomes are predictions. Report the eligible count separately. |
+| [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons, optional one-round self-play and current-build surrogate scoring | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
 
 Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpoint and defaults to replacing the bundled model. For an isolated training run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`. Inspect the catalog and schema before considering a replacement.
@@ -125,7 +126,7 @@ Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpo
 
 For external comparisons, follow the [mechcore revision and regression procedure](../internals/03_mechcore.md#following-upstream-fixes).
 
-The current CLI covers the four rows above. Position masking, paired log evaluation, search quality and end-to-end coaching latency still require separate experiments.
+Position masking, paired log evaluation, search quality and end-to-end coaching latency still require separate experiments.
 
 ## Import historical tournaments
 

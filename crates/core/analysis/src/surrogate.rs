@@ -569,7 +569,7 @@ impl SurrogateModel {
     }
 
     /// Evaluate a synthetic round and return the own-side simulation used by the model.
-    pub(crate) fn predict_round_win(
+    pub fn predict_round_win(
         &self,
         round: &RoundSnapshot,
         own_id: &str,

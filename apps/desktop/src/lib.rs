@@ -2,6 +2,7 @@
 //! runs in the webview; these commands give it native, read-only access to
 //! the local game data through `tb-ingest`.
 
+mod coach;
 pub mod commands;
 mod updates;
 
@@ -10,6 +11,7 @@ use commands::{AppStoreState, WatcherState};
 /// Build and run the Tauri application.
 pub fn run() {
     tauri::Builder::default()
+        .manage(coach::CoachState::default())
         .manage(WatcherState::default())
         .manage(AppStoreState::default())
         .manage(updates::UpdateState::default())
@@ -22,6 +24,8 @@ pub fn run() {
             commands::list_replays,
             commands::load_replay,
             commands::detailed_fight,
+            coach::coach,
+            coach::cancel_coach,
             commands::fit_surrogate_model,
             commands::kv_get,
             commands::kv_set,

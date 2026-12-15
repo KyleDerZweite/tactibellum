@@ -1,6 +1,7 @@
 //! Native tools for rebuilding the catalog and training the outcome model.
 
 mod catalog;
+mod eval_coach;
 mod eval_corpus;
 mod eval_perf;
 mod eval_sim;
@@ -23,6 +24,14 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Benchmark projected 2386 decisions with a fixed hypothetical budget.
+    EvalCoach {
+        input: PathBuf,
+        #[arg(long, default_value_t = 12)]
+        limit: usize,
+        #[arg(long)]
+        self_play: bool,
+    },
     /// Compare fast and detailed fights over a gzip JSONL corpus.
     EvalCorpus {
         input: PathBuf,
@@ -105,6 +114,11 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::EvalCoach {
+            input,
+            limit,
+            self_play,
+        } => eval_coach::run(&input, limit, self_play),
         Command::EvalCorpus {
             input,
             out,

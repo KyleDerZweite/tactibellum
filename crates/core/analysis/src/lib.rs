@@ -9,9 +9,11 @@
 //! - [`sim`]: deterministic 2D fight simulation.
 
 pub mod armory;
+pub mod coach;
 pub mod combat;
 pub mod counter_matrix;
 pub mod counters;
+pub mod decision;
 pub mod live_calc;
 pub mod metrics;
 pub mod report;

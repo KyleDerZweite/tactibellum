@@ -13,7 +13,7 @@ The design goal is to compare legal plays on the current game build. Allow one t
 
 The fast simulator groups squad members and models movement, targeting, projectiles, splash, towers and selected effects. Incendiary Bomb uses one terrain identity for both armies. Expired effects remain available for event lookup. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
 
-Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-combat. Simulator runs detailed baselines off the UI thread. Live, Counter and edited scenarios retain the fast Rust path. See the [user guide](../simulator.md) and [round archive](../../data/corpus/README.md).
+Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-combat. Simulator runs detailed baselines off the UI thread. Live and Simulator share native coaching search. Instant estimates and manual what-ifs retain the fast Rust path. See the [user guide](../simulator.md) and [round archive](../../data/corpus/README.md).
 
 ## Roadmap
 

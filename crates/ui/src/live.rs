@@ -10,10 +10,12 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use tb_analysis::live_calc::is_air_counter_tech;
+use tb_board::Side;
 use tb_domain::catalog::{CatalogEntry, unit_drop};
 use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData};
 
+use crate::coach::{CoachCallbacks, CoachPanel, build_live_decision};
 use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
 use crate::player_names::PlayerNames;
 
@@ -110,12 +112,52 @@ pub fn LiveView(
     watching: Signal<bool>,
     is_desktop: bool,
     calculator: CounterCalculator,
+    #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
 ) -> impl IntoView {
     let board = calculator
         .live_board
         .expect("LiveView needs a live calculator");
     let controls = BoardControls::new(board, session);
     let unit_panel_open = RwSignal::new(false);
+    let coach_revision = RwSignal::new(0u64);
+
+    // Invalidate coaching whenever the editable live armies, side, or session context change.
+    Effect::new(move |_| {
+        board.squads.with(|_| ());
+        let _ = board.own_side.get();
+        session.with(|s| {
+            let _ = s.round;
+            let _ = s.own_board.bought_techs.len();
+            let _ = s.enemy_board.bought_techs.len();
+            let _ = s.own_board.unlocked_units.len();
+        });
+        coach_revision.update(|rev| *rev += 1);
+    });
+
+    let default_coach_supply = Memo::new(move |_| {
+        session.with(|s| {
+            s.players
+                .iter()
+                .find(|player| player.is_local)
+                .and_then(|player| {
+                    player
+                        .round_supply
+                        .values()
+                        .next_back()
+                        .and_then(|sup| sup.remaining.or(sup.opening))
+                })
+                .map(|value| value.max(0) as u32)
+                .unwrap_or(200)
+        })
+    });
+
+    let build_coach_decision = Callback::new(move |(supply, slots): (u32, u8)| {
+        let (own_squads, enemy_squads) = board.sides();
+        let own_is_blue = board.own_side.get_untracked() == Side::South;
+        session.with_untracked(|s| {
+            build_live_decision(&own_squads, &enemy_squads, own_is_blue, s, supply, slots)
+        })
+    });
     view! {
         <section class="live-stage" aria-labelledby="live-heading">
             <div class="live-content">
@@ -136,6 +178,16 @@ pub fn LiveView(
                     </div>
                     <details class="live-card live-board-panel live-board-context" open>
                         <summary><h2>"Counter and opponent context"</h2></summary>
+                        {on_coach.map(|callbacks| view! {
+                            <CoachPanel
+                                callbacks=callbacks
+                                build_decision=build_coach_decision
+                                invalidate_key=coach_revision.read_only().into()
+                                default_supply=default_coach_supply.into()
+                                empty_hint="Add or observe units on the live board to run coaching."
+                                projected_label="Projected live board · Estimates only"
+                            />
+                        })}
                         <TacticalOutput calculator=calculator />
                         <OpponentContext session=session player_names=player_names />
                     </details>

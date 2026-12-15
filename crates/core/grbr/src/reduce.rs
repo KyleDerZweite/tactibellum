@@ -728,6 +728,7 @@ pub fn reduce_round<R: Resolve>(
                     continue;
                 };
                 let reference = ActionRef {
+                    additional_positions: Vec::new(),
                     id: format!("strengthen:{tower}"),
                     name: format!("Strengthen tower {}", tower + 1),
                     is_unknown: false,
@@ -870,7 +871,13 @@ pub fn reduce_round<R: Resolve>(
                         )),
                     }
                 } else {
-                    let at = position(fields.child("Positions").and_then(|p| p.child("MapVector")));
+                    let mut points = fields
+                        .child("Positions")
+                        .into_iter()
+                        .flat_map(|p| p.children_named("MapVector"))
+                        .map(|p| position(Some(p)));
+                    let at = points.next().flatten();
+                    reference.additional_positions = points.map_while(|point| point).collect();
                     reference.position = at;
                     let cost = r.ctx.catalog.lookup(CatalogKind::Spell, &id, None).cost;
                     let logged = push(

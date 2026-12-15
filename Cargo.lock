@@ -4862,6 +4862,7 @@ dependencies = [
  "mechcore-document",
  "mechcore-engine",
  "serde_json",
+ "tb-analysis",
  "tb-domain",
  "tb-grbr",
 ]

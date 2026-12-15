@@ -61,6 +61,9 @@ fn is_true(value: &bool) -> bool {
 /// A resolved catalog reference attached to an action or player state.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionRef {
+    /// Remaining ordered control points after the primary target.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_positions: Vec<Position>,
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

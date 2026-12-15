@@ -434,7 +434,7 @@ mod deployment {
                 actions,
                 vec![
                     action(
-                        r#"<MatchActionData xsi:type="PAD_ReleaseCommanderSkill"><ID>300001</ID><SkillIndex>2</SkillIndex><Positions><MapVector><x>12</x><y>17</y></MapVector></Positions></MatchActionData>"#,
+                        r#"<MatchActionData xsi:type="PAD_ReleaseCommanderSkill"><ID>300001</ID><SkillIndex>2</SkillIndex><Positions><MapVector><x>12</x><y>17</y></MapVector><MapVector><x>29</x><y>41</y></MapVector></Positions></MatchActionData>"#,
                     ),
                     action(
                         r#"<MatchActionData xsi:type="PAD_CancelReleaseCommanderSkill"><ID>0</ID><SkillIndex>2</SkillIndex></MatchActionData>"#,
@@ -458,6 +458,9 @@ mod deployment {
             .find(|x| x.kind == ActionKind::Spell)
             .unwrap();
         assert!(spell.undone);
+        let extra = &spell.reference.as_ref().unwrap().additional_positions;
+        assert_eq!(extra.len(), 1);
+        assert_eq!((extra[0].x, extra[0].y), (29., 41.));
         assert_eq!(spell.position.map(|p| (p.x, p.y)), Some((12.0, 17.0)));
         let undo = a
             .actions

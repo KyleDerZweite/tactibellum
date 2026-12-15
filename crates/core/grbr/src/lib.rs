@@ -67,6 +67,7 @@ impl Resolve for Resolver<'_, '_> {
             }
         }
         ActionRef {
+            additional_positions: Vec::new(),
             id: id.to_owned(),
             name: found.name,
             is_unknown: found.is_unknown,
