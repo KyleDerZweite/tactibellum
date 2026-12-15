@@ -19,6 +19,12 @@
 
 Tactibellum reads `.grbr` replays on your device, rebuilds every deployment round, and inspects recorded fight results, reactor HP, damage, units, and supply spent. One Rust code base builds both a WebAssembly web client and a Tauri desktop client. Replay files never leave your machine.
 
+## Round estimates and recommendations
+
+Counter and Live rank responses using matchups, army composition and available supply. For the leading options, the calculator can estimate how adding a squad or researching a tech changes the round forecast. These estimates depend on placement. During live play, check the estimated positions on the board and correct them when you can.
+
+In [Simulator](docs/simulator.md), edit a deployment for a fast comparison or choose **Simulate baseline (detailed)** on desktop to replay the original 1v1 fight under build 2386 rules. Only the original fight has a recorded result. The [coaching roadmap](docs/internals/02_coaching.md) explains how future versions will compare affordable plays across plausible enemy formations.
+
 ## Download
 
 - **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically for the next launch. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
@@ -41,6 +47,14 @@ just check-all
 
 In the app, open [fixtures/replays/ranked-2379.grbr](fixtures/replays/ranked-2379.grbr) or one of your own replays. For Docker self-hosting, replay anonymization, and detailed setup, see [docs/operations/00_development.md](docs/operations/00_development.md).
 
+## Replay benchmarks
+
+The [round archive](data/corpus/README.md) contains 2,562 tournament matches and 127 local matches in two compressed JSONL files. Each line contains one round. The desktop app does not load or update this dataset automatically.
+
+The replay reader also accepts build 2340. To turn the archived tournament YAML into a single local JSONL file with one row per played round, see [Import historical tournaments](docs/operations/00_development.md#import-historical-tournaments). Historical data stays separate from current model training.
+
+See the [ranked project survey](docs/research/README.md) for simulator, replay, ML and companion app references.
+
 ## License
 
 Tactibellum is an unofficial fan project with no affiliation with or endorsement from Game River or Dreamhaven. Mechabellum belongs to its respective rights holders. Source code is available under the [MIT License](LICENSE).
@@ -48,7 +62,8 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 ## References & Acknowledgments
 
 - [Mechabellum Wiki](https://wiki.mbxmas.com/)
-- [mechcore](https://github.com/qbisi/mechcore)
+- [mechcore](https://github.com/qbisi/mechcore) by qbisi, detailed combat engine
+- [mechcore-replay](https://github.com/qbisi/mechcore-replay) by qbisi, tournament archive
 - [mechabellum-rs](https://github.com/jtk18/mechabellum-rs): replay parser and mechanics insights
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
 - [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum): analytics and win-probability modeling ideas

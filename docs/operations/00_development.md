@@ -76,10 +76,124 @@ docker run --rm -p 8080:80 tactibellum
 
 ## Replays and fixtures
 
-The reader supports game builds `2367`, `2379` (`2.1.0.2.2379`), and `2386` (same format, `2379` catalog) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations.
+The reader supports historical build `2340` and game builds `2367`, `2379` (`2.1.0.2.2379`), and `2386` (same format, `2379` catalog) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations.
 
 Fixtures in [fixtures/replays](../../fixtures/replays) are anonymized with the `anonymize` example, which strips the binary wrapper and replaces player IDs, player names, match ID, and start time. Keep personal replays outside the repository (or under ignored `data/local-replays/`).
 
 ```sh
 cargo run -p tb-grbr --example anonymize -- <replay.grbr> fixtures/replays/<name>.grbr
 ```
+
+## Engine evaluation
+
+Use the [coaching roadmap](../internals/02_coaching.md) to choose the question and the appropriate baseline. Run the following from the workspace root. The fixture directory is a smoke test. Use a small, fixed, build-compatible local corpus for comparisons. Keep inputs, logs and checkpoints outside Git.
+
+```bash
+set -e
+replays=fixtures/replays
+results=$(mktemp -d "$HOME/tactibellum-eval.XXXXXX")
+cargo build --release -p tb-tools >"$results/build.log" 2>&1
+tool=target/release/tb-tools
+run_eval() {
+    systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 "$tool" "$@"
+}
+run_eval eval-sim "$replays" >"$results/sim.txt"
+run_eval train-surrogate "$replays" --benchmark >"$results/models.txt"
+run_eval eval-whatifs "$replays" >"$results/whatifs.txt"
+run_eval eval-perf --replay-dir "$replays" --corpus-size 4 --iters 5 --out "$results/perf.json"
+printf 'Results in %s\n' "$results"
+```
+
+These commands use a Linux user systemd session. Use an equivalent memory limit on other hosts. Run one job at a time. Limit the input directory itself because the performance benchmark reads files before resizing its corpus. Increase the corpus size for representative workloads and record the hardware, build profile, commit, catalog, checkpoint and replay selection with the results.
+
+| Command | What it measures | Interpretation |
+| --- | --- | --- |
+| `eval-sim` | Decided 1v1 winners and native fight timing | Simulated draws and timeouts count as misses. The mean and slowest fight exclude UI and search. |
+| `train-surrogate --benchmark` | Logistic, MLP and boosted trees on up to five match-grouped folds | Requires two eligible matches. Compare held-out Brier and log loss alongside accuracy. Training Brier helps identify overfitting. |
+| `eval-whatifs` | First player's best predicted gain among up to three heuristic purchases | The original winner is observed. Alternative outcomes are predictions. Report the eligible count separately. |
+| `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
+
+Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpoint and defaults to replacing the bundled model. For an isolated training run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`. Inspect the catalog and schema before considering a replacement.
+
+### Evidence for engine changes
+
+1. Freeze the same input files and order for both revisions. Check for duplicate matches across splits. Report build coverage, rejected files, draws, missing states and eligible rounds per tool.
+2. Compare individual outcomes on matched rounds. For uncertainty estimates resample whole matches. Keep final test matches out of feature selection and calibration.
+3. For a placement test, hold the roster and upgrades fixed, mask enemy positions and compare against known positions. For a live test, replay the log only up to the decision time. Report those as separate experiments.
+4. For recommendations, compare legal alternatives from the same pre-purchase state and supply. Record actual outcomes from controlled game trials where available. Report disagreement with simulation and cases where the preferred play changes across opposing layouts.
+5. For latency, measure first forecast and final recommendation separately, including the slowest board sizes and cancelled requests. Report median and p95 on native and WASM clients.
+
+For external comparisons, follow the [mechcore revision and regression procedure](../internals/03_mechcore.md#following-upstream-fixes).
+
+The current CLI covers the four rows above. Position masking, paired log evaluation, search quality and end-to-end coaching latency still require separate experiments.
+
+## Import historical tournaments
+
+Use the pinned tournament archive for offline analysis. The CLI reads its GitHub tarball directly, without extracting thousands of files. Run from the repository root on Linux with a user systemd session.
+
+```bash
+set -e
+umask 077
+revision=2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d
+dir="$HOME/.local/share/tactibellum/research/mechcore-replay/$revision"
+mkdir -p "$dir"
+test -f "$dir/salt" || head -c 32 /dev/urandom > "$dir/salt"
+curl -fL "https://codeload.github.com/qbisi/mechcore-replay/tar.gz/$revision" -o "$dir/corpus.tar.gz"
+cargo build --release -p tb-tools >"$dir/build.log" 2>&1
+systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 \
+    target/release/tb-tools import-tournaments "$dir/corpus.tar.gz" \
+    --salt-file "$dir/salt" --out "$dir/rounds.jsonl"
+wc -l "$dir/rounds.jsonl"
+```
+
+Keep the salt private and reuse it to join exports. Choose an unused output path. The importer validates one match at a time and publishes the completed file without overwriting existing files. It rejects duplicate battle identifiers, unsupported builds, discontinuous rounds, missing final results, documents over 2 MiB and archives reaching 512 MiB expanded. Use trusted archive snapshots. The included [small synthetic example](../../fixtures/tournament-2340.yaml) exercises the format without player data.
+
+### Round JSONL schema 1
+
+Each line is one JSON object. Group by `battle` and order by `round`. Side arrays always use blue first and red second.
+
+| Fields | Meaning |
+| --- | --- |
+| `schema`, `build`, `event`, `battle`, `map_id`, `round` | Schema version, original build, date and region folder, salted battle pseudonym, map and one-based round. Player headers are omitted. |
+| `hp`, `supply`, `sell_supply` | Starting reactor HP, recorded supply and sum of unit resale values per side. Resale value is a rough baseline for comparison. |
+| `units`, `context` | Starting squads in source coordinates, officers, unlocked units, researched techs, tower levels, blueprints, skills, equipment, constructions and devices. |
+| `opening`, `reinforce_offers`, `actions` | Round-zero choices attached to round one, reinforcement offers when present, then each side's ordered decisions for this round. |
+| `simulator_build`, `layout` | Target balance build and projected combat input after applying actions. A missing layout cannot be simulated. |
+| `next_hp` | Reactor HP from the next checkpoint or the final result. Reserve for labels and exclude it from forecast inputs. |
+
+The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Historical rows stay outside current surrogate training. Keep all rounds from a match in the same split.
+
+Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. The live model training set, `eval-sim` and `eval-whatifs` exclude historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
+
+## Score the published round archives
+
+Build the native CLI with the throughput profile. Cargo fetches the pinned mechcore revision on the first build. Run one bounded evaluation at a time. Each command creates a new predictions file and writes aggregate JSON to stdout.
+
+```sh
+cargo build --locked --profile sim -p tb-tools
+run_dir=$(mktemp -d "$HOME/tactibellum-run.XXXXXX")
+for corpus in local tournaments-2340; do
+    systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 \
+        target/sim/tb-tools eval-corpus "data/corpus/$corpus.jsonl.gz" \
+        --workers 4 --out "$run_dir/$corpus.scores.jsonl" > "$run_dir/$corpus.json"
+done
+```
+
+The evaluator accepts 1 to 16 workers. It processes up to 128 rounds per batch in input order. Discard partial output if a run fails. Compare the [source builds and denominators](../../data/corpus/README.md) before interpreting scores. To compress an uncompressed import, use `gzip -n -c rounds.jsonl > tournaments.jsonl.gz`.
+
+### Export your own local corpus
+
+```sh
+umask 077
+export_dir=$(mktemp -d "$HOME/tactibellum-export.XXXXXX")
+head -c 32 /dev/urandom > "$export_dir/salt"
+systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 \
+    target/sim/tb-tools export-rounds "$REPLAY_DIR" \
+    --out "$export_dir/local.jsonl.gz" --salt-file "$export_dir/salt"
+```
+
+Set `REPLAY_DIR` to a directory of native replay files. The exporter reads direct children, deduplicates battles and reports skipped files. Keep the salt and raw sources private. Compare the export against the original identities before sharing any dataset. A replay can still be recognized by its deployment sequence. The app never publishes an export.
+
+### Recovering from a simulator regression
+
+The fast comparison and replay viewer remain available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.

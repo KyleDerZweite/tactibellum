@@ -1,0 +1,20 @@
+[package]
+name = "tb-combat"
+description = "Native detailed combat simulation and historical projection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mechcore-document = { git = "https://github.com/qbisi/mechcore", rev = "35ee93db11d068c7c55a787aa31d1f759fb8de80", features = ["convert"] }
+mechcore-engine = { git = "https://github.com/qbisi/mechcore", rev = "35ee93db11d068c7c55a787aa31d1f759fb8de80", default-features = false }
+tb-domain.workspace = true
+tb-grbr.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

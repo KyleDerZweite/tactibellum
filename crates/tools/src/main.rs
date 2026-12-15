@@ -1,10 +1,13 @@
 //! Native tools for rebuilding the catalog and training the outcome model.
 
 mod catalog;
+mod eval_corpus;
 mod eval_perf;
 mod eval_sim;
 mod eval_whatifs;
 mod export;
+mod local_corpus;
+mod tournament;
 mod train_surrogate;
 
 use clap::{Parser, Subcommand};
@@ -20,6 +23,33 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Compare fast and detailed fights over a gzip JSONL corpus.
+    EvalCorpus {
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 4)]
+        workers: usize,
+    },
+    /// Write anonymized replay rounds to a new gzip JSONL file.
+    ExportRounds {
+        replay_dir: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        salt_file: PathBuf,
+    },
+    /// Import the historical 2340 tournament archive and benchmark pre-deployment signals.
+    ImportTournaments {
+        /// Pinned mechcore-replay GitHub source archive (.tar.gz).
+        archive: PathBuf,
+        /// New local JSONL dataset, one played round per line.
+        #[arg(long)]
+        out: PathBuf,
+        /// Local salt file for stable battle pseudonyms (at least 16 bytes).
+        #[arg(long)]
+        salt_file: PathBuf,
+    },
     /// Train a baseline outcome model from a directory of build-compatible replays.
     TrainSurrogate {
         replay_dir: PathBuf,
@@ -49,7 +79,7 @@ enum Command {
         #[arg(long)]
         baseline: Option<PathBuf>,
     },
-    /// Score top counter purchases per decided round against the simulator (Testing Grounds batch).
+    /// Score top counter purchases per decided round against the simulator (Simulator batch).
     EvalWhatifs { replay_dir: PathBuf },
     /// Build the patch catalog and unit reference from an export.
     Catalog {
@@ -75,6 +105,21 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::EvalCorpus {
+            input,
+            out,
+            workers,
+        } => eval_corpus::run(&input, &out, workers),
+        Command::ExportRounds {
+            replay_dir,
+            out,
+            salt_file,
+        } => local_corpus::run(&replay_dir, &out, &salt_file),
+        Command::ImportTournaments {
+            archive,
+            out,
+            salt_file,
+        } => tournament::run(&archive, &out, &salt_file),
         Command::TrainSurrogate {
             replay_dir,
             out,

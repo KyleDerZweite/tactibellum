@@ -16,3 +16,18 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | **Reinforcement card** | Round drop card (`1RRCLU…` / `3RRCLU…`) that spawns `C` squads of unit `U` at level `L` in round `RR`. |
 | **Squad** | A deployable unit formation on the board (e.g., Crawlers, Marksman), with position, level, facing, XP, and tech upgrades. |
 | **Unknown ID fallback** | Typed fallback representation in `tb-domain` so unrecognized unit/tech/specialist IDs remain visible instead of crashing parsing. |
+
+## Forecasting and coaching
+
+| Term | Meaning |
+| --- | --- |
+| **Round win probability** | Current estimate that a side wins a decided 1v1 fight given the supplied board. Draws and mutual wins are excluded from training. |
+| **Surrogate** | A fitted predictor of round results. The bundled logistic model includes two simulated fight features, so inference still runs the simulator. |
+| **Calibration** | Agreement between probabilities and observed frequencies. Among comparable rounds assigned 70%, about seven in ten should be wins. |
+| **Brier score** | Mean squared difference between a probability and a binary outcome. Lower is better. A constant 50% prediction scores 0.25. |
+| **What-if delta** | Forecast for an edited board minus the baseline forecast, in percentage points. The edited outcome is hypothetical. |
+| **Simulator** | Local replay and what-if comparisons. |
+| **Testing Grounds** | In-game mode for controlled fights. Desktop automation is planned. |
+| **Opponent scenario** | One plausible enemy deployment consistent with what the player knew at decision time. |
+| **Legal play** | A sequence of actions satisfying placement, supply, unlock, loadout and deployment rules at a particular decision point. |
+| **Policy / value** | A policy proposes actions. A value estimate scores the expected future outcome from a state. Both are planned research areas. |

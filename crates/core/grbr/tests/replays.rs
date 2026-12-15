@@ -163,15 +163,30 @@ mod format {
     const MINIMAL: &str = "<BattleRecord><Version>2379</Version><playerRecords><PlayerRecord><id>1</id></PlayerRecord></playerRecords></BattleRecord>";
 
     #[test]
-    fn reads_only_the_current_build() {
+    fn historical_import_preserves_the_original_version() {
+        let xml = MINIMAL.replace("2379", "2.0.0.5.2340");
+        let replay =
+            tb_grbr::parse_replay(xml.as_bytes(), "test", Some(PatchData::bundled())).unwrap();
+        assert!(replay.is_historical_2340());
+        assert!(
+            replay
+                .meta
+                .warnings
+                .iter()
+                .any(|w| w.message.contains("2340"))
+        );
+    }
+
+    #[test]
+    fn rejects_missing_or_unsupported_builds() {
         let error = |xml: &str| parse_raw_replay(xml.as_bytes(), "t").unwrap_err();
         assert_eq!(
             error(&MINIMAL.replace("<Version>2379</Version>", "")),
             ReplayError::MissingVersion
         );
         assert_eq!(
-            error(&MINIMAL.replace("2379", "2340")),
-            ReplayError::UnsupportedBuild(2340)
+            error(&MINIMAL.replace("2379", "2339")),
+            ReplayError::UnsupportedBuild(2339)
         );
         assert_eq!(
             error(&MINIMAL.replace("2379", "2.1.0.3.2400")),

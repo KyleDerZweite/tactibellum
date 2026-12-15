@@ -27,7 +27,10 @@ pub fn run(replay_dir: &Path) -> super::Result<()> {
             skipped += 1;
             continue;
         };
-        if !snapshot.is_one_vs_one() || snapshot.meta.players.len() != 2 {
+        if snapshot.is_historical_2340()
+            || !snapshot.is_one_vs_one()
+            || snapshot.meta.players.len() != 2
+        {
             skipped += 1;
             continue;
         }

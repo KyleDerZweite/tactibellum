@@ -420,16 +420,15 @@ fn cast_spells(
             "300005" => barrage(30, 0.4, 2_000.0).for_each(|(time, kind)| push(time, foe, kind)),
             // Incendiary Bomb burns both sides.
             "100002" => {
-                for victim in 0..2 {
-                    let burn = EventKind::Burn {
-                        x: at.x,
-                        y: at.y,
-                        radius: 60.0,
-                        damage_per_second: 270.0,
-                        until: SPELL_DELAY + 35.0,
-                    };
-                    push(SPELL_DELAY, victim, burn);
-                }
+                let burn = EventKind::Burn {
+                    effect: None,
+                    x: at.x,
+                    y: at.y,
+                    radius: 60.0,
+                    damage_per_second: 270.0,
+                    until: SPELL_DELAY + 35.0,
+                };
+                push(SPELL_DELAY, side, burn);
             }
             id => {
                 let Some((unit_id, waves, members)) = summon(id) else {

@@ -10,6 +10,8 @@ publish = false
 workspace = true
 
 [dependencies]
+flate2 = "1"
+tar = "0.4"
 clap = { version = "4", features = ["derive"] }
 digest-io.workspace = true
 hex.workspace = true
@@ -18,9 +20,10 @@ scraper = "0.29"
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
+tb-combat = { path = "../combat" }
 tb-analysis.workspace = true
 tb-domain.workspace = true
-tb-grbr.workspace = true
+tb-grbr = { workspace = true, features = ["tournament"] }
 tb-ui.workspace = true
 tempfile = "3"
 ureq = "3"

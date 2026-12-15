@@ -594,6 +594,15 @@ fn incendiary_bombs_burn_ground_units_of_both_sides() {
         fortress.hp_per_member - fortress.current_lead_hp,
         270.0 * 1.5
     );
+    let effect = battle.terrain().active().next().unwrap();
+    let id = effect.id;
+    assert_eq!(effect.source, terrain::Source::Skill(100002));
+    assert_eq!(battle.terrain().active().count(), 1);
+    while battle.elapsed < 38.0 {
+        battle.step(0.5);
+    }
+    assert_eq!(battle.terrain().active().count(), 0);
+    assert!(battle.terrain().get(id).unwrap().removal.is_some());
 }
 
 #[test]
@@ -688,6 +697,86 @@ fn anti_air_tech_lets_ground_units_hit_air() {
     base.tech_ids.push(tech);
     let teched = SimSquad::from_board(&base, 0, patch, refs).expect("combat stats");
     assert!(teched.can_target_air, "{} with anti-air tech", unit.name);
+}
+
+#[test]
+fn edge_to_edge_reach_and_targeting_account_for_unit_radii() {
+    let shooter = SimSquad {
+        range: 10.0,
+        radius: 5.0,
+        ..squad(0, 0.0)
+    };
+    // Center at y = 45, edge at y = 15 (distance 10 from shooter's edge at y = 5 -> in range).
+    let giant = SimSquad {
+        radius: 30.0,
+        can_target_ground: false,
+        ..squad(1, 45.0)
+    };
+    // Center at y = 40, edge at y = 38 (closer center, but farther edge).
+    let small = SimSquad {
+        radius: 2.0,
+        can_target_ground: false,
+        ..squad(1, 40.0)
+    };
+    let mut battle = Battle::new(vec![shooter], vec![small, giant]);
+    battle.experimental = true;
+    battle.step(0.25);
+    assert_eq!(
+        battle.sides[0][0].target,
+        Some(1),
+        "giant's edge is closer than small's edge"
+    );
+    assert_eq!(
+        battle.sides[1][1].current_lead_hp, 9_990.0,
+        "giant is within edge-to-edge reach (10 + 5 + 30 = 45)"
+    );
+    assert_eq!(battle.sides[1][0].current_lead_hp, 10_000.0);
+}
+
+#[test]
+fn moving_unit_fires_in_same_tick_when_reaching_range_mid_tick() {
+    let runner = SimSquad {
+        range: 50.0,
+        speed: 20.0,
+        attack_interval: 1.0,
+        ..squad(0, 0.0)
+    };
+    // 2 m outside range; at 20 m/s it arrives after 0.1 s of a 0.4 s tick.
+    let target = SimSquad {
+        can_target_ground: false,
+        ..squad(1, 52.0)
+    };
+    let mut battle = Battle::new(vec![runner], vec![target]);
+    battle.experimental = true;
+    battle.step(0.4);
+    assert_eq!(
+        battle.sides[1][0].current_lead_hp, 9_990.0,
+        "unit arriving mid-tick should fire before the tick ends"
+    );
+}
+
+#[test]
+fn sub_tick_beam_shots_ramp_within_a_single_tick() {
+    let beam = SimSquad {
+        beam: true,
+        damage: 100.0,
+        attack_interval: 0.2,
+        ..squad(0, 0.0)
+    };
+    let target = SimSquad {
+        can_target_ground: false,
+        ..squad(1, 50.0)
+    };
+    let mut battle = Battle::new(vec![beam], vec![target]);
+    // With dt = 0.4 and interval = 0.2, shots fire at t = 0.0, 0.2, 0.4.
+    battle.experimental = true;
+    battle.step(0.4);
+    let effects = SimEffects::bundled();
+    let expected = (100.0 * effects.beam_factor(0.0)).floor()
+        + (100.0 * effects.beam_factor(0.2)).floor()
+        + (100.0 * effects.beam_factor(0.4)).floor();
+    let lost = 10_000.0 - battle.sides[1][0].current_lead_hp;
+    assert_eq!(lost, expected);
 }
 
 #[test]

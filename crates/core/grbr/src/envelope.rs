@@ -55,9 +55,90 @@ pub fn xml_text(input: &[u8]) -> Result<&str, ReplayError> {
         .map_err(|_| ReplayError::InvalidUtf8)
 }
 
+/// Recover the complete prefix of a 1v1 replay captured during deployment.
+/// Only remove a matching final checkpoint from all three streams when one
+/// player has submitted no actions. The original bytes remain untouched.
+pub fn before_incomplete_turn(input: &[u8]) -> Option<(String, u32)> {
+    let xml = xml_text(input).ok()?;
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let root = doc.root_element();
+    let matches = root.children().find(|n| n.has_tag_name("matchDatas"))?;
+    let last = matches
+        .children()
+        .rev()
+        .find(|n| n.has_tag_name("MatchSnapshotData"))?;
+    let number = |node: roxmltree::Node<'_, '_>| {
+        node.children()
+            .find(|n| n.has_tag_name("round"))?
+            .text()?
+            .trim()
+            .parse::<u32>()
+            .ok()
+    };
+    let round = number(last)?;
+    if round < 2 {
+        return None;
+    }
+    let mut ranges = vec![last.range()];
+    let mut incomplete = false;
+    let players = root.children().find(|n| n.has_tag_name("playerRecords"))?;
+    for player in players
+        .children()
+        .filter(|n| n.has_tag_name("PlayerRecord"))
+    {
+        let rounds = player
+            .children()
+            .find(|n| n.has_tag_name("playerRoundRecords"))?;
+        let turn = rounds
+            .children()
+            .rev()
+            .find(|n| n.has_tag_name("PlayerRoundRecord"))?;
+        if number(turn)? != round {
+            return None;
+        }
+        let actions = turn.children().find(|n| n.has_tag_name("actionRecords"))?;
+        incomplete |= !actions.children().any(|n| n.is_element());
+        ranges.push(turn.range());
+    }
+    if !incomplete || ranges.len() != 3 {
+        return None;
+    }
+    let mut prefix = xml.to_owned();
+    ranges.sort_by_key(|r| std::cmp::Reverse(r.start));
+    for range in ranges {
+        prefix.replace_range(range, "");
+    }
+    Some((prefix, round))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incomplete_turn_requires_matching_checkpoints_and_an_empty_side() {
+        let player = "<PlayerRecord><playerRoundRecords><PlayerRoundRecord><round>2</round><actionRecords/></PlayerRoundRecord></playerRoundRecords></PlayerRecord>";
+        let xml = format!(
+            "<BattleRecord><playerRecords>{player}{player}</playerRecords><matchDatas><MatchSnapshotData><round>1</round></MatchSnapshotData><MatchSnapshotData><round>2</round></MatchSnapshotData></matchDatas></BattleRecord>"
+        );
+        let (prefix, n) = before_incomplete_turn(xml.as_bytes()).unwrap();
+        assert_eq!(n, 2);
+        assert!(prefix.contains("<round>1</round>"));
+        assert!(!prefix.contains("<round>2</round>"));
+        assert!(
+            before_incomplete_turn(
+                xml.replace(
+                    "<actionRecords/>",
+                    "<actionRecords><finish/></actionRecords>"
+                )
+                .as_bytes()
+            )
+            .is_none()
+        );
+        assert!(
+            before_incomplete_turn(xml.replacen("<round>2", "<round>3", 1).as_bytes()).is_none()
+        );
+    }
 
     const MINIMAL: &str = "<BattleRecord><playerRecords/></BattleRecord>";
 

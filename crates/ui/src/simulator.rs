@@ -1,4 +1,4 @@
-//! Testing Grounds: what-if scenarios against a recorded round, scored by the
+//! Simulator: what-if scenarios against a recorded round, scored by the
 //! simulator/surrogate. Pick a replay (via the match view or Import), choose a
 //! round and side, build scenarios, and run them against the unedited board.
 
@@ -7,18 +7,46 @@ use tb_analysis::{
     PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, counter_scenarios,
     evaluate_scenarios, placement_sweep,
 };
-use tb_domain::{FightResult, MatchSnapshot, PatchData};
+use tb_domain::{FightResult, MatchSnapshot, PatchData, RoundSnapshot};
 
 use crate::counter::picker_units;
 use crate::viewmodel::MatchSummaryVM;
 
+/// Request to run the native desktop detailed combat simulator on a recorded round's baseline board.
+#[derive(Debug, Clone)]
+pub struct DetailedFightRequest {
+    pub round: RoundSnapshot,
+    pub blue_id: String,
+    pub red_id: String,
+    pub map_id: Option<i32>,
+    pub on_complete: Callback<Result<([i32; 2], bool), String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct DetailedFightOutcome {
+    original: bool,
+    blue_damage_taken: i32,
+    red_damage_taken: i32,
+    elapsed_ms: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+enum DetailedFightState {
+    #[default]
+    Idle,
+    Running,
+    Done(DetailedFightOutcome),
+    Error(String),
+}
+
 #[component]
-pub fn TestingGroundsView(
+pub fn SimulatorView(
     snapshot: Signal<Option<MatchSnapshot>>,
     matches: Signal<Vec<MatchSummaryVM>>,
     active_key: Signal<Option<String>>,
     on_open_match: Callback<String>,
     on_import: Callback<()>,
+    #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
 ) -> impl IntoView {
     let round_idx = RwSignal::new(0usize);
     let own_idx = RwSignal::new(0usize);
@@ -38,6 +66,17 @@ pub fn TestingGroundsView(
     let scenarios = RwSignal::new(Vec::<Scenario>::new());
     let evaluation = RwSignal::new(None::<ScenarioEvaluation>);
     let run_ms = RwSignal::new(None::<f64>);
+    let detailed_state = RwSignal::new(DetailedFightState::Idle);
+    let detailed_seq = RwSignal::new(0u64);
+
+    // Invalidate any in-flight or displayed detailed simulation when the replay or round changes.
+    Effect::new(move |_| {
+        let _ = active_key.get();
+        let _ = round_idx.get();
+        let _ = snapshot.with(|snap| snap.as_ref().map(|m| m.rounds.len()));
+        detailed_seq.update(|seq| *seq += 1);
+        detailed_state.set(DetailedFightState::Idle);
+    });
 
     let units = StoredValue::new(picker_units());
     let selected_unit = RwSignal::new(units.with_value(|units| {
@@ -115,11 +154,63 @@ pub fn TestingGroundsView(
         evaluation.set(Some(result));
     };
 
+    let run_detailed = move |_| {
+        let Some(callback) = on_detailed_fight else {
+            return;
+        };
+        let Some((snap, round, _, _)) = current.get_untracked() else {
+            return;
+        };
+        let [blue, red] = snap.meta.players.as_slice() else {
+            return;
+        };
+        let map_id = snap
+            .meta
+            .map_id
+            .as_deref()
+            .and_then(|id| id.trim().parse::<i32>().ok());
+        detailed_seq.update(|seq| *seq += 1);
+        let seq = detailed_seq.get_untracked();
+        detailed_state.set(DetailedFightState::Running);
+        let started = web_sys::window()
+            .and_then(|window| window.performance())
+            .map(|perf| perf.now());
+        let on_complete = Callback::new(move |result: Result<([i32; 2], bool), String>| {
+            if detailed_seq.try_get_untracked() != Some(seq) {
+                return;
+            }
+            let elapsed_ms = started.and_then(|start| {
+                web_sys::window()
+                    .and_then(|window| window.performance())
+                    .map(|perf| perf.now() - start)
+            });
+            let next = match result {
+                Ok(([blue_damage_taken, red_damage_taken], original)) => {
+                    DetailedFightState::Done(DetailedFightOutcome {
+                        original,
+                        blue_damage_taken,
+                        red_damage_taken,
+                        elapsed_ms,
+                    })
+                }
+                Err(message) => DetailedFightState::Error(message),
+            };
+            let _ = detailed_state.try_set(next);
+        });
+        callback.run(DetailedFightRequest {
+            round,
+            blue_id: blue.id.clone(),
+            red_id: red.id.clone(),
+            map_id,
+            on_complete,
+        });
+    };
+
     view! {
-        <section class="live-stage" aria-labelledby="testing-grounds-heading">
+        <section class="live-stage" aria-labelledby="simulator-heading">
             <div class="live-content">
                 <div class="live-page-heading">
-                    <h1 class="section-heading" id="testing-grounds-heading">"Testing Grounds"</h1>
+                    <h1 class="section-heading" id="simulator-heading">"Simulator"</h1>
                 </div>
                 <div class="tg-shell">
                 <aside
@@ -202,6 +293,8 @@ pub fn TestingGroundsView(
                     }.into_any(),
                     Some((snap, round, own, opponent)) => {
                         let round_number = round.round_number;
+                        let round_count = snap.rounds.len();
+                        let at_last_round = move || round_idx.get() + 1 >= round_count;
                         let recorded = round.outcome.as_ref().and_then(|outcome| {
                             outcome
                                 .players
@@ -227,7 +320,7 @@ pub fn TestingGroundsView(
                         });
                         view! {
                             <div class="live-layout tg-layout">
-                                <section class="live-card" aria-label="Testing Grounds setup">
+                                <section class="live-card" aria-label="Simulator setup">
                                     <div class="live-panel-heading">
                                         <h2>{format!("Round {round_number}")}</h2>
                                         <span class="panel-muted">{recorded_label}</span>
@@ -239,7 +332,7 @@ pub fn TestingGroundsView(
                                             "← Round"
                                         </button>
                                         <button class="live-control" type="button"
-                                            disabled=move || round_idx.get() + 1 >= snap.rounds.len()
+                                            disabled=at_last_round
                                             on:click=move |_| round_idx.update(|idx| *idx += 1)>
                                             "Round →"
                                         </button>
@@ -250,7 +343,7 @@ pub fn TestingGroundsView(
                                         </button>
                                     </div>
                                     <p class="panel-muted">
-                                        "Scenarios edit your board in this recorded round; the simulator scores each against the unedited fight."
+                                        "Compare each edited deployment with the original board."
                                     </p>
                                     <div class="tg-presets">
                                         <button class="live-control" type="button"
@@ -401,13 +494,50 @@ pub fn TestingGroundsView(
                                             }
                                         }}
                                     </div>
-                                    <button class="live-control tg-run" type="button"
-                                        disabled=move || scenarios.get().is_empty()
-                                        on:click=run>
-                                        "Run against simulator"
-                                    </button>
+                                    <div class="tg-actions">
+                                        <button class="live-control tg-run" type="button"
+                                            disabled=move || scenarios.get().is_empty()
+                                            on:click=run>
+                                            "Run against simulator"
+                                        </button>
+                                        {on_detailed_fight.is_some().then(|| {
+                                            let two_players = snap.meta.players.len() == 2;
+                                            view! {
+                                                <button
+                                                    class="live-control tg-run"
+                                                    type="button"
+                                                    disabled=move || {
+                                                        !two_players
+                                                            || matches!(
+                                                                detailed_state.get(),
+                                                                DetailedFightState::Running
+                                                            )
+                                                    }
+                                                    aria-busy=move || {
+                                                        matches!(
+                                                            detailed_state.get(),
+                                                            DetailedFightState::Running
+                                                        )
+                                                        .to_string()
+                                                    }
+                                                    on:click=run_detailed
+                                                >
+                                                    {move || {
+                                                        if matches!(
+                                                            detailed_state.get(),
+                                                            DetailedFightState::Running
+                                                        ) {
+                                                            "Simulating baseline…"
+                                                        } else {
+                                                            "Simulate baseline (detailed)"
+                                                        }
+                                                    }}
+                                                </button>
+                                            }
+                                        })}
+                                    </div>
                                 </section>
-                                <section class="live-card" aria-label="Testing Grounds results">
+                                <section class="live-card" aria-label="Simulator results">
                                     <div class="live-panel-heading">
                                         <h2>"Results"</h2>
                                         {move || run_ms.get().map(|ms| view! {
@@ -467,9 +597,80 @@ pub fn TestingGroundsView(
                                         }
                                     }}
                                     <p class="panel-muted small">
-                                        "Deltas are simulator claims about counterfactual purchases — a ranking aid, not a measured outcome. Batch runs over whole replay folders: "
-                                        <code>"cargo run --release -p tb-tools -- eval-whatifs &lt;replay-dir&gt;"</code>
+                                        "Use these estimates to compare choices. Only the original fight has a recorded result."
                                     </p>
+                                    {on_detailed_fight.is_some().then(|| {
+                                        let players = snap.meta.players.clone();
+                                        let own_id = own.id.clone();
+                                        view! {
+                                            <div class="tg-detailed" aria-labelledby="tg-detailed-heading">
+                                                <div class="live-panel-heading">
+                                                    <h3 id="tg-detailed-heading">"Detailed Fight (Baseline Only)"</h3>
+                                                    {move || match detailed_state.get() {
+                                                        DetailedFightState::Done(outcome) => outcome.elapsed_ms.map(|ms| view! {
+                                                            <span class="mono panel-muted">{format!("{ms:.0} ms")}</span>
+                                                        }),
+                                                        _ => None,
+                                                    }}
+                                                </div>
+                                                <p class="panel-muted small">
+                                                    "Uses build 2386 rules and the original deployment. Edits above only affect the fast comparison."
+                                                </p>
+                                                {move || match detailed_state.get() {
+                                                    DetailedFightState::Idle => {
+                                                        let hint = if players.len() == 2 {
+                                                            "Choose Simulate baseline (detailed) to see reactor damage."
+                                                        } else {
+                                                            "Detailed baseline simulation is only available for 2-player replays."
+                                                        };
+                                                        view! {
+                                                            <p class="panel-muted">{hint}</p>
+                                                        }.into_any()
+                                                    }
+                                                    DetailedFightState::Running => view! {
+                                                        <p class="panel-muted" role="status" aria-live="polite">
+                                                            "Running native detailed fight simulation…"
+                                                        </p>
+                                                    }.into_any(),
+                                                    DetailedFightState::Error(message) => view! {
+                                                        <p class="tg-detailed-error" role="alert">
+                                                            {format!("Detailed simulation failed: {message}")}
+                                                        </p>
+                                                    }.into_any(),
+                                                    DetailedFightState::Done(outcome) => {
+                                                        let (blue_label, red_label, own_is_blue) = match players.as_slice() {
+                                                            [blue, red] => (
+                                                                side_label(blue),
+                                                                side_label(red),
+                                                                blue.id == own_id,
+                                                            ),
+                                                            _ => ("Blue".to_owned(), "Red".to_owned(), true),
+                                                        };
+                                                        let summary = match (outcome.blue_damage_taken,outcome.red_damage_taken) {
+                                                            (0,0)=>"Neither reactor took damage",
+                                                            (0,_) if own_is_blue=>"Your army wins",
+                                                            (_,0) if !own_is_blue=>"Your army wins",
+                                                            (0,_)|(_,0)=>"Enemy army wins",
+                                                            _=>"Both reactors took damage",
+                                                        };
+                                                        view! {
+                                                            <div role="status" aria-live="polite">
+                                                                <p><strong>{summary}</strong></p>
+                                                                <p class="panel-muted small">{if outcome.original {"Replay actions and original seed"} else {"Reconstructed board. Some effects and the original seed may be missing."}}</p>
+                                                                <p class="mono">
+                                                                    {format!(
+                                                                        "{blue_label}: {} core damage taken · {red_label}: {} core damage taken",
+                                                                        outcome.blue_damage_taken,
+                                                                        outcome.red_damage_taken,
+                                                                    )}
+                                                                </p>
+                                                            </div>
+                                                        }.into_any()
+                                                    }
+                                                }}
+                                            </div>
+                                        }
+                                    })}
                                 </section>
                             </div>
                         }.into_any()

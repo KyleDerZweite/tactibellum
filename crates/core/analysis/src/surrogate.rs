@@ -316,7 +316,7 @@ fn training_matches(snapshots: &[&MatchSnapshot]) -> Vec<Vec<Sample>> {
     let mut matches = Vec::new();
     let mut matches_by_id = BTreeMap::<_, Vec<usize>>::new();
     for snapshot in snapshots {
-        if !snapshot.is_one_vs_one() {
+        if snapshot.is_historical_2340() || !snapshot.is_one_vs_one() {
             continue;
         }
         let samples = (0..snapshot.rounds.len())
@@ -1169,6 +1169,15 @@ mod tests {
             model.predict_round(&snapshot, 0, 0).unwrap().drivers.len(),
             3
         );
+    }
+
+    #[test]
+    fn historical_matches_stay_out_of_current_training() {
+        let mut historical = ranked();
+        for version in ["2340", "2.0.0.5.2340"] {
+            historical.meta.game_version = Some(version.into());
+            assert!(training_matches(&[&historical]).is_empty());
+        }
     }
 
     #[test]

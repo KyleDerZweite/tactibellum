@@ -3637,7 +3637,7 @@ button.tier-chip:focus-visible {
   }
 }
 
-/* Testing Grounds */
+/* Simulator */
 .tg-layout {
   align-items: start;
 }
@@ -3779,10 +3779,27 @@ button.tier-chip:focus-visible {
   padding: 0.3rem 0.6rem;
 }
 
-.tg-run {
+.tg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-top: 0.6rem;
+}
+
+.tg-run {
+  margin-top: 0;
   color: var(--accent-brass-hover);
   border-color: var(--border-accent);
+}
+
+.tg-detailed {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tg-detailed-error {
+  color: var(--accent-oxide);
 }
 
 .tg-table {
