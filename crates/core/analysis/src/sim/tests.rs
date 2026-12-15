@@ -594,6 +594,15 @@ fn incendiary_bombs_burn_ground_units_of_both_sides() {
         fortress.hp_per_member - fortress.current_lead_hp,
         270.0 * 1.5
     );
+    let effect = battle.terrain().active().next().unwrap();
+    let id = effect.id;
+    assert_eq!(effect.source, terrain::Source::Skill(100002));
+    assert_eq!(battle.terrain().active().count(), 1);
+    while battle.elapsed < 38.0 {
+        battle.step(0.5);
+    }
+    assert_eq!(battle.terrain().active().count(), 0);
+    assert!(battle.terrain().get(id).unwrap().removal.is_some());
 }
 
 #[test]

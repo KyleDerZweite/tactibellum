@@ -79,7 +79,7 @@ enum Command {
         #[arg(long)]
         baseline: Option<PathBuf>,
     },
-    /// Score top counter purchases per decided round against the simulator (Testing Grounds batch).
+    /// Score top counter purchases per decided round against the simulator (Simulator batch).
     EvalWhatifs { replay_dir: PathBuf },
     /// Build the patch catalog and unit reference from an export.
     Catalog {

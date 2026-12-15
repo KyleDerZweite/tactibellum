@@ -1,4 +1,4 @@
-//! Testing Grounds: replay what-if scenarios against the simulator/surrogate.
+//! Simulator: replay what-if scenarios against the simulator/surrogate.
 //!
 //! A scenario edits one player's board in a recorded round (add/remove a squad,
 //! add a tech, move a squad to a named placement), then the edited fight is

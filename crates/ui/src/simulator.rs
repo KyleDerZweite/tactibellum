@@ -1,4 +1,4 @@
-//! Testing Grounds: what-if scenarios against a recorded round, scored by the
+//! Simulator: what-if scenarios against a recorded round, scored by the
 //! simulator/surrogate. Pick a replay (via the match view or Import), choose a
 //! round and side, build scenarios, and run them against the unedited board.
 
@@ -40,7 +40,7 @@ enum DetailedFightState {
 }
 
 #[component]
-pub fn TestingGroundsView(
+pub fn SimulatorView(
     snapshot: Signal<Option<MatchSnapshot>>,
     matches: Signal<Vec<MatchSummaryVM>>,
     active_key: Signal<Option<String>>,
@@ -207,10 +207,10 @@ pub fn TestingGroundsView(
     };
 
     view! {
-        <section class="live-stage" aria-labelledby="testing-grounds-heading">
+        <section class="live-stage" aria-labelledby="simulator-heading">
             <div class="live-content">
                 <div class="live-page-heading">
-                    <h1 class="section-heading" id="testing-grounds-heading">"Testing Grounds"</h1>
+                    <h1 class="section-heading" id="simulator-heading">"Simulator"</h1>
                 </div>
                 <div class="tg-shell">
                 <aside
@@ -320,7 +320,7 @@ pub fn TestingGroundsView(
                         });
                         view! {
                             <div class="live-layout tg-layout">
-                                <section class="live-card" aria-label="Testing Grounds setup">
+                                <section class="live-card" aria-label="Simulator setup">
                                     <div class="live-panel-heading">
                                         <h2>{format!("Round {round_number}")}</h2>
                                         <span class="panel-muted">{recorded_label}</span>
@@ -537,7 +537,7 @@ pub fn TestingGroundsView(
                                         })}
                                     </div>
                                 </section>
-                                <section class="live-card" aria-label="Testing Grounds results">
+                                <section class="live-card" aria-label="Simulator results">
                                     <div class="live-panel-heading">
                                         <h2>"Results"</h2>
                                         {move || run_ms.get().map(|ms| view! {

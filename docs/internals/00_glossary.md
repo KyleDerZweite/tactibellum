@@ -26,7 +26,8 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | **Calibration** | Agreement between probabilities and observed frequencies. Among comparable rounds assigned 70%, about seven in ten should be wins. |
 | **Brier score** | Mean squared difference between a probability and a binary outcome. Lower is better. A constant 50% prediction scores 0.25. |
 | **What-if delta** | Forecast for an edited board minus the baseline forecast, in percentage points. The edited outcome is hypothetical. |
-| **Testing Grounds** | The app's scenario editor. The game's own Testing Grounds can supply independent observations for controlled fights. |
+| **Simulator** | Local replay and what-if comparisons. |
+| **Testing Grounds** | In-game mode for controlled fights. Desktop automation is planned. |
 | **Opponent scenario** | One plausible enemy deployment consistent with what the player knew at decision time. |
 | **Legal play** | A sequence of actions satisfying placement, supply, unlock, loadout and deployment rules at a particular decision point. |
 | **Policy / value** | A policy proposes actions. A value estimate scores the expected future outcome from a state. Both are planned research areas. |

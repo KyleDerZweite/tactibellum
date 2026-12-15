@@ -4,7 +4,7 @@ The two gzip streams contain 2,689 matches and 21,266 rounds. Read them one JSON
 
 | Archive | Source | Matches | Rows |
 | --- | --- | ---: | ---: |
-| [tournaments-2340.jsonl.gz](tournaments-2340.jsonl.gz) | [mechcore-replay at 2b38fc5b](https://github.com/qbisi/mechcore-replay/tree/2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d/tournaments), 18 event folders | 2,562 | 20,275 |
+| [tournaments-2340.jsonl.gz](tournaments-2340.jsonl.gz) | Tournament snapshot `2b38fc5b`, 18 event folders | 2,562 | 20,275 |
 | [local.jsonl.gz](local.jsonl.gz) | Maintainer's replay collection, builds 2379 and 2386 | 127 | 991 |
 
 ## Read a round
@@ -31,8 +31,6 @@ with gzip.open("local.jsonl.gz", "rt", encoding="utf-8") as rows:
 
 The export replaces battle IDs with keyed pseudonyms and player IDs with match-local seat numbers. It omits player names, user IDs, ratings, raw paths and local dates. The source salt is private. Gameplay IDs, random seeds, placements and tournament event folders remain for reproduction. Someone with the original replay can still match a distinctive game. Treat the data as pseudonymized.
 
-The source code license does not grant rights to the underlying game or third-party replay collection. See the [upstream collection notes](https://github.com/qbisi/mechcore-replay/blob/2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d/README.md) and [evaluation commands](../../docs/operations/00_development.md#score-the-published-round-archives).
-
 ## Paired results
 
 After [running both evaluations](../../docs/operations/00_development.md#score-the-published-round-archives), run `python3 data/corpus/report.py "$run_dir"` with Python 3.10 or later. The script checks row alignment, reports each build and projection separately, and excludes unlabelled and unsettled fights from paired accuracy. Missing count keys mean zero. Divide absolute error by twice the number of damage pairs for mean absolute error per reactor.
@@ -56,4 +54,4 @@ The [paired report](results.json) covers all 20,275 tournament rows. One concess
 
 Both reactor damage values matched the recorded HP changes in 11,071 of 20,212 settled fights (54.8%). Mean absolute error was 55.3 HP per reactor. This comparison mixes changed balance, upgraded deployments, imperfect HP labels and simulation errors. Use the same-build sample above to check fidelity. Keep the 387 fast-only wins as candidates for investigation.
 
-The published inputs use [mechcore 35ee93db](https://github.com/qbisi/mechcore/tree/35ee93db11d068c7c55a787aa31d1f759fb8de80) and archive schema 1. The tournament run used 14 workers, the local run four. The report omits wall-clock timing for reproducible comparisons.
+The published inputs use engine revision `35ee93db` and archive schema 1. The tournament run used 14 workers, the local run four. The report omits wall-clock timing for reproducible comparisons.

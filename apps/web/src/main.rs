@@ -19,7 +19,7 @@ use tb_ui::dashboard::DashboardView;
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
-use tb_ui::testing_grounds::{DetailedFightRequest, TestingGroundsView};
+use tb_ui::simulator::{DetailedFightRequest, SimulatorView};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
@@ -39,7 +39,7 @@ enum ActiveView {
     Match,
     Live,
     Counter,
-    TestingGrounds,
+    Simulator,
     Analytics,
     Armory,
 }
@@ -500,7 +500,7 @@ fn App() -> impl IntoView {
         });
     };
     let open_match = Callback::new(move |key: String| open_match_impl(key, true));
-    let load_for_grounds = Callback::new(move |key: String| open_match_impl(key, false));
+    let load_for_simulator = Callback::new(move |key: String| open_match_impl(key, false));
     let run_detailed_fight = is_desktop.then(|| {
         Callback::new(move |req: DetailedFightRequest| {
             let path = active_key.get_untracked().filter(|key| {
@@ -757,7 +757,7 @@ fn App() -> impl IntoView {
                         </button>
                         {[
                             (ActiveView::Counter, "Counter"),
-                            (ActiveView::TestingGrounds, "Grounds"),
+                            (ActiveView::Simulator, "Simulator"),
                             (ActiveView::Analytics, "Analytics"),
                             (ActiveView::Armory, "Armory"),
                         ]
@@ -1022,12 +1022,12 @@ fn App() -> impl IntoView {
                     ActiveView::Counter => view! {
                         <CounterView calculator=calculator />
                     }.into_any(),
-                    ActiveView::TestingGrounds => view! {
-                        <TestingGroundsView
+                    ActiveView::Simulator => view! {
+                        <SimulatorView
                             snapshot=active_snapshot.into()
                             matches=matches.into()
                             active_key=active_key.read_only().into()
-                            on_open_match=load_for_grounds
+                            on_open_match=load_for_simulator
                             on_import=trigger_import
                             on_detailed_fight=run_detailed_fight
                         />

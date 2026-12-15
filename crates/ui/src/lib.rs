@@ -8,8 +8,8 @@ pub mod dashboard;
 pub mod icons;
 pub mod live;
 pub mod player_names;
+pub mod simulator;
 pub mod tactics;
-pub mod testing_grounds;
 pub mod units;
 pub mod viewmodel;
 

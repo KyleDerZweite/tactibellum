@@ -129,7 +129,7 @@ The current CLI covers the four rows above. Position masking, paired log evaluat
 
 ## Import historical tournaments
 
-Use the pinned [mechcore-replay archive](https://github.com/qbisi/mechcore-replay/tree/2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d) for offline analysis. The CLI reads its GitHub tarball directly, without extracting thousands of files. Run from the repository root on Linux with a user systemd session.
+Use the pinned tournament archive for offline analysis. The CLI reads its GitHub tarball directly, without extracting thousands of files. Run from the repository root on Linux with a user systemd session.
 
 ```bash
 set -e
@@ -150,7 +150,7 @@ Keep the salt private and reuse it to join exports. Choose an unused output path
 
 ### Round JSONL schema 1
 
-Each line is one JSON object. Group by `battle` and order by `round`. Side arrays always use blue first and red second. The [upstream converter](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/crates/document/src/convert.rs) and [match format](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/crates/document/src/match.rs) explain the source fields.
+Each line is one JSON object. Group by `battle` and order by `round`. Side arrays always use blue first and red second.
 
 | Fields | Meaning |
 | --- | --- |

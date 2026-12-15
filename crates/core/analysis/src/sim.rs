@@ -12,6 +12,7 @@
 
 mod effects;
 mod setup;
+pub mod terrain;
 
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{PatchData, RoundSnapshot};
@@ -268,7 +269,7 @@ impl Barrier {
     }
 }
 
-/// Something that happens to one side at a fixed time.
+/// A scheduled combat event. For burns, side identifies the caster.
 #[derive(Debug, Clone, PartialEq)]
 struct Event {
     at: f64,
@@ -286,6 +287,7 @@ enum EventKind {
         interceptable: bool,
     },
     Burn {
+        effect: Option<terrain::EffectId>,
         x: f64,
         y: f64,
         radius: f64,
@@ -309,6 +311,7 @@ pub struct Battle {
     pub sides: [Vec<SimSquad>; 2],
     pub elapsed: f64,
     ticks: u32,
+    terrain: terrain::Terrain,
     experimental: bool,
     shots: Vec<Shot>,
     barriers: [Vec<Barrier>; 2],
@@ -340,6 +343,7 @@ impl Battle {
             sides: [p0, p1],
             elapsed: 0.0,
             ticks: 0,
+            terrain: terrain::Terrain::default(),
             experimental: false,
             shots: Vec::new(),
             barriers: [Vec::new(), Vec::new()],
@@ -349,6 +353,11 @@ impl Battle {
             events: Vec::new(),
             weak_until: [0.0; 2],
         }
+    }
+
+    /// Includes expired effects so earlier events still have a resolvable source.
+    pub fn terrain(&self) -> &terrain::Terrain {
+        &self.terrain
     }
 
     fn dominion_lost(&self, side: usize) -> bool {
@@ -691,6 +700,7 @@ impl Battle {
         }
         self.elapsed += dt;
         self.ticks += 1;
+        self.terrain.begin_tick();
 
         let towers = [self.towers(0), self.towers(1)];
         let (landing, flying) = shots.into_iter().partition(|shot| {
@@ -749,13 +759,22 @@ impl Battle {
                     }
                 }
                 EventKind::Burn {
+                    effect,
                     x,
                     y,
                     radius,
                     damage_per_second,
                     until,
                 } => {
-                    for squad in &mut self.sides[side] {
+                    let id = effect.unwrap_or_else(|| {
+                        self.terrain.create(
+                            terrain::Kind::Fire,
+                            side,
+                            (x, y),
+                            terrain::Source::Skill(100002),
+                        )
+                    });
+                    for squad in self.sides.iter_mut().flatten() {
                         if !squad.is_air && !squad.is_tower && squad.alive() {
                             let dx = squad.x - x;
                             let dy = squad.y - y;
@@ -769,8 +788,17 @@ impl Battle {
                         self.events.push(Event {
                             at: at + dt,
                             side,
-                            kind,
+                            kind: EventKind::Burn {
+                                effect: Some(id),
+                                x,
+                                y,
+                                radius,
+                                damage_per_second,
+                                until,
+                            },
                         });
+                    } else {
+                        self.terrain.remove(id, terrain::RemovalReason::Expired);
                     }
                 }
                 EventKind::Spawn(squad) => self.sides[side].push(*squad),

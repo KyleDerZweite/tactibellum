@@ -11,9 +11,9 @@ Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base bui
 
 The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
 
-The fast deterministic simulator groups squad members and models movement, target selection, projectile travel, splash, towers and selected effects. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
+The fast simulator groups squad members and models movement, targeting, projectiles, splash, towers and selected effects. Incendiary Bomb uses one terrain identity for both armies. Expired effects remain available for event lookup. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
 
-Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-combat. Testing Grounds runs detailed baselines off the UI thread. Live, Counter and edited scenarios retain the fast Rust path. See the [user guide](../testing-grounds.md) and [round archive](../../data/corpus/README.md).
+Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-combat. Simulator runs detailed baselines off the UI thread. Live, Counter and edited scenarios retain the fast Rust path. See the [user guide](../simulator.md) and [round archive](../../data/corpus/README.md).
 
 ## Roadmap
 
@@ -36,7 +36,7 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 | `crates/core/domain` | `tb-domain` | Patch catalog, unit reference and wiki data, `MatchSnapshot` v2, unknown-ID report, salted pseudonyms | Done |
 | `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
 | `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
-| `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, combat simulation, surrogate training and inference, Testing Grounds | Active |
+| `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, combat simulation, surrogate training and inference, Simulator | Active |
 | `crates/combat` | `tb-combat` | Native replay projection, snapshot adapters and detailed 1v1 simulation | Active |
 | `crates/tools` | `tb-tools` | Native catalog generation, model training and engine benchmarks | Active |
 | `crates/ui` | `tb-ui` | Shared Leptos interface components for web and desktop | In progress |
@@ -70,13 +70,13 @@ These facts hold for all 50 local build 2379 replays checked on 2026-12-01 (48 1
 - Match checkpoint `r + 1` holds the fight report of round `r`. Its `Reports` follow player order, and `Score` is the reactor damage that player dealt. It equals the opponent's HP loss.
 - Reinforcement cards `1RRCLU…` and `3RRCLU…` drop `C` squads of unit `U` at level `L` in round `RR`.
 
-A player who sends `PAD_GiveUp` before finishing deployment in the last round loses, and that round has no fight. No local replay contains one yet.
+A player who sends `PAD_GiveUp` before finishing deployment in the last round loses, and that round has no fight.
 
 Outcomes are the primary label source for datasets.
 
 ## Forecasts and counter ranking
 
-[Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Testing Grounds](../../crates/core/analysis/src/testing_grounds.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
+[Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Simulator](../../crates/core/analysis/src/testing_grounds.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
 
 The calculator scores up to five unit and five tech alternatives after ranking. Their probability changes leave the original ranking in place. A suggestion can exceed available supply. See [current limitations and planned decisions](02_coaching.md#current-behavior).
 
