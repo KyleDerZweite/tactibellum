@@ -31,25 +31,7 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 
 ## Workspace
 
-| Path | Crate | Contents | Status |
-| --- | --- | --- | --- |
-| `crates/core/domain` | `tb-domain` | Patch catalog, unit reference and wiki data, `MatchSnapshot` v2, unknown-ID report, salted pseudonyms | Done |
-| `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
-| `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
-| `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, surrogate and scenario analysis | Active |
-| `crates/coach/actions` | `tb-actions` | Decision inputs, placement, legal plays and shop contract | Active |
-| `crates/coach/inference` | `tb-inference` | Purchase priors and contextual ranking | Active |
-| `crates/coach/search` | `tb-search` | Paired comparisons, cache, deadlines and recommendation reports | Active |
-| `crates/combat/api` | `tb-combat-api` | Evaluator contract and damage ordering | Active |
-| `crates/combat/fast` | `tb-fast` | Approximate squad simulation for instant estimates | Active |
-| `crates/combat/mechcore` | `tb-combat` | Native replay projection, snapshot adapters and detailed 1v1 simulation | Active |
-| `crates/tools` | `tb-tools` | Native catalog generation, model training and engine benchmarks | Active |
-| `crates/ui` | `tb-ui` | Shared Leptos interface components for web and desktop | In progress |
-| `crates/ingest` | `tb-ingest` | Native: Linux Steam, Proton and Flatpak path discovery, replay scanning, SQLite snapshot storage, read-only `Player.log` tailing and file watching | Linux |
-| `apps/web` | `tb-web` | Trunk build and Docker image, replay import, round roster, fight outcomes, rule findings and unknown IDs | Replay viewer |
-| `apps/desktop` | `tb-desktop` | Tauri v2 client: hosts the web frontend and exposes `tb-ingest` discovery, replay listing and loading, and live watching over IPC | Linux, in progress |
-
-Core crates have no filesystem, network or browser dependencies, and CI builds them for `wasm32-unknown-unknown`. Catalogs and model weights are embedded at compile time. The benchmark archives stay outside the app. The Rust analysis matched the former TypeScript implementation exactly on every fixture and on all unit pairs before the catalog moved to build 2379.
+Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, the shared client owns interaction, and framework-free crates own game rules. [Lab](../../lab/) runs offline. Release builds use only approved [models](../../models/).
 
 ## Interface design
 

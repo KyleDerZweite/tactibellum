@@ -201,6 +201,6 @@ The fast comparison and replay viewer remain available when a detailed run fails
 
 ## Release boundaries
 
-Run `PYTHONPATH=tools/coach python3 -m unittest tools/coach/test_export.py` to check the purchase model against the offline report. CI removes the offline scripts before compiling. Desktop and browser builds must consume only the committed runtime models. See [reference fixture generation](../internals/05_boundaries.md#replay-and-reference-formats) for bounded engine comparisons.
+Run `python3 -m unittest lab/coach/test_export.py` to check the purchase model against the offline report. CI removes the offline scripts before compiling. Desktop and browser builds must consume only the committed runtime models. See [reference fixture generation](../internals/05_boundaries.md#replay-and-reference-formats) for bounded engine comparisons.
 
-When publishing a binary or hosting a web build, point users to the exact source tag or archive alongside the download, including local modifications and build instructions. Verify that LICENSE, LICENSE-MIT, LICENSE-lucide and NOTICES.md are in the built frontend. Preserve the art and font notices.
+Keep LICENSE, LICENSE-lucide and NOTICES.md in the built frontend. Preserve the art and font notices.

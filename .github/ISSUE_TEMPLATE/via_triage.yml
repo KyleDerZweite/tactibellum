@@ -1,0 +1,106 @@
+name: Triage report
+description: Structured report filed after an agent-assisted or deep technical triage session.
+labels:
+  - via-triage
+  - needs-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template when a contributor or coding agent has already investigated logs,
+        fixtures, or source code. Keep one problem per issue, redact secrets and local paths,
+        and anonymize any `.grbr` replay with:
+        `cargo run -p tb-grbr --example anonymize -- <in> <out>`
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Concise summary of the problem in the reporter's own words.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnosis
+    attributes:
+      label: Diagnosis
+      description: Root-cause findings grounded in source files, tests, fixtures, or logs.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of Tactibellum is affected?
+      options:
+        - Desktop app (Linux AppImage)
+        - Desktop app (local build)
+        - Web app (apps/web)
+        - Replay parsing / Core crate (crates/core)
+        - Combat / Coaching (crates/combat, crates/coach)
+        - Build, CI, or release tooling
+        - Docs
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, deterministic reproduction command, failing test, or anonymized fixture.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact
+      description: How bad is this in practice?
+      options:
+        - Blocks work completely
+        - Major degradation or frequent failure
+        - Minor bug or occasional failure
+        - Cosmetic issue
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / Game build
+      description: Exact Tactibellum version or commit SHA and Mechabellum build number.
+      placeholder: "e.g. main @ abc1234, Mechabellum build 2386"
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, desktop/web runtime, and relevant toolchain details.
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Relevant log excerpts, stack traces, or anonymized fixture notes. Redact personal paths.
+      render: shell
+
+  - type: textarea
+    id: related
+    attributes:
+      label: Related issues
+      description: Existing issues that look similar and why this is distinct.
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: Any temporary workaround verified during triage.
+
+  - type: input
+    id: filed-by
+    attributes:
+      label: Filed by
+      description: Contributor or agent/model that produced this triage report.
+      placeholder: "e.g. contributor or agent (model)"

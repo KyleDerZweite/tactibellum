@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export compact production purchase model artifacts from tools/coach/model.json.
+"""Export compact production purchase model artifacts from lab/coach/model.json.
 
 Derives deterministic runtime artifacts under models/purchase/v1/:
   - model.json:    ONLY policy, opponent, and contextual.{policy,opponent}
@@ -16,7 +16,7 @@ import math
 import pathlib
 from typing import Any
 
-DEFAULT_INPUT = pathlib.Path("tools/coach/model.json")
+DEFAULT_INPUT = pathlib.Path("lab/coach/model.json")
 DEFAULT_OUTPUT_DIR = pathlib.Path("models/purchase/v1")
 
 FEATURE_VERSION = 1

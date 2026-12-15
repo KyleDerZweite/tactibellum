@@ -24,6 +24,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Read Lab openings from stdin and write one simultaneous payoff matrix per line.
+    PayoffMatrices,
     /// Benchmark projected 2386 decisions with a fixed hypothetical budget.
     EvalCoach {
         input: PathBuf,
@@ -126,6 +128,7 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::PayoffMatrices => eval_coach::matrices(),
         Command::EvalCoach {
             input,
             limit,

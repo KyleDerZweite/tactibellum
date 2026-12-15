@@ -1,6 +1,6 @@
 # Contributing to Tactibellum
 
-Thanks for helping improve Tactibellum.
+Start with [existing issues](https://github.com/KyleDerZweite/tactibellum/issues). For a local diagnostic draft, run `just triage` or pass `triage --agent` to the desktop binary. This works before the window opens. Check the draft, add a minimal reproduction and use the [triage report form](https://github.com/KyleDerZweite/tactibellum/issues/new?template=via_triage.yml) if you have a diagnosis. No information is posted automatically.
 
 ## Before you start
 
@@ -24,4 +24,4 @@ Run the full local check suite before opening a pull request:
 just check-all
 ```
 
-This matches CI: `trunk build --release` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --workspace`.
+Release tags and manual CI runs verify the app. Run `just check-lab` for research or issue routing changes. The app checks cover `trunk build --release` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --workspace`.

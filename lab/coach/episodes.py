@@ -6,7 +6,7 @@ import gzip
 import json
 from pathlib import Path
 
-import pipeline
+from lab.coach import pipeline
 
 
 def deployment(player):

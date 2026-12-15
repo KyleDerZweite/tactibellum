@@ -5,7 +5,7 @@
 <h1 align="center">Tactibellum</h1>
 
 <p align="center">
-  Local-first Mechabellum replay analyzer and live match assistant written in Rust.
+  Mechabellum companion app for Linux · Replay analyzer, battle simulator and live coach
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 
 ![Tactibellum dashboard showing match statistics and an anonymized replay history](docs/assets/dashboard.png)
 
-Tactibellum is a desktop-first, local-first `.grbr` replay analyzer and live match assistant for Mechabellum. One Rust code base builds the Tauri desktop app and a WebAssembly web client. Replay files never leave your machine.
+Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstructs each round and compares unit counters, placements and purchases. The Linux desktop app runs locally. The browser client stores imported files on your device.
 
 - **Replay & Live analysis:** Rebuilds every deployment round, recorded fight result, reactor HP, damage, units, and supply spent. Counter and Live rank responses by matchups, army composition, and available supply.
 - **Simulator & Coach (desktop):** Edit deployments in [Simulator](docs/simulator.md) for fast comparisons, replay 1v1 baselines under build 2386 rules, and run **Coach** to compare extra plays against saving supply.
@@ -31,22 +31,13 @@ Tactibellum is a desktop-first, local-first `.grbr` replay analyzer and live mat
 
 Building something similar? Consider contributing upstream. Humans and coding agents can start with the [contribution guide](CONTRIBUTING.md) and [agent workflow](AGENTS.md).
 
-## Quickstart
+## Development
 
-Install Rust via `rustup` ([rust-toolchain.toml](rust-toolchain.toml)), [Trunk](https://trunkrs.dev/), and [just](https://github.com/casey/just) (see [docs/operations/00_development.md](docs/operations/00_development.md) for full setup and Docker self-hosting).
+After [setup](docs/operations/00_development.md), run `just dev-desktop` to launch the app or `just triage` for a local diagnostic draft. Try the [sample replay](fixtures/replays/ranked-2379.grbr).
 
-```sh
-# Desktop app (Linux: requires WebKitGTK 4.1, GTK 3, librsvg dev packages + tauri-cli)
-just dev-desktop
+## Mechabellum AI research
 
-# Web app (http://localhost:8080/)
-just dev-web
-
-# Full CI-parity check
-just check-all
-```
-
-Open [fixtures/replays/ranked-2379.grbr](fixtures/replays/ranked-2379.grbr) or one of your own replays to try it out.
+Run `python3 -m lab --help` for offline opponent modeling, replay verification and single-round self-play. [Lab](lab/) shares the native combat engine with the app. Its training code stays outside the desktop release.
 
 ## Replay benchmarks
 
@@ -54,10 +45,11 @@ The [round archive](data/corpus/README.md) holds 2,562 tournament matches and 12
 
 ## License
 
-Tactibellum is an unofficial fan project with no affiliation with or endorsement from Game River or Dreamhaven. Mechabellum belongs to its respective rights holders. Original code is [GPL-3.0-only](LICENSE). Original documentation prose is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [scope and credits](NOTICES.md).
+Tactibellum is an unofficial fan project with no affiliation with or endorsement from Game River or Dreamhaven. Mechabellum belongs to its respective rights holders. Original code is [MIT](LICENSE). Original documentation prose is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [scope and credits](NOTICES.md).
 
 ## References & Acknowledgments
 
+- [T3 Code](https://github.com/pingdotgg/t3code) for the local diagnostics and issue triage workflow
 - [Mechabellum Wiki](https://wiki.mbxmas.com/)
 - [mechcore](https://github.com/qbisi/mechcore) by qbisi, detailed combat engine
 - [mechcore-replay](https://github.com/qbisi/mechcore-replay) by qbisi, tournament archive

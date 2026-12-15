@@ -1,18 +1,26 @@
 name: Feature request
 description: Suggest an improvement or new capability for Tactibellum.
-labels: ["enhancement"]
+title: "[Feature]: "
+labels:
+  - enhancement
+  - needs-triage
 body:
   - type: dropdown
     id: surface
     attributes:
       label: Target surface
+      description: Which part of Tactibellum would this affect?
       options:
         - Desktop app
         - Web app
         - Both desktop & web
-        - CLI / Core crate
+        - Replay parsing / Core crate (crates/core)
+        - Combat / Coaching (crates/combat, crates/coach)
+        - Build, CI, or release tooling
+        - Docs
     validations:
       required: true
+
   - type: textarea
     id: problem
     attributes:
@@ -20,6 +28,7 @@ body:
       description: What are you trying to do, and why is it currently hard or missing?
     validations:
       required: true
+
   - type: textarea
     id: proposal
     attributes:
@@ -27,3 +36,9 @@ body:
       description: How should this work from a player's or developer's perspective?
     validations:
       required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives or additional context
+      description: Optional workarounds, mockups, or links to related issues/roadmap phases.

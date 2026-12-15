@@ -1,0 +1,68 @@
+name: Issue Triage
+
+on:
+  issues:
+    types:
+      - opened
+      - edited
+      - reopened
+  push:
+    branches:
+      - main
+    paths:
+      - .github/ISSUE_TEMPLATE/**
+      - .github/scripts/triage*
+      - .github/workflows/triage.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync-labels:
+    name: Sync managed triage labels
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: node --test .github/scripts/triage.test.cjs
+      - name: Sync managed labels
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const { syncManagedLabels } = require("./.github/scripts/triage.cjs");
+            await syncManagedLabels({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+            });
+
+  triage-issue:
+    name: Apply deterministic issue labels
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Apply deterministic labels from issue form
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const { applyIssueTriage } = require("./.github/scripts/triage.cjs");
+            const added = await applyIssueTriage({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue: context.payload.issue,
+            });
+            core.info(`Added labels: ${added.length ? added.join(", ") : "(none)"}`);

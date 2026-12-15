@@ -45,3 +45,16 @@ check-all: build-web
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
     cargo test --workspace
+
+# Print a local desktop diagnostic draft without opening a window
+triage: build-web
+    cargo run --locked -p tb-desktop -- triage --agent
+
+# Offline research CLI. Run from the repository root.
+lab *args:
+    python3 -m lab {{args}}
+
+# Check offline experiments and issue routing independently of the app
+check-lab:
+    python3 -m unittest discover -s lab -t .
+    node --test .github/scripts/triage.test.cjs

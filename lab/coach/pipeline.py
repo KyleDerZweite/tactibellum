@@ -8,7 +8,7 @@ no future leakage:
   2. policy:   Policy shortlist ranker (global prior + contextual OVR logistic)
   3. value:    Long-term match-win value estimator (L2 logistic regression)
 
-Exports a compact JSON artifact (tools/coach/model.json) that satisfies the
+Exports a compact JSON artifact (lab/coach/model.json) that satisfies the
 shared Rust contract: top-level `policy` and `opponent` objects mapping numeric
 unit ID strings to nonnegative global frequency prior f64 values, plus
 documented `value` parameters and contextual weights.
@@ -27,7 +27,7 @@ import random
 from typing import Any
 
 DEFAULT_CORPUS = pathlib.Path("data/corpus/local.jsonl.gz")
-DEFAULT_OUTPUT = pathlib.Path("tools/coach/model.json")
+DEFAULT_OUTPUT = pathlib.Path("lab/coach/model.json")
 TARGET_BUILD = "2386"
 DEFAULT_SEED = 2386
 

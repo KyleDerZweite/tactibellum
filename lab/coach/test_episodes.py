@@ -2,8 +2,8 @@ import collections
 import copy
 import unittest
 
-import episodes
-import pipeline
+from lab.coach import episodes
+from lab.coach import pipeline
 
 
 class Episodes(unittest.TestCase):

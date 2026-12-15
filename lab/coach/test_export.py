@@ -11,9 +11,9 @@ import tempfile
 import unittest
 from typing import Any
 
-import export
+from lab.coach import export
 
-SOURCE_MODEL_PATH = pathlib.Path("tools/coach/model.json")
+SOURCE_MODEL_PATH = pathlib.Path("lab/coach/model.json")
 PROD_DIR = pathlib.Path("models/purchase/v1")
 PROD_MODEL_PATH = PROD_DIR / "model.json"
 PROD_MANIFEST_PATH = PROD_DIR / "manifest.json"
@@ -51,8 +51,8 @@ def rust_likelihood(
 
 class TestProductionExport(unittest.TestCase):
     def test_deterministic_export_matches_checked_in_artifacts(self) -> None:
-        self.assertTrue(PROD_MODEL_PATH.exists(), "Run tools/coach/export.py first")
-        self.assertTrue(PROD_MANIFEST_PATH.exists(), "Run tools/coach/export.py first")
+        self.assertTrue(PROD_MODEL_PATH.exists(), "Run lab/coach/export.py first")
+        self.assertTrue(PROD_MANIFEST_PATH.exists(), "Run lab/coach/export.py first")
 
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = pathlib.Path(tmp) / "v1"
@@ -60,12 +60,12 @@ class TestProductionExport(unittest.TestCase):
             self.assertEqual(
                 model_path.read_bytes(),
                 PROD_MODEL_PATH.read_bytes(),
-                "models/purchase/v1/model.json is out of date; re-run tools/coach/export.py",
+                "models/purchase/v1/model.json is out of date; re-run lab/coach/export.py",
             )
             self.assertEqual(
                 manifest_path.read_bytes(),
                 PROD_MANIFEST_PATH.read_bytes(),
-                "models/purchase/v1/manifest.json is out of date; re-run tools/coach/export.py",
+                "models/purchase/v1/manifest.json is out of date; re-run lab/coach/export.py",
             )
 
     def test_compact_model_schema_only_consumed_fields(self) -> None:

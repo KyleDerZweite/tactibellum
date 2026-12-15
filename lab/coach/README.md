@@ -3,8 +3,8 @@
 Run from the repository root with Python 3.11 or newer. Training and tests use the standard library.
 
 ```sh
-systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 python3 tools/coach/pipeline.py
-PYTHONPATH=tools/coach python3 -m unittest discover -s tools/coach
+systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 python3 lab/coach/pipeline.py
+python3 -m unittest discover -s lab/coach
 ```
 
 The local archive contains 57 build 2386 duels. Split by battle before fitting (40 train, 9 validation, 8 test). Both seats stay together. The 750 transitions pair a post-fight observation with the next deployment. New squads can include reinforcement drops. The target measures observed additions, not optimal purchases.
@@ -20,8 +20,8 @@ See [model.json](model.json) for coefficients, validation choices and metrics. T
 Derive the compact runtime purchase model and manifest from [model.json](model.json) without retraining:
 
 ```sh
-python3 tools/coach/export.py
-PYTHONPATH=tools/coach python3 -m unittest tools/coach/test_export.py
+python3 lab/coach/export.py
+python3 -m unittest lab/coach/test_export.py
 ```
 
 This writes two deterministic files under `models/purchase/v1/`:
@@ -32,7 +32,7 @@ This writes two deterministic files under `models/purchase/v1/`:
 
 ```sh
 systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 \
-  python3 tools/coach/episodes.py ~/.cache/tb-episodes.jsonl.gz
+  python3 -m lab.coach.episodes ~/.cache/tb-episodes.jsonl.gz
 ```
 
 Choose a new output file. Each row contains the previous revealed board, post-fight HP and separate targets for the next deployment and eventual winner. Both seats share one split and an archive-local episode number. Train only on `observation`. Keep `targets` and `transition` for supervision and validation.

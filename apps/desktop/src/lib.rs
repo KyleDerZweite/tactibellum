@@ -4,6 +4,7 @@
 
 mod coach;
 pub mod commands;
+pub mod triage;
 mod updates;
 
 use commands::{AppStoreState, WatcherState};

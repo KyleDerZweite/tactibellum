@@ -27,6 +27,101 @@ struct Row {
     layout: Option<tb_combat::Deployment>,
 }
 
+fn scenario(
+    mut round: RoundSnapshot,
+    layout: Option<tb_combat::Deployment>,
+    map_id: Option<String>,
+) -> Decision {
+    round.outcome = None;
+    // Older archives retained only the first target in the snapshot.
+    // Recover the remaining points from the same deployment, never an outcome.
+    if let Some(layout) = layout
+        && let Ok(record) = layout.snapshot()
+    {
+        for (seat, side) in [("0", "blue"), ("1", "red")] {
+            if let Some(player) = round.players.get_mut(seat) {
+                for (spell, source) in player
+                    .active_spells
+                    .iter_mut()
+                    .zip(&record.players[side].active_spells)
+                {
+                    if spell.id == source.id
+                        && spell.position == source.position
+                        && spell.additional_positions.is_empty()
+                    {
+                        spell
+                            .additional_positions
+                            .clone_from(&source.additional_positions);
+                    }
+                }
+            }
+        }
+    }
+    for player in round.players.values_mut() {
+        player.actions.clear();
+        player.supply_available = Some(400.0);
+        player.supply_spent = 0.0;
+    }
+    Decision {
+        round,
+        blue: "0".into(),
+        red: "1".into(),
+        availability: tb_actions::Availability {
+            full_xp: Some(Vec::new()),
+            ..Default::default()
+        },
+        loadouts: Some(Default::default()),
+        own_blue: true,
+        map_id: map_id.and_then(|s| s.parse().ok()),
+        slots: 2,
+        supply: 400,
+        inferred: true,
+    }
+}
+
+#[derive(Deserialize)]
+struct Opening {
+    episode: u32,
+    split: Split,
+    #[serde(flatten)]
+    row: Row,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Split {
+    Train,
+    Test,
+}
+
+/// Each line is a previously revealed position. Never emit player or source IDs.
+pub fn matrices() -> Result<()> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    for line in std::io::stdin().lock().lines() {
+        let Opening {
+            episode,
+            split,
+            row,
+        } = serde_json::from_str(&line?)?;
+        if row.build != "2386" || row.mode.as_deref() != Some("1v1") {
+            return Err("expected a 2386 duel".into());
+        }
+        let d = scenario(row.snapshot, row.layout, row.map_id);
+        let round = d.round.round_number;
+        let mut game = duel(d, PatchData::bundled())?;
+        game["schema"] = "payoff/v1".into();
+        game["build"] = "2386".into();
+        game["battle"] = episode.to_string().into();
+        game["split"] = serde_json::to_value(split)?;
+        game["round"] = round.into();
+        game["engine_revision"] = tb_combat::REVISION.into();
+        serde_json::to_writer(&mut out, &game)?;
+        writeln!(out)?;
+    }
+    Ok(())
+}
+
 pub fn run(
     input: &Path,
     limit: usize,
@@ -74,50 +169,7 @@ pub fn run(
         {
             continue;
         }
-        // Older archives retained only the first target in the snapshot.
-        // Recover the remaining points from the same deployment, never an outcome.
-        if let Some(layout) = row.layout
-            && let Ok(record) = layout.snapshot()
-        {
-            for (seat, side) in [("0", "blue"), ("1", "red")] {
-                if let Some(player) = round.players.get_mut(seat) {
-                    for (spell, source) in player
-                        .active_spells
-                        .iter_mut()
-                        .zip(&record.players[side].active_spells)
-                    {
-                        if spell.id == source.id
-                            && spell.position == source.position
-                            && spell.additional_positions.is_empty()
-                        {
-                            spell
-                                .additional_positions
-                                .clone_from(&source.additional_positions);
-                        }
-                    }
-                }
-            }
-        }
-        for player in round.players.values_mut() {
-            player.actions.clear();
-            player.supply_available = Some(400.0);
-            player.supply_spent = 0.0;
-        }
-        let d = Decision {
-            round,
-            blue: "0".into(),
-            red: "1".into(),
-            availability: tb_actions::Availability {
-                full_xp: Some(Vec::new()),
-                ..Default::default()
-            },
-            loadouts: Some(Default::default()),
-            own_blue: true,
-            map_id: row.map_id.and_then(|s| s.parse().ok()),
-            slots: 2,
-            supply: 400,
-            inferred: true,
-        };
+        let d = scenario(round, row.layout, row.map_id);
         let cancel = AtomicBool::new(false);
         if benchmark {
             benchmark_search(&d, patch, &cancel)?;
@@ -185,7 +237,8 @@ pub fn run(
 
 // Restricted simultaneous game. Each seat can save or use a shortlisted
 // response. Best responses to historical frequencies approximate mixed play.
-fn duel(mut d: Decision, patch: &PatchData) -> Result<()> {
+fn duel(mut d: Decision, patch: &PatchData) -> Result<serde_json::Value> {
+    tb_actions::project_positions(&mut d, patch)?;
     let shortlist = |d: &Decision, score: fn(&Decision, &Play) -> f64| -> Result<Vec<Play>> {
         let mut plays = generate(d, patch)?;
         plays[1..].sort_by(|a, b| score(d, b).total_cmp(&score(d, a)));
@@ -215,12 +268,18 @@ fn duel(mut d: Decision, patch: &PatchData) -> Result<()> {
         }
     }
     let (low, high) = bounds(&matrix, 256);
-    println!(
+    eprintln!(
         "restricted self-play {}x{} margin bounds [{low:.1}, {high:.1}] HP",
         us.len(),
         them.len()
     );
-    Ok(())
+    Ok(serde_json::json!({
+        "matrix": matrix,
+        "own_actions": us.iter().map(|p| &p.label).collect::<Vec<_>>(),
+        "enemy_actions": them.iter().map(|p| &p.label).collect::<Vec<_>>(),
+        "extra_supply": d.supply,
+        "slots": d.slots,
+    }))
 }
 
 fn bounds(matrix: &[Vec<f64>], steps: usize) -> (f64, f64) {

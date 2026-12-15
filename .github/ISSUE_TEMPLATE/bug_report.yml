@@ -1,34 +1,111 @@
 name: Bug report
-description: Report a bug in the desktop app, web UI, replay parsing, or analysis.
-labels: ["bug"]
+description: Report broken behavior, regressions, crashes, or replay/analysis issues.
+title: "[Bug]: "
+labels:
+  - bug
+  - needs-triage
 body:
-  - type: textarea
-    id: summary
+  - type: markdown
     attributes:
-      label: What happened?
-      description: Concise description of the actual behavior and what you expected instead.
-    validations:
-      required: true
+      value: |
+        Use this form for broken behavior, regressions, crashes, or incorrect replay/combat analysis.
+        Search existing issues first and keep each report focused on one problem.
+        Never attach raw personal replays — anonymize first with:
+        `cargo run -p tb-grbr --example anonymize -- <in> <out>`
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I included enough detail to reproduce or investigate the problem.
+          required: true
+        - label: Any attached replay fixtures or logs are anonymized and free of personal data.
+          required: true
+
   - type: dropdown
-    id: surface
+    id: area
     attributes:
-      label: Where did it happen?
+      label: Area
+      description: Which part of Tactibellum is affected?
       options:
         - Desktop app (Linux AppImage)
         - Desktop app (local build)
-        - Web app
-        - CLI / Core crate
+        - Web app (apps/web)
+        - Replay parsing / Core crate (crates/core)
+        - Combat / Coaching (crates/combat, crates/coach)
+        - Build, CI, or release tooling
+        - Docs
+        - Not sure
     validations:
       required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, deterministic steps, command, or anonymized `.grbr` fixture.
+      placeholder: |
+        1. Open Tactibellum (AppImage / local build / web)
+        2. Load anonymized replay fixture ...
+        3. Navigate to round ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      placeholder: Round state and unit stats should match the replay.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      placeholder: Parser fails with error ... or UI renders ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact
+      description: How bad is this in practice?
+      options:
+        - Blocks work completely
+        - Major degradation or frequent failure
+        - Minor bug or occasional failure
+        - Cosmetic issue
+    validations:
+      required: true
+
   - type: input
     id: version
     attributes:
       label: Version / Game build
-      placeholder: "e.g. Tactibellum v0.1.1, Mechabellum build 2386"
-  - type: textarea
-    id: repro
+      description: Tactibellum release or commit SHA, plus Mechabellum build number if relevant.
+      placeholder: "e.g. Tactibellum v0.1.1 (or main @ abc1234), Mechabellum build 2386"
+
+  - type: input
+    id: environment
     attributes:
-      label: Steps to reproduce
-      description: Minimal steps, command, or anonymized fixture to reproduce. Do not attach raw personal replays — anonymize first with `cargo run -p tb-grbr --example anonymize -- <in> <out>`.
-    validations:
-      required: true
+      label: Environment
+      description: OS, desktop/browser version, or Rust toolchain if building locally.
+      placeholder: "e.g. Ubuntu 24.04, AppImage / Firefox 136"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or stack traces
+      description: Paste the most relevant output only. Redact home directory paths or personal identifiers.
+      render: shell
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: If you found a temporary workaround, include it.

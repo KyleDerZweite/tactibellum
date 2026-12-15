@@ -9,10 +9,10 @@ import pathlib
 import tempfile
 import unittest
 
-import pipeline
+from lab.coach import pipeline
 
 CORPUS_PATH = pathlib.Path("data/corpus/local.jsonl.gz")
-MODEL_PATH = pathlib.Path("tools/coach/model.json")
+MODEL_PATH = pathlib.Path("lab/coach/model.json")
 
 
 class TestCoachPipeline(unittest.TestCase):
@@ -48,7 +48,7 @@ class TestCoachPipeline(unittest.TestCase):
                 self.assertTrue(uid.isdigit())
 
     def test_exported_model_contract_and_no_ids(self) -> None:
-        self.assertTrue(MODEL_PATH.exists(), "Run pipeline.py to generate tools/coach/model.json first")
+        self.assertTrue(MODEL_PATH.exists(), "Run pipeline.py to generate lab/coach/model.json first")
         raw = MODEL_PATH.read_text(encoding="utf-8")
         data = json.loads(raw)
 
