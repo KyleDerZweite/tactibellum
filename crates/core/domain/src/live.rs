@@ -40,6 +40,9 @@ pub struct LiveSession {
     /// for squads; this adds purchased techs and other match purchases.
     #[serde(default, skip_serializing_if = "LiveBoard::is_empty")]
     pub own_board: LiveBoard,
+    /// Center AI board in 4-player FFA when evidenced by non-player operations.
+    #[serde(default, skip_serializing_if = "LiveBoard::is_empty")]
+    pub center_board: LiveBoard,
 }
 
 /// Squads every starter pack places before round 1.
@@ -138,6 +141,10 @@ pub struct LiveContraption {
 pub struct LivePlayerInfo {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<u32>,
     /// Rating for this player's queue and match size.
     pub mmr: Option<i32>,
     pub fun_mmr: Option<i32>,
@@ -155,6 +162,8 @@ pub struct LivePlayerInfo {
     pub equipped_techs: BTreeMap<u32, Vec<u32>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub round_supply: BTreeMap<u32, LiveRoundSupply>,
+    #[serde(default, skip_serializing_if = "LiveBoard::is_empty")]
+    pub board: LiveBoard,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,6 +265,10 @@ mod tests {
         .unwrap();
         assert!(session.own_round_boards.is_empty());
         assert!(session.enemy_board.is_empty());
+        assert!(session.center_board.is_empty());
+        assert!(session.players[0].team.is_none());
+        assert!(session.players[0].seat.is_none());
+        assert!(session.players[0].board.is_empty());
         assert!(session.players[0].starter_pack.is_none());
         assert!(session.players[0].starting_reactor_hp.is_none());
         assert!(session.players[0].round_supply.is_empty());

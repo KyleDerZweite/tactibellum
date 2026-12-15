@@ -601,12 +601,36 @@ mod outcomes {
 
     #[test]
     fn brawls_keep_results_and_skip_one_versus_one_checks() {
-        let m = rebuild(&raw(&fixture(BRAWL)));
+        let parsed = raw(&fixture(BRAWL));
+        assert_eq!(parsed.players.len(), 9);
+        assert!(parsed.players[..4].iter().all(|p| !p.is_ffa_center));
+        assert!(parsed.players[4..].iter().all(|p| p.is_ffa_center));
+        assert_eq!(
+            parsed.players[..4]
+                .iter()
+                .map(|p| p.team.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("0"), Some("1"), Some("2"), Some("3")]
+        );
+        assert!(
+            parsed.players[4..]
+                .iter()
+                .all(|p| p.team.as_deref() == Some("4"))
+        );
+
+        let m = rebuild(&parsed);
+        assert_eq!(m.meta.players.len(), 4);
+        assert!(
+            !m.meta
+                .warnings
+                .iter()
+                .any(|w| w.message == "Player round is missing from the replay.")
+        );
         assert_eq!(m.meta.result.winner_player_ids.len(), 1);
         assert!(
             m.rounds
                 .iter()
-                .all(|r| results(r).iter().take(4).all(Option::is_some))
+                .all(|r| results(r).len() == 4 && results(r).iter().all(Option::is_some))
         );
         // Brawl reactors count score upward.
         assert!(
@@ -617,8 +641,223 @@ mod outcomes {
                 .unwrap()
                 .players
                 .iter()
-                .take(4)
                 .all(|p| p.reactor_hp_after > p.reactor_hp_before)
+        );
+    }
+
+    fn synthetic_two_vs_two(
+        results_by_player: [&[&str]; 4],
+        extra_last_action: Option<(usize, &str)>,
+    ) -> String {
+        let rounds_count = results_by_player[0].len();
+        let mut players_xml = String::new();
+        for (idx, res_list) in results_by_player.iter().enumerate() {
+            let pid = 910101 + idx;
+            let name = format!("Player {}", (b'A' + idx as u8) as char);
+            let fight_results: String = res_list
+                .iter()
+                .map(|r| format!("<FightResultType>{r}</FightResultType>"))
+                .collect();
+            let mut round_records = String::new();
+            for r in 1..=rounds_count {
+                let mut actions = String::new();
+                if r == rounds_count
+                    && let Some((target, act)) = extra_last_action
+                    && target == idx
+                {
+                    actions.push_str(act);
+                }
+                actions.push_str(r#"<MatchActionData xsi:type="PAD_FinishDeploy"/>"#);
+                round_records.push_str(&format!(
+                    "<PlayerRoundRecord><round>{r}</round><playerData><units/><reactorCore>3000</reactorCore><roundFightResult>{fight_results}</roundFightResult></playerData><actionRecords>{actions}</actionRecords></PlayerRoundRecord>"
+                ));
+            }
+            players_xml.push_str(&format!(
+                "<PlayerRecord><id>{pid}</id><name>{name}</name><data><team>0</team><MaxReactorCore>3000</MaxReactorCore></data><playerRoundRecords>{round_records}</playerRoundRecords></PlayerRecord>"
+            ));
+        }
+        format!(
+            r#"<BattleRecord xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Version>2386</Version><BattleInfo><BattleID>20260101--00000002</BattleID><MapID>2021</MapID><MatchMode>VS_2_2</MatchMode><MaxRound>40</MaxRound></BattleInfo><playerRecords>{players_xml}</playerRecords></BattleRecord>"#
+        )
+    }
+
+    #[test]
+    fn two_vs_two_infers_teams_and_team_outcomes() {
+        let xml = synthetic_two_vs_two(
+            [
+                &["Win", "Lose", "Win"],
+                &["Win", "Lose", "Win"],
+                &["Lose", "Win", "Lose"],
+                &["Lose", "Win", "Lose"],
+            ],
+            None,
+        );
+        let parsed = raw(&xml);
+        assert_eq!(parsed.players.len(), 4);
+        assert_eq!(
+            parsed.players.iter().map(|p| p.index).collect::<Vec<_>>(),
+            [0, 1, 2, 3]
+        );
+        assert!(parsed.players.iter().all(|p| !p.is_ffa_center));
+        assert_eq!(
+            parsed
+                .players
+                .iter()
+                .map(|p| p.team.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("0"), Some("0"), Some("1"), Some("1")]
+        );
+
+        let m = rebuild(&parsed);
+        assert_eq!(m.meta.players.len(), 4);
+        assert!(m.meta.warnings.is_empty(), "{:?}", m.meta.warnings);
+        assert_eq!(m.meta.result.winner_player_ids, ["910101", "910102"]);
+        assert_eq!(m.meta.result.conceded_by, None);
+        assert!(m.meta.result.settled);
+        assert_eq!(
+            results(&m.rounds[0]),
+            [
+                Some(FightResult::Win),
+                Some(FightResult::Win),
+                Some(FightResult::Lose),
+                Some(FightResult::Lose),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_vs_two_concession_awards_win_to_opposing_team() {
+        let xml = synthetic_two_vs_two(
+            [
+                &["Win", "Lose"],
+                &["Win", "Lose"],
+                &["Lose", "Win"],
+                &["Lose", "Win"],
+            ],
+            Some((2, r#"<MatchActionData xsi:type="PAD_GiveUp"/>"#)),
+        );
+        let m = rebuild(&raw(&xml));
+        assert_eq!(m.meta.result.conceded_by.as_deref(), Some("910103"));
+        assert_eq!(m.meta.result.winner_player_ids, ["910101", "910102"]);
+        assert!(m.meta.result.settled);
+        assert!(m.rounds.last().unwrap().outcome.is_none());
+    }
+
+    #[test]
+    fn two_vs_two_final_reactor_emptying_draw_settles_for_surviving_team() {
+        let xml = synthetic_two_vs_two(
+            [
+                &["Win", "Deuce"],
+                &["Win", "Deuce"],
+                &["Lose", "Lose"],
+                &["Lose", "Lose"],
+            ],
+            None,
+        );
+        let m = rebuild(&raw(&xml));
+        assert_eq!(m.meta.result.winner_player_ids, ["910101", "910102"]);
+        assert!(m.meta.result.settled);
+    }
+
+    #[test]
+    fn two_vs_two_shares_team_lead_reactor_hp_across_snapshot_and_outcomes() {
+        let xml = synthetic_two_vs_two(
+            [
+                &["Win", "Lose"],
+                &["Win", "Lose"],
+                &["Lose", "Win"],
+                &["Lose", "Win"],
+            ],
+            None,
+        );
+        // Default 2v2 teams: slots 0 & 1 on team "0", slots 2 & 3 on team "1".
+        // Only team leads (slots 0 and 2) have updated reactorCore; allies stay at 3000.
+        let mut replay = raw(&xml);
+        let set_hp = |r: &mut RawReplay, player: usize, round_num: u32, hp: &str| {
+            r.players[player]
+                .rounds
+                .iter_mut()
+                .find(|round| round.round_number == round_num)
+                .unwrap()
+                .checkpoint
+                .as_mut()
+                .unwrap()
+                .set_child(Element::leaf("reactorCore", hp));
+        };
+        set_hp(&mut replay, 0, 1, "3000");
+        set_hp(&mut replay, 0, 2, "2600");
+        set_hp(&mut replay, 1, 1, "3000");
+        set_hp(&mut replay, 1, 2, "3000");
+        set_hp(&mut replay, 2, 1, "3000");
+        set_hp(&mut replay, 2, 2, "2100");
+        set_hp(&mut replay, 3, 1, "3000");
+        set_hp(&mut replay, 3, 2, "3000");
+
+        let m = rebuild(&replay);
+        assert_eq!(m.rounds[1].players["910101"].reactor_hp, Some(2600));
+        assert_eq!(m.rounds[1].players["910102"].reactor_hp, Some(2600));
+        assert_eq!(m.rounds[1].players["910103"].reactor_hp, Some(2100));
+        assert_eq!(m.rounds[1].players["910104"].reactor_hp, Some(2100));
+
+        let r1_out = m.rounds[0].outcome.as_ref().unwrap();
+        assert_eq!(
+            r1_out
+                .players
+                .iter()
+                .map(|p| (p.reactor_hp_before, p.reactor_hp_after))
+                .collect::<Vec<_>>(),
+            [
+                (Some(3000), Some(2600)),
+                (Some(3000), Some(2600)),
+                (Some(3000), Some(2100)),
+                (Some(3000), Some(2100)),
+            ]
+        );
+
+        // Explicit teams (0 & 2 on "A", 1 & 3 on "B") are preserved.
+        let mut explicit = replay.clone();
+        explicit.players[0].team = Some("A".into());
+        explicit.players[1].team = Some("B".into());
+        explicit.players[2].team = Some("A".into());
+        explicit.players[3].team = Some("B".into());
+        set_hp(&mut explicit, 0, 2, "2400");
+        set_hp(&mut explicit, 1, 2, "1900");
+        set_hp(&mut explicit, 2, 2, "3000");
+        set_hp(&mut explicit, 3, 2, "3000");
+
+        let m = rebuild(&explicit);
+        assert_eq!(m.rounds[1].players["910101"].reactor_hp, Some(2400));
+        assert_eq!(m.rounds[1].players["910102"].reactor_hp, Some(1900));
+        assert_eq!(m.rounds[1].players["910103"].reactor_hp, Some(2400));
+        assert_eq!(m.rounds[1].players["910104"].reactor_hp, Some(1900));
+        let r1_out = m.rounds[0].outcome.as_ref().unwrap();
+        assert_eq!(
+            r1_out
+                .players
+                .iter()
+                .map(|p| p.reactor_hp_after)
+                .collect::<Vec<_>>(),
+            [Some(2400), Some(1900), Some(2400), Some(1900)]
+        );
+
+        // Unknown teams make no guesses and keep each player's own recorded HP.
+        let mut unknown = replay;
+        for player in &mut unknown.players {
+            player.team = None;
+        }
+        let m = rebuild(&unknown);
+        assert_eq!(m.rounds[1].players["910101"].reactor_hp, Some(2600));
+        assert_eq!(m.rounds[1].players["910102"].reactor_hp, Some(3000));
+        assert_eq!(m.rounds[1].players["910103"].reactor_hp, Some(2100));
+        assert_eq!(m.rounds[1].players["910104"].reactor_hp, Some(3000));
+        let r1_out = m.rounds[0].outcome.as_ref().unwrap();
+        assert_eq!(
+            r1_out
+                .players
+                .iter()
+                .map(|p| p.reactor_hp_after)
+                .collect::<Vec<_>>(),
+            [Some(2600), Some(3000), Some(2100), Some(3000)]
         );
     }
 

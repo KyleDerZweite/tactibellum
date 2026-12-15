@@ -110,7 +110,9 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
         .map(|r| (*r, BTreeMap::new()))
         .collect();
 
-    for player in &raw.players {
+    let active_players: Vec<_> = raw.players.iter().filter(|p| !p.is_ffa_center).collect();
+
+    for player in &active_players {
         let mut previous: Option<PlayerRoundState> = None;
         for (i, round) in player.rounds.iter().enumerate() {
             let resolver = Resolver {
@@ -147,7 +149,10 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
         }
     }
     for (round_number, players) in &rounds {
-        for player in raw.players.iter().filter(|p| !players.contains_key(&p.id)) {
+        for player in active_players
+            .iter()
+            .filter(|p| !players.contains_key(&p.id))
+        {
             warnings.push(ReplayWarning {
                 message: "Player round is missing from the replay.".into(),
                 player_id: Some(player.id.clone()),
@@ -158,9 +163,29 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
     let mode = raw
         .match_mode()
         .map_or(MatchMode::Unknown, MatchMode::from_replay);
-    if mode != MatchMode::OneVsOne || raw.players.len() != 2 {
+    if mode == MatchMode::TwoVsTwo && active_players.len() == 4 {
+        for players in rounds.values_mut() {
+            for player in &active_players {
+                let hp_owner = outcome::reactor_hp_owner(&active_players, player, mode);
+                if hp_owner.id == player.id {
+                    continue;
+                }
+                let lead_hp = players.get(&hp_owner.id).and_then(|s| s.reactor_hp);
+                if let Some(state) = players.get_mut(&player.id) {
+                    state.reactor_hp = lead_hp;
+                }
+            }
+        }
+    }
+    let verified = match mode {
+        MatchMode::OneVsOne => active_players.len() == 2,
+        MatchMode::TwoVsTwo | MatchMode::Ffa => active_players.len() == 4,
+        MatchMode::Unknown => false,
+    };
+    if !verified {
         warnings.push(ReplayWarning {
-            message: "Only 1v1 replay reconstruction has been verified.".into(),
+            message: "Only 1v1, 2v2, and 4-player FFA replay reconstruction has been verified."
+                .into(),
             player_id: None,
             round_number: None,
         });
@@ -196,8 +221,7 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
             played_at: start.map(iso_time),
             map_id: raw.battle_info.field("MapID").map(str::to_owned),
             mode,
-            players: raw
-                .players
+            players: active_players
                 .iter()
                 .map(|p| PlayerMeta {
                     id: p.id.clone(),
