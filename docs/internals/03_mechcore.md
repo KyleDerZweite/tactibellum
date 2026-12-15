@@ -36,3 +36,13 @@ At each simulator milestone and game patch, compare the last evaluated SHA with 
 For each relevant fix, link the commit, describe the failing scenario in game terms and reproduce it locally. Compare the old and new upstream results against a real fight where possible. Write a focused Rust test, implement the behavior in the appropriate local module, then rerun the paired corpus. Record the decision to adopt, defer or reject the change and why. A performance-only change should preserve results across worker counts and repeated runs.
 
 For example, [47ce1788](https://github.com/qbisi/mechcore/commit/47ce17881eb86e1d90130c08839b7d54e696a88f) corrected reuse of target searches when facing or firing arc differed. A local regression case can hold range and target positions constant, change facing and arc independently, and compare cached selection with fresh selection under serial and parallel execution. This becomes relevant when Tactibellum caches target searches. It is not evidence of an existing local bug.
+
+## Tournament replay archive
+
+The [mechcore-replay snapshot at 2b38fc5b](https://github.com/qbisi/mechcore-replay/tree/2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d/tournaments) contains 2,562 distinct tournament filenames across 18 date and region directories. All 2,562 headers declare build `2.0.0.5.2340`. None qualify for the current-build evaluation. The archive contains 22,837 state segments and as many action segments, including opening decisions. These counts do not measure eligible fights.
+
+The [collection notes](https://github.com/qbisi/mechcore-replay/blob/2b38fc5bf80a2fc5e98d5d5db18d4be7fdc0359d/README.md) describe converted multi-document YAML. Native GRBR files are absent from this tree. Documents may start late or end early. Validate round continuity and distinguish recorded decisions, final results and inferred fight outcomes before using a sample. A simulator verification pass can include skipped comparisons.
+
+Use this historical corpus to study opening patterns, action sequences and candidate scenario diversity. Test any resulting hypotheses on current-build matches before using them in coaching. Keep historical distributions separate from current training, calibration and evaluation. Do not add a legacy parser to the app for this collection.
+
+For a new snapshot, pin its commit, verify each YAML blob against the Git tree and inventory build headers before conversion. Keep the archive and per-file manifest outside the repository. Group repeated BattleIDs and overlapping captures together, then reserve entire events for evaluation. Check for overlap with local replays before anonymization. Keep names and raw IDs out of fixtures and reports. The engine's license statement covers a different repository.
