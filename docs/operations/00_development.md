@@ -83,3 +83,46 @@ Fixtures in [fixtures/replays](../../fixtures/replays) are anonymized with the `
 ```sh
 cargo run -p tb-grbr --example anonymize -- <replay.grbr> fixtures/replays/<name>.grbr
 ```
+
+## Engine evaluation
+
+Use the [coaching roadmap](../internals/02_coaching.md) to choose the question and the appropriate baseline. Run the following from the workspace root. The fixture directory is a smoke test. Use a small, fixed, build-compatible local corpus for comparisons. Keep inputs, logs and checkpoints outside Git.
+
+```bash
+set -e
+replays=fixtures/replays
+results=$(mktemp -d "$HOME/tactibellum-eval.XXXXXX")
+cargo build --release -p tb-tools >"$results/build.log" 2>&1
+tool=target/release/tb-tools
+run_eval() {
+    systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 "$tool" "$@"
+}
+run_eval eval-sim "$replays" >"$results/sim.txt"
+run_eval train-surrogate "$replays" --benchmark >"$results/models.txt"
+run_eval eval-whatifs "$replays" >"$results/whatifs.txt"
+run_eval eval-perf --replay-dir "$replays" --corpus-size 4 --iters 5 --out "$results/perf.json"
+printf 'Results in %s\n' "$results"
+```
+
+These commands use a Linux user systemd session. Use an equivalent memory limit on other hosts. Run one job at a time. Limit the input directory itself because the performance benchmark reads files before resizing its corpus. Increase the corpus size for representative workloads and record the hardware, build profile, commit, catalog, checkpoint and replay selection with the results.
+
+| Command | What it measures | Interpretation |
+| --- | --- | --- |
+| `eval-sim` | Decided 1v1 winners and native fight timing | Simulated draws and timeouts count as misses. The mean and slowest fight exclude UI and search. |
+| `train-surrogate --benchmark` | Logistic, MLP and boosted trees on up to five match-grouped folds | Requires two eligible matches. Compare held-out Brier and log loss alongside accuracy. Training Brier helps identify overfitting. |
+| `eval-whatifs` | First player's best predicted gain among up to three heuristic purchases | The original winner is observed. Alternative outcomes are predictions. Report the eligible count separately. |
+| `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
+
+Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpoint and defaults to replacing the bundled model. For an isolated training run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`. Inspect the catalog and schema before considering a replacement.
+
+### Evidence for engine changes
+
+1. Freeze the same input files and order for both revisions. Check for duplicate matches across splits. Report build coverage, rejected files, draws, missing states and eligible rounds per tool.
+2. Compare individual outcomes on matched rounds. For uncertainty estimates resample whole matches. Keep final test matches out of feature selection and calibration.
+3. For a placement test, hold the roster and upgrades fixed, mask enemy positions and compare against known positions. For a live test, replay the log only up to the decision time. Report those as separate experiments.
+4. For recommendations, compare legal alternatives from the same pre-purchase state and supply. Record actual outcomes from controlled game trials where available. Report disagreement with simulation and cases where the preferred play changes across opposing layouts.
+5. For latency, measure first forecast and final recommendation separately, including the slowest board sizes and cancelled requests. Report median and p95 on native and WASM clients.
+
+For external comparisons, follow the [mechcore revision and regression procedure](../internals/03_mechcore.md#following-upstream-fixes).
+
+The current CLI covers the four rows above. Position masking, paired log evaluation, search quality and end-to-end coaching latency still require separate experiments.

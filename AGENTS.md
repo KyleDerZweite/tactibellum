@@ -8,6 +8,8 @@ Local-first Mechabellum replay analyzer and live match assistant in Rust (Leptos
 | --- | --- |
 | Domain terms & formats | [docs/internals/00_glossary.md](docs/internals/00_glossary.md) |
 | Architecture, crates & roadmap | [docs/internals/01_architecture.md](docs/internals/01_architecture.md) |
+| Combat simulation, ML, recommendations and coaching milestones | [docs/internals/02_coaching.md](docs/internals/02_coaching.md) |
+| Upstream simulator reference and differential testing | [docs/internals/03_mechcore.md](docs/internals/03_mechcore.md) |
 | Local setup, checks & fixtures | [docs/operations/00_development.md](docs/operations/00_development.md) |
 | Linux AppImage releases & signing | [docs/operations/01_appimage-release.md](docs/operations/01_appimage-release.md) |
 

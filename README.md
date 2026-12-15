@@ -19,6 +19,12 @@
 
 Tactibellum reads `.grbr` replays on your device, rebuilds every deployment round, and inspects recorded fight results, reactor HP, damage, units, and supply spent. One Rust code base builds both a WebAssembly web client and a Tauri desktop client. Replay files never leave your machine.
 
+## Round estimates and recommendations
+
+Counter and Live rank responses using matchups, army composition and available supply. For the leading options, the calculator can estimate how adding a squad or researching a tech changes the round forecast. These estimates depend on placement. During live play, check the estimated positions on the board and correct them when you can.
+
+Testing Grounds lets you edit a recorded deployment and compare simulated outcomes. Only the original fight has a recorded result. The [coaching roadmap](docs/internals/02_coaching.md) explains how future versions will compare affordable plays across plausible enemy formations.
+
 ## Download
 
 - **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically for the next launch. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
@@ -48,7 +54,7 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 ## References & Acknowledgments
 
 - [Mechabellum Wiki](https://wiki.mbxmas.com/)
-- [mechcore](https://github.com/qbisi/mechcore)
+- [mechcore](https://github.com/qbisi/mechcore) by qbisi, a [reference for combat mechanics and simulator comparisons](docs/internals/03_mechcore.md)
 - [mechabellum-rs](https://github.com/jtk18/mechabellum-rs): replay parser and mechanics insights
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
 - [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum): analytics and win-probability modeling ideas

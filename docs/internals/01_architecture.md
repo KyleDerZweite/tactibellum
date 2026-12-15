@@ -1,17 +1,19 @@
 # Architecture
 
-Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base builds a web client with Leptos and WebAssembly and, later, a desktop client for Windows and Linux with Tauri.
+Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base builds a web client with Leptos and WebAssembly and a Linux-first desktop client with Tauri.
 
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis. Replays are read in the browser and never uploaded.
 - **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, automatic Steam/Proton path discovery, live match status, a live board, and a local replay cache.
 
-### Non-goal: full combat simulator
+### Combat simulation and coaching
 
-Tactibellum does not build or maintain a high-fidelity combat simulator covering pathing, squad formations, projectiles, every tech mechanic, spells and items. The implementation and per-patch maintenance cost is too high for the project's scope.
+The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
 
-Outcome estimation and counter ranking instead use fast surrogate models trained on real replays, offline reference data from external simulators (such as `qbisi/mechcore` when it matches the current build), and possibly Testing Grounds automation later. The heuristic `sim.rs` stays only where it helps as a fast feature. A mechanic belongs in it only when `tb-tools eval-sim` shows that it improves round-winner accuracy on recorded matches and a fight still takes about a millisecond. Combat values that the patch catalog lacks are in `data/sim-effects.json` and need checking with each new game build.
+The current deterministic simulator groups squad members and models movement, target selection, projectile travel, splash, towers and selected effects. It omits collisions, pathfinding and turning. Check [supplemental effects](../../data/sim-effects.json) against each new build. The [coaching roadmap](02_coaching.md) defines the replacement criteria for the simulator and surrogate, the live latency targets and the evidence required at each milestone.
+
+Use [mechcore as a versioned reference](03_mechcore.md) for combat mechanics, paired benchmarks and upstream fixes. Keep Tactibellum independently runnable and judge both engines against observed fights.
 
 ## Roadmap
 
@@ -21,6 +23,7 @@ Outcome estimation and counter ranking instead use fast surrogate models trained
 | 2. Interface | `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
 | 3. Desktop | Tauri client, SQLite storage with JSONL export and deduplication, ingest with path discovery for Windows and Linux (Proton and Flatpak Steam), and the labeling review queue. |
 | 4. Release | Native builds for Linux and Windows in CI, and a self-hosted web image. |
+| 5. Coaching | [Staged evaluation, state reconstruction, simulation, decision search and coaching](02_coaching.md#implementation-order). |
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
@@ -28,18 +31,15 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 
 ## Workspace
 
-| Path | Crate | Contents | State (2026-12-01) |
+| Path | Crate | Contents | Status |
 | --- | --- | --- | --- |
 | `crates/core/domain` | `tb-domain` | Patch catalog, unit reference and wiki data, `MatchSnapshot` v2, unknown-ID report, salted pseudonyms | Done |
 | `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
 | `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
-| `crates/core/analysis` | `tb-analysis` | Round metrics, rule findings, counters, damage breakpoints, arrival timing, share links | Done |
-| `crates/tools` | `tb-tools` | Native: exports the installed game's data objects and generates the bundled catalog | Done |
-| `crates/core/ml_features` | | Deterministic feature vectors for an outcome model | Later |
+| `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, combat simulation, surrogate training and inference, Testing Grounds | Active |
+| `crates/tools` | `tb-tools` | Native catalog generation, model training and engine benchmarks | Active |
 | `crates/ui` | `tb-ui` | Shared Leptos interface components for web and desktop | In progress |
-| `crates/ingest` | `tb-ingest` | Native: Linux Steam, Proton and Flatpak path discovery, replay scanning and loading, read-only `Player.log` tailing and file watching | Linux |
-| `crates/storage` | | Native SQLite storage and export | Phase 3 |
-| `crates/ml-inference` | | `OutcomePredictor` trait with a heuristic stand-in | Phase 3 |
+| `crates/ingest` | `tb-ingest` | Native: Linux Steam, Proton and Flatpak path discovery, replay scanning, SQLite snapshot storage, read-only `Player.log` tailing and file watching | Linux |
 | `apps/web` | `tb-web` | Trunk build and Docker image, replay import, round roster, fight outcomes, rule findings and unknown IDs | Replay viewer |
 | `apps/desktop` | `tb-desktop` | Tauri v2 client: hosts the web frontend and exposes `tb-ingest` discovery, replay listing and loading, and live watching over IPC | Linux, in progress |
 
@@ -73,17 +73,23 @@ A player who sends `PAD_GiveUp` before finishing deployment in the last round lo
 
 Outcomes are the primary label source for datasets.
 
+## Forecasts and counter ranking
+
+[Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Testing Grounds](../../crates/core/analysis/src/testing_grounds.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
+
+The calculator scores up to five unit and five tech alternatives after ranking. Their probability changes leave the original ranking in place. A suggestion can exceed available supply. See [current limitations and planned decisions](02_coaching.md#current-behavior).
+
 ## Live monitoring
 
-The Counter tab works on web and desktop. Select unit portraits to build each army, and edit counts and levels in the selected squads. The round estimate uses base stats and default formations. During a live match the calculator uses the available match loadouts to rank counters and show which tech upgrades can be bought.
+The Counter tab works on web and desktop. Select unit portraits to build each army, and edit counts and levels in the selected squads. The calculator uses known positions and bought techs where available. Unplaced squads receive default positions. The live board can also supply estimated positions. During a live match the calculator uses the available match loadouts to rank counters and show which tech upgrades can be bought.
 
-Counter ranking starts from each candidate's efficiency against the enemy army. Enemy units that punish a candidate subtract from its score. With an own army, answers to enemy units it already covers rank lower, more chaff ranks lower once chaff holds 30% of its value, and answers whose matrix placement suits the play style read from placed squads (front-heavy or flank and one-sided) get a 10% bonus. Answers that cost more than the remaining supply, counting the unlock for units not on the board, are halved and marked "Over budget". Without a known supply, titans before round 4 count as over budget.
+Counter ranking starts from each candidate's efficiency against the enemy army. Enemy units that punish a candidate subtract from its score. With an own army, answers to enemy units it already covers rank lower, more chaff ranks lower once chaff holds 30% of its value, and answers whose matrix placement suits the play style read from placed squads (front-heavy or flank and one-sided) get a 10% bonus. Answers that cost more than the remaining supply, counting the unlock for units neither fielded nor already unlocked, are halved and marked "Over budget". Without a known supply, titans before round 4 count as over budget.
 
 On desktop, the Live tab is a three-column board. The left column is the unit selection panel. The center column holds the match status HUD (phase, round, ratings, reactor HP, specialist and starter pack) above the live board. The right column holds the counter results and opponent context: equipped techs, observed commander skill releases and per-round supply. The live board and Counter & Sim use your latest fight roster and the enemy's tracked purchases across the match. Both armies keep manual edits across live updates. Your fight roster confirms matching additions and removals, and you can remove manually added enemy squads in the editor. The Counter tab has a separate manual army editor.
 
 The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts. Five paired 1v1 replays on that build showed that the state-1 stage response carries base reactor HP before selection. On build `2.1.0.3.2386`, Live fills in confirmed specialists from the 1v1 draft log at the start of round 1 deployment. You can set or override a specialist in the dropdown. The draft log also confirms each player's starter pack. Live computes exact starting reactor HP from the pre-selection base plus the specialist and starter-pack catalog modifiers, then subtracts reported fight damage. Later stage HP is displayed as reported.
 
-The desktop client keeps MMR and queue type per battle and player from `Player.log` and `Player-prev.log` in `match-ratings.json` next to `replay-cache.json`, so ranked and casual labels survive log rotation and restarts. Replays without a known queue appear only under the All queue filter and stay out of the ranked and casual win rates.
+The desktop client keeps MMR and queue type per battle and player from `Player.log` and `Player-prev.log` in `match-ratings.json`, so ranked and casual labels survive log rotation and restarts. Replays without a known queue appear only under the All queue filter and stay out of the ranked and casual win rates.
 
 `Player.log` parsing also records:
 
