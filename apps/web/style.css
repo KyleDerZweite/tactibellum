@@ -4126,3 +4126,12 @@ button.tier-chip:focus-visible {
   font-size: 0.76rem;
   color: var(--text-muted);
 }
+
+.coach-availability {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  min-width: 0;
+}
+.coach-availability summary { cursor: pointer; }
+.coach-availability label, .coach-availability details { display: block; margin-block: 0.5rem; }
+.coach-availability .coach-field select.live-control { display: block; width: 100%; }

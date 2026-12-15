@@ -233,14 +233,30 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
             native_tower_levels[idx] =
                 (native_tower_levels[idx] + 1).min(MAX_TOWER_STRENGTHEN_LEVEL);
         } else if let Ok(id) = upgrade.id.trim().parse::<i32>() {
-            if CompiledCatalog::with_current(|c| c.is_fight_visible_energy_tower_skill(id)) {
-                energy_tower_skills.insert(id);
-            } else if mechcore_document::chain_officer(id).is_some() {
+            // Tower skills and blueprints share numeric IDs (4 and 5).
+            let blueprint = upgrade.name.starts_with("blueprint:")
+                || tb_domain::PatchData::bundled()
+                    .blueprints
+                    .get(&upgrade.id)
+                    .is_some_and(|entry| entry.name == upgrade.name);
+            if blueprint && mechcore_document::chain_officer(id).is_some() {
                 blueprints.insert(id);
+            } else if !blueprint
+                && CompiledCatalog::with_current(|c| c.is_fight_visible_energy_tower_skill(id))
+            {
+                energy_tower_skills.insert(id);
             }
         }
     }
 
+    let economy = Economy::embedded()?;
+    for predecessor in blueprints
+        .iter()
+        .filter_map(|&id| economy.blueprint_predecessor(id))
+        .collect::<Vec<_>>()
+    {
+        blueprints.remove(&predecessor);
+    }
     let doc_tower_levels = if is_red {
         [native_tower_levels[1], native_tower_levels[0]]
     } else {
@@ -636,6 +652,28 @@ mod tests {
     fn marksman_id() -> i32 {
         CompiledCatalog::with_current(|c| c.unit_id_from_type("marksman"))
             .expect("marksman must exist in pinned catalog")
+    }
+
+    #[test]
+    fn tower_skill_ids_do_not_restore_replaced_blueprints() {
+        let mut p = empty_player("red");
+        p.active_officer_ids = vec!["20311".into(), "20300".into()];
+        let upgrade = |id: &str, name: &str| ActionRef {
+            id: id.into(),
+            name: name.into(),
+            is_unknown: false,
+            position: None,
+            additional_positions: vec![],
+        };
+        p.tower_upgrades = vec![
+            upgrade("4", "Elite Recruitment"),
+            upgrade("5", "Defense Enhancement"),
+        ];
+        let side = side_from_player(&p, true).unwrap();
+        assert_eq!(side.blueprints, vec![5, 401]);
+        assert!(side.energy_tower_skills.is_empty());
+        p.tower_upgrades.push(upgrade("4", "Attack Enhancement"));
+        assert_eq!(side_from_player(&p, true).unwrap().blueprints, vec![5, 401]);
     }
 
     #[test]

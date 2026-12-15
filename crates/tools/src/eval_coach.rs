@@ -27,8 +27,21 @@ struct Row {
     layout: Option<tb_combat::Layout>,
 }
 
-pub fn run(input: &Path, limit: usize, self_play: bool) -> Result<()> {
+pub fn run(
+    input: &Path,
+    limit: usize,
+    self_play: bool,
+    benchmark: bool,
+    rounds: &[u32],
+) -> Result<()> {
     let patch = PatchData::bundled();
+    let mut pending = rounds
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>();
+    if pending.len() > limit {
+        return Err("increase --limit to cover selected rounds".into());
+    }
     let mut times = vec![];
     let (
         mut improved,
@@ -56,7 +69,9 @@ pub fn run(input: &Path, limit: usize, self_play: bool) -> Result<()> {
             correct += usize::from((p >= 0.5) == win);
             brier += (p - f64::from(win)).powi(2);
         }
-        if times.len() + failed >= limit {
+        if times.len() + failed >= limit
+            || (!rounds.is_empty() && !pending.remove(&round.round_number))
+        {
             continue;
         }
         // Older archives retained only the first target in the snapshot.
@@ -92,7 +107,11 @@ pub fn run(input: &Path, limit: usize, self_play: bool) -> Result<()> {
             round,
             blue: "0".into(),
             red: "1".into(),
-            loadouts: None,
+            availability: tb_analysis::decision::Availability {
+                full_xp: Some(Vec::new()),
+                ..Default::default()
+            },
+            loadouts: Some(Default::default()),
             own_blue: true,
             map_id: row.map_id.and_then(|s| s.parse().ok()),
             slots: 2,
@@ -100,6 +119,9 @@ pub fn run(input: &Path, limit: usize, self_play: bool) -> Result<()> {
             inferred: true,
         };
         let cancel = AtomicBool::new(false);
+        if benchmark {
+            benchmark_search(&d, patch, &cancel)?;
+        }
         let report = match search(&d, patch, &cancel, Duration::from_secs(5)) {
             Ok(r) => r,
             Err(e) => {
@@ -126,8 +148,11 @@ pub fn run(input: &Path, limit: usize, self_play: bool) -> Result<()> {
             report.rows.first().map(|r| (&r.label, r.mean_margin))
         );
         if self_play && let Err(reason) = duel(d, patch) {
-            eprintln!("Restricted game unavailable: {reason}");
+            return Err(format!("Restricted game unavailable: {reason}").into());
         }
+    }
+    if !pending.is_empty() {
+        return Err(format!("missing requested rounds {pending:?}").into());
     }
     if labelled == 0 {
         return Err("no labelled build 2386 rounds".into());
@@ -160,8 +185,10 @@ fn duel(mut d: Decision, patch: &PatchData) -> Result<()> {
         plays.truncate(3);
         Ok(plays)
     };
+    tb_combat::shop::resolve(&mut d, patch)?;
     let us = shortlist(&d, priority)?;
     d.own_blue = false;
+    tb_combat::shop::resolve(&mut d, patch)?;
     let them = shortlist(&d, opponent_priority)?;
     let mut matrix = vec![vec![0.; them.len()]; us.len()];
     for (i, a) in us.iter().enumerate() {
@@ -214,4 +241,48 @@ fn bounds(matrix: &[Vec<f64>], steps: usize) -> (f64, f64) {
 fn self_play_bounds_contain_the_mixed_value() {
     let (lo, hi) = bounds(&[vec![1., -1.], vec![-1., 1.]], 1024);
     assert!(lo <= 0. && hi >= 0. && hi - lo < 0.1);
+}
+
+fn benchmark_search(d: &Decision, patch: &PatchData, cancel: &AtomicBool) -> Result<()> {
+    use tb_combat::search::{EvalCache, SearchConfig, search_with};
+    let run = |max_workers, cache: &EvalCache| {
+        search_with(
+            d,
+            patch,
+            cancel,
+            Duration::from_secs(120),
+            &NativeEvaluator,
+            cache,
+            SearchConfig {
+                max_workers,
+                ..Default::default()
+            },
+        )
+    };
+    let serial = run(1, &EvalCache::new())?;
+    let cache = EvalCache::new();
+    let parallel = run(4, &cache)?;
+    let warm = run(4, &cache)?;
+    if warm.cache_hits != warm.evaluated + warm.refused {
+        return Err("warm cache miss".into());
+    }
+    for result in [&serial, &parallel, &warm] {
+        if result.timed_out
+            || result.refused != 0
+            || result.rows.len() < 2
+            || result.rows != serial.rows
+            || result.evaluated != serial.evaluated
+        {
+            return Err(format!("round {} incomplete or inconsistent benchmark: {} evaluated, {} refused, {:?}, timeout={}",d.round.round_number,result.evaluated,result.refused,result.refusal,result.timed_out).into());
+        }
+    }
+    println!(
+        "benchmark fights={} serial_ms={} parallel_ms={} warm_ms={} cached={}",
+        serial.evaluated,
+        serial.elapsed_ms,
+        parallel.elapsed_ms,
+        warm.elapsed_ms,
+        cache.len()
+    );
+    Ok(())
 }

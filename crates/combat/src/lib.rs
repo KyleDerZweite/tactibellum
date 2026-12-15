@@ -7,6 +7,7 @@ use mechcore_document::{
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
 pub mod adapter;
 pub mod search;
+pub mod shop;
 pub use mechcore_document::{Layout, game_build};
 
 /// A missing deployment is a concession or a projection failure, never a draw.

@@ -128,14 +128,29 @@ pub fn search(
     budget: Duration,
 ) -> Result<Report, String> {
     static CACHE: std::sync::LazyLock<EvalCache> = std::sync::LazyLock::new(EvalCache::new);
+    // Bound waves of fights on larger boards while retaining paired responses.
+    let count = d
+        .round
+        .players
+        .values()
+        .map(|s| s.units.len())
+        .sum::<usize>();
+    let max_candidates = match count {
+        0..=40 => 6,
+        41..=60 => 4,
+        _ => 2,
+    };
     search_with(
         d,
         patch,
         cancel,
-        budget,
+        budget.saturating_sub(Duration::from_millis(75)),
         &NativeEvaluator,
         &CACHE,
-        SearchConfig::default(),
+        SearchConfig {
+            max_candidates,
+            ..Default::default()
+        },
     )
 }
 
@@ -159,6 +174,8 @@ pub fn search_with<E: Evaluator>(
             elapsed_ms: 0,
             evaluated: 0,
             refused: 0,
+            refusal: None,
+            cache_hits: 0,
             timed_out: budget.is_zero(),
             inferred: d.inferred,
         });
@@ -166,6 +183,7 @@ pub fn search_with<E: Evaluator>(
     let mut projected = d.clone();
     projected.round.outcome = None;
     tb_analysis::decision::project_positions(&mut projected, patch)?;
+    crate::shop::resolve(&mut projected, patch)?;
     let d = &projected;
     let plays = generate(d, patch)?;
     let candidates = shortlist(d, plays, config.max_candidates.max(1));
@@ -192,6 +210,8 @@ pub fn search_with<E: Evaluator>(
     let local_cancel = AtomicBool::new(false);
     let timed_out = AtomicBool::new(false);
     let evaluated = AtomicU32::new(0);
+    let refusal = Mutex::new(None);
+    let cache_hits = AtomicU32::new(0);
     let refused = AtomicU32::new(0);
     let next_task = AtomicUsize::new(0);
     let done_signal = (Mutex::new(false), Condvar::new());
@@ -259,7 +279,7 @@ pub fn search_with<E: Evaluator>(
                         &scenarios[scen_idx].enemy_state,
                     );
 
-                    let result = evaluate_cached(
+                    let (result, hit) = evaluate_cached(
                         evaluator,
                         cache,
                         &combined,
@@ -269,6 +289,9 @@ pub fn search_with<E: Evaluator>(
                         &local_cancel,
                     );
 
+                    if hit {
+                        cache_hits.fetch_add(1, Ordering::Relaxed);
+                    }
                     match result {
                         Ok(dmg) => {
                             let margin = margin_for(dmg, d.own_blue);
@@ -277,11 +300,15 @@ pub fn search_with<E: Evaluator>(
                             }
                             evaluated.fetch_add(1, Ordering::Relaxed);
                         }
-                        Err(_) => {
+                        Err(reason) => {
                             if !local_cancel.load(Ordering::Relaxed)
                                 && !cancel.load(Ordering::Relaxed)
                             {
                                 refused.fetch_add(1, Ordering::Relaxed);
+                                refusal
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .get_or_insert(reason);
                             }
                         }
                     }
@@ -308,16 +335,50 @@ pub fn search_with<E: Evaluator>(
     if worker_failed.load(Ordering::Acquire) {
         return Err("Combat worker failed".into());
     }
-    let rows = aggregate_and_rank(&candidates, &scenarios, &outcomes);
+    let mut rows = aggregate_and_rank(&candidates, &scenarios, &outcomes);
+    for row in &mut rows {
+        if let Some(play) = candidates.iter().find(|p| p.label == row.label) {
+            row.matchup = matchup(d, play, patch);
+        }
+    }
 
     Ok(Report {
         rows,
         elapsed_ms: elapsed_ms(start),
         evaluated: evaluated.load(Ordering::Relaxed),
         refused: refused.load(Ordering::Relaxed),
+        refusal: refusal.into_inner().unwrap_or_default(),
+        cache_hits: cache_hits.load(Ordering::Relaxed),
         timed_out: timed_out.load(Ordering::Relaxed),
         inferred: d.inferred || has_inferred_enemy,
     })
+}
+
+// A curated matchup is context for a purchase, not a causal explanation of damage.
+fn matchup(d: &Decision, play: &Play, patch: &PatchData) -> Option<String> {
+    let own = &d.round.players[d.own_id()].units;
+    let enemy = &d.round.players[d.enemy_id()].units;
+    let matrix = tb_analysis::counter_matrix::CounterMatrix::bundled();
+    play.round.players[d.own_id()]
+        .units
+        .iter()
+        .skip(own.len())
+        .flat_map(|added| {
+            enemy.iter().filter_map(move |foe| {
+                let entry = matrix.counter(&foe.unit_id, &added.unit_id)?;
+                Some((
+                    entry.score,
+                    format!(
+                        "{} vs {} · {}",
+                        patch.unit(&added.unit_id)?.name,
+                        patch.unit(&foe.unit_id)?.name,
+                        entry.reason
+                    ),
+                ))
+            })
+        })
+        .max_by_key(|(score, _)| *score)
+        .map(|(_, text)| text)
 }
 
 fn shortlist(d: &Decision, plays: Vec<Play>, max_candidates: usize) -> Vec<Play> {
@@ -345,24 +406,54 @@ fn shortlist(d: &Decision, plays: Vec<Play>, max_candidates: usize) -> Vec<Play>
     });
 
     let mut out = vec![save_play];
-    // Try distinct actions before spending the budget on placement variants.
+    let own = &d.round.players[d.own_id()];
+    // Reserve room for confirmed abilities and a device. These change combat
+    // without adding a unit, so a purchase prior alone cannot select them.
     let mut seen = std::collections::BTreeSet::new();
-    let (different, variants): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(_, p)| {
-        let units = &p.round.players[d.own_id()].units;
-        seen.insert(
-            units
+    let mut device = None;
+    let mut different = Vec::new();
+    let mut variants = Vec::new();
+    for pair in rest {
+        let state = &pair.1.round.players[d.own_id()];
+        if state.active_spells.len() > own.active_spells.len()
+            || state.removed_units.len() > own.removed_units.len()
+            || d.availability.redeploy.is_some_and(|i| {
+                own.units
+                    .get(i)
+                    .zip(state.units.get(i))
+                    .is_some_and(|(a, b)| (a.x, a.y) != (b.x, b.y))
+            })
+        {
+            out.push(pair.1);
+        } else if state.devices.len() > own.devices.len() && device.is_none() {
+            device = Some(pair.1);
+        } else if seen.insert(
+            state
+                .units
                 .iter()
                 .map(|u| (u.unit_id.clone(), u.level, u.tech_ids.clone()))
                 .collect::<Vec<_>>(),
-        )
-    });
+        ) {
+            different.push(pair);
+        } else {
+            variants.push(pair);
+        }
+    }
+    out.truncate(max_candidates);
+    let room = max_candidates.saturating_sub(out.len());
+    let reserve = usize::from(device.is_some() && room > 1);
     out.extend(
         different
             .into_iter()
             .chain(variants)
-            .take(max_candidates.saturating_sub(1))
+            .take(room - reserve)
             .map(|(_, p)| p),
     );
+    if out.len() < max_candidates
+        && let Some(p) = device
+    {
+        out.push(p);
+    }
     out
 }
 
@@ -393,18 +484,23 @@ fn build_enemy_scenarios(
         return Ok(scenarios);
     }
 
-    let enemy_decision = Decision {
+    let mut enemy_decision = Decision {
         round: d.round.clone(),
         blue: d.blue.clone(),
         red: d.red.clone(),
         map_id: d.map_id,
+        availability: tb_analysis::decision::Availability {
+            full_xp: Some(Vec::new()),
+            ..Default::default()
+        },
         loadouts: d.loadouts.clone(),
         own_blue: !d.own_blue,
         supply: infer_enemy_supply(d, enemy_id),
-        slots: d.slots.max(1),
+        slots: 2,
         inferred: true,
     };
 
+    crate::shop::resolve(&mut enemy_decision, patch)?;
     let Ok(enemy_plays) = generate(&enemy_decision, patch) else {
         return Ok(scenarios);
     };
@@ -448,16 +544,13 @@ fn infer_enemy_supply(d: &Decision, enemy_id: &str) -> u32 {
             .supply_available
             .filter(|v| v.is_finite() && *v >= 0.0)
         {
-            return avail.round() as u32;
+            return avail.floor() as u32;
         }
         if let Some(ckpt) = enemy
             .checkpoint_supply
-            .filter(|v| v.is_finite() && *v > 0.0)
+            .filter(|v| v.is_finite() && *v >= 0.0)
         {
-            let rem = (ckpt - enemy.supply_spent.max(0.0)).max(0.0);
-            if rem > 0.0 {
-                return rem.round() as u32;
-            }
+            return (ckpt - enemy.supply_spent.max(0.0)).max(0.0).floor() as u32;
         }
     }
     d.supply
@@ -479,12 +572,12 @@ fn evaluate_cached<E: Evaluator>(
     red: &str,
     map_id: Option<i32>,
     cancel: &AtomicBool,
-) -> Result<[i32; 2], String> {
+) -> (Result<[i32; 2], String>, bool) {
     let key = EvalCache::key(round, blue, red, map_id);
     if let Some(k) = key.as_deref()
         && let Some(hit) = cache.get(k)
     {
-        return hit;
+        return (hit, true);
     }
 
     let result = evaluator.evaluate(round, blue, red, map_id, cancel);
@@ -496,7 +589,7 @@ fn evaluate_cached<E: Evaluator>(
         cache.insert(k, result.clone());
     }
 
-    result
+    (result, false)
 }
 
 /// Reactor damage margin from the acting player's perspective.
@@ -531,6 +624,10 @@ fn aggregate_and_rank(
                 .all(|&i| outcomes[i].lock().is_ok_and(|row| row[j].is_some()))
         })
         .collect::<Vec<_>>();
+    let save = outcomes[0]
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let mut rows = Vec::with_capacity(candidates.len());
 
     for (cand_idx, play) in candidates.iter().enumerate() {
@@ -539,6 +636,8 @@ fn aggregate_and_rank(
         }
         let guard = outcomes[cand_idx].lock().unwrap_or_else(|e| e.into_inner());
         let mut sum: i64 = 0;
+        let mut gain = 0_i64;
+        let mut worst_gain = i64::MAX;
         let mut trials: u32 = 0;
         let mut wins: u32 = 0;
         let mut worst: Option<(i32, usize)> = None;
@@ -550,6 +649,9 @@ fn aggregate_and_rank(
             let Some(&margin) = margin_opt.as_ref() else {
                 continue;
             };
+            let delta = i64::from(margin) - i64::from(save[scen_idx].expect("shared scenario"));
+            gain += delta;
+            worst_gain = worst_gain.min(delta);
             sum += i64::from(margin);
             trials += 1;
             if margin > 0 {
@@ -574,6 +676,9 @@ fn aggregate_and_rank(
         rows.push(Recommendation {
             label: play.label.clone(),
             cost: play.cost,
+            gain_vs_save: gain as f64 / f64::from(trials),
+            worst_gain_vs_save: worst_gain,
+            matchup: None,
             mean_margin: sum as f64 / f64::from(trials),
             worst_margin,
             wins,
@@ -693,6 +798,58 @@ mod tests {
     }
 
     #[test]
+    fn devices_and_ready_skills_reach_combat() {
+        use tb_analysis::live_calc::LiveSide;
+        let patch = PatchData::bundled();
+        let own = LiveSide::from_army(&[(15, 1, 1)], None);
+        let enemy = LiveSide::from_army(&[(10, 1, 1)], None);
+        let mut d = Decision::from_live(&own, &enemy, 3, None, Some(0), patch).unwrap();
+        d.supply = 100;
+        d.availability.ready_skill = Some("300001".into());
+        tb_analysis::decision::project_positions(&mut d, patch).unwrap();
+        let plays = generate(&d, patch).unwrap();
+        let mut tested = 0;
+        for p in &plays {
+            if p.label.starts_with("Deploy ") || p.label.starts_with("Cast ") {
+                NativeEvaluator
+                    .evaluate(&p.round, &d.blue, &d.red, None, &AtomicBool::new(false))
+                    .unwrap_or_else(|e| panic!("{}: {e}", p.label));
+                tested += 1;
+            }
+        }
+        assert_eq!(tested, 4);
+        let shortlist = shortlist(&d, plays, 6);
+        assert!(shortlist.iter().any(|p| p.label.starts_with("Deploy ")));
+        assert!(shortlist.iter().any(|p| p.label.starts_with("Cast ")));
+    }
+
+    #[test]
+    fn every_offered_area_skill_runs_in_the_pinned_engine() {
+        use tb_analysis::live_calc::LiveSide;
+        let patch = PatchData::bundled();
+        let own = LiveSide::from_army(&[(15, 1, 1)], None);
+        let enemy = LiveSide::from_army(&[(10, 1, 1)], None);
+        let mut d = Decision::from_live(&own, &enemy, 5, None, Some(0), patch).unwrap();
+        tb_analysis::decision::project_positions(&mut d, patch).unwrap();
+        let mut failures = Vec::new();
+        for id in tb_analysis::decision::AREA_SKILLS {
+            d.availability.ready_skill = Some(id.to_string());
+            let cast = generate(&d, patch).unwrap().remove(1);
+            assert!(cast.label.starts_with("Cast "));
+            if let Err(e) = NativeEvaluator.evaluate(
+                &cast.round,
+                &d.blue,
+                &d.red,
+                None,
+                &AtomicBool::new(false),
+            ) {
+                failures.push((cast.label, e));
+            }
+        }
+        assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
     fn freehand_live_positions_reach_the_native_engine() {
         use tb_analysis::live_calc::LiveSide;
         let patch = PatchData::bundled();
@@ -766,6 +923,9 @@ mod tests {
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(labels, vec!["best", "steady_cheap", "steady", "risky"]);
         assert_eq!(rows[0].mean_margin, 250.0);
+        assert_eq!(rows[0].gain_vs_save, 150.0);
+        assert_eq!(rows[0].worst_gain_vs_save, 0);
+        assert_eq!(rows[1].worst_gain_vs_save, -200);
         assert_eq!(rows[0].worst_margin, 100);
         assert_eq!(rows[0].wins, 2);
         assert_eq!(rows[0].trials, 2);
@@ -791,8 +951,8 @@ mod tests {
         let first = evaluate_cached(&eval, &cache, &round, "blue", "red", Some(1), &cancel);
         let second = evaluate_cached(&eval, &cache, &round, "blue", "red", Some(1), &cancel);
 
-        assert_eq!(first, Ok([0, 0]));
-        assert_eq!(second, Ok([0, 0]));
+        assert_eq!(first, (Ok([0, 0]), false));
+        assert_eq!(second, (Ok([0, 0]), true));
         assert_eq!(eval.calls.load(Ordering::Relaxed), 1);
         assert_eq!(cache.len(), 1);
     }
@@ -809,8 +969,34 @@ mod tests {
         let cancel = AtomicBool::new(true);
 
         let res = evaluate_cached(&eval, &cache, &round, "blue", "red", Some(1), &cancel);
-        assert!(res.is_err());
+        assert!(res.0.is_err());
         assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn exhausted_enemy_budget_does_not_inherit_our_supply() {
+        let mut d = Decision {
+            round: sample_round(),
+            blue: "blue".to_owned(),
+            red: "red".to_owned(),
+            map_id: Some(1001),
+            availability: Default::default(),
+            loadouts: None,
+            own_blue: true,
+            supply: 200,
+            slots: 2,
+            inferred: false,
+        };
+        let red = d.round.players.get_mut("red").unwrap();
+        red.supply_available = None;
+        red.supply_spent = 400.;
+        assert_eq!(infer_enemy_supply(&d, "red"), 0);
+        assert_eq!(
+            build_enemy_scenarios(&d, PatchData::bundled(), "red", 1)
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -820,6 +1006,7 @@ mod tests {
             blue: "blue".to_owned(),
             red: "red".to_owned(),
             map_id: Some(1001),
+            availability: Default::default(),
             loadouts: None,
             own_blue: true,
             supply: 200,
@@ -858,6 +1045,7 @@ mod tests {
             blue: "blue".to_owned(),
             red: "red".to_owned(),
             map_id: Some(1001),
+            availability: Default::default(),
             loadouts: None,
             own_blue: true,
             supply: 200,

@@ -120,9 +120,21 @@ pub fn LiveView(
     let controls = BoardControls::new(board, session);
     let unit_panel_open = RwSignal::new(false);
     let coach_revision = RwSignal::new(0u64);
+    let battle_id = Memo::new(move |_| session.with(|s| s.battle_id.clone()));
+    let initial_battle = battle_id.get_untracked();
+    let specialists = RwSignal::new((
+        initial_battle.clone(),
+        load_specialists(initial_battle.as_deref()),
+    ));
+    Effect::new(move |_| {
+        let current_battle = battle_id.get();
+        let current = load_specialists(current_battle.as_deref());
+        specialists.set((current_battle, current));
+    });
 
     // Invalidate coaching whenever the editable live armies, side, or session context change.
     Effect::new(move |_| {
+        specialists.with(|_| ());
         board.squads.with(|_| ());
         let _ = board.own_side.get();
         session.with(|s| {
@@ -155,7 +167,39 @@ pub fn LiveView(
         let (own_squads, enemy_squads) = board.sides();
         let own_is_blue = board.own_side.get_untracked() == Side::South;
         session.with_untracked(|s| {
-            build_live_decision(&own_squads, &enemy_squads, own_is_blue, s, supply, slots)
+            let mut d =
+                build_live_decision(&own_squads, &enemy_squads, own_is_blue, s, supply, slots)?;
+            let (battle, overrides) = specialists.get_untracked();
+            if battle == s.battle_id {
+                for player in &s.players {
+                    if let Some(id) = overrides.get(&player.id) {
+                        let seat = if player.is_local == own_is_blue {
+                            "blue"
+                        } else {
+                            "red"
+                        };
+                        d.round.players.get_mut(seat)?.specialist_id = Some(id.clone());
+                    }
+                }
+            }
+            // sides() preserves the board's BTreeMap order within each seat.
+            board.squads.with_untracked(|squads| {
+                for (key, state) in &mut d.round.players {
+                    let local = (key == "blue") == own_is_blue;
+                    for (unit, source) in state
+                        .units
+                        .iter_mut()
+                        .zip(squads.values().filter(|u| u.own == local))
+                    {
+                        if source.source.is_some()
+                            && source.round.unwrap_or(1) == d.round.round_number
+                        {
+                            unit.status = tb_domain::UnitStatus::New;
+                        }
+                    }
+                }
+            });
+            Some(d)
         })
     });
     view! {
@@ -168,6 +212,7 @@ pub fn LiveView(
                     <UnitSelectionPanel controls=controls open=unit_panel_open />
                     <div class="live-board-center">
                         <LiveHud
+                            specialists=specialists
                             session=session
                             player_names=player_names
                             peak_hp=peak_hp
@@ -199,6 +244,7 @@ pub fn LiveView(
 
 #[component]
 fn LiveHud(
+    specialists: RwSignal<(Option<String>, BTreeMap<String, String>)>,
     session: Signal<LiveSession>,
     player_names: PlayerNames,
     peak_hp: Memo<BTreeMap<String, u32>>,
@@ -208,16 +254,6 @@ fn LiveHud(
     let _ = is_desktop;
     let has_players = Memo::new(move |_| watching.get() && session.with(|s| !s.players.is_empty()));
     let battle_id = Memo::new(move |_| session.with(|s| s.battle_id.clone()));
-    let initial_battle = battle_id.get_untracked();
-    let specialists = RwSignal::new((
-        initial_battle.clone(),
-        load_specialists(initial_battle.as_deref()),
-    ));
-    Effect::new(move |_| {
-        let current_battle = battle_id.get();
-        let current = load_specialists(current_battle.as_deref());
-        specialists.set((current_battle, current));
-    });
     // The HUD only renders once players are known: the nav-bar live indicator
     // already signals watching state, so the board sits directly at the top
     // while waiting for a match.

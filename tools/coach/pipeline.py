@@ -68,7 +68,7 @@ def load_2386_battles(corpus_path: pathlib.Path) -> tuple[list[list[dict[str, An
         for line in fh:
             stats["total_rows_read"] += 1
             row = json.loads(line)
-            if str(row.get("build")) != TARGET_BUILD:
+            if str(row.get("build")) != TARGET_BUILD or row.get("mode") != "1v1":
                 stats["rows_other_build"] += 1
                 continue
             stats["rows_2386"] += 1

@@ -1,6 +1,7 @@
 //! Tactibellum Companion App (Desktop via Tauri + Web parity).
 
 mod desktop;
+mod library;
 mod surrogate_cache;
 mod tauri_bridge;
 
@@ -30,6 +31,9 @@ use tb_ui::{ReplayWorkspace, RightDrawerMode};
 
 use crate::surrogate_cache::{SurrogateCache, corpus_key};
 
+const STORAGE_ERROR: &str =
+    "Browser replay storage unavailable. Imported replays still work in this session.";
+const LAST_REPLAY: &str = "tb.last-replay";
 const DEMO_KEY: &str = "__demo__";
 const DEMO_NAME: &str = "ranked-2379.grbr";
 const DEMO_BYTES: &[u8] = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
@@ -51,6 +55,9 @@ fn parse_bytes(bytes: &[u8], name: &str) -> Result<MatchSnapshot, String> {
 
 fn sanitize_error(raw: &str) -> String {
     let lower = raw.to_lowercase();
+    if raw == STORAGE_ERROR {
+        return raw.to_owned();
+    }
     if lower.contains("too large") || lower.contains("exceeds") {
         "Replay file exceeds the supported size limit.".to_owned()
     } else if lower.contains(".grbr") || lower.contains("parse") || lower.contains("xml") {
@@ -131,6 +138,41 @@ fn App() -> impl IntoView {
     let active_key = RwSignal::new(None::<String>);
     let load_error = RwSignal::new(None::<String>);
     let load_seq = RwSignal::new(0u64);
+
+    let library_ready = RwSignal::new(false);
+    if !is_desktop {
+        spawn_local(async move {
+            let previous = local_storage().and_then(|s| s.get_item(LAST_REPLAY).ok().flatten());
+            match library::load().await {
+                Ok(files) => {
+                    let mut restored = BTreeMap::new();
+                    for file in files {
+                        if let Ok((key, snap)) = library::read(&file).await {
+                            restored.insert(
+                                key,
+                                (Some((file.last_modified() / 1000.) as u64), Arc::new(snap)),
+                            );
+                        }
+                    }
+                    if active_key.get_untracked().is_none()
+                        && let Some(key) = previous.filter(|k| restored.contains_key(k))
+                    {
+                        active_key.set(Some(key));
+                    }
+                    snapshots.update(|map| map.append(&mut restored));
+                }
+                Err(_) => load_error.set(Some(STORAGE_ERROR.into())),
+            }
+            library_ready.set(true);
+        });
+        Effect::new(move |_| {
+            if let Some(key) = active_key.get().filter(|k| k.starts_with("imported-"))
+                && let Some(storage) = local_storage()
+            {
+                let _ = storage.set_item(LAST_REPLAY, &key);
+            }
+        });
+    }
 
     let file_input = NodeRef::<leptos::html::Input>::new();
 
@@ -374,13 +416,13 @@ fn App() -> impl IntoView {
                     });
                 }
 
-                for (key, (_, snap)) in loaded.iter().rev() {
+                for (key, (mtime, snap)) in loaded.iter().rev() {
                     if !seen.contains(key) {
                         if ratings.is_empty() {
                             out.push(MatchSummaryVM::from_snapshot(
                                 key.clone(),
                                 snap,
-                                None,
+                                *mtime,
                                 now,
                                 &pref,
                             ));
@@ -390,7 +432,7 @@ fn App() -> impl IntoView {
                             out.push(MatchSummaryVM::from_snapshot(
                                 key.clone(),
                                 &rated,
-                                None,
+                                *mtime,
                                 now,
                                 &pref,
                             ));
@@ -417,8 +459,9 @@ fn App() -> impl IntoView {
             return;
         }
         let fresh = matches.with(|list| {
-            // Browser replays are session-local. Revalidate once a replay is loaded.
-            (is_desktop || !list.is_empty()).then(|| compute_dashboard_kpis(list))
+            // Keep cached KPIs until the browser library is available.
+            (is_desktop || library_ready.get() || !list.is_empty())
+                .then(|| compute_dashboard_kpis(list))
         });
         if let Some(fresh) = fresh
             && dashboard_kpis.with_untracked(|current| *current != fresh)
@@ -501,6 +544,32 @@ fn App() -> impl IntoView {
         });
     };
     let open_match = Callback::new(move |key: String| open_match_impl(key, true));
+    // Pick a hydrated duel once the library is ready. Never override an explicit selection.
+    Effect::new(move |_| {
+        if active_view.get() != ActiveView::Simulator {
+            return;
+        }
+        if is_desktop {
+            if hydrated_generation.get() != Some(runtime.replay_list_generation.get()) {
+                return;
+            }
+        } else if !library_ready.get() {
+            return;
+        }
+        let selected = active_key.get();
+        let fallback = snapshots.with(|map| {
+            if selected.as_ref().is_some_and(|key| map.contains_key(key)) {
+                return selected.clone();
+            }
+            map.iter()
+                .filter(|(_, (_, snap))| snap.meta.players.len() == 2 && !snap.rounds.is_empty())
+                .max_by_key(|(_, (mtime, _))| *mtime)
+                .map(|(key, _)| key.clone())
+        });
+        if fallback != selected {
+            active_key.set(fallback);
+        }
+    });
     let load_for_simulator = Callback::new(move |key: String| open_match_impl(key, false));
     let run_detailed_fight = is_desktop.then(|| {
         Callback::new(move |req: DetailedFightRequest| {
@@ -571,23 +640,27 @@ fn App() -> impl IntoView {
         }
         load_seq.update(|s| *s += 1);
         let seq = load_seq.get_untracked();
-        let name = file.name();
+        let in_simulator = active_view.get_untracked() == ActiveView::Simulator;
         spawn_local(async move {
-            let res = match wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await {
-                Ok(buf) => parse_bytes(&js_sys::Uint8Array::new(&buf).to_vec(), &name),
-                Err(_) => Err("The file could not be read.".to_owned()),
-            };
+            let res = library::read(&file).await;
             if load_seq.get_untracked() != seq {
                 return;
             }
             match res {
-                Ok(snap) => {
-                    let key = format!("imported-{seq:06}");
+                Ok((key, snap)) => {
                     snapshots.update(|m| {
-                        m.insert(key.clone(), (None, Arc::new(snap)));
+                        m.insert(
+                            key.clone(),
+                            (Some((file.last_modified() / 1000.) as u64), Arc::new(snap)),
+                        );
                     });
-                    active_key.set(Some(key));
-                    active_view.set(ActiveView::Match);
+                    active_key.set(Some(key.clone()));
+                    if !in_simulator {
+                        active_view.set(ActiveView::Match);
+                    }
+                    if !is_desktop && library::save(&key, &file).await.is_err() {
+                        load_error.set(Some(STORAGE_ERROR.into()));
+                    }
                 }
                 Err(msg) => load_error.set(Some(msg)),
             }
@@ -793,6 +866,11 @@ fn App() -> impl IntoView {
                                     }
                                 >{label}</button>
                             }).collect_view()}
+                        {move || active_key.get().map(|key| view! {
+                            <button type="button" class="nav-tab"
+                                aria-current=move || (active_view.get() == ActiveView::Match).then_some("page")
+                                on:click=move |_| open_match.run(key.clone())>"Replay"</button>
+                        })}
                     </nav>
 
                     {move || (active_view.get() == ActiveView::Match).then(|| {
@@ -1044,6 +1122,7 @@ fn App() -> impl IntoView {
                             active_key=active_key.read_only().into()
                             on_open_match=load_for_simulator
                             on_import=trigger_import
+                            desktop=is_desktop
                             on_detailed_fight=run_detailed_fight
                             on_coach=coach_callbacks
                         />

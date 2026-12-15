@@ -31,6 +31,12 @@ enum Command {
         limit: usize,
         #[arg(long)]
         self_play: bool,
+        /// Verify identical decisions with one worker, four workers and a warm cache.
+        #[arg(long)]
+        benchmark: bool,
+        /// Sample the first board of each specified round number.
+        #[arg(long, value_delimiter = ',')]
+        rounds: Vec<u32>,
     },
     /// Compare fast and detailed fights over a gzip JSONL corpus.
     EvalCorpus {
@@ -118,7 +124,9 @@ fn main() -> Result<()> {
             input,
             limit,
             self_play,
-        } => eval_coach::run(&input, limit, self_play),
+            benchmark,
+            rounds,
+        } => eval_coach::run(&input, limit, self_play, benchmark, &rounds),
         Command::EvalCorpus {
             input,
             out,

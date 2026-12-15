@@ -23,7 +23,7 @@ Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through tb-comb
 | 2. Interface | `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
 | 3. Desktop | Tauri client, SQLite storage with JSONL export and deduplication, ingest with path discovery for Windows and Linux (Proton and Flatpak Steam), and the labeling review queue. |
 | 4. Release | Native builds for Linux and Windows in CI, and a self-hosted web image. |
-| 5. Coaching | [Staged evaluation, state reconstruction, simulation, decision search and coaching](02_coaching.md#implementation-order). |
+| 5. Coaching | [Staged evaluation, state reconstruction, simulation, decision search and coaching](02_coaching.md). |
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
@@ -78,7 +78,7 @@ Outcomes are the primary label source for datasets.
 
 [Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Simulator](../../crates/core/analysis/src/testing_grounds.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
 
-The calculator scores up to five unit and five tech alternatives after ranking. Their probability changes leave the original ranking in place. A suggestion can exceed available supply. See [current limitations and planned decisions](02_coaching.md#current-behavior).
+The calculator scores up to five unit and five tech alternatives after ranking. Their probability changes leave the original ranking in place. A suggestion can exceed available supply. See [current limitations and planned decisions](02_coaching.md).
 
 ## Live monitoring
 

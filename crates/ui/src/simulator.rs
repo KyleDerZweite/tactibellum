@@ -48,18 +48,12 @@ pub fn SimulatorView(
     active_key: Signal<Option<String>>,
     on_open_match: Callback<String>,
     on_import: Callback<()>,
+    desktop: bool,
     #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
     #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
 ) -> impl IntoView {
     let round_idx = RwSignal::new(0usize);
     let own_idx = RwSignal::new(0usize);
-    let selected_key = RwSignal::new(active_key.get_untracked());
-    // Keep the selector in sync with the replay opened elsewhere in the app.
-    Effect::new(move |_| {
-        if let Some(key) = active_key.get() {
-            selected_key.set(Some(key));
-        }
-    });
     let sorted_matches = Memo::new(move |_| {
         let mut list = matches.get();
         list.sort_by_key(|entry| std::cmp::Reverse(entry.played_unix.unwrap_or_default()));
@@ -89,6 +83,9 @@ pub fn SimulatorView(
         let _ = own_idx.get();
         let _ = snapshot.with(|snap| snap.as_ref().map(|m| m.rounds.len()));
         coach_revision.update(|rev| *rev += 1);
+        scenarios.set(Vec::new());
+        evaluation.set(None);
+        run_ms.set(None);
     });
 
     let units = StoredValue::new(picker_units());
@@ -272,7 +269,7 @@ pub fn SimulatorView(
                             if list.is_empty() {
                                 view! {
                                     <p class="panel-muted small">
-                                        "No replays discovered yet — on desktop your library appears here automatically."
+                                        {if desktop { "No local replays found. Check the replay folder in Settings." } else { "Import a replay once to use it across tabs in this browser." }}
                                     </p>
                                 }.into_any()
                             } else {
@@ -282,7 +279,7 @@ pub fn SimulatorView(
                                             let selected = {
                                                 let key = entry.key.clone();
                                                 Signal::derive(move || {
-                                                    selected_key.get().as_deref() == Some(key.as_str())
+                                                    active_key.get().as_deref() == Some(key.as_str())
                                                 })
                                             };
                                             let click_key = entry.key.clone();
@@ -294,7 +291,7 @@ pub fn SimulatorView(
                                                         class:is-selected=move || selected.get()
                                                         title=entry.played_tooltip.clone()
                                                         on:click=move |_| {
-                                                            selected_key.set(Some(click_key.clone()));
+
                                                             on_open_match.run(click_key.clone());
                                                         }
                                                     >
@@ -308,9 +305,9 @@ pub fn SimulatorView(
                                 }.into_any()
                             }
                         }}
-                        <button class="live-control tg-import" type="button" on:click=move |_| on_import.run(())>
+                        {(!desktop).then(|| view! { <button class="live-control tg-import" type="button" on:click=move |_| on_import.run(())>
                             "Import file"
-                        </button>
+                        </button> })}
                     </div>
                 </aside>
                 <div class="tg-main">
@@ -318,7 +315,7 @@ pub fn SimulatorView(
                     None => view! {
                         <div class="live-card tg-empty">
                             <p>
-                                {move || if selected_key.get().is_some() {
+                                {move || if active_key.get().is_some() {
                                     "Loading replay…"
                                 } else {
                                     "Pick a replay on the left to run what-ifs against one of its rounds."
@@ -410,7 +407,7 @@ pub fn SimulatorView(
                                         </button>
                                         <button class="live-control" type="button"
                                             disabled=move || scenarios.get().is_empty()
-                                            on:click=move |_| scenarios.set(Vec::new())>
+                                            on:click=move |_| { scenarios.set(Vec::new()); evaluation.set(None); run_ms.set(None); }>
                                             "Clear"
                                         </button>
                                     </div>

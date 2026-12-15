@@ -14,3 +14,14 @@ The two perspectives share the same players and produce symmetric results. On 11
 Match value uses the final recorded fight as a proxy and skips missing terminal results. On 116 test transitions the HP baseline scored 0.1796 Brier versus 0.2014 for logistic regression. Lower is better. Keep value offline until it improves on HP across more matches.
 
 See [model.json](model.json) for coefficients, validation choices and metrics. The reproducibility test retrains and compares the complete artifact.
+
+## Paired episodes
+
+```sh
+systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 \
+  python3 tools/coach/episodes.py ~/.cache/tb-episodes.jsonl.gz
+```
+
+Choose a new output file. Each row contains the previous revealed board, post-fight HP and separate targets for the next deployment and eventual winner. Both seats share one split and an archive-local episode number. Train only on `observation`. Keep `targets` and `transition` for supervision and validation.
+
+The archive yields 374 consecutive pairs (748 perspectives) with matching HP and completed deployments. One unfinished deployment is excluded. Purchases use non-undone buy actions, with final placement zones where available. No purchase can still mean spending on research or devices. Economy and XP continuity are unverified, so these rows cannot certify multi-round rollouts.

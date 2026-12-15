@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use tb_analysis::coach::{Recommendation, Report};
-use tb_analysis::decision::Decision;
+use tb_analysis::decision::{AREA_SKILLS, Availability, Decision};
 use tb_analysis::live_calc::LiveSquadInput;
 use tb_analysis::live_calc::{LiveDeviceInput, LiveSide};
 use tb_domain::PatchData;
@@ -125,6 +125,53 @@ pub fn build_live_decision(
     let mut d =
         Decision::from_live(blue, red, round, None, Some(slots), PatchData::bundled()).ok()?;
     d.own_blue = own_is_blue;
+    for player in &session.players {
+        let key = if player.is_local == own_is_blue {
+            "blue"
+        } else {
+            "red"
+        };
+        d.round.players.get_mut(key)?.specialist_id = player.specialist_id.clone();
+    }
+    let patch = PatchData::bundled();
+    for (key, state) in &mut d.round.players {
+        let board = if (key == "blue") == own_is_blue {
+            &session.own_board
+        } else {
+            &session.enemy_board
+        };
+        let mut add = |id: String, name: String| {
+            state.tower_upgrades.push(tb_domain::ActionRef {
+                id,
+                name,
+                is_unknown: false,
+                position: None,
+                additional_positions: Vec::new(),
+            })
+        };
+        for pick in board.build_skills.iter().filter(|p| p.round == round) {
+            let id = pick.id.to_string();
+            if let Some(entry) = patch.towers.get(&id) {
+                add(id, entry.name.clone());
+            }
+        }
+        for pick in board.research.iter().filter(|p| p.round <= round) {
+            let id = pick.id.to_string();
+            if let Some(entry) = patch.blueprints.get(&id) {
+                add(id, entry.name.clone());
+            }
+        }
+        for pick in board
+            .tower_upgrades
+            .iter()
+            .filter(|p| p.round <= round && p.id < 2)
+        {
+            add(
+                format!("strengthen:{}", pick.id),
+                format!("Strengthen tower {}", pick.id + 1),
+            );
+        }
+    }
     d.supply = supply;
     d.inferred = true;
     Some(d)
@@ -142,6 +189,38 @@ pub fn CoachPanel(
 ) -> impl IntoView {
     let supply = RwSignal::new(default_supply.get_untracked());
     let slots = RwSignal::new(default_slots.min(6));
+    let ready = RwSignal::new(String::new());
+    let target = RwSignal::new(None::<usize>);
+    let refund = RwSignal::new(None::<u32>);
+    let unlocks = RwSignal::new(1u8);
+    let xp = RwSignal::new(Vec::<usize>::new());
+    let hypothetical = RwSignal::new(false);
+    let squads = Memo::new(move |_| {
+        invalidate_key.get();
+        let Some(d) = build_decision.run((0, 0)) else {
+            return Vec::new();
+        };
+        d.round.players[d.own_id()]
+            .units
+            .iter()
+            .enumerate()
+            .map(|(i, u)| {
+                let name = PatchData::bundled()
+                    .unit(&u.unit_id)
+                    .map_or(u.unit_id.as_str(), |p| p.name.as_str());
+                format!("#{} {name} Lv {} ({}, {})", i + 1, u.level, u.x, u.y)
+            })
+            .collect::<Vec<_>>()
+    });
+    Effect::new(move |_| {
+        invalidate_key.get();
+        ready.set(String::new());
+        target.set(None);
+        refund.set(None);
+        unlocks.set(1);
+        xp.set(Vec::new());
+        hypothetical.set(false);
+    });
     let coach_seq = RwSignal::new(0u64);
     let state = RwSignal::new(CoachState::Idle);
 
@@ -156,6 +235,12 @@ pub fn CoachPanel(
         let _ = invalidate_key.get();
         let _ = supply.get();
         let _ = slots.get();
+        ready.with(|_| ());
+        target.get();
+        refund.get();
+        unlocks.get();
+        xp.with(|_| ());
+        hypothetical.get();
         coach_seq.update(|seq| *seq += 1);
         if matches!(state.get_untracked(), CoachState::Running) {
             callbacks.on_cancel.run(());
@@ -184,7 +269,37 @@ pub fn CoachPanel(
             state.set(CoachState::Error(empty_hint.to_owned()));
             return;
         };
-        let decision = sanitize_decision(raw_decision);
+        let mut decision = sanitize_decision(raw_decision);
+        let skill = ready.get_untracked();
+        let mut availability = Availability {
+            unlocks: Some(unlocks.get_untracked()),
+            full_xp: (!hypothetical.get_untracked()).then(|| xp.get_untracked()),
+            ..Default::default()
+        };
+        match skill.as_str() {
+            "900001" => {
+                let Some(pair) = target.get_untracked().zip(refund.get_untracked()) else {
+                    state.set(CoachState::Error(
+                        "Choose a squad and enter its recovery refund.".into(),
+                    ));
+                    return;
+                };
+                availability.recovery = Some(pair);
+            }
+            "1000001" => {
+                let Some(index) = target.get_untracked() else {
+                    state.set(CoachState::Error("Choose a squad to redeploy.".into()));
+                    return;
+                };
+                availability.redeploy = Some(index);
+            }
+            "" => {}
+            _ => availability.ready_skill = Some(skill),
+        }
+        decision.availability = availability;
+        if !hypothetical.get_untracked() && decision.loadouts.is_none() {
+            decision.loadouts = Some(Default::default());
+        }
         coach_seq.update(|seq| *seq += 1);
         let seq = coach_seq.get_untracked();
         state.set(CoachState::Running);
@@ -210,6 +325,49 @@ pub fn CoachPanel(
                 <h3>"Coach"</h3>
                 <span class="coach-badge">{projected_label}</span>
             </div>
+            <details class="coach-availability">
+                <summary>"Available actions"</summary>
+                <label class="coach-field">"Remaining unlocks"
+                    <select class="live-control" prop:value=move || unlocks.get().to_string()
+                        on:change=move |ev| unlocks.set(event_target_value(&ev).parse().unwrap_or(0))>
+                        <option value="0">"0"</option><option value="1" selected>"1"</option><option value="2">"2"</option>
+                    </select>
+                </label>
+                <label class="coach-field">"Ready commander skill"
+                    <select class="live-control" prop:value=move ||ready.get()
+                        on:change=move |ev| {ready.set(event_target_value(&ev));target.set(None);refund.set(None);}>
+                        <option value="">"None confirmed"</option>
+                        {["900001","1000001"].into_iter().chain(AREA_SKILLS.iter().copied()).filter_map(|id|{
+                            let name=&PatchData::bundled().spells.get(id)?.name;
+                            let label=match id {"1500001"=>"Mobile Beacon (blueprint)", "1500002"=>"Mobile Beacon (card)",_=>name.as_str()};
+                            Some(view!{<option value=id>{label.to_owned()}</option>})
+                        }).collect_view()}
+                    </select>
+                </label>
+                {move ||matches!(ready.get().as_str(),"900001"|"1000001").then(||view!{
+                    <label class="coach-field">"Target squad"
+                        <select class="live-control" on:change=move |ev|{target.set(event_target_value(&ev).parse().ok());refund.set(None);}>
+                            <option value="">"Choose squad"</option>
+                            {squads.get().into_iter().enumerate().map(|(i,label)|view!{<option value=i.to_string()>{label}</option>}).collect_view()}
+                        </select>
+                    </label>
+                })}
+                {move ||(ready.get()=="900001").then(||view!{
+                    <label class="coach-field">"Displayed refund"
+                        <input type="number" min="0" max="10000" class="live-control"
+                            prop:value=move ||refund.get().map(|n|n.to_string()).unwrap_or_default()
+                            on:input=move |ev|refund.set(event_target_value(&ev).parse().ok().filter(|n|*n<=10000))/>
+                    </label>
+                })}
+                <label><input type="checkbox" prop:checked=move ||hypothetical.get()
+                    on:change=move |ev|hypothetical.set(event_target_checked(&ev))/>" Allow hypothetical XP and unknown replay techs"</label>
+                <details><summary>"Squads with full XP"</summary>
+                    {move ||squads.get().into_iter().enumerate().map(|(i,label)|view!{
+                        <label><input type="checkbox" prop:checked=move ||xp.with(|v|v.contains(&i))
+                            on:change=move |ev|xp.update(|v|{v.retain(|n|*n!=i);if event_target_checked(&ev){v.push(i);}})/>{label}</label>
+                    }).collect_view()}
+                </details>
+            </details>
             <div class="coach-controls">
                 <label class="coach-field">
                     <span>"Supply"</span>
@@ -298,6 +456,8 @@ pub fn CoachPanel(
                         <div class="coach-results" role="status" aria-live="polite">
                             <div class="coach-meta">
                                 <span class="mono panel-muted">{meta}</span>
+                                {(report.cache_hits>0).then(||view!{<span class="coach-flag">{format!("{} cached",report.cache_hits)}</span>})}
+                                {report.refusal.map(|reason|view!{<p class="coach-downside">{reason}</p>})}
                                 {report.inferred.then(|| view! {
                                     <span class="coach-flag">"Inferred board"</span>
                                 })}
@@ -327,6 +487,7 @@ pub fn CoachPanel(
 }
 
 fn render_row(row: Recommendation) -> impl IntoView {
+    let alternative = row.label != "Save";
     let worst_positive = row.worst_margin > 0;
     let worst_negative = row.worst_margin < 0;
     view! {
@@ -350,9 +511,52 @@ fn render_row(row: Recommendation) -> impl IntoView {
                     {format!("{}/{} wins", row.wins, row.trials)}
                 </span>
             </div>
+            {alternative.then(|| view! {
+                <p class="coach-downside">{format!("Margin vs Save · average {:+.1} · worst {:+}", row.gain_vs_save, row.worst_gain_vs_save)}</p>
+            })}
+            {row.matchup.map(|text| view! { <p class="coach-downside">{text}</p> })}
             {(!row.downside.is_empty()).then(|| view! {
                 <p class="coach-downside">{row.downside}</p>
             })}
         </li>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tb_domain::live::{LivePlayerInfo, LiveRoundPick};
+
+    #[test]
+    fn live_prices_follow_the_selected_seat_and_current_round() {
+        let mut session = LiveSession {
+            round: Some(3),
+            players: vec![LivePlayerInfo {
+                is_local: true,
+                specialist_id: Some("20021".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        session.own_board.build_skills = vec![
+            LiveRoundPick { round: 2, id: 5 },
+            LiveRoundPick { round: 3, id: 4 },
+        ];
+        session
+            .own_board
+            .research
+            .push(LiveRoundPick { round: 1, id: 4 });
+        let army = LiveSide::from_army(&[(2, 1, 1)], None);
+        let d = build_live_decision(&army.squads, &army.squads, false, &session, 300, 1).unwrap();
+        let own = &d.round.players["red"];
+        assert_eq!(own.specialist_id.as_deref(), Some("20021"));
+        assert_eq!(
+            own.tower_upgrades
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Elite Recruitment", "Attack Enhancement"]
+        );
+        assert!(d.round.players["blue"].tower_upgrades.is_empty());
     }
 }

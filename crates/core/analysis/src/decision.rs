@@ -15,6 +15,9 @@
 //!
 //! Every returned [`Play`] has `round.outcome == None`.
 
+mod abilities;
+pub use abilities::{AREA_SKILLS, Availability, ShopPrice};
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -57,6 +60,8 @@ pub struct Decision {
     pub own_blue: bool,
     pub supply: u32,
     pub slots: u8,
+    #[serde(default)]
+    pub availability: Availability,
     pub inferred: bool,
     /// Live loadouts, blue then red. Missing replay loadouts allow hypothetical techs.
     #[serde(default)]
@@ -164,6 +169,7 @@ impl Decision {
             red,
             map_id,
             own_blue,
+            availability: Default::default(),
             loadouts: None,
             supply: resolved_supply,
             slots: resolved_slots,
@@ -229,6 +235,7 @@ impl Decision {
             blue: blue_id,
             red: red_id,
             map_id,
+            availability: Default::default(),
             loadouts: Some([
                 own_side.loadout.clone().unwrap_or_default(),
                 enemy_side.loadout.clone().unwrap_or_default(),
@@ -355,10 +362,6 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
         round: base_round.clone(),
     });
 
-    if d.supply == 0 {
-        return Ok(plays);
-    }
-
     let own_id = d.own_id();
     let own_side = infer_own_side(d);
     let own_state = base_round
@@ -366,21 +369,83 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
         .get(own_id)
         .ok_or_else(|| format!("own player '{own_id}' missing from round"))?;
 
+    abilities::special(d, patch, &mut plays);
+    let move_limit = plays.len() + 4;
+    let mut movable = own_state.units.iter().enumerate().collect::<Vec<_>>();
+    movable.sort_by_key(|(index, _)| d.availability.redeploy != Some(*index));
+    for (index, squad) in movable {
+        if plays.len() >= move_limit {
+            break;
+        }
+        let free = squad.status == UnitStatus::New
+            || squad.item_id.as_deref() == Some("13040001")
+            || squad
+                .tech_ids
+                .iter()
+                .any(|id| matches!(id.as_str(), "1606" | "1611" | "1616"));
+        if (!free && d.availability.redeploy != Some(index)) || !squad.position_known {
+            continue;
+        }
+        let Some(unit) = patch.unit(&squad.unit_id) else {
+            continue;
+        };
+        let mut vacant = base_round.clone();
+        vacant
+            .players
+            .get_mut(own_id)
+            .expect("validated seat")
+            .units
+            .remove(index);
+        for (zone, pos) in find_varied_placements(
+            &vacant,
+            own_side,
+            d.round.round_number,
+            dimensions(squad, patch),
+            5,
+            patch,
+        )
+        .into_iter()
+        .filter(|(_, p)| (p.x, p.y) != (squad.x, squad.y))
+        .take(2)
+        {
+            let mut round = base_round.clone();
+            let moved = &mut round.players.get_mut(own_id).expect("validated seat").units[index];
+            moved.x = pos.x;
+            moved.y = pos.y;
+            plays.push(Play {
+                label: format!(
+                    "{} {} ({}, {}) to {zone} ({}, {})",
+                    if free { "Move" } else { "Redeploy" },
+                    unit.name,
+                    squad.x,
+                    squad.y,
+                    pos.x,
+                    pos.y
+                ),
+                cost: 0,
+                round,
+            });
+        }
+    }
+
     let mut single_buys: Vec<SingleBuy> = Vec::new();
+    let mut placement_variants = Vec::new();
     if d.slots > 0 {
         let candidates = select_buy_candidates(d, own_state, patch);
         for (unit, cost) in candidates {
+            if !can_unlock(d, own_state, unit, 0) {
+                continue;
+            }
             let placements = find_varied_placements(
                 &base_round,
                 own_side,
                 d.round.round_number,
-                unit,
+                footprint_of(&unit.id, patch),
                 MAX_PLACEMENTS_PER_UNIT,
                 patch,
             );
-            for (zone_label, pos) in placements {
-                let Some(next_round) =
-                    apply_buy(&base_round, own_id, unit, pos, cost, patch, "buy-1")
+            for (variant, (zone_label, pos)) in placements.into_iter().enumerate() {
+                let Some(next_round) = apply_buy(&base_round, d, unit, pos, cost, patch, "buy-1")
                 else {
                     continue;
                 };
@@ -388,26 +453,36 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                 single_buys.push(SingleBuy {
                     unit_id: unit.id.clone(),
                     unit_name: unit.name.clone(),
-                    zone_label,
+                    zone_label: format!("{zone_label} ({}, {})", pos.x, pos.y),
                     cost,
                     round: next_round.clone(),
                 });
-                if plays.len() < MAX_PLAYS {
-                    plays.push(Play {
+                placement_variants.push((
+                    variant,
+                    Play {
                         label,
                         cost,
                         round: next_round,
-                    });
-                }
+                    },
+                ));
             }
         }
+        // Give every unit a first placement before filling the remaining budget.
+        placement_variants.sort_by_key(|(variant, _)| *variant);
+        let capacity = MAX_PLAYS - MAX_COMBOS - MAX_TECHS - MAX_UPGRADES - plays.len();
+        plays.extend(
+            placement_variants
+                .into_iter()
+                .take(capacity)
+                .map(|(_, p)| p),
+        );
     }
 
     let loadout = d
         .loadouts
         .as_ref()
         .map(|maps| &maps[usize::from(!d.own_blue)]);
-    let upgrades = generate_upgrades(&base_round, own_id, d.round.round_number, d.supply, patch);
+    let upgrades = generate_upgrades(&base_round, d, d.supply, patch);
     for up in upgrades.iter().take(MAX_UPGRADES) {
         if plays.len() >= MAX_PLAYS {
             break;
@@ -419,7 +494,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
         });
     }
 
-    let techs = generate_techs(&base_round, own_id, d.supply, patch, loadout);
+    let techs = generate_techs(&base_round, d, d.supply, patch, loadout);
     for tech in techs.iter().take(MAX_TECHS) {
         if plays.len() >= MAX_PLAYS {
             break;
@@ -447,15 +522,18 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             let Some(after_first_own) = first.round.players.get(own_id) else {
                 continue;
             };
-            let second_candidates = select_buy_candidates_with_budget(
-                d.round.round_number,
-                after_first_own,
-                remaining,
-                patch,
-            );
+            let second_candidates =
+                select_buy_candidates_with_budget(d, after_first_own, remaining, patch);
             for (unit2, cost2) in second_candidates.into_iter().take(3) {
                 if combos_added >= MAX_COMBOS || plays.len() >= MAX_PLAYS {
                     break;
+                }
+                let used = u8::from(
+                    after_first_own.unlocked_units.len() > own_state.unlocked_units.len()
+                        && !own_state.units.iter().any(|u| u.unit_id == first.unit_id),
+                );
+                if !can_unlock(d, after_first_own, unit2, used) {
+                    continue;
                 }
                 let pair_key = if first.unit_id <= unit2.id {
                     (first.unit_id.clone(), unit2.id.clone())
@@ -469,19 +547,19 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                     &first.round,
                     own_side,
                     d.round.round_number,
-                    unit2,
+                    footprint_of(&unit2.id, patch),
                     1,
                     patch,
                 );
                 if let Some((zone2, pos2)) = placements2.into_iter().next()
                     && let Some(combo_round) =
-                        apply_buy(&first.round, own_id, unit2, pos2, cost2, patch, "buy-2")
+                        apply_buy(&first.round, d, unit2, pos2, cost2, patch, "buy-2")
                 {
                     let total_cost = first.cost + cost2;
                     plays.push(Play {
                         label: format!(
-                            "Buy {} @ {} + Buy {} @ {zone2}",
-                            first.unit_name, first.zone_label, unit2.name
+                            "Buy {} @ {} + Buy {} @ {zone2} ({}, {})",
+                            first.unit_name, first.zone_label, unit2.name, pos2.x, pos2.y
                         ),
                         cost: total_cost,
                         round: combo_round,
@@ -502,7 +580,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             if remaining == 0 {
                 continue;
             }
-            let follow_techs = generate_techs(&buy.round, own_id, remaining, patch, loadout);
+            let follow_techs = generate_techs(&buy.round, d, remaining, patch, loadout);
             if let Some(tech) = follow_techs.into_iter().next() {
                 plays.push(Play {
                     label: format!(
@@ -527,8 +605,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             if remaining == 0 {
                 continue;
             }
-            let follow_ups =
-                generate_upgrades(&buy.round, own_id, d.round.round_number, remaining, patch);
+            let follow_ups = generate_upgrades(&buy.round, d, remaining, patch);
             if let Some(up) = follow_ups.into_iter().next() {
                 plays.push(Play {
                     label: format!("Buy {} @ {} + {}", buy.unit_name, buy.zone_label, up.label),
@@ -550,7 +627,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             if remaining == 0 {
                 continue;
             }
-            let follow_techs = generate_techs(&up.round, own_id, remaining, patch, loadout);
+            let follow_techs = generate_techs(&up.round, d, remaining, patch, loadout);
             if let Some(tech) = follow_techs.into_iter().next() {
                 plays.push(Play {
                     label: format!("{} + {}", up.label, tech.label),
@@ -631,7 +708,7 @@ fn infer_own_side(d: &Decision) -> Side {
 struct SingleBuy {
     unit_id: String,
     unit_name: String,
-    zone_label: &'static str,
+    zone_label: String,
     cost: u32,
     round: RoundSnapshot,
 }
@@ -666,11 +743,11 @@ fn select_buy_candidates<'a>(
     own: &PlayerRoundState,
     patch: &'a PatchData,
 ) -> Vec<(&'a PatchUnit, u32)> {
-    select_buy_candidates_with_budget(d.round.round_number, own, d.supply, patch)
+    select_buy_candidates_with_budget(d, own, d.supply, patch)
 }
 
 fn select_buy_candidates_with_budget<'a>(
-    round_number: u32,
+    d: &Decision,
     own: &PlayerRoundState,
     budget: u32,
     patch: &'a PatchData,
@@ -679,10 +756,18 @@ fn select_buy_candidates_with_budget<'a>(
         .units
         .values()
         .filter_map(|unit| {
-            if unit.has_role("titan") && round_number < TITAN_ROUND {
+            if unit.has_role("titan") && d.round.round_number < TITAN_ROUND {
                 return None;
             }
-            let cost = unit_buy_cost(unit, own)?;
+            let cost = if let Some(price) = d.availability.shop.get(&unit.id) {
+                let unlocked = own.unlocked_units.contains(&unit.id)
+                    || own.units.iter().any(|u| u.unit_id == unit.id);
+                price
+                    .buy
+                    .checked_add(if unlocked { 0 } else { price.unlock })?
+            } else {
+                unit_buy_cost(unit, own)?
+            };
             if cost > budget {
                 return None;
             }
@@ -749,14 +834,28 @@ fn aabb_overlaps(a_pos: Position, a_w: f64, a_h: f64, b_pos: Position, b_w: f64,
     dx < (a_w + b_w) * 0.5 - 1e-6 && dy < (a_h + b_h) * 0.5 - 1e-6
 }
 
-fn is_legal_placement(
+fn can_unlock(d: &Decision, own: &PlayerRoundState, unit: &PatchUnit, used: u8) -> bool {
+    d.availability.unlocks.unwrap_or(1) > used
+        || own.unlocked_units.contains(&unit.id)
+        || own.units.iter().any(|u| u.unit_id == unit.id)
+}
+
+fn dimensions(u: &BoardUnit, patch: &PatchData) -> (f64, f64) {
+    let (w, h) = footprint_of(&u.unit_id, patch);
+    if u.orientation.is_some_and(|a| a.rem_euclid(180.) == 90.) {
+        (h, w)
+    } else {
+        (w, h)
+    }
+}
+
+fn fits(
     round: &RoundSnapshot,
     zone: Rect,
     pos: Position,
-    unit: &PatchUnit,
+    (w, h): (f64, f64),
     patch: &PatchData,
 ) -> bool {
-    let (w, h) = footprint_of(&unit.id, patch);
     if !rect_contains_footprint(zone, pos, w, h) {
         return false;
     }
@@ -766,17 +865,19 @@ fn is_legal_placement(
         }
     }
     for state in round.players.values() {
+        if state.devices.iter().any(|dev| {
+            dev.id == "30001"
+                && dev
+                    .position
+                    .is_some_and(|p| aabb_overlaps(pos, w, h, p, 30., 30.))
+        }) {
+            return false;
+        }
         for existing in &state.units {
             if !existing.position_known {
                 continue;
             }
-            let (mut ew, mut eh) = footprint_of(&existing.unit_id, patch);
-            if existing
-                .orientation
-                .is_some_and(|angle| angle.rem_euclid(180.0) == 90.0)
-            {
-                std::mem::swap(&mut ew, &mut eh);
-            }
+            let (ew, eh) = dimensions(existing, patch);
             if aabb_overlaps(
                 pos,
                 w,
@@ -816,7 +917,7 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
             if u.position_known {
                 continue;
             }
-            let unit = patch.unit(&u.unit_id).ok_or("Unknown unit footprint")?;
+            patch.unit(&u.unit_id).ok_or("Unknown unit footprint")?;
             let zone = flank_zones(side)
                 .into_iter()
                 .find(|zone| {
@@ -828,7 +929,7 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
                 x: u.x,
                 y: if u.y == 0. { zone.y + 150. } else { u.y },
             };
-            let (w, h) = footprint_of(&u.unit_id, patch);
+            let (w, h) = dimensions(u, patch);
             let pos = (0..(zone.width / 10.) as i32)
                 .flat_map(|x| {
                     (0..(zone.height / 10.) as i32).map(move |y| Position {
@@ -836,7 +937,7 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
                         y: zone.y + f64::from(y) * 10. + h / 2.,
                     })
                 })
-                .filter(|&p| is_legal_placement(&d.round, zone, p, unit, patch))
+                .filter(|&p| fits(&d.round, zone, p, (w, h), patch))
                 .min_by_key(|p| ((near.x - p.x).powi(2) + (near.y - p.y).powi(2)) as u64)
                 .ok_or("No room to project this board")?;
             let target = &mut d.round.players.get_mut(id).unwrap().units[i];
@@ -853,7 +954,7 @@ fn find_varied_placements(
     round: &RoundSnapshot,
     own_side: Side,
     round_number: u32,
-    unit: &PatchUnit,
+    (w, h): (f64, f64),
     limit: usize,
     patch: &PatchData,
 ) -> Vec<(&'static str, Position)> {
@@ -880,7 +981,6 @@ fn find_varied_placements(
             ));
         }
     }
-    let (w, h) = footprint_of(&unit.id, patch);
     let mut out = Vec::with_capacity(limit);
     for (label, zone, candidates) in anchors {
         if out.len() >= limit {
@@ -889,7 +989,7 @@ fn find_varied_placements(
         if let Some(pos) = candidates
             .into_iter()
             .map(|p| grid(p, w, h))
-            .find(|&p| is_legal_placement(round, zone, p, unit, patch))
+            .find(|&p| fits(round, zone, p, (w, h), patch))
         {
             out.push((label, pos));
         }
@@ -899,7 +999,7 @@ fn find_varied_placements(
 
 fn apply_buy(
     round: &RoundSnapshot,
-    own_id: &str,
+    d: &Decision,
     unit: &PatchUnit,
     pos: Position,
     cost: u32,
@@ -908,7 +1008,7 @@ fn apply_buy(
 ) -> Option<RoundSnapshot> {
     let mut next = round.clone();
     next.outcome = None;
-    let own = next.players.get_mut(own_id)?;
+    let own = next.players.get_mut(d.own_id())?;
 
     // Carry over any techs already researched for this unit type.
     let mut tech_ids: Vec<String> = Vec::new();
@@ -923,7 +1023,7 @@ fn apply_buy(
     let squad = BoardUnit {
         instance_id: format!("decision-{tag}-{}", own.units.len()),
         unit_id: unit.id.clone(),
-        level: 1,
+        level: d.availability.shop.get(&unit.id).map_or(1, |p| p.level),
         x: pos.x,
         y: pos.y,
         orientation: None,
@@ -948,12 +1048,12 @@ fn apply_buy(
 
 fn generate_upgrades(
     round: &RoundSnapshot,
-    own_id: &str,
-    round_number: u32,
+    d: &Decision,
     budget: u32,
     patch: &PatchData,
 ) -> Vec<SimplePlay> {
-    if round_number < 2 {
+    let own_id = d.own_id();
+    if d.round.round_number < 2 {
         return Vec::new();
     }
     let Some(own) = round.players.get(own_id) else {
@@ -961,7 +1061,16 @@ fn generate_upgrades(
     };
     let mut out = Vec::new();
     for (idx, squad) in own.units.iter().enumerate() {
-        if squad.status == UnitStatus::New || squad.level >= MAX_UNIT_LEVEL {
+        if d.availability
+            .full_xp
+            .as_ref()
+            .is_some_and(|indices| !indices.contains(&idx))
+        {
+            continue;
+        }
+        if matches!(squad.status, UnitStatus::New | UnitStatus::Upgraded)
+            || squad.level >= MAX_UNIT_LEVEL
+        {
             continue;
         }
         let Some(unit) = patch.unit(&squad.unit_id) else {
@@ -970,8 +1079,20 @@ fn generate_upgrades(
         if !unit.cost.is_finite() || unit.cost <= 0.0 {
             continue;
         }
-        let upgrade_cost = (unit.cost * 0.5).round() as u32;
-        if upgrade_cost == 0 || upgrade_cost > budget {
+        let wearing = squad
+            .item_id
+            .as_ref()
+            .and_then(|id| d.availability.equipment.get(id))
+            .copied()
+            .unwrap_or(0);
+        let upgrade_cost = (d
+            .availability
+            .shop
+            .get(&unit.id)
+            .map_or((unit.cost * 0.5).round() as i32, |p| p.upgrade)
+            + wearing)
+            .max(0) as u32;
+        if upgrade_cost > budget {
             continue;
         }
         let mut next = round.clone();
@@ -1003,11 +1124,12 @@ fn generate_upgrades(
 
 fn generate_techs(
     round: &RoundSnapshot,
-    own_id: &str,
+    d: &Decision,
     budget: u32,
     patch: &PatchData,
     loadout: Option<&crate::live_calc::LiveLoadout>,
 ) -> Vec<SimplePlay> {
+    let own_id = d.own_id();
     let Some(own) = round.players.get(own_id) else {
         return Vec::new();
     };
@@ -1042,6 +1164,8 @@ fn generate_techs(
             let Some(cost) = (base_cost.round() as u32).checked_add(step_surcharge) else {
                 continue;
             };
+            let cost =
+                cost.saturating_add_signed(d.availability.shop.get(unit_id).map_or(0, |p| p.tech));
             if cost > budget {
                 continue;
             }
@@ -1051,7 +1175,9 @@ fn generate_techs(
                 for squad in next_own.units.iter_mut().filter(|u| u.unit_id == unit_id) {
                     if !squad.tech_ids.iter().any(|t| t == tech_id) {
                         squad.tech_ids.push(tech_id.clone());
-                        squad.status = UnitStatus::Teched;
+                        if squad.status != UnitStatus::New {
+                            squad.status = UnitStatus::Teched;
+                        }
                     }
                 }
                 next_own.supply_spent += f64::from(cost);
@@ -1123,6 +1249,7 @@ mod tests {
             blue: "p1".to_owned(),
             red: "p2".to_owned(),
             map_id: Some(1001),
+            availability: Default::default(),
             loadouts: None,
             own_blue: true,
             supply,
@@ -1179,6 +1306,29 @@ mod tests {
                 status: UnitStatus::Existing,
             });
         assert!(generate(&d_nan, patch).is_err());
+    }
+
+    #[test]
+    fn free_moves_preserve_new_squad_and_require_deployment_evidence() {
+        let patch = PatchData::bundled();
+        let mut d = base_decision(2, 400, 1);
+        d.round = generate(&d, patch).unwrap().remove(1).round;
+        d.supply = 0;
+        d.slots = 0;
+        let plays = generate(&d, patch).unwrap();
+        assert!(plays.len() > 1);
+        for play in &plays[1..] {
+            assert_eq!(play.cost, 0);
+            let mut expected = d.round.clone();
+            let squad = &play.round.players["p1"].units[0];
+            let original = &mut expected.players.get_mut("p1").unwrap().units[0];
+            assert_ne!((original.x, original.y), (squad.x, squad.y));
+            original.x = squad.x;
+            original.y = squad.y;
+            assert_eq!(expected, play.round);
+        }
+        d.round.players.get_mut("p1").unwrap().units[0].status = UnitStatus::Existing;
+        assert_eq!(generate(&d, patch).unwrap().len(), 1);
     }
 
     #[test]
@@ -1289,6 +1439,114 @@ mod tests {
                 assert_eq!((u.y - h / 2.) % 10., 0.);
             }
         }
+    }
+
+    #[test]
+    fn confirmed_actions_preserve_budget_and_do_not_leak_between_sides() {
+        let patch = PatchData::bundled();
+        let mut d = base_decision(5, 400, 2);
+        d.round = generate(&d, patch).unwrap().remove(1).round;
+        d.round.players.get_mut("p1").unwrap().units[0].status = UnitStatus::Existing;
+        d.availability = Availability {
+            full_xp: Some(vec![]),
+            unlocks: Some(0),
+            ..Default::default()
+        };
+        let own = &d.round.players["p1"];
+        let plays = generate(&d, patch).unwrap();
+        assert!(plays.iter().all(
+            |p| p.round.players["p1"].unlocked_units == own.unlocked_units
+                && !p.label.contains("Upgrade ")
+        ));
+        assert_eq!(
+            plays
+                .iter()
+                .filter(|p| p.label.starts_with("Deploy "))
+                .count(),
+            3
+        );
+        d.availability.full_xp = Some(vec![0]);
+        assert!(
+            generate(&d, patch)
+                .unwrap()
+                .iter()
+                .any(|p| p.label.starts_with("Upgrade "))
+        );
+        d.availability.recovery = Some((0, 400));
+        d.supply = 0;
+        let plays = generate(&d, patch).unwrap();
+        assert!(
+            plays
+                .iter()
+                .any(|p| p.label.starts_with("Recover ") && p.round.players["p1"].units.is_empty())
+        );
+        assert!(
+            plays
+                .iter()
+                .any(|p| p.label.contains("+ Buy") && p.cost == 0)
+        );
+        assert!(
+            plays
+                .iter()
+                .all(|p| p.round.players["p2"] == d.round.players["p2"])
+        );
+        d.availability = Availability {
+            redeploy: Some(0),
+            ..Default::default()
+        };
+        assert!(
+            generate(&d, patch)
+                .unwrap()
+                .iter()
+                .any(|p| p.label.starts_with("Redeploy "))
+        );
+        for id in ["100002", "1500001", "300001"] {
+            d.availability = Availability {
+                ready_skill: Some(id.into()),
+                ..Default::default()
+            };
+            let cast = generate(&d, patch).unwrap().remove(1);
+            let skill = &cast.round.players["p1"].active_spells[0];
+            assert_eq!(skill.id, id);
+            assert_eq!(
+                skill.additional_positions.len(),
+                match id {
+                    "100002" => 1,
+                    "1500001" => 2,
+                    _ => 0,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn device_limit_and_interceptor_collision() {
+        let patch = PatchData::bundled();
+        let mut d = base_decision(3, 400, 2);
+        d.round = generate(&d, patch).unwrap().remove(1).round;
+        let device = generate(&d, patch)
+            .unwrap()
+            .into_iter()
+            .find(|p| p.label.contains("Missile Interceptor"))
+            .unwrap()
+            .round
+            .players["p1"]
+            .devices[0]
+            .clone();
+        d.round.players.get_mut("p1").unwrap().devices = vec![device.clone(); 8];
+        assert!(!fits(
+            &d.round,
+            main_zone(Side::South),
+            device.position.unwrap(),
+            (10., 10.),
+            patch
+        ));
+        assert!(
+            !generate(&d, patch)
+                .unwrap()
+                .iter()
+                .any(|p| p.label.starts_with("Deploy "))
+        );
     }
 
     #[test]
