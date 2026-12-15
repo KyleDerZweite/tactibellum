@@ -13,7 +13,7 @@ Switching rounds clears the result. A missing deployment or unfinished turn can 
 
 Open **Live** with both armies populated or select a 1v1 replay in **Simulator**. Enter the supply and deployment slots you still have, then choose **Coach** to rank plays via native Mechcore comparisons. In Simulator these are extra resources on top of the selected deployment. The scenario editor runs separately.
 
-Compare each row with **Save**. The average and worst changes compare the same enemy responses against saving. A matchup note comes from the counter guide. Positive margin means more damage dealt than taken. Check the worst opposing response before spending. A result of 2/2 wins describes two simulated boards. It does not predict a 100% chance to win.
+Compare each row with **Save**. The average and worst changes compare the same enemy responses against saving. The first row is the top pick. A matchup note comes from the counter guide, and the worst opposing response names the scenario that hurt that play most. Positive margin means more damage dealt than taken. Check the worst opposing response before spending. A result of 2/2 wins describes two simulated boards. It does not predict a 100% chance to win.
 
 Under **Available actions**, enter remaining unlocks, select a ready skill and mark squads with full XP. For Field Recovery, select a target and enter the refund shown in game. The coach can spend that refund on a replacement. **Allow hypothetical XP and unknown replay techs** opens extra what-ifs. Leave it off for ordinary play.
 

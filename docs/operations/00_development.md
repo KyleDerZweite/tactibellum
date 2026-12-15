@@ -102,6 +102,7 @@ run_eval eval-sim "$replays" >"$results/sim.txt"
 run_eval train-surrogate "$replays" --benchmark >"$results/models.txt"
 run_eval eval-whatifs "$replays" >"$results/whatifs.txt"
 run_eval eval-perf --replay-dir "$replays" --corpus-size 4 --iters 5 --out "$results/perf.json"
+run_eval eval-latency --squads 40,60 --iters 3
 printf 'Results in %s\n' "$results"
 ```
 
@@ -114,6 +115,7 @@ These commands use a Linux user systemd session. Use an equivalent memory limit 
 | `eval-whatifs` | First player's best predicted gain among up to three heuristic purchases | The original winner is observed. Alternative outcomes are predictions. Report the eligible count separately. |
 | [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons, optional one-round self-play and current-build surrogate scoring | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
+| `eval-latency` | One projected Mechcore duel and a full Coach search on synthetic 40 and 60 squad boards | Boards come from the bundled catalog, not a replay. Report cold, warm and timeout counts separately. |
 
 Keep `--benchmark` for read-only model comparisons (`train-surrogate` is a legacy offline CLI benchmark; surrogate scoring is no longer active in the app). Omitting `--benchmark` writes a candidate checkpoint (default `target/surrogate-candidate.json`); for an isolated run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`.
 

@@ -1,75 +1,89 @@
-# Windows support plan
+# Windows support
 
-Tactibellum ships a Linux x86_64 AppImage. macOS is out of scope. This page lists what a Windows build needs, what already works, and the order to implement it. The tracking issue is [#17](https://github.com/KyleDerZweite/tactibellum/issues/17).
+Tactibellum ships a Linux x86_64 AppImage. macOS is out of scope. This page lists what the Windows port covers, what remains before a public build, and the decisions behind both. The tracking issue is [#17](https://github.com/KyleDerZweite/tactibellum/issues/17).
 
-## What already works
+## Status
 
-- `tb-domain`, `tb-grbr`, `tb-board`, `tb-analysis`, `tb-actions`, `tb-search` and `tb-combat` are plain Rust and build on any desktop target.
-- The single-instance lock in `apps/desktop/src/restart.rs` uses `File::try_lock`, which maps to `LockFileEx` on Windows.
-- Replay parsing, SQLite storage and the Leptos client are platform-neutral. Only discovery, data paths, bundling, updates and CI are Linux-specific today.
+The core port is implemented and a separate CI workflow builds it on `windows-latest`. No Windows installer has been tested on real hardware yet, so the public download stays Linux-only until that check passes.
 
-## Step 1: game paths
+| Area | State |
+| --- | --- |
+| Game path discovery | Implemented, unit-tested with temporary profile trees |
+| Data, cache and lock paths | Implemented in `tb_ingest::platform` |
+| NSIS bundle and `.ico` icon | Implemented, built manually in CI |
+| Windows CI checks | Implemented as a separate manual workflow |
+| Automatic updates | Intentionally off. The AppImage updater is compiled only on Linux |
+| Hardware QA and signing | Open |
 
-`crates/ingest/src/discovery.rs` scans `$HOME`, Proton prefixes and Flatpak. Split it into `discovery/linux.rs` and `discovery/windows.rs` behind the existing `discover_from_env` API.
+## Game paths
+
+`discover_from_env` keeps one signature on both platforms. Linux reads `$HOME`, Steam, Proton and Flatpak roots. Windows reads `%USERPROFILE%` and these Steam roots, in order:
+
+1. `HKCU\Software\Valve\Steam` value `SteamPath`
+2. `HKLM\SOFTWARE\WOW6432Node\Valve\Steam` value `InstallPath`
+3. `HKLM\SOFTWARE\Valve\Steam` value `InstallPath`
+4. `%ProgramFiles(x86)%\Steam`, `%ProgramFiles%\Steam`, `%LOCALAPPDATA%\Steam`
+
+The registry catches Steam installed outside the default folders. The environment fallbacks still cover a fresh or portable install, and the manual folder override in Settings remains the last resort.
 
 Windows locations:
 
 - Logs: `%USERPROFILE%\AppData\LocalLow\GameRiver\Mechabellum\Player.log`
 - Replays: `<steam library>\steamapps\common\Mechabellum\ProjectDatas\Replay`
-- Steam roots: `HKCU\Software\Valve\Steam\SteamPath`, `HKLM\SOFTWARE\WOW6432Node\Valve\Steam\InstallPath` and `C:\Program Files (x86)\Steam`
-- Extra libraries: reuse the existing `libraryfolders.vdf` parser
+- Extra libraries: parsed from each root's `steamapps\libraryfolders.vdf` with the shared parser
 
-Read the registry with `winreg` behind `#[cfg(windows)]`, or check the default paths and a `STEAM_PATH` override first. Keep the manual folder override in Settings as the fallback.
+The `LocalLow` folder holds the log for every library, so discovery returns one entry per replay folder and reuses that log path. When no replay folder exists yet, one entry falls back to `LocalLow` so the live watcher still works after a first launch.
 
-## Step 2: data and cache paths
+## Data, cache and lock paths
 
-`crates/ingest/src/store.rs` and `crates/ingest/src/cache.rs` fall back to XDG variables or `$HOME`. Add one small platform helper instead of scattering `cfg` blocks:
+`crates/ingest/src/platform.rs` owns the three roots. Call sites append their own file names.
 
-- Database: `%LOCALAPPDATA%\tactibellum\tactibellum.db`
-- Replay cache: `%LOCALAPPDATA%\tactibellum\cache\replay-cache.json`
-- Instance lock: `%LOCALAPPDATA%\tactibellum\instance.lock`
+| File | Linux | Windows |
+| --- | --- | --- |
+| Database | `$XDG_DATA_HOME/tactibellum/tactibellum.db` or `$HOME/.local/share/tactibellum/tactibellum.db` | `%LOCALAPPDATA%\tactibellum\tactibellum.db` |
+| Replay cache | `$XDG_CACHE_HOME/tactibellum/replay-cache.json` or `$HOME/.cache/tactibellum/replay-cache.json` | `%LOCALAPPDATA%\tactibellum\cache\replay-cache.json` |
+| Instance lock | `$XDG_RUNTIME_DIR/tactibellum/instance.lock`, else the temporary directory | `%LOCALAPPDATA%\tactibellum\instance.lock` |
 
-Keep the `HOME` and `XDG_*` overrides for development and tests.
+Only absolute environment paths are accepted. `File::try_lock` maps to `LockFileEx` on Windows, so the single-instance lock needs no separate implementation.
 
-## Step 3: bundle and installer
+## Bundle and installer
 
-- Add `.ico` icons and keep the PNG for Linux.
-- Add `apps/desktop/tauri.windows.conf.json` with `bundle.targets = ["nsis"]` and optionally `msi`.
-- WebView2 ships with Windows 11 and normally arrives on Windows 10 through Edge. Keep the default bootstrapper and document the runtime requirement.
-- The main window uses `decorations: false`, so verify the custom title bar, window controls, resizing and snapping on Windows.
+- `apps/desktop/icons/icon.ico` holds 256, 128, 64, 48, 32 and 16 pixel frames generated from `icon.png`.
+- `apps/desktop/tauri.windows.conf.json` sets `bundle.targets = ["nsis"]` and lists both icons. Tauri merges this file only on Windows.
+- WebView2 ships with Windows 11 and normally arrives on Windows 10 through Edge. The default bootstrapper stays in place.
+- The main window uses `decorations: false`. The custom title bar, window controls, resizing and snapping need a check on real hardware.
 
-## Step 4: updates
+## Updates
 
-`apps/desktop/src/updates.rs` implements the AppImage feed only. Two options:
+`apps/desktop/src/updates.rs` implements the AppImage feed only. Every updater entry point is compiled under `target_os = "linux"` with `target_arch = "x86_64"`, so Windows reports `unavailable` and the update card stays hidden. Players update by downloading the next installer.
 
-1. Ship Windows without automatic updates first. Point players to the release page and hide the update card on Windows.
-2. Add the Tauri NSIS updater with a Windows entry in `latest.json` and code signing. This needs a certificate decision and a second signature path.
+A Tauri NSIS updater would need a Windows entry in `latest.json`, a certificate decision and a second signature path. Do not reuse the AppImage code path on Windows.
 
-Start with option 1. Add option 2 once the Windows build is stable. Never run the AppImage code path on Windows.
+## CI
 
-## Step 5: CI
+`.github/workflows/ci-windows.yml` runs only through `workflow_dispatch`. It is not attached to `v*.*.*` tags and does not block a Linux patch release.
 
-- Add a `windows-latest` job to `.github/workflows/ci.yml`: install Rust and Trunk, then run `trunk build --release`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
-- Add `.github/workflows/release-windows.yml` on the same `v*.*.*` tags. It runs CI, builds with `tauri build --bundles nsis`, and uploads the installer next to the AppImage.
-- Keep the Linux job required. While the port is unfinished, a Windows failure must not block a Linux patch release.
+- `check` always runs: Trunk build, workspace Clippy with `-D warnings`, workspace tests.
+- `installer` runs when the dispatch input `bundle` is true: builds `tauri build --ci --bundles nsis` and uploads the `.exe` artifact.
 
-## Step 6: verification
+Add a release job only after a Windows build passes hardware QA and the signing decision.
 
-- Discovery test with a temporary `%USERPROFILE%` tree and a fake `libraryfolders.vdf`.
+## Verification checklist
+
+- Discovery with a temporary `%USERPROFILE%` tree, a fake `libraryfolders.vdf` and a Steam root outside `Program Files`. Unit tests cover the first two.
 - `Player.log` tailing on a real install, including log rotation.
 - Replay import, **Rescan**, SQLite cache and the single-instance lock.
 - Live match with 1v1, 2v2 and FFA boards.
 - Mechcore simulation and Coach on a 40-squad board.
+- Custom title bar: drag, double click to maximize, snap layouts, minimize, close.
 - Installer upgrade over an older version, plus an uninstall that keeps replay data.
 
-## Effort and risks
+## Remaining work
 
 | Slice | Estimate | Risk |
 | --- | --- | --- |
-| Discovery and paths | 1 to 2 days | Low, mostly path handling |
-| Bundle and icons | 0.5 day | Medium, custom title bar on Windows |
-| CI and release workflow | 1 day | Low |
+| Hardware QA on Windows 10 and 11 | 1 to 2 days | Medium, needs a Windows machine |
+| Title bar and window behavior | 0.5 day | Medium, custom chrome |
 | Updates and signing | 2 to 3 days | Medium, needs a certificate decision |
-| QA on a Windows machine | 1 to 2 days | Medium, no local Windows runner yet |
 
 Windows support does not change the core crates. If a change needs `#[cfg(windows)]` outside discovery, paths, bundling and updates, the platform boundary is in the wrong place.

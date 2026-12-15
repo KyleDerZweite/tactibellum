@@ -5,7 +5,7 @@
 <h1 align="center">Tactibellum</h1>
 
 <p align="center">
-  Mechabellum companion app for Linux · Replay analyzer, battle simulator and live coach
+  Mechabellum companion app for Linux and Windows · Replay analyzer, battle simulator and live coach
 </p>
 
 <p align="center">
@@ -17,7 +17,11 @@
 
 ![Tactibellum dashboard showing match statistics and an anonymized replay history](docs/assets/dashboard.png)
 
-Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstructs each round and compares unit counters, placements and purchases. The Linux desktop app runs locally. The browser client stores imported files on your device.
+Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstructs each round and compares unit counters, placements and purchases. The desktop app runs locally. The browser client stores imported files on your device.
+
+| Replay analytics | Counter guide | Armory |
+| --- | --- | --- |
+| ![Analytics showing win rates, unit tiers and opening heatmaps](docs/assets/analytics.png) | ![Counter guide comparing unit compositions](docs/assets/counter.png) | ![Armory listing every unit with its portrait and cost](docs/assets/armory.png) |
 
 - **Replay & Live analysis:** Rebuilds every deployment round, recorded fight result, reactor HP, damage, units, and supply spent, with 2v2 team grouping, 4-player FFA seats (plus central AI only when observed), and desktop **Rescan** to re-index local replays. Counter and Live rank responses by matchups, army composition, and available supply.
 - **Simulator & Coach (desktop):** Powered by Mechcore on desktop only (web has no fight engine). **Live** runs automatic projected 1v1 simulations with loading and retry, **Simulator** runs edited and recorded boards sequentially in detail under build 2386 rules, and duel-only **Coach** ranks extra plays against saving supply via native comparisons. See [Simulator](docs/simulator.md).
@@ -29,7 +33,7 @@ Tactibellum answers one question: what to buy or place next against this army. I
 ## Download
 
 - **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
-- **Windows:** Planned, not released yet. See the [Windows support plan](docs/operations/02_windows-release.md) and [issue #17](https://github.com/KyleDerZweite/tactibellum/issues/17).
+- **Windows:** Builds in CI, not released yet. See the [Windows support plan](docs/operations/02_windows-release.md) and [issue #17](https://github.com/KyleDerZweite/tactibellum/issues/17).
 
 ## Contributing
 
