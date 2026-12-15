@@ -1,6 +1,6 @@
 # Engine behavior and acceptance cases
 
-## First slice — terrain history
+## First slice: terrain history
 
 Start an empty fight and advance one tick at a time with an ordered sequence of
 observed creations, ignitions and removals. Return the tick's ordered events and

@@ -19,13 +19,17 @@
 
 Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstructs each round and compares unit counters, placements and purchases. The Linux desktop app runs locally. The browser client stores imported files on your device.
 
-- **Replay & Live analysis:** Rebuilds every deployment round, recorded fight result, reactor HP, damage, units, and supply spent. Counter and Live rank responses by matchups, army composition, and available supply.
-- **Simulator & Coach (desktop):** Edit deployments in [Simulator](docs/simulator.md) for fast comparisons, replay 1v1 baselines under build 2386 rules, and run **Coach** to compare extra plays against saving supply.
+- **Replay & Live analysis:** Rebuilds every deployment round, recorded fight result, reactor HP, damage, units, and supply spent, with 2v2 team grouping, 4-player FFA seats (plus central AI only when observed), and desktop **Rescan** to re-index local replays. Counter and Live rank responses by matchups, army composition, and available supply.
+- **Simulator & Coach (desktop):** Powered by Mechcore on desktop only (web has no fight engine). **Live** runs automatic projected 1v1 simulations with loading and retry, **Simulator** runs edited and recorded boards sequentially in detail under build 2386 rules, and duel-only **Coach** ranks extra plays against saving supply via native comparisons. See [Simulator](docs/simulator.md).
+
+## Why Tactibellum
+
+Tactibellum answers one question: what to buy or place next against this army. It rebuilds your boards from the replay or the live log, then ranks legal plays with the pinned Mechcore engine instead of a static counter table. Everything runs on your machine, without an account or upload.
 
 ## Download
 
 - **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
-- **Windows:** Support coming soon.
+- **Windows:** Planned, not released yet. See the [Windows support plan](docs/operations/02_windows-release.md) and [issue #17](https://github.com/KyleDerZweite/tactibellum/issues/17).
 
 ## Contributing
 
@@ -37,7 +41,7 @@ After [setup](docs/operations/00_development.md), run `just dev-desktop` to laun
 
 ## Mechabellum AI research
 
-Run `python3 -m lab --help` for offline opponent modeling, replay verification and single-round self-play. [Lab](lab/) shares the native combat engine with the app. Its training code stays outside the desktop release.
+Run `python3 -m lab --help` for offline opponent modeling, replay verification, single-round self-play, and research-only offline MLP training experiments on Mechcore board variations (no deployment). [Lab](lab/) shares the native combat engine with the app. Its training code stays outside the desktop release.
 
 ## Replay benchmarks
 

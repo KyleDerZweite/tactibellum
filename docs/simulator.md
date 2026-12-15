@@ -3,16 +3,15 @@
 Open **Simulator** and select a round and side. It uses the active replay or opens the most recently modified available 1v1 file. **Replay** takes you back to the same match from any tab.
 
 - **Desktop** reads your game folder automatically. Check Settings if the list is empty.
-- **Web** imports a `.grbr` once for Dashboard, Replay, Analytics and Simulator. The file stays in this browser’s IndexedDB for this site, including names and IDs. Reimporting identical bytes keeps one copy. Clear site data to remove stored files and settings. There is no account sync. If storage is unavailable, imported matches last for the session.
+- **Web** imports a `.grbr` once for Dashboard, Replay, Analytics and Simulator board inspection, with no fight engine. The file stays in this browser’s IndexedDB for this site, including names and IDs. Reimporting identical bytes keeps one copy. Clear site data to remove stored files and settings. There is no account sync. If storage is unavailable, imported matches last for the session.
 
-- **Run against simulator** compares edited scenarios with the original board using the fast model. Check supply and deployment limits before trying a change in game.
-- **Simulate baseline (detailed)** runs the unedited fight locally on desktop. It shows damage taken by each reactor under build 2386 rules. A replay with original actions and seed gives the closest comparison. A reconstructed board may omit effects and uses seed 1 when the original seed is unavailable.
+- **Detailed simulation (desktop):** Powered by Mechcore under build 2386 rules. **Simulator** runs edited and recorded boards sequentially in detail, showing reactor damage taken by each side. A replay with original actions and seed gives the closest comparison; a reconstructed board may omit effects and uses seed 1 when the original seed is unavailable. **Live** automatically runs projected 1v1 simulations with loading and retry states. Fast Sim, surrogate scoring, and UI model fitting are no longer active in the app.
 
 Switching rounds clears the result. A missing deployment or unfinished turn can prevent simulation. Only the original fight has a recorded outcome.
 
 ## Coach on desktop
 
-Open **Live** with both armies populated or select a 1v1 replay in **Simulator**. Enter the supply and deployment slots you still have, then choose **Coach**. In Simulator these are extra resources on top of the selected deployment. The scenario editor runs separately.
+Open **Live** with both armies populated or select a 1v1 replay in **Simulator**. Enter the supply and deployment slots you still have, then choose **Coach** to rank plays via native Mechcore comparisons. In Simulator these are extra resources on top of the selected deployment. The scenario editor runs separately.
 
 Compare each row with **Save**. The average and worst changes compare the same enemy responses against saving. A matchup note comes from the counter guide. Positive margin means more damage dealt than taken. Check the worst opposing response before spending. A result of 2/2 wins describes two simulated boards. It does not predict a 100% chance to win.
 

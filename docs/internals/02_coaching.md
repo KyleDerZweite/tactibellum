@@ -1,6 +1,6 @@
 # Coaching
 
-Desktop Live and Simulator share a `Decision` and run the [detailed engine](03_mechcore.md) off the UI thread. The existing Counter and instant estimates retain the fast simulator and surrogate. Local surrogate fitting affects replay analysis only.
+Desktop Live and Simulator share a `Decision` and run the [detailed Mechcore engine](03_mechcore.md) off the UI thread (web has no fight engine): Live runs automatic projected 1v1 simulations with loading and retry, Simulator runs edited and recorded boards sequentially in detail, and Coach compares plays via native runs. Fast Sim, surrogate scoring and UI model fitting are no longer active in the app (legacy CLI tools only).
 
 ## Phases 4–6 · Performance, legal actions and recommendations
 
@@ -30,7 +30,7 @@ Run `python3 -m lab evaluate` to compare next purchases, no-purchase activity, p
 - Collect paired deployment observations and final boards. Record when information became visible. Keep 2340 separate and split 2386 by battle before creating either perspective. Reserve a fresh event for the final test.
 - Predict saving, purchases and placement zones from the visible state. Mask unavailable actions. Compare recall@3 and Brier score against the current purchase prior. Test whether weighting responses improves decisions over equal weights on the same boards.
 - Predict eventual match wins from HP, supply, army and unlocks. Compare Brier score, log loss and calibration against HP alone. The [offline experiment](../../lab/coach/README.md) has only eight test battles and loses to HP on Brier score. Keep value out of live ranking until it wins on fresh matches.
-- Ship weights only with build and feature versions, reproducible evaluation and a fallback. Keep the surrogate until paired live data supports replacement within five seconds at p95.
+- Ship weights only with build and feature versions, reproducible evaluation and a fallback. Offline MLP training experiments on Mechcore board variations are research-only with no deployment.
 
 ## Phase 8 · Self-play and reinforcement learning
 

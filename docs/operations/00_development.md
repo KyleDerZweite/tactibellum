@@ -8,6 +8,7 @@ Local setup, development servers, quality gates, self-hosting, and replay fixtur
 - **Trunk:** Install [Trunk](https://trunkrs.dev/) (CI uses `v0.22.2`).
 - **just:** Optional task runner for the [justfile](../../justfile) recipes (`cargo install just` or system package).
 - **Desktop (Linux):** Install Tauri 2 CLI (`cargo install tauri-cli --version '^2' --locked`) and system dev packages (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `librsvg2-dev` on Debian/Ubuntu).
+- **Desktop (Windows):** Not released yet. WebView2 is preinstalled on Windows 10 and 11. See the [Windows support plan](02_windows-release.md) for the remaining slices.
 
 Check installed tools with:
 
@@ -114,7 +115,7 @@ These commands use a Linux user systemd session. Use an equivalent memory limit 
 | [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons, optional one-round self-play and current-build surrogate scoring | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
 
-Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpoint and defaults to writing `target/surrogate-candidate.json` while keeping the bundled model unchanged. For an isolated training run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`. Inspect the catalog and schema before considering a replacement.
+Keep `--benchmark` for read-only model comparisons (`train-surrogate` is a legacy offline CLI benchmark; surrogate scoring is no longer active in the app). Omitting `--benchmark` writes a candidate checkpoint (default `target/surrogate-candidate.json`); for an isolated run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`.
 
 ### Evidence for engine changes
 
@@ -164,7 +165,7 @@ Each line is one JSON object. Group by `battle` and order by `round`. Side array
 
 The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Historical rows stay outside current surrogate training. Keep all rounds from a match in the same split.
 
-Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. The live model training set, `eval-sim` and `eval-whatifs` exclude historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
+Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. Current-build `train-surrogate`, `eval-sim` and `eval-whatifs` exclude historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
 
 ## Score the published round archives
 
@@ -197,7 +198,26 @@ Set `REPLAY_DIR` to a directory of native replay files. The exporter reads direc
 
 ### Recovering from a simulator regression
 
-The fast comparison and replay viewer remain available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
+The replay viewer remains available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
+
+## Offline Mechcore surrogate experiments
+
+Research-only dataset generation and antisymmetric MLP training for build-2386 Mechcore boards (not used in live desktop/web inference). Requires `numpy` for Python training. Run one memory-bounded job at a time and keep outputs outside Git:
+
+```sh
+run_dir=$(mktemp -d "$HOME/tactibellum-mechcore.XXXXXX")
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
+    cargo run --locked --profile sim -p tb-tools --example generate_boards -- \
+    --input data/corpus/local.jsonl.gz --out "$run_dir/boards.jsonl" \
+    --hours 8 --workers 4 --pairs-per-round 6
+systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 \
+    python3 -m lab.training.mechcore \
+    --input "$run_dir/boards.jsonl" --out "$run_dir/model.json"
+```
+
+- **Resume requirements:** `generate_boards` truncates an interrupted trailing line and resumes by `index`, requiring the same `--input` (matching SHA-256), `--seed`, and `--pairs-per-round`.
+- **Labels vs. outcomes:** Records contain Mechcore-simulated fight labels rather than recorded match outcomes (recorded outcomes are stripped before sampling).
+- **Scope limits:** Sampling is limited to single-turn paired deployment variations assuming a hypothetical 400 extra supply and two slots per seat.
 
 ## Release boundaries
 

@@ -1,6 +1,6 @@
 <!--
 Read CONTRIBUTING.md before opening a PR. Keep each PR focused on one underlying
-problem or roadmap slice. Never commit raw personal replays — anonymize fixtures with
+problem or roadmap slice. Never commit raw personal replays. Anonymize fixtures with
 `cargo run -p tb-grbr --example anonymize -- <in> <out>`.
 -->
 

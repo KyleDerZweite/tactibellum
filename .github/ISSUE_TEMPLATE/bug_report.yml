@@ -10,7 +10,7 @@ body:
       value: |
         Use this form for broken behavior, regressions, crashes, or incorrect replay/combat analysis.
         Search existing issues first and keep each report focused on one problem.
-        Never attach raw personal replays — anonymize first with:
+        Never attach raw personal replays. Anonymize first with:
         `cargo run -p tb-grbr --example anonymize -- <in> <out>`
 
   - type: checkboxes
