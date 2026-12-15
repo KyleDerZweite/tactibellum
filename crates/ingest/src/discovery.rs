@@ -1,4 +1,7 @@
-//! Locates Mechabellum's Proton data directory across Steam installs on Linux.
+//! Locates Mechabellum's data directory across Steam installs.
+//!
+//! Linux keeps the game data inside a Proton prefix. Windows keeps it in the
+//! user profile under `AppData/LocalLow`.
 
 use std::path::{Path, PathBuf};
 
@@ -11,17 +14,96 @@ pub const PROTON_DATA_SUBPATH: &str = "steamapps/compatdata/669330/pfx/drive_c/u
 /// Replay directory relative to a Steam library root.
 pub const STEAM_REPLAY_SUBPATH: &str = "steamapps/common/Mechabellum/ProjectDatas/Replay";
 
+/// Mechabellum's `LocalLow` data directory relative to the Windows user profile.
+pub const WINDOWS_DATA_SUBPATH: &str = "AppData/LocalLow/GameRiver/Mechabellum";
+
 /// How a Steam library root was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoverySource {
     /// A root supplied by the caller.
     Override,
-    /// A native Steam install under `$HOME`.
+    /// A native Steam install under `$HOME` or `%ProgramFiles%`.
     NativeSteam,
     /// The Flatpak Steam install.
     FlatpakSteam,
     /// A secondary library listed in `libraryfolders.vdf` of `root`.
     LibraryFolder { root: PathBuf },
+    /// The Windows `LocalLow` data directory, used when no replay folder was found.
+    WindowsLocalLow,
+}
+
+/// Windows folders used to locate Mechabellum.
+#[derive(Debug, Clone)]
+pub struct WindowsLayout {
+    /// The user profile that contains `AppData/LocalLow`.
+    pub user_profile: PathBuf,
+    /// Candidate Steam roots, in discovery order.
+    pub steam_roots: Vec<PathBuf>,
+}
+
+#[cfg(windows)]
+impl WindowsLayout {
+    /// Read the Windows locations from the process environment and registry.
+    pub fn from_env() -> Option<Self> {
+        let user_profile = std::env::var_os("USERPROFILE")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)?;
+        let mut steam_roots = registry_steam_roots();
+        for (name, subfolder) in [
+            ("ProgramFiles(x86)", "Steam"),
+            ("ProgramFiles", "Steam"),
+            ("LOCALAPPDATA", "Steam"),
+        ] {
+            if let Some(base) = env_path(name) {
+                push_unique(&mut steam_roots, base.join(subfolder));
+            }
+        }
+        Some(Self {
+            user_profile,
+            steam_roots,
+        })
+    }
+}
+
+#[cfg(windows)]
+fn registry_steam_roots() -> Vec<PathBuf> {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
+
+    let mut roots = Vec::new();
+    let current_user = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(key) = current_user.open_subkey_with_flags("Software\\Valve\\Steam", KEY_READ)
+        && let Ok(path) = key.get_value::<String, _>("SteamPath")
+    {
+        push_unique(&mut roots, PathBuf::from(path));
+    }
+
+    let local_machine = RegKey::predef(HKEY_LOCAL_MACHINE);
+    for path in [
+        "SOFTWARE\\WOW6432Node\\Valve\\Steam",
+        "SOFTWARE\\Valve\\Steam",
+    ] {
+        if let Ok(key) = local_machine.open_subkey_with_flags(path, KEY_READ)
+            && let Ok(install) = key.get_value::<String, _>("InstallPath")
+        {
+            push_unique(&mut roots, PathBuf::from(install));
+        }
+    }
+    roots
+}
+
+#[cfg(windows)]
+fn env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+#[cfg(windows)]
+fn push_unique(paths: &mut Vec<PathBuf>, path: PathBuf) {
+    if !path.as_os_str().is_empty() && !paths.contains(&path) {
+        paths.push(path);
+    }
 }
 
 /// Game data locations inside one Steam library.
@@ -60,12 +142,21 @@ impl MechabellumPaths {
     }
 }
 
-/// Discover using `$HOME`. Returns an empty list when `$HOME` is unset and no override is given.
+/// Discover using the platform user profile. Returns an empty list when no
+/// profile variable is set and no override is given.
+#[cfg(not(windows))]
 pub fn discover_from_env(override_root: Option<&Path>) -> Vec<MechabellumPaths> {
     match std::env::var_os("HOME") {
         Some(home) => discover(Path::new(&home), override_root),
         None => discover(Path::new(""), override_root),
     }
+}
+
+/// Discover using `%USERPROFILE%` and the standard Windows Steam roots.
+#[cfg(windows)]
+pub fn discover_from_env(override_root: Option<&Path>) -> Vec<MechabellumPaths> {
+    WindowsLayout::from_env()
+        .map_or_else(Vec::new, |layout| discover_windows(&layout, override_root))
 }
 
 /// Find every Steam library under `home` (plus `override_root`) that holds
@@ -85,16 +176,7 @@ pub fn discover(home: &Path, override_root: Option<&Path>) -> Vec<MechabellumPat
         ));
     }
 
-    let mut libraries = Vec::new();
-    for (root, source) in &roots {
-        libraries.push((root.clone(), source.clone()));
-        let vdf = root.join("steamapps/libraryfolders.vdf");
-        if let Ok(text) = std::fs::read_to_string(&vdf) {
-            for path in parse_library_folders(&text) {
-                libraries.push((path, DiscoverySource::LibraryFolder { root: root.clone() }));
-            }
-        }
-    }
+    let libraries = collect_libraries(&roots);
 
     let mut seen = Vec::new();
     let mut found = Vec::new();
@@ -125,6 +207,81 @@ pub fn discover(home: &Path, override_root: Option<&Path>) -> Vec<MechabellumPat
         ));
     }
     found
+}
+
+/// Find Mechabellum data and replay folders on Windows.
+///
+/// The `LocalLow` data directory holds `Player.log`. Replays live inside one or
+/// more Steam libraries, so the function returns one entry per existing replay
+/// folder and falls back to the data directory when none was found.
+pub fn discover_windows(
+    layout: &WindowsLayout,
+    override_root: Option<&Path>,
+) -> Vec<MechabellumPaths> {
+    let mut data_dir = layout.user_profile.join(WINDOWS_DATA_SUBPATH);
+    let mut data_source = DiscoverySource::WindowsLocalLow;
+
+    let mut roots: Vec<(PathBuf, DiscoverySource)> = Vec::new();
+    if let Some(root) = override_root {
+        roots.push((root.to_path_buf(), DiscoverySource::Override));
+    }
+    for root in &layout.steam_roots {
+        roots.push((root.clone(), DiscoverySource::NativeSteam));
+    }
+
+    let libraries = collect_libraries(&roots);
+
+    let mut found = Vec::new();
+    let mut seen = Vec::new();
+    for (library, source) in &libraries {
+        if *source == DiscoverySource::Override && is_data_dir(library) {
+            data_dir = library.clone();
+            data_source = DiscoverySource::Override;
+        }
+    }
+    for (library, source) in libraries {
+        if source == DiscoverySource::Override && is_data_dir(&library) {
+            continue;
+        }
+        let replays = library.join(STEAM_REPLAY_SUBPATH);
+        if !replays.is_dir() {
+            continue;
+        }
+        let key = std::fs::canonicalize(&replays).unwrap_or_else(|_| replays.clone());
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        found.push(MechabellumPaths::from_locations(
+            data_dir.clone(),
+            Some(replays),
+            source,
+        ));
+    }
+
+    if found.is_empty() && data_dir.is_dir() {
+        found.push(MechabellumPaths::from_locations(
+            data_dir,
+            None,
+            data_source,
+        ));
+    }
+    found
+}
+
+/// Expand Steam roots with the libraries listed in each `libraryfolders.vdf`.
+fn collect_libraries(roots: &[(PathBuf, DiscoverySource)]) -> Vec<(PathBuf, DiscoverySource)> {
+    let mut libraries = Vec::new();
+    for (root, source) in roots {
+        libraries.push((root.clone(), source.clone()));
+        let vdf = root.join("steamapps/libraryfolders.vdf");
+        if let Ok(text) = std::fs::read_to_string(&vdf) {
+            for path in parse_library_folders(&text) {
+                libraries.push((path, DiscoverySource::LibraryFolder { root: root.clone() }));
+            }
+        }
+    }
+    libraries
 }
 
 fn is_data_dir(path: &Path) -> bool {
@@ -271,6 +428,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn dedupes_symlinked_native_roots() {
         let home = tempfile::tempdir().unwrap();
         let steam = home.path().join(".local/share/Steam");
@@ -330,5 +488,82 @@ mod tests {
     fn empty_home_finds_nothing() {
         let home = tempfile::tempdir().unwrap();
         assert!(discover(home.path(), None).is_empty());
+    }
+
+    fn windows_layout(home: &Path) -> WindowsLayout {
+        WindowsLayout {
+            user_profile: home.to_path_buf(),
+            steam_roots: vec![home.join("Steam")],
+        }
+    }
+
+    fn make_windows_data(home: &Path) -> PathBuf {
+        let data = home.join(WINDOWS_DATA_SUBPATH);
+        fs::create_dir_all(&data).unwrap();
+        data
+    }
+
+    #[test]
+    fn windows_layout_finds_local_low_data_and_replays() {
+        let home = tempfile::tempdir().unwrap();
+        let data = make_windows_data(home.path());
+        let replays = home.path().join("Steam").join(STEAM_REPLAY_SUBPATH);
+        fs::create_dir_all(&replays).unwrap();
+
+        let found = discover_windows(&windows_layout(home.path()), None);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].data_dir, data);
+        assert_eq!(found[0].replays_dir, Some(replays));
+        assert_eq!(found[0].source, DiscoverySource::NativeSteam);
+    }
+
+    #[test]
+    fn windows_layout_falls_back_to_local_low() {
+        let home = tempfile::tempdir().unwrap();
+        let data = make_windows_data(home.path());
+
+        let found = discover_windows(&windows_layout(home.path()), None);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].source, DiscoverySource::WindowsLocalLow);
+        assert_eq!(found[0].replays_dir, None);
+        assert_eq!(found[0].replay_scan_root(), data);
+    }
+
+    #[test]
+    fn windows_layout_follows_a_secondary_library() {
+        let home = tempfile::tempdir().unwrap();
+        make_windows_data(home.path());
+        let steam = home.path().join("Steam");
+        fs::create_dir_all(steam.join("steamapps")).unwrap();
+        let library = home.path().join("Games");
+        let replays = library.join(STEAM_REPLAY_SUBPATH);
+        fs::create_dir_all(&replays).unwrap();
+        let vdf = format!(
+            "\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} }}",
+            library.display().to_string().replace('\\', "\\\\")
+        );
+        fs::write(steam.join("steamapps/libraryfolders.vdf"), vdf).unwrap();
+
+        let found = discover_windows(&windows_layout(home.path()), None);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            found[0].source,
+            DiscoverySource::LibraryFolder { root: steam }
+        );
+        assert_eq!(found[0].replays_dir, Some(replays));
+    }
+
+    #[test]
+    fn windows_layout_accepts_a_data_directory_override() {
+        let home = tempfile::tempdir().unwrap();
+        make_windows_data(home.path());
+        let custom = tempfile::tempdir().unwrap();
+        let data = make_windows_data(custom.path());
+
+        let found = discover_windows(&windows_layout(home.path()), Some(&data));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].data_dir, data);
+        assert_eq!(found[0].source, DiscoverySource::Override);
+        assert_eq!(found[0].replays_dir, None);
     }
 }

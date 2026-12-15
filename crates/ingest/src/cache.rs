@@ -53,15 +53,7 @@ pub struct ReplayCache {
 
 impl ReplayCache {
     pub fn default_path() -> Option<PathBuf> {
-        let xdg = std::env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute());
-        let root = xdg.or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|home| !home.is_empty())
-                .map(|home| PathBuf::from(home).join(".cache"))
-        })?;
-        Some(root.join("tactibellum/replay-cache.json"))
+        crate::platform::cache_root().map(|root| root.join("replay-cache.json"))
     }
 
     pub fn open(file: Option<PathBuf>) -> Self {

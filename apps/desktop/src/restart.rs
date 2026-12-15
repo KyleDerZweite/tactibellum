@@ -76,14 +76,8 @@ impl InstanceLock {
 }
 
 fn default_lock_path() -> PathBuf {
-    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-    {
-        return runtime_dir.join("tactibellum").join("instance.lock");
-    }
-    std::env::temp_dir()
-        .join("tactibellum")
+    tb_ingest::platform::runtime_root()
+        .unwrap_or_else(|| std::env::temp_dir().join("tactibellum"))
         .join("instance.lock")
 }
 
@@ -139,7 +133,7 @@ where
     sanitized
 }
 
-#[cfg(any(unix, test))]
+#[cfg(unix)]
 fn validate_relaunch_path(path: &Path) -> io::Result<PathBuf> {
     if !path.is_absolute() {
         return Err(io::Error::new(

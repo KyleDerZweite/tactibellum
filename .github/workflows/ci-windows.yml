@@ -1,0 +1,79 @@
+name: CI Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle:
+        description: Build the NSIS installer
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      TRUNK_VERSION: v0.22.2
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Trunk
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'trunk.zip'
+          $url = "https://github.com/trunk-rs/trunk/releases/download/$env:TRUNK_VERSION/trunk-x86_64-pc-windows-msvc.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $bin = Join-Path $env:RUNNER_TEMP 'trunk'
+          Expand-Archive -Path $archive -DestinationPath $bin
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append
+          & (Join-Path $bin 'trunk.exe') --version
+      - name: Build the web frontend
+        working-directory: apps/web
+        run: trunk build --release
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  installer:
+    if: inputs.bundle
+    needs: check
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      TRUNK_VERSION: v0.22.2
+      TAURI_CLI_VERSION: 2.13.0
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Trunk
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'trunk.zip'
+          $url = "https://github.com/trunk-rs/trunk/releases/download/$env:TRUNK_VERSION/trunk-x86_64-pc-windows-msvc.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $bin = Join-Path $env:RUNNER_TEMP 'trunk'
+          Expand-Archive -Path $archive -DestinationPath $bin
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append
+          & (Join-Path $bin 'trunk.exe') --version
+      - name: Install the Tauri CLI
+        run: npm install --global "@tauri-apps/cli@$env:TAURI_CLI_VERSION"
+      - name: Build the NSIS installer
+        working-directory: apps/desktop
+        run: tauri build --ci --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tactibellum-windows
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error

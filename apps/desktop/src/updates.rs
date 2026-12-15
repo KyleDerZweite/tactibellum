@@ -3,7 +3,9 @@
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+use tauri::Manager;
+use tauri::{AppHandle, State};
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const STATUS_EVENT: &str = "desktop://update-status";

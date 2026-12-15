@@ -1,16 +1,18 @@
-//! Native, read-only ingest of Mechabellum game data on Linux: Steam, Proton and
-//! Flatpak path discovery, replay scanning and loading, and `Player.log` tailing.
+//! Native, read-only ingest of Mechabellum game data: Steam and Proton path
+//! discovery, replay scanning and loading, and `Player.log` tailing.
 
 pub mod cache;
 pub mod discovery;
 pub mod live_log;
+pub mod platform;
 pub mod replays;
 pub mod store;
 pub mod watcher;
 
 pub use discovery::{
     DiscoverySource, MECHABELLUM_APP_ID, MechabellumPaths, PROTON_DATA_SUBPATH,
-    STEAM_REPLAY_SUBPATH, discover, discover_from_env, parse_library_folders,
+    STEAM_REPLAY_SUBPATH, WINDOWS_DATA_SUBPATH, WindowsLayout, discover, discover_from_env,
+    discover_windows, parse_library_folders,
 };
 pub use replays::{ReplayEntry, load_replay, scan_replays};
 pub use watcher::{IngestEvent, IngestWatcher, PlayerLogTailer};

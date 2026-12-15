@@ -68,7 +68,7 @@ impl StoreError {
     pub fn sanitized_message(&self) -> String {
         match self {
             Self::MissingPath => {
-                "Local database location is unavailable. Set HOME or XDG_DATA_HOME and retry."
+                "Local database location is unavailable. Set HOME, XDG_DATA_HOME, or LOCALAPPDATA and retry."
                     .to_owned()
             }
             Self::CreateDir { source, .. } => match source.kind() {
@@ -136,18 +136,11 @@ impl fmt::Debug for AppStore {
 }
 
 impl AppStore {
-    /// Default Linux/XDG path: `$XDG_DATA_HOME/tactibellum/tactibellum.db`
-    /// or `$HOME/.local/share/tactibellum/tactibellum.db`.
+    /// Default data path: `$XDG_DATA_HOME/tactibellum/tactibellum.db`,
+    /// `$HOME/.local/share/tactibellum/tactibellum.db`, or
+    /// `%LOCALAPPDATA%\tactibellum\tactibellum.db` on Windows.
     pub fn default_path() -> Option<PathBuf> {
-        let xdg = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute());
-        let root = xdg.or_else(|| {
-            std::env::var_os("HOME")
-                .filter(|home| !home.is_empty())
-                .map(|home| PathBuf::from(home).join(".local/share"))
-        })?;
-        Some(root.join("tactibellum/tactibellum.db"))
+        crate::platform::data_root().map(|root| root.join("tactibellum.db"))
     }
 
     /// Open the SQLite database at `path`, creating parent directories, setting

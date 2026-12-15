@@ -63,6 +63,7 @@ fn source_label(source: &DiscoverySource) -> &'static str {
         DiscoverySource::NativeSteam => "native Steam",
         DiscoverySource::FlatpakSteam => "Flatpak Steam",
         DiscoverySource::LibraryFolder { .. } => "secondary Steam library",
+        DiscoverySource::WindowsLocalLow => "local game data",
     }
 }
 

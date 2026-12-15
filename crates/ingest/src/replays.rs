@@ -154,6 +154,7 @@ mod tests {
         touch(&root.join("1/2/3/4/too-deep.grbr"), 9_000);
         touch(&root.join("Player.log"), 9_000);
         touch(&root.join("notes.grbr.txt"), 9_000);
+        #[cfg(unix)]
         std::os::unix::fs::symlink(root, root.join("loop")).unwrap();
 
         let names: Vec<_> = scan_replays(root)

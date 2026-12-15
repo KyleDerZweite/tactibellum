@@ -1,6 +1,6 @@
 [package]
 name = "tb-desktop"
-description = "Linux desktop build of Tactibellum: Tauri v2 shell with native replay ingest"
+description = "Desktop build of Tactibellum: Tauri v2 shell with native replay ingest"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

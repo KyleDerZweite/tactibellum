@@ -171,6 +171,7 @@ fn source_label(source: &DiscoverySource) -> String {
         DiscoverySource::LibraryFolder { root } => {
             format!("Steam library listed in {}", root.display())
         }
+        DiscoverySource::WindowsLocalLow => "Local game data".to_owned(),
     }
 }
 
