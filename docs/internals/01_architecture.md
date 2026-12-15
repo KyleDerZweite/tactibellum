@@ -1,11 +1,11 @@
 # Architecture
 
-Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [product boundaries and research plan](05_boundaries.md). One Rust code base builds a web client with Leptos and WebAssembly and a Linux-first desktop client with Tauri.
+Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [product boundaries and research plan](05_boundaries.md). One Rust code base builds a web client with Leptos and WebAssembly and a desktop client with Tauri for Linux and Windows.
 
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis (no fight engine). Replays are read in the browser and never uploaded.
-- **Desktop client (Linux-first):** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam/Proton path discovery, live match status, a live board, Mechcore combat simulation and coaching, and a local replay cache.
+- **Desktop client:** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam, Proton, Flatpak and Windows registry path discovery, live match status, a live board, Mechcore combat simulation and coaching, and a local replay cache.
 
 ### Combat simulation and coaching
 
@@ -19,8 +19,8 @@ Active app simulation is Mechcore-only on desktop (web has no fight engine). Des
 | --- | --- |
 | 1. Core | Done. The workspace builds natively and for wasm32. Replays reconstruct deployments and outcomes. Analysis lives in `crates/core/analysis`. |
 | 2. Interface | Done for the current surfaces. `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
-| 3. Desktop | Done for Linux. Tauri client, SQLite storage with JSONL export and deduplication, Proton and Flatpak discovery, 2v2 and FFA grouping, manual **Rescan** and the labeling review queue. Windows discovery is the next slice. |
-| 4. Release | Linux AppImage ships with signing and in-app updates. Windows NSIS and a self-hosted web image are open. See the [Windows support plan](../operations/02_windows-release.md). |
+| 3. Desktop | Done for Linux and Windows builds. Tauri client, SQLite storage with JSONL export and deduplication, Proton, Flatpak and Windows registry discovery, 2v2 and FFA grouping, manual **Rescan** and the labeling review queue. Windows hardware QA is open. |
+| 4. Release | Linux AppImage ships with signing and in-app updates. Windows NSIS builds in manual CI; hardware QA, signing and a public download are open. See the [Windows support plan](../operations/02_windows-release.md). |
 | 5. Coaching | In progress. Mechcore-only Live, Simulator and Coach run on desktop. Calibrated round probabilities and opponent models are open. |
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
@@ -31,8 +31,8 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 
 1. Release 0.1.5 with the AppImage restart fix, multiplayer grouping and Mechcore-only simulation. Run the [AppImage smoke checklist](../operations/01_appimage-release.md) before tagging.
 2. Replace the removed round-win curve with an estimate that reports its evidence, or leave it out until Mechcore beats the recorded-round baseline on held-out 2386 duels. The [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr) and its test keep the failure case visible.
-3. Measure Live and Coach latency on 40 and 60 squad boards, then record p95 for each surface.
-4. Windows discovery, installer and CI, in the order listed in the [Windows support plan](../operations/02_windows-release.md).
+3. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
+4. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
 5. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
 6. Give each surface one glanceable answer: a round diff strip on Replay, a next-play card on Live, and a damage margin with an uncertainty band instead of a bare percentage.
 
@@ -46,6 +46,8 @@ Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `ca
 The web replay viewer uses a dieselpunk visual style. Warm steel panels, copper edges and diagonal cuts frame the controls and data. The entry view uses a large illustration. Analysis surfaces use quiet backgrounds with distinct colors and text labels for fight outcomes.
 
 The first interface slice covers replay import, match analysis and a round roster. Roster cards use Mechabellum unit artwork and show up to three copies per squad, with the full member count from the build catalog. The roster summarizes composition. The tactical board shows recorded positions. Unknown unit IDs stay visible as text.
+
+All 34 units of the current catalog ship a portrait under `apps/web/art/units`, and every surface uses the same `art/units/{id}.webp` path with a text fallback. Techs render as text rows: 121 unique tech names share no icon set. Any future icon set must be original or licensed, map by effect category, and keep the text fallback.
 
 ## Replay pipeline
 

@@ -1192,7 +1192,7 @@ fn App() -> impl IntoView {
                                         <span>"Auto-watch local Steam replay folder"</span>
                                     </label>
                                     <div class="setting-field">
-                                        <label for="steam-path-override">"Steam Game Data Folder (optional override)"</label>
+                                        <label for="steam-path-override">"Game Data Folder (optional override)"</label>
                                         <input
                                             id="steam-path-override"
                                             type="text"

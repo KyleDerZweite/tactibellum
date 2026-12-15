@@ -3,6 +3,7 @@
 mod catalog;
 mod eval_coach;
 mod eval_corpus;
+mod eval_latency;
 mod eval_perf;
 mod eval_sim;
 mod eval_whatifs;
@@ -82,6 +83,17 @@ enum Command {
         #[arg(long)]
         benchmark: bool,
     },
+    /// Measure Live and Coach latency on synthetic 40 and 60 squad boards.
+    EvalLatency {
+        /// Board sizes in total squads, split across both sides.
+        #[arg(long, value_delimiter = ',', default_value = "40,60")]
+        squads: Vec<usize>,
+        /// Timed iterations per surface and board size.
+        #[arg(long, default_value_t = 3)]
+        iters: usize,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Measure how often the fight simulator predicts the recorded round winner.
     EvalSim { replay_dir: PathBuf },
     /// Measure end-to-end latency of app operations (replay parse, hydration, Analytics open, Match open, sim).
@@ -159,6 +171,9 @@ fn main() -> Result<()> {
             benchmark,
         } => train_surrogate::run(&replay_dir, &out, benchmark),
         Command::EvalSim { replay_dir } => eval_sim::run(&replay_dir),
+        Command::EvalLatency { squads, iters, out } => {
+            eval_latency::run(&squads, iters, out.as_deref())
+        }
         Command::EvalPerf {
             replay_dir,
             corpus_size,

@@ -21,6 +21,48 @@ Use the first available current-build 1v1 deployment for each requested round wi
 
 In one local run, the same 12 fights on rounds 1, 5 and 9 took 5.76, 16.17 and 26.79 seconds serially, 1.53, 4.17 and 6.80 seconds with four workers, and 1–7 ms cached. The adaptive search finished all ten rounds of the sampled round-9 match with a median of 2.31 seconds and no refusals. These are capacity checks on one machine. They do not measure live win rate.
 
+`eval-latency` measures the two surfaces directly on synthetic large boards:
+
+```sh
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
+  cargo run --release -p tb-tools -- eval-latency --squads 40,60 --iters 3
+```
+
+It builds a deterministic 20v20 and 30v30 board from the bundled catalog (round 8, levels 1 to 3, 600 supply and three slots per seat) and times one projected Mechcore duel plus a full Coach search per iteration. The Coach uses a fresh cache for the cold rows and a primed shared cache for the warm rows, mirroring the desktop process cache. One local run on an 8-core Ryzen 7 7840HS with 16 threads, release build and the working tree on top of `ce073c50`:
+
+| Squads per board | Live median | Live p95 | Coach cold median | Coach cold p95 | Coach warm median | Coach warm p95 | Timeouts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 40 (20v20) | 943 ms | 955 ms | 3051 ms | 3051 ms | 94 ms | 95 ms | 0 |
+| 60 (30v30) | 1476 ms | 1481 ms | 3267 ms | 3318 ms | 198 ms | 199 ms | 0 |
+
+The shortlist drops from six candidates through 40 squads to four through 60, so the larger board costs slightly more even with fewer fights. Both surfaces stay inside the five-second Coach budget. The measurement excludes IPC, queueing behind an earlier request and first render. Warm rows only cover repeated decisions on an unchanged board.
+
+## Reasoning output
+
+Every recommendation should answer four questions in the panel:
+
+1. What changes? The play label, supply cost and the squads or action it adds.
+2. Why does it rank here? Average and worst margin, wins across paired scenarios, and the gain over saving.
+3. What does the opponent do about it? The named worst opposing response from the paired scenarios.
+4. How does it fit the draft and the visible pattern? The drafted specialist, the dominant composition tags and the counter that answers them.
+
+The current panel covers the first three. The first row is marked **Top pick**. A matchup note comes from the bundled counter matrix for the added unit against its strongest opposing answer. The worst opposing response is the scenario with the lowest margin, including its reactor damage and whether it is the baseline or an inferred purchase. Rows carry an **Inferred board** or **Timed out** flag when the inputs or the search are incomplete.
+
+Rules for new reasoning text:
+
+- Derive every sentence from simulated rows, the catalog or the counter matrix. Never invent a cause for a margin.
+- Name inferred inputs and sample counts. A pattern without evidence stays out of the panel.
+- Keep notes short and free of raw IDs.
+- Compute text after the timed search. It must not change the five-second budget or the ranking.
+- The baseline response is shown as `current board` so a row without an inferred purchase is still readable.
+
+Next slices:
+
+1. **Pattern signals.** Tag the visible composition from catalog roles and stats (chaff, air, splash, single target, range) and show the dominant tag with the candidate that answers it. Reuse the counter matrix instead of a new model.
+2. **Specialist direction.** Map each drafted specialist to the economy or combat direction the shop already prices. Show one line that connects that direction to the recommended play, with tests for every catalog specialist and a name-only fallback for unknown IDs.
+3. **Local pattern evidence.** Aggregate recurring responses from local replays on device and show counts with a minimum sample. Keep the result out of live ranking until it beats the recorded baseline, per the calibration gate below.
+4. **Explanation tests.** Snapshot the notes for fixed boards, and assert that every purchase row names a matchup and a worst opposing response.
+
 ## Phase 7 · Opponent and value models
 
 Run `python3 -m lab evaluate` to compare next purchases, no-purchase activity, placement conditional on unit choice and match value on held-out battles. A successful offline gate alone does not qualify a model for live use.

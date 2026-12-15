@@ -4088,6 +4088,16 @@ button.tier-chip:focus-visible {
   gap: 0.25rem;
 }
 
+.coach-row.is-top {
+  border-color: var(--accent-brass);
+}
+
+.coach-top-flag {
+  margin-left: 0.4rem;
+  border-color: var(--accent-brass);
+  color: var(--accent-brass-hover);
+}
+
 .coach-row-head {
   display: flex;
   justify-content: space-between;
@@ -4125,6 +4135,15 @@ button.tier-chip:focus-visible {
   margin: 0;
   font-size: 0.76rem;
   color: var(--text-muted);
+}
+
+.coach-note-kind {
+  margin-right: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-brass-hover);
 }
 
 .coach-availability {
