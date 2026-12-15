@@ -1,16 +1,14 @@
-//! Portrait-based army editing and shared counter and simulation output.
+//! Portrait-based army editing and static catalog matchup output.
 
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
 use tb_analysis::CounterAction;
-use tb_analysis::SurrogateModel;
 use tb_analysis::armory::roster;
 use tb_analysis::counters::MAX_SQUADS;
 use tb_analysis::live_calc::{
     LiveArmy, LiveCounter, LiveDeviceInput, LiveEvaluation, LiveLoadout, LiveSide,
-    LiveTechRecommendation, ReplayMatchupIndex, SIM_SQUADS_PER_SIDE, SimPositions, UnitId,
-    evaluate_live,
+    LiveTechRecommendation, ReplayMatchupIndex, UnitId, evaluate_live,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
@@ -114,7 +112,7 @@ impl CounterCalculator {
         });
         let manual_round = RwSignal::new(None);
         let manual_supply = RwSignal::new(None);
-        // Round and reactor HP feed the estimate in live mode; the Counter tab
+        // Round and supply feed catalog counter scoring in live mode; the Counter tab
         // falls back to the manually entered round/supply.
         let fight_context = Memo::new(move |_| {
             if live_board.is_none() {
@@ -173,14 +171,6 @@ impl CounterCalculator {
                         squads: own_squads,
                         reactor_hp: own_hp,
                         remaining_supply,
-                        // What-if deltas cost up to twenty extra fights per
-                        // evaluation; skip them while idle/waiting and only
-                        // compute them for the manual Counter tab or during
-                        // an actually running match.
-                        compute_deltas: live_board.is_none()
-                            || session.with(|s| {
-                                matches!(s.phase, LivePhase::Deploying | LivePhase::Fighting)
-                            }),
                         ..own_side.clone()
                     },
                     round,
@@ -263,7 +253,7 @@ fn ArmyEditor(calculator: CounterCalculator) -> impl IntoView {
                 <div class="counter-manual-context">
                     <label>
                         <span>"Round"</span>
-                        <input type="number" min="1" max="30" placeholder="—"
+                        <input type="number" min="1" max="30" placeholder="n/a"
                             prop:value=move || calculator.manual_round.get().map_or_else(String::new, |round| round.to_string())
                             on:input=move |ev| {
                                 calculator.manual_round.set(event_target_value(&ev).parse().ok());
@@ -271,7 +261,7 @@ fn ArmyEditor(calculator: CounterCalculator) -> impl IntoView {
                     </label>
                     <label>
                         <span>"Supply left"</span>
-                        <input type="number" min="0" placeholder="—"
+                        <input type="number" min="0" placeholder="n/a"
                             prop:value=move || calculator.manual_supply.get().map_or_else(String::new, |supply| supply.to_string())
                             on:input=move |ev| {
                                 calculator.manual_supply.set(event_target_value(&ev).parse().ok());
@@ -506,59 +496,19 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
         })
     });
     view! {
-        <section class="live-card live-output" aria-label="Counter and simulation">
+        <section class="live-card live-output" aria-label="Static catalog matchups">
             <div class="live-panel-heading">
-                <h2>"Counter & Sim"</h2>
+                <h2>"Catalog matchups"</h2>
             </div>
+            <p class="panel-muted">
+                "Static catalog matchups only. Use Mechcore Coach for live board recommendations."
+            </p>
+            {move || unknown_squads.get().then(|| view! {
+                <p class="panel-muted">"Unknown unit IDs are omitted from catalog matchups."</p>
+            })}
             <div>
                 {move || evaluation.with(|result| {
-                    let estimate = if let (Some(probability), Some(value_diff)) = (result.round_win_prob, result.sim_value_diff) {
-                        let percentage = probability * 100.0;
-                        let winner = match result.sim_winner {
-                            Some(0) => "Your army wins",
-                            Some(_) => "Enemy army wins",
-                            None => "Fight unresolved",
-                        };
-                        let positions_label = match result.sim_positions {
-                            SimPositions::Exact => "Exact positions",
-                            SimPositions::Mixed => "Mixed / estimated positions",
-                            SimPositions::DefaultFormations => "Default formation — rough estimate",
-                        };
-                        view! {
-                            <strong class="mono live-probability">{format!("{percentage:.0}%")}</strong>
-                            <meter min="0" max="1" value=probability aria-label="Round win probability"></meter>
-                            <p>{format!("Battle sim · {winner} · {value_diff:+.0} surviving value")}</p>
-                            <p class="panel-muted">
-                                {format!(
-                                    "{positions_label} · {} of {} squads placed",
-                                    result.placed_squads, result.total_squads,
-                                )}
-                            </p>
-                        }.into_any()
-                    } else {
-                        let hint = if result.simulation_over_limit {
-                            format!("Estimate supports up to {SIM_SQUADS_PER_SIDE} squads per army.")
-                        } else {
-                            "Add supported squads to both armies for a round estimate.".to_owned()
-                        };
-                        view! { <p class="panel-muted">{hint}</p> }.into_any()
-                    };
-                    let checkpoint = SurrogateModel::baseline().checkpoint().clone();
                     view! {
-                        <section class="live-estimate" aria-label="Round estimate">
-                            <h3>"Round win probability"</h3>
-                            <div role="status">{estimate}</div>
-                            {move || unknown_squads.get().then(|| view! {
-                                <p class="panel-muted">"Unknown unit IDs are omitted from the estimate."</p>
-                            })}
-                            <p class="panel-muted">
-                                {format!(
-                                    "Bundled model · trained on {} matches · CV accuracy {:.0}%",
-                                    checkpoint.trained_matches,
-                                    checkpoint.cv_accuracy.unwrap_or_default() * 100.0,
-                                )}
-                            </p>
-                        </section>
                         {(!result.enemy_techs.is_empty()).then(|| view! {
                             <ul class="live-tech-notes">
                                 {result.enemy_techs.iter().map(|tech| view! {
@@ -567,7 +517,7 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                             </ul>
                         })}
                         <div class="live-recommendations">
-                            <h3>"Top counters"</h3>
+                            <h3>"Static counters"</h3>
                             {result.counters.is_empty().then(|| {
                                 let hint = if has_enemy() { "No clear counter for this army." } else { "Add enemy squads to find counters." };
                                 view! { <p class="panel-muted">{hint}</p> }
@@ -694,12 +644,6 @@ fn CounterCard(
                     <span class="mono live-counter-stat" title="Efficiency per 100 supply">
                         {format!("VAL {:.0}", counter.val_per_100)}
                     </span>
-                    {counter.delta_pp.map(|delta| view! {
-                        <span class="live-badge live-badge-delta" class:is-negative=delta < 0.0
-                            title="Simulated win-chance change from adding one squad to your current army">
-                            {format!("{delta:+.1} pp with +1")}
-                        </span>
-                    })}
                 </div>
                 <div class="live-counter-badges">
                     {badges.into_iter().flatten().map(|label| view! {
@@ -788,12 +732,6 @@ fn TechCard(tech: LiveTechRecommendation) -> impl IntoView {
                     })}
                     {tech.over_budget.then(|| view! {
                         <span class="live-badge">"Over budget"</span>
-                    })}
-                    {tech.delta_pp.map(|delta| view! {
-                        <span class="live-badge live-badge-delta" class:is-negative=delta < 0.0
-                            title="Simulated win-chance change from applying this tech">
-                            {format!("{delta:+.1} pp")}
-                        </span>
                     })}
                 </div>
                 {(!rec.threat_units.is_empty()).then(|| view! {

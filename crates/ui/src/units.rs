@@ -94,19 +94,19 @@ pub fn UnitsPanel(
                                 <dl class="unit-stats-grid mono">
                                     <div class="stat-cell">
                                         <dt>"HP"</dt>
-                                        <dd>{detail.hp.map_or_else(|| "—".to_owned(), |v| v.to_string())}</dd>
+                                        <dd>{detail.hp.map_or_else(|| "n/a".to_owned(), |v| v.to_string())}</dd>
                                     </div>
                                     <div class="stat-cell">
                                         <dt>"ATK"</dt>
-                                        <dd>{detail.attack.map_or_else(|| "—".to_owned(), |v| v.to_string())}</dd>
+                                        <dd>{detail.attack.map_or_else(|| "n/a".to_owned(), |v| v.to_string())}</dd>
                                     </div>
                                     <div class="stat-cell">
                                         <dt>"RANGE"</dt>
-                                        <dd>{detail.range.map_or_else(|| "—".to_owned(), |v| format!("{v}m"))}</dd>
+                                        <dd>{detail.range.map_or_else(|| "n/a".to_owned(), |v| format!("{v}m"))}</dd>
                                     </div>
                                     <div class="stat-cell">
                                         <dt>"SPEED"</dt>
-                                        <dd>{detail.speed.map_or_else(|| "—".to_owned(), |v| format!("{v}m/s"))}</dd>
+                                        <dd>{detail.speed.map_or_else(|| "n/a".to_owned(), |v| format!("{v}m/s"))}</dd>
                                     </div>
                                 </dl>
 
@@ -142,7 +142,7 @@ pub fn UnitsPanel(
                                             };
                                             let in_last_match = last_match_set.contains(&t.id);
                                             let record_text = tech_history.get(&t.id).map_or_else(
-                                                || "—".to_owned(),
+                                                || "n/a".to_owned(),
                                                 |&(wins, total)| {
                                                     let losses = total.saturating_sub(wins);
                                                     let pct = (wins * 100).checked_div(total).unwrap_or(0);

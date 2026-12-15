@@ -16,9 +16,8 @@ pub mod viewmodel;
 
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
-use tb_analysis::SurrogateModel;
 use tb_board::has_standard_board;
-use tb_domain::MatchSnapshot;
+use tb_domain::{MatchMode, MatchSnapshot};
 
 use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
@@ -29,6 +28,12 @@ use crate::units::UnitsPanel;
 use crate::viewmodel::{
     HangarLoadout, MatchOutcome, MatchSummaryVM, build_round_vms, resolve_own_player_index,
 };
+
+fn has_tactical_board(snapshot: &MatchSnapshot) -> bool {
+    has_standard_board(snapshot)
+        || (matches!(snapshot.meta.mode, MatchMode::TwoVsTwo | MatchMode::Ffa)
+            && snapshot.meta.players.len() == 4)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RightDrawerMode {
@@ -43,7 +48,6 @@ pub enum RightDrawerMode {
 #[component]
 pub fn ReplayWorkspace(
     snapshot: MatchSnapshot,
-    outcome_model: Signal<SurrogateModel>,
     matches: Signal<Vec<MatchSummaryVM>>,
     active_match_key: Signal<Option<String>>,
     preferred_player: Signal<String>,
@@ -73,17 +77,12 @@ pub fn ReplayWorkspace(
         snapshot.with_value(|s| resolve_own_player_index(s, &pref))
     });
 
-    let curve = Memo::new(move |_| {
-        let own = own_player_idx.get();
-        outcome_model.with(|model| snapshot.with_value(|snap| model.predict_match_curve(snap, own)))
-    });
-
     let rounds = Memo::new(move |_| {
         let own_idx = own_player_idx.get();
-        curve.with(|points| snapshot.with_value(|s| build_round_vms(s, own_idx, points)))
+        snapshot.with_value(|s| build_round_vms(s, own_idx))
     });
 
-    let standard_board = snapshot.with_value(has_standard_board);
+    let tactical_board = snapshot.with_value(has_tactical_board);
     let timeline_strip = NodeRef::<leptos::html::Div>::new();
 
     Effect::new(move |_| {
@@ -241,7 +240,7 @@ pub fn ReplayWorkspace(
                 <div class="board-stage">
                     {if round_count == 0 {
                         view! { <p class="panel-muted">"This replay contains no deployment rounds."</p> }.into_any()
-                    } else if standard_board {
+                    } else if tactical_board {
                         view! {
                             <TacticalBoard
                                 snapshot=snapshot
@@ -259,7 +258,7 @@ pub fn ReplayWorkspace(
                         view! {
                             <div class="roster-fallback">
                                 <p class="panel-muted">
-                                    "2D board is available for standard 1v1 matches. Deployed roster for this round:"
+                                    "2D board is available for standard 1v1, 2v2, and 4-player FFA matches. Deployed roster for this round:"
                                 </p>
                                 {move || {
                                     let r_idx = round_index.get();
@@ -302,12 +301,6 @@ pub fn ReplayWorkspace(
                         }.into_any()
                     }}
                 </div>
-
-                <WinProbabilityCurve
-                    snapshot=snapshot
-                    curve=curve
-                    round_index=round_index.read_only()
-                />
 
                 // Compact Round Timeline (with architectural hook for P2 Playback)
                 {(round_count > 0).then(|| view! {
@@ -396,7 +389,7 @@ pub fn ReplayWorkspace(
                                 <ActivityPanel
                                     snapshot=snapshot
                                     player_names=player_names
-                                    highlighted_unit=standard_board.then_some(highlighted_unit)
+                                    highlighted_unit=tactical_board.then_some(highlighted_unit)
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()
                                 />
@@ -405,7 +398,6 @@ pub fn ReplayWorkspace(
                                 <TacticsPanel
                                     snapshot=snapshot
                                     player_names=player_names
-                                    outcome_model=outcome_model
                                     round_index=round_index.read_only()
                                     own_player_idx=own_player_idx.into()
                                     loadout=loadout.into()
@@ -427,50 +419,66 @@ pub fn ReplayWorkspace(
     }
 }
 
-#[component]
-fn WinProbabilityCurve(
-    snapshot: StoredValue<MatchSnapshot>,
-    curve: Memo<Vec<(u32, f64)>>,
-    round_index: ReadSignal<usize>,
-) -> impl IntoView {
-    move || {
-        let current =
-            snapshot.with_value(|snap| snap.rounds.get(round_index.get()).map(|r| r.round_number));
-        curve.with(|points| {
-            let (first, _) = points.first()?;
-            let (last, _) = points.last()?;
-            let coordinates = |round: u32, probability: f64| {
-                let x = if first == last {
-                    60.0
-                } else {
-                    4.0 + 112.0 * f64::from(round - first) / f64::from(last - first)
-                };
-                (x, 4.0 + 24.0 * (1.0 - probability))
-            };
-            let path = points.iter().map(|&(round, p)| {
-                let (x, y) = coordinates(round, p);
-                format!("{x:.2},{y:.2}")
-            }).collect::<Vec<_>>().join(" ");
-            let selected = points.iter().find(|&&(round, _)| Some(round) == current);
-            let label = selected.map_or_else(
-                || "Estimate unavailable".to_owned(),
-                |&(_, p)| format!("{:.0}% Win", p * 100.0),
-            );
-            Some(view! {
-                <div class="win-probability-curve">
-                    <span>"Round win probability"</span>
-                    <svg viewBox="0 0 120 32" width="120" height="32" role="img"
-                        aria-label=format!("Round win probability from R{first} to R{last}")>
-                        <line x1="4" x2="116" y1="16" y2="16" stroke="currentColor" opacity="0.35" />
-                        <polyline points=path fill="none" stroke="currentColor" stroke-width="2" />
-                        {selected.map(|&(round, p)| {
-                            let (x, y) = coordinates(round, p);
-                            view! { <circle cx=x cy=y r="3" fill="currentColor" /> }
-                        })}
-                    </svg>
-                    <span class="mono" aria-live="polite">{label}</span>
-                </div>
-            })
-        })
+#[cfg(test)]
+mod tests {
+    use super::has_tactical_board;
+    use tb_domain::{MatchMode, MatchSnapshot, PatchData, PlayerMeta};
+
+    fn make_player(id: &str) -> PlayerMeta {
+        PlayerMeta {
+            id: id.to_owned(),
+            name: format!("Player {id}"),
+            team: None,
+            mmr: None,
+            mmr_delta: None,
+            is_ranked: None,
+        }
+    }
+
+    fn make_snapshot(mode: MatchMode, player_count: usize, map_id: Option<&str>) -> MatchSnapshot {
+        let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+        let mut snapshot =
+            tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled())).unwrap();
+        snapshot.meta.mode = mode;
+        snapshot.meta.map_id = map_id.map(str::to_owned);
+        snapshot.meta.players = (0..player_count)
+            .map(|idx| make_player(&format!("p{idx}")))
+            .collect();
+        snapshot.rounds.clear();
+        snapshot
+    }
+
+    #[test]
+    fn tactical_board_gate_accepts_standard_1v1_and_four_player_2v2_or_ffa() {
+        assert!(has_tactical_board(&make_snapshot(
+            MatchMode::OneVsOne,
+            2,
+            Some("1001"),
+        )));
+        assert!(has_tactical_board(&make_snapshot(
+            MatchMode::TwoVsTwo,
+            4,
+            Some("2001"),
+        )));
+        assert!(has_tactical_board(&make_snapshot(
+            MatchMode::Ffa,
+            4,
+            Some("3001"),
+        )));
+    }
+
+    #[test]
+    fn tactical_board_gate_rejects_unconfirmed_or_incomplete_multiplayer() {
+        assert!(!has_tactical_board(&make_snapshot(
+            MatchMode::TwoVsTwo,
+            3,
+            None,
+        )));
+        assert!(!has_tactical_board(&make_snapshot(MatchMode::Ffa, 3, None)));
+        assert!(!has_tactical_board(&make_snapshot(
+            MatchMode::Unknown,
+            4,
+            None,
+        )));
     }
 }

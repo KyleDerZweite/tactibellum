@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use tb_analysis::armory::roster;
 use tb_analysis::counter_matrix::{CounterMatrix, MAX_SCORE, Placement};
 use tb_analysis::live_calc::{
-    LiveEvaluation, LiveLoadout, LiveSide, ReplayMatchupIndex, SimPositions, evaluate_live,
+    LiveEvaluation, LiveLoadout, LiveSide, ReplayMatchupIndex, SimPositions,
+    evaluate_live_experimental as evaluate_live,
 };
 use tb_domain::PatchData;
 use tb_domain::catalog::UnitReferenceData;

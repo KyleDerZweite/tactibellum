@@ -2,7 +2,6 @@
 
 mod desktop;
 mod library;
-mod surrogate_cache;
 mod tauri_bridge;
 
 use std::collections::BTreeMap;
@@ -17,7 +16,7 @@ use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
 use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
-use tb_ui::dashboard::DashboardView;
+use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
@@ -28,8 +27,6 @@ use tb_ui::viewmodel::{
     infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
 };
 use tb_ui::{ReplayWorkspace, RightDrawerMode};
-
-use crate::surrogate_cache::{SurrogateCache, corpus_key};
 
 const STORAGE_ERROR: &str =
     "Browser replay storage unavailable. Imported replays still work in this session.";
@@ -58,10 +55,33 @@ fn sanitize_error(raw: &str) -> String {
     if raw == STORAGE_ERROR {
         return raw.to_owned();
     }
-    if lower.contains("too large") || lower.contains("exceeds") {
+    if lower.contains("database") || lower.contains("sqlite") {
+        return if lower.contains("locked") || lower.contains("busy") {
+            "The local database is busy. Wait a moment and try Rescan."
+        } else if lower.contains("disk is full") {
+            "Free up disk space for the local database and try Rescan."
+        } else {
+            "Could not access the local database. Check file permissions and try Rescan."
+        }
+        .to_owned();
+    }
+    if lower.contains("timed out") || lower.contains("timeout") {
+        desktop::LIBRARY_TIMEOUT_MESSAGE.to_owned()
+    } else if lower.contains("permission denied") || lower.contains("access is denied") {
+        "Permission denied while accessing the replay folder. Check folder permissions or Settings."
+            .to_owned()
+    } else if lower.contains("too large") || lower.contains("exceeds") {
         "Replay file exceeds the supported size limit.".to_owned()
     } else if lower.contains(".grbr") || lower.contains("parse") || lower.contains("xml") {
         "Could not read this replay. Make sure it is a valid Mechabellum replay.".to_owned()
+    } else if lower.contains("discover") || lower.contains("install") || lower.contains("steam") {
+        "Could not locate the Mechabellum install folder. Check Settings and try Rescan.".to_owned()
+    } else if lower.contains("list_replays")
+        || lower.contains("read_dir")
+        || lower.contains("scan")
+        || lower.contains("directory")
+    {
+        "Could not scan the local replay folder. Check Settings and try Rescan.".to_owned()
     } else if lower.contains("not found") || lower.contains("no such file") {
         "The selected replay is no longer available on disk.".to_owned()
     } else {
@@ -205,6 +225,7 @@ fn App() -> impl IntoView {
             });
             spawn_local(async move {
                 let mut batch: Vec<(String, Option<u64>, Arc<MatchSnapshot>)> = Vec::new();
+                let mut first_error: Option<String> = None;
                 for (path, mtime) in discovered {
                     if runtime.replay_list_generation.get_untracked() != generation {
                         return;
@@ -216,18 +237,28 @@ fn App() -> impl IntoView {
                     if already_fresh {
                         continue;
                     }
-                    if let Ok(snap) = desktop::DesktopRuntime::load_replay_path(&path).await {
-                        if runtime.replay_list_generation.get_untracked() != generation {
-                            return;
+                    match desktop::DesktopRuntime::load_replay_path(&path).await {
+                        Ok(snap) => {
+                            if runtime.replay_list_generation.get_untracked() != generation {
+                                return;
+                            }
+                            batch.push((path, mtime, Arc::new(snap)));
+                            if batch.len() >= 16 {
+                                let to_insert = std::mem::take(&mut batch);
+                                snapshots.update(|m| {
+                                    for (p, ts, s) in to_insert {
+                                        m.insert(p, (ts, s));
+                                    }
+                                });
+                            }
                         }
-                        batch.push((path, mtime, Arc::new(snap)));
-                        if batch.len() >= 16 {
-                            let to_insert = std::mem::take(&mut batch);
-                            snapshots.update(|m| {
-                                for (p, ts, s) in to_insert {
-                                    m.insert(p, (ts, s));
-                                }
-                            });
+                        Err(msg) => {
+                            if runtime.replay_list_generation.get_untracked() != generation {
+                                return;
+                            }
+                            if first_error.is_none() {
+                                first_error = Some(msg);
+                            }
                         }
                     }
                 }
@@ -240,6 +271,9 @@ fn App() -> impl IntoView {
                     });
                 }
                 if runtime.replay_list_generation.get_untracked() == generation {
+                    if let Some(msg) = first_error {
+                        load_error.set(Some(msg));
+                    }
                     hydrated_generation.set(Some(generation));
                 }
             });
@@ -276,99 +310,6 @@ fn App() -> impl IntoView {
             infer_local_player_name(from_snapshots.chain(from_filenames)).unwrap_or_default()
         })
     });
-
-    let surrogate_key = Memo::new(move |_| {
-        let player = effective_player.get();
-        let baseline = tb_analysis::SurrogateModel::baseline();
-        snapshots.with(|map| {
-            let loaded: Vec<_> = map
-                .values()
-                .map(|(_, snapshot)| snapshot.as_ref())
-                .collect();
-            corpus_key(&loaded, baseline.checkpoint(), &player)
-        })
-    });
-    let surrogate_cache = StoredValue::new(SurrogateCache::default());
-    let initial_surrogate = surrogate_cache
-        .try_update_value(|cache| cache.load_latest())
-        .flatten()
-        .unwrap_or_else(|| tb_analysis::SurrogateModel::fit(&[]));
-    let surrogate_state = RwSignal::new(initial_surrogate);
-    let surrogate_fit_seq = RwSignal::new(0u64);
-    let run_surrogate_fit = move |force: bool| {
-        let key = surrogate_key.get_untracked();
-        if !force
-            && let Some(cached) = surrogate_cache
-                .try_update_value(|cache| cache.get_cached(&key))
-                .flatten()
-        {
-            surrogate_state.set(cached);
-            return;
-        }
-        surrogate_fit_seq.update(|s| *s += 1);
-        let seq = surrogate_fit_seq.get_untracked();
-
-        // On Desktop, offload the fit to a native Tauri background thread so the
-        // webview UI thread never blocks and the fit runs at native CPU speed.
-        let desktop_paths = if is_desktop {
-            snapshots.with_untracked(|map| {
-                let all_disk = map
-                    .keys()
-                    .all(|k| k != DEMO_KEY && !k.starts_with("imported-"));
-                all_disk.then(|| map.keys().cloned().collect::<Vec<_>>())
-            })
-        } else {
-            None
-        };
-        if let Some(paths) = desktop_paths {
-            spawn_local(async move {
-                if let Ok(fit) = desktop::DesktopRuntime::fit_surrogate_model(paths).await {
-                    if surrogate_fit_seq.get_untracked() != seq {
-                        return;
-                    }
-                    let saved = surrogate_cache
-                        .try_update_value(|cache| cache.save_fit(key, fit))
-                        .expect("the surrogate cache belongs to the app");
-                    if let Ok(json) = serde_json::to_string(&saved) {
-                        let _ = desktop::DesktopRuntime::kv_set("surrogate_fit", &json).await;
-                    }
-                    surrogate_state.set(saved);
-                }
-            });
-            return;
-        }
-
-        // Web fallback: let the browser paint before running the fit.
-        request_animation_frame(move || {
-            request_animation_frame(move || {
-                if surrogate_fit_seq.get_untracked() != seq {
-                    return;
-                }
-                let key = surrogate_key.get_untracked();
-                let fit = surrogate_cache
-                    .try_update_value(|cache| {
-                        cache.get_or_fit(key, force, || {
-                            snapshots.with_untracked(|map| {
-                                let loaded: Vec<_> = map
-                                    .values()
-                                    .map(|(_, snapshot)| snapshot.as_ref())
-                                    .collect();
-                                tb_analysis::SurrogateModel::fit(&loaded)
-                            })
-                        })
-                    })
-                    .expect("the surrogate cache belongs to the app");
-                if surrogate_fit_seq.get_untracked() == seq {
-                    surrogate_state.set(fit);
-                }
-            });
-        });
-    };
-    let analytics_fit = Signal::derive(move || surrogate_state.get());
-    let recalculate_surrogate = Callback::new(move |()| {
-        run_surrogate_fit(true);
-    });
-    let outcome_model = Signal::derive(move || surrogate_state.with(|(model, _)| model.clone()));
 
     // Unified list of MatchSummaryVMs combining desktop replay entries and loaded snapshots.
     let matches = Memo::new(move |_| {
@@ -493,14 +434,9 @@ fn App() -> impl IntoView {
         let snap = active_snapshot.get()?;
         let pref = effective_player.get();
         let own_idx = resolve_own_player_index(&snap, &pref);
-        let opp = snap
-            .meta
-            .players
-            .iter()
-            .enumerate()
-            .find(|(idx, _)| *idx != own_idx)
-            .map(|(_, p)| player_names.display(&p.name))
-            .unwrap_or_else(|| "Opponent".to_owned());
+        let opp = tb_ui::viewmodel::format_opponent_label(&snap, own_idx, |name| {
+            player_names.display(name)
+        });
         Some(opp)
     });
 
@@ -581,6 +517,21 @@ fn App() -> impl IntoView {
             spawn_local(async move {
                 let result = desktop::DesktopRuntime::detailed_fight(
                     path,
+                    &req.round,
+                    &req.blue_id,
+                    &req.red_id,
+                    req.map_id,
+                )
+                .await;
+                let _ = req.on_complete.try_run(result);
+            });
+        })
+    });
+    let run_live_detailed_fight = is_desktop.then(|| {
+        Callback::new(move |req: DetailedFightRequest| {
+            spawn_local(async move {
+                let result = desktop::DesktopRuntime::detailed_fight(
+                    None,
                     &req.round,
                     &req.blue_id,
                     &req.red_id,
@@ -754,14 +705,6 @@ fn App() -> impl IntoView {
             {
                 dashboard_kpis.set(saved);
             }
-            if let Ok(Some(json)) = desktop::DesktopRuntime::kv_get("surrogate_fit").await
-                && let Ok(saved) = serde_json::from_str::<(
-                    tb_analysis::SurrogateModel,
-                    tb_analysis::SurrogateEval,
-                )>(&json)
-            {
-                surrogate_state.set(saved);
-            }
         });
     }
     let replay_matchups = Memo::new(move |_| {
@@ -790,6 +733,25 @@ fn App() -> impl IntoView {
                 });
             }
         });
+    });
+
+    let dashboard_library_state = Signal::derive(move || {
+        if !is_desktop {
+            return DashboardLibraryState::Ready;
+        }
+        match runtime.library_status.get() {
+            desktop::LibraryStatus::Loading => DashboardLibraryState::Loading,
+            desktop::LibraryStatus::Ready => DashboardLibraryState::Ready,
+            desktop::LibraryStatus::Error(msg) => {
+                DashboardLibraryState::Error(sanitize_error(&msg))
+            }
+        }
+    });
+    let on_dashboard_rescan = is_desktop.then(|| {
+        Callback::new(move |()| {
+            load_error.set(None);
+            runtime.rescan(steam_override.get_untracked(), auto_watch.get_untracked());
+        })
     });
 
     view! {
@@ -1039,11 +1001,9 @@ fn App() -> impl IntoView {
                 <Show when=move || analytics_opened.get()>
                     <AnalyticsView
                         matches=matches.into()
-                        surrogate=analytics_fit
                         snapshots=loaded_snapshots.into()
                         visible=analytics_visible
                         on_inspect_unit=on_inspect_unit_global
-                        on_recalculate=recalculate_surrogate
                     />
                 </Show>
                 {move || match active_view.get() {
@@ -1055,13 +1015,14 @@ fn App() -> impl IntoView {
                             on_inspect_unit=on_inspect_unit_global
                             on_load_demo=load_demo
                             on_import_file=trigger_import
+                            library_state=dashboard_library_state
+                            on_rescan=on_dashboard_rescan
                         />
                     }.into_any(),
                     ActiveView::Match => match active_snapshot.get() {
                         Some(snap) => view! {
                             <ReplayWorkspace
                                 snapshot=snap
-                                outcome_model=outcome_model
                                 matches=matches.into()
                                 active_match_key=active_key.read_only().into()
                                 preferred_player=effective_player.into()
@@ -1110,6 +1071,7 @@ fn App() -> impl IntoView {
                             is_desktop=is_desktop
                             calculator=live_calculator
                             on_coach=coach_callbacks
+                            on_detailed_fight=run_live_detailed_fight
                         />
                     }.into_any(),
                     ActiveView::Counter => view! {
@@ -1329,5 +1291,46 @@ mod tests {
         assert_eq!(decode_dashboard_kpis(Some("{broken")), None);
         assert_eq!(decode_dashboard_kpis(Some("{}")), None);
         assert_eq!(decode_dashboard_kpis(None), None);
+    }
+
+    #[test]
+    fn sanitize_error_hides_private_paths_and_classifies_library_failures() {
+        let cases = [
+            (
+                "Local database is temporarily locked: /home/alice/db",
+                "database is busy",
+            ),
+            (
+                "discover_installs failed for /home/alice/.steam/steam/steamapps",
+                "install folder",
+            ),
+            (
+                "list_replays: read_dir C:\\Users\\alice\\AppData\\LocalLow\\Replays failed",
+                "scan the local replay folder",
+            ),
+            (
+                "Permission denied: /home/alice/Mechabellum/Replays",
+                "Permission denied",
+            ),
+            ("Timed out while scanning /home/alice/replays", "Timed out"),
+            (
+                "failed to parse /home/alice/match.grbr: invalid xml",
+                "valid Mechabellum replay",
+            ),
+        ];
+
+        for (raw, expected_fragment) in cases {
+            let sanitized = sanitize_error(raw);
+            assert!(
+                sanitized.contains(expected_fragment),
+                "expected `{expected_fragment}` in `{sanitized}`"
+            );
+            assert!(
+                !sanitized.contains("alice")
+                    && !sanitized.contains("/home/")
+                    && !sanitized.contains("C:\\Users\\"),
+                "private path leaked in `{sanitized}`"
+            );
+        }
     }
 }

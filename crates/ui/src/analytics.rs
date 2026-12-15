@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use leptos::prelude::*;
-use tb_analysis::{SurrogateEval, SurrogateModel};
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
 use tb_domain::{MatchSnapshot, PatchData};
 
@@ -15,11 +14,9 @@ use crate::viewmodel::{
 #[component]
 pub fn AnalyticsView(
     matches: Signal<Vec<MatchSummaryVM>>,
-    surrogate: Signal<(SurrogateModel, SurrogateEval)>,
     snapshots: Signal<Vec<Arc<MatchSnapshot>>>,
     visible: Signal<bool>,
     on_inspect_unit: Callback<String>,
-    on_recalculate: Callback<()>,
 ) -> impl IntoView {
     let show_chaff = RwSignal::new(true);
     // Compute the heavy aggregates only while the tab is visible; while hidden
@@ -64,7 +61,7 @@ pub fn AnalyticsView(
                                             <span class="tier-badge" data-tier=tier.label() aria-label=format!("Tier {}", tier.label())>{tier.label()}</span>
                                             <div class="tier-units">
                                                 {if entries.is_empty() {
-                                                    view! { <span class="panel-muted">"—"</span> }.into_any()
+                                                    view! { <span class="panel-muted">"n/a"</span> }.into_any()
                                                 } else {
                                                     entries.into_iter().map(|entry| {
                                                         let id = entry.unit_id;
@@ -197,47 +194,6 @@ pub fn AnalyticsView(
                         }.into_any()
                     }}
                 </section>
-
-                <section class="kpi-card analytics-card analytics-model" aria-labelledby="outcome-model">
-                    <header class="analytics-header">
-                        <h2 class="section-heading" id="outcome-model">"Surrogate Round-Win Model"</h2>
-                        <button type="button" class="btn-secondary"
-                            on:click=move |_| on_recalculate.run(())>
-                            "Recalculate"
-                        </button>
-                    </header>
-                    {move || surrogate.with(|(model, eval)| {
-                        let mut weights = model.feature_weights().collect::<Vec<_>>();
-                        weights.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
-                        let checkpoint = model.checkpoint();
-                        let status = match eval.n_matches {
-                            0 => "Bundled Baseline".to_owned(),
-                            1 => "Baseline + 1 local match".to_owned(),
-                            n => format!("Baseline + {n} local matches"),
-                        };
-                        let cv_label = if eval.n_matches == 0 { "Bundled training CV" } else { "Local replay CV from fixed seed" };
-                        view! {
-                            <p>{status}</p>
-                            <p class="mono">{format!("{} training matches · {} rounds", checkpoint.trained_matches, checkpoint.trained_rounds)}</p>
-                            {checkpoint.cv_accuracy.zip(checkpoint.cv_brier).map_or_else(
-                                || view! { <p class="panel-muted">"Held-out match CV requires at least two training matches."</p> }.into_any(),
-                                |(accuracy, brier)| view! {
-                                    <p class="mono">{format!("{cv_label} · Accuracy {:.1}% · Brier {:.3}", accuracy * 100.0, brier)}</p>
-                                }.into_any(),
-                            )}
-                            <table aria-label="Top model weights">
-                                <thead>
-                                    <tr><th scope="col">"Feature"</th><th scope="col">"Weight"</th></tr>
-                                </thead>
-                                <tbody>
-                                    {weights.into_iter().take(3).map(|(feature, weight)| view! {
-                                        <tr><th scope="row">{feature}</th><td class="mono">{format!("{weight:+.2}")}</td></tr>
-                                    }).collect_view()}
-                                </tbody>
-                            </table>
-                        }
-                    })}
-                </section>
             </div>
         </div>
     }
@@ -355,5 +311,5 @@ fn OpeningPlacements(
 }
 
 fn percentage(rate: Option<u32>) -> String {
-    rate.map_or_else(|| "—".to_owned(), |rate| format!("{rate}%"))
+    rate.map_or_else(|| "n/a".to_owned(), |rate| format!("{rate}%"))
 }

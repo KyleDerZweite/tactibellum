@@ -1,9 +1,13 @@
 //! Live match HUD, placement board and opponent context.
 
 mod board_state;
+mod duel_check;
+mod multiplayer;
 mod placement;
 
 pub(crate) use board_state::LiveBoardState;
+use duel_check::LiveDuelCheck;
+use multiplayer::{MultiplayerLiveView, is_multiplayer};
 use placement::{BoardControls, LiveBoard, UnitSelectionPanel};
 
 use std::collections::BTreeMap;
@@ -18,6 +22,7 @@ use tb_domain::{MatchMode, PatchData};
 use crate::coach::{CoachCallbacks, CoachPanel, build_live_decision};
 use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
 use crate::player_names::PlayerNames;
+use crate::simulator::DetailedFightRequest;
 
 fn specialists_storage_key(battle_id: &str) -> String {
     format!("tactibellum:live-specialists:{battle_id}")
@@ -113,6 +118,7 @@ pub fn LiveView(
     is_desktop: bool,
     calculator: CounterCalculator,
     #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
+    #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
 ) -> impl IntoView {
     let board = calculator
         .live_board
@@ -132,17 +138,12 @@ pub fn LiveView(
         specialists.set((current_battle, current));
     });
 
-    // Invalidate coaching whenever the editable live armies, side, or session context change.
+    // Invalidate coaching and the duel cross-check whenever editable armies, side, or live session change.
     Effect::new(move |_| {
         specialists.with(|_| ());
         board.squads.with(|_| ());
         let _ = board.own_side.get();
-        session.with(|s| {
-            let _ = s.round;
-            let _ = s.own_board.bought_techs.len();
-            let _ = s.enemy_board.bought_techs.len();
-            let _ = s.own_board.unlocked_units.len();
-        });
+        session.with(|_| ());
         coach_revision.update(|rev| *rev += 1);
     });
 
@@ -202,41 +203,63 @@ pub fn LiveView(
             Some(d)
         })
     });
+    let multiplayer = Memo::new(move |_| session.with(is_multiplayer));
     view! {
         <section class="live-stage" aria-labelledby="live-heading">
             <div class="live-content">
                 <div class="live-page-heading">
                     <h1 class="section-heading" id="live-heading">"Live battle"</h1>
                 </div>
-                <div class="live-board-layout" class:is-unit-panel-open=move || unit_panel_open.get()>
-                    <UnitSelectionPanel controls=controls open=unit_panel_open />
-                    <div class="live-board-center">
-                        <LiveHud
-                            specialists=specialists
-                            session=session
-                            player_names=player_names
-                            peak_hp=peak_hp
-                            watching=watching
-                            is_desktop=is_desktop
-                        />
-                        <LiveBoard controls=controls session=session calculator=calculator />
-                    </div>
-                    <details class="live-card live-board-panel live-board-context" open>
-                        <summary><h2>"Counter and opponent context"</h2></summary>
-                        {on_coach.map(|callbacks| view! {
-                            <CoachPanel
-                                callbacks=callbacks
-                                build_decision=build_coach_decision
-                                invalidate_key=coach_revision.read_only().into()
-                                default_supply=default_coach_supply.into()
-                                empty_hint="Add or observe units on the live board to run coaching."
-                                projected_label="Projected live board · Estimates only"
-                            />
-                        })}
-                        <TacticalOutput calculator=calculator />
-                        <OpponentContext session=session player_names=player_names />
-                    </details>
-                </div>
+                <Show
+                    when=move || multiplayer.get()
+                    fallback=move || {
+                        view! {
+                            <div class="live-board-layout" class:is-unit-panel-open=move || unit_panel_open.get()>
+                                <UnitSelectionPanel controls=controls open=unit_panel_open />
+                                <div class="live-board-center">
+                                    <LiveHud
+                                        specialists=specialists
+                                        session=session
+                                        player_names=player_names
+                                        peak_hp=peak_hp
+                                        watching=watching
+                                        is_desktop=is_desktop
+                                    />
+                                    <LiveBoard controls=controls session=session calculator=calculator />
+                                </div>
+                                <details class="live-card live-board-panel live-board-context" open>
+                                    <summary><h2>"Counter and opponent context"</h2></summary>
+                                    {on_coach.map(|callbacks| view! {
+                                        <CoachPanel
+                                            callbacks=callbacks
+                                            build_decision=build_coach_decision
+                                            invalidate_key=coach_revision.read_only().into()
+                                            default_supply=default_coach_supply.into()
+                                            empty_hint="Add or observe units on the live board to run coaching."
+                                            projected_label="Projected live board · Estimates only"
+                                        />
+                                    })}
+                                    {on_detailed_fight.map(|callback| view! {
+                                        <LiveDuelCheck
+                                            on_detailed_fight=callback
+                                            build_decision=build_coach_decision
+                                            invalidate_key=coach_revision.read_only().into()
+                                        />
+                                    })}
+                                    <TacticalOutput calculator=calculator />
+                                    <OpponentContext session=session player_names=player_names />
+                                </details>
+                            </div>
+                        }
+                    }
+                >
+                    <MultiplayerLiveView
+                        session=session
+                        player_names=player_names
+                        peak_hp=peak_hp
+                        watching=watching
+                    />
+                </Show>
             </div>
         </section>
     }
@@ -636,7 +659,7 @@ fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> i
                                     }
                                     (Some(opening), None) => format!("{opening} opening"),
                                     (None, Some(remaining)) => format!("{remaining} left"),
-                                    (None, None) => "—".to_owned(),
+                                    (None, None) => "n/a".to_owned(),
                                 };
                                 let spent = match (supply.opening, supply.remaining) {
                                     (Some(opening), Some(remaining)) => {

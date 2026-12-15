@@ -1,6 +1,8 @@
 //! Desktop runtime controller: wraps Tauri IPC for Steam discovery, replay listing,
 //! replay loading, and live file/log watching. Only invoked when `tauri_bridge::is_tauri()` is true.
 
+use std::time::Duration;
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
@@ -8,6 +10,35 @@ use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
 
 use crate::tauri_bridge::{self as bridge, invoke};
+
+const LIBRARY_LOAD_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const LIBRARY_TIMEOUT_MESSAGE: &str =
+    "Timed out while scanning local replays. Try Rescan.";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LibraryStatus {
+    Loading,
+    Ready,
+    Error(String),
+}
+
+/// Pure transition for library load timeout recovery.
+/// Returns `Some((next_generation, next_status))` only when `target_generation`
+/// is still current and the library is still `Loading`.
+fn library_timeout_transition(
+    current_generation: u64,
+    target_generation: u64,
+    status: &LibraryStatus,
+) -> Option<(u64, LibraryStatus)> {
+    if current_generation == target_generation && *status == LibraryStatus::Loading {
+        Some((
+            current_generation + 1,
+            LibraryStatus::Error(LIBRARY_TIMEOUT_MESSAGE.to_owned()),
+        ))
+    } else {
+        None
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(crate) struct Install {
@@ -129,6 +160,7 @@ pub(crate) struct DesktopRuntime {
     pub listeners_ready: RwSignal<bool>,
     pub listeners_pending: RwSignal<bool>,
     pub generation: RwSignal<u64>,
+    pub library_status: RwSignal<LibraryStatus>,
     pub update_status: RwSignal<Option<UpdateStatus>>,
 }
 
@@ -147,11 +179,14 @@ impl DesktopRuntime {
             listeners_ready: RwSignal::new(false),
             listeners_pending: RwSignal::new(true),
             generation: RwSignal::new(0),
+            library_status: RwSignal::new(LibraryStatus::Loading),
             update_status: RwSignal::new(None),
         }
     }
 
     pub fn boot(self) {
+        let initial_generation = self.generation.get_untracked();
+        self.arm_library_timeout(initial_generation);
         spawn_local(async move {
             let _ = bridge::listen("desktop://update-status", move |status: UpdateStatus| {
                 self.update_status.set(Some(status));
@@ -165,7 +200,9 @@ impl DesktopRuntime {
         });
         spawn_local(async move {
             self.listen().await;
-            self.discover(String::new(), true).await;
+            if self.is_current(initial_generation) {
+                self.discover(String::new(), true).await;
+            }
         });
     }
 
@@ -241,16 +278,6 @@ impl DesktopRuntime {
         invoke::<MatchSnapshot, _>("load_replay", &PathArgs { path }).await
     }
 
-    pub async fn fit_surrogate_model(
-        paths: Vec<String>,
-    ) -> Result<(tb_analysis::SurrogateModel, tb_analysis::SurrogateEval), String> {
-        #[derive(Serialize)]
-        struct FitArgs {
-            paths: Vec<String>,
-        }
-        invoke("fit_surrogate_model", &FitArgs { paths }).await
-    }
-
     pub async fn detailed_fight(
         path: Option<String>,
         round: &tb_domain::RoundSnapshot,
@@ -317,6 +344,29 @@ impl DesktopRuntime {
         self.generation.get_untracked() == generation
     }
 
+    fn arm_library_timeout(self, generation: u64) {
+        set_timeout(
+            move || {
+                self.handle_library_timeout(generation);
+            },
+            LIBRARY_LOAD_TIMEOUT,
+        );
+    }
+
+    fn handle_library_timeout(self, generation: u64) {
+        let current = self.generation.get_untracked();
+        let next = self
+            .library_status
+            .with_untracked(|status| library_timeout_transition(current, generation, status));
+        if let Some((next_gen, next_status)) = next {
+            batch(|| {
+                self.generation.set(next_gen);
+                self.error.set(Some(LIBRARY_TIMEOUT_MESSAGE.to_owned()));
+                self.library_status.set(next_status);
+            });
+        }
+    }
+
     fn accepts_events(self, watch_id: u64) -> bool {
         self.watching.get_untracked()
             && self.install.with_untracked(Option::is_some)
@@ -341,8 +391,14 @@ impl DesktopRuntime {
             return;
         }
         match result {
-            Ok(list) => self.set_replays(list),
-            Err(message) => self.error.set(Some(message)),
+            Ok(list) => {
+                self.set_replays(list);
+                self.library_status.set(LibraryStatus::Ready);
+            }
+            Err(message) => {
+                self.error.set(Some(message.clone()));
+                self.library_status.set(LibraryStatus::Error(message));
+            }
         }
     }
 
@@ -350,6 +406,8 @@ impl DesktopRuntime {
         self.generation.update(|g| *g += 1);
         let generation = self.generation.get_untracked();
         self.error.set(None);
+        self.library_status.set(LibraryStatus::Loading);
+        self.arm_library_timeout(generation);
         let override_path = Some(override_path.trim().to_owned()).filter(|p| !p.is_empty());
         let installs =
             invoke::<Vec<Install>, _>("discover_installs", &DiscoverArgs { override_path }).await;
@@ -359,7 +417,8 @@ impl DesktopRuntime {
         let install = match installs {
             Ok(installs) => installs.into_iter().next(),
             Err(message) => {
-                self.error.set(Some(message));
+                self.error.set(Some(message.clone()));
+                self.library_status.set(LibraryStatus::Error(message));
                 return;
             }
         };
@@ -370,6 +429,7 @@ impl DesktopRuntime {
         self.ratings.set(MatchRatings::new());
         let Some(install) = install else {
             self.set_replays(Vec::new());
+            self.library_status.set(LibraryStatus::Ready);
             if let Err(message) = invoke::<(), _>("stop_watching", &NoArgs {}).await
                 && self.is_current(generation)
             {
@@ -447,5 +507,35 @@ impl DesktopRuntime {
             _ => self.listeners_ready.set(true),
         }
         self.listeners_pending.set(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_timeout_advances_generation_and_sets_error_when_loading() {
+        let next = library_timeout_transition(2, 2, &LibraryStatus::Loading);
+        assert_eq!(
+            next,
+            Some((3, LibraryStatus::Error(LIBRARY_TIMEOUT_MESSAGE.to_owned())))
+        );
+    }
+
+    #[test]
+    fn library_timeout_ignores_stale_generation_and_non_loading_states() {
+        assert_eq!(
+            library_timeout_transition(3, 2, &LibraryStatus::Loading),
+            None
+        );
+        assert_eq!(
+            library_timeout_transition(2, 2, &LibraryStatus::Ready),
+            None
+        );
+        assert_eq!(
+            library_timeout_transition(2, 2, &LibraryStatus::Error("failed".to_owned())),
+            None
+        );
     }
 }
