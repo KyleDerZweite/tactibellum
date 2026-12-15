@@ -266,7 +266,11 @@ fn live_side_to_player_state(
                         squad.unit_id
                     ));
                 }
-                (px, py, !squad.estimated)
+                // Live edits use free pointer coordinates. Project off-grid
+                // centers on the simulation copy, keeping the editor untouched.
+                let (w, h) = footprint_of(&squad.unit_id.to_string(), patch);
+                let point = Position { x: px, y: py };
+                (px, py, !squad.estimated && grid(point, w, h) == point)
             }
             None => (0.0, 0.0, false),
         };
@@ -813,15 +817,21 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
                 continue;
             }
             let unit = patch.unit(&u.unit_id).ok_or("Unknown unit footprint")?;
-            let zone = main_zone(side);
+            let zone = flank_zones(side)
+                .into_iter()
+                .find(|zone| {
+                    d.round.round_number >= FLANK_OPENS_IN_ROUND
+                        && zone.contains(Position { x: u.x, y: u.y })
+                })
+                .unwrap_or_else(|| main_zone(side));
             let near = Position {
                 x: u.x,
                 y: if u.y == 0. { zone.y + 150. } else { u.y },
             };
             let (w, h) = footprint_of(&u.unit_id, patch);
-            let pos = (0..60)
+            let pos = (0..(zone.width / 10.) as i32)
                 .flat_map(|x| {
-                    (0..30).map(move |y| Position {
+                    (0..(zone.height / 10.) as i32).map(move |y| Position {
                         x: zone.x + f64::from(x) * 10. + w / 2.,
                         y: zone.y + f64::from(y) * 10. + h / 2.,
                     })

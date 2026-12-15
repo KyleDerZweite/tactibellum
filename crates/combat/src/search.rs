@@ -693,6 +693,21 @@ mod tests {
     }
 
     #[test]
+    fn freehand_live_positions_reach_the_native_engine() {
+        use tb_analysis::live_calc::LiveSide;
+        let patch = PatchData::bundled();
+        let mut own = LiveSide::from_army(&[(15, 1, 1)], None);
+        own.squads[0].position = Some((-7., -141.));
+        let mut enemy = LiveSide::from_army(&[(10, 1, 1)], None);
+        enemy.squads[0].position = Some((21., 63.));
+        let mut d = Decision::from_live(&own, &enemy, 1, None, Some(2), patch).unwrap();
+        tb_analysis::decision::project_positions(&mut d, patch).unwrap();
+        NativeEvaluator
+            .evaluate(&d.round, &d.blue, &d.red, None, &AtomicBool::new(false))
+            .unwrap();
+    }
+
+    #[test]
     fn margin_sign_respects_side() {
         // Blue took 300, red took 0 -> blue lost by 300, red won by 300.
         assert_eq!(margin_for([300, 0], true), -300);
