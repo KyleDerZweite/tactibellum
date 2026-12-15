@@ -9,21 +9,19 @@
 //! - [`sim`]: deterministic 2D fight simulation.
 
 pub mod armory;
-pub mod coach;
 pub mod combat;
 pub mod counter_matrix;
 pub mod counters;
-pub mod decision;
 pub mod live_calc;
 pub mod metrics;
 pub mod report;
 pub mod rounds;
 pub mod rules;
 pub mod scenario;
-pub mod sim;
+pub use tb_fast as sim;
+pub mod simulator;
 pub mod surrogate;
 pub mod tech_counters;
-pub mod testing_grounds;
 
 use std::collections::BTreeMap;
 
@@ -34,6 +32,10 @@ pub use report::*;
 pub use sim::{
     Battle, SimConfig, SimOutcome, SimSquad, simulate_experimental_round, simulate_round,
 };
+pub use simulator::{
+    PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, ScenarioResult, apply_edits,
+    counter_scenarios, evaluate_scenarios, placement_slot, placement_sweep,
+};
 pub use surrogate::{
     BenchmarkRow, Gbdt, Mlp, RoundFeatures, RoundPrediction, SurrogateCheckpoint, SurrogateEval,
     SurrogateModel, benchmark_models,
@@ -41,10 +43,6 @@ pub use surrogate::{
 pub use tech_counters::{
     CounterAction, CounterRecommendation, ModAnswerNote, TechCounterReport, TechThreatTag,
     analyze_matchup_tech, analyze_opponent_tech, analyze_round_tech_counters, mod_answer_notes,
-};
-pub use testing_grounds::{
-    PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, ScenarioResult, apply_edits,
-    counter_scenarios, evaluate_scenarios, placement_slot, placement_sweep,
 };
 
 pub const REPORT_SCHEMA_VERSION: &str = "1.0.0";

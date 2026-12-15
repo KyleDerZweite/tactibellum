@@ -34,7 +34,7 @@ struct RoundRecord {
     snapshot: RoundSnapshot,
     simulator_build: String,
     projection: String,
-    layout: Option<tb_combat::Layout>,
+    layout: Option<tb_combat::Deployment>,
 }
 
 #[derive(Default)]
@@ -248,11 +248,13 @@ pub(super) fn run(dir: &Path, out: &Path, salt_file: &Path) -> Result<()> {
                         if snapshot.players.values().any(|p| p.units.is_empty()) {
                             ("missing_army", None)
                         } else {
-                            match tb_combat::adapter::from_snapshot(&snapshot, "0", "1", map) {
+                            match tb_combat::from_snapshot(&snapshot, "0", "1", map) {
                                 Ok(mut layout) if serde_json::to_vec(&layout).is_ok() => {
-                                    layout.seed = seed
-                                        .get_or_insert_with(|| tb_combat::recorded_seed(&bytes))
-                                        .or(layout.seed);
+                                    layout.apply_recorded_seed(
+                                        *seed.get_or_insert_with(|| {
+                                            tb_combat::recorded_seed(&bytes)
+                                        }),
+                                    );
                                     ("snapshot", Some(layout))
                                 }
                                 _ => ("unavailable", None),

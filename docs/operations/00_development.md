@@ -114,7 +114,7 @@ These commands use a Linux user systemd session. Use an equivalent memory limit 
 | [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons, optional one-round self-play and current-build surrogate scoring | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
 
-Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpoint and defaults to replacing the bundled model. For an isolated training run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`. Inspect the catalog and schema before considering a replacement.
+Keep `--benchmark` for read-only model comparisons. Omitting it trains a checkpoint and defaults to writing `target/surrogate-candidate.json` while keeping the bundled model unchanged. For an isolated training run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`. Inspect the catalog and schema before considering a replacement.
 
 ### Evidence for engine changes
 
@@ -197,4 +197,10 @@ Set `REPLAY_DIR` to a directory of native replay files. The exporter reads direc
 
 ### Recovering from a simulator regression
 
-The fast comparison and replay viewer remain available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
+The fast comparison and replay viewer remain available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
+
+## Release boundaries
+
+Run `PYTHONPATH=tools/coach python3 -m unittest tools/coach/test_export.py` to check the purchase model against the offline report. CI removes the offline scripts before compiling. Desktop and browser builds must consume only the committed runtime models. See [reference fixture generation](../internals/05_boundaries.md#replay-and-reference-formats) for bounded engine comparisons.
+
+When publishing a binary or hosting a web build, point users to the exact source tag or archive alongside the download, including local modifications and build instructions. Verify that LICENSE, LICENSE-MIT, LICENSE-lucide and NOTICES.md are in the built frontend. Preserve the art and font notices.

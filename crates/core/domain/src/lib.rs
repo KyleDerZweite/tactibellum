@@ -9,6 +9,8 @@
 pub mod catalog;
 pub mod live;
 pub mod privacy;
+mod role;
+pub use role::CompositionRole;
 pub mod snapshot;
 pub mod unknown;
 pub mod wiki;

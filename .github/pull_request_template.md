@@ -1,6 +1,10 @@
 ## Summary
 
-<!-- Short description of what changed and why. -->
+<!-- Short description of what changed, why, and the linked issue (e.g. Fixes #123). -->
+
+## Reproduction / Test plan
+
+<!-- How to reproduce the bug or exercise the change (e.g. fixture, command, or desktop/web UI steps). Never include raw personal replays. -->
 
 ## Verification
 
@@ -9,4 +13,4 @@
 
 ## Notes
 
-<!-- Optional context, screenshots, or follow-up items. -->
+<!-- Optional context, screenshots, follow-up items, or AI-assisted contribution notes. -->

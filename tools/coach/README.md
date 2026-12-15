@@ -15,6 +15,19 @@ Match value uses the final recorded fight as a proxy and skips missing terminal 
 
 See [model.json](model.json) for coefficients, validation choices and metrics. The reproducibility test retrains and compares the complete artifact.
 
+## Production export
+
+Derive the compact runtime purchase model and manifest from [model.json](model.json) without retraining:
+
+```sh
+python3 tools/coach/export.py
+PYTHONPATH=tools/coach python3 -m unittest tools/coach/test_export.py
+```
+
+This writes two deterministic files under `models/purchase/v1/`:
+- `models/purchase/v1/model.json`: compact JSON containing only `policy`, `opponent`, and `contextual.{policy,opponent}` consumed by Rust coaching inference.
+- `models/purchase/v1/manifest.json`: build (`2386`), `feature_version`, feature list, byte size, and SHA-256 checksum of `model.json`.
+
 ## Paired episodes
 
 ```sh

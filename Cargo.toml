@@ -1,15 +1,25 @@
 [workspace]
 resolver = "3"
-members = ["crates/core/domain", "crates/core/grbr", "crates/core/board", "crates/core/analysis", "crates/ui", "apps/web", "crates/tools", "crates/combat", "crates/ingest", "apps/desktop"]
+members = [
+    "apps/desktop", "apps/web",
+    "crates/core/*", "crates/coach/*", "crates/combat/*",
+    "crates/ingest", "crates/tools", "crates/ui",
+]
 
 [workspace.package]
 version = "0.1.4"
 edition = "2024"
 rust-version = "1.96"
-license = "MIT"
+license = "GPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+tb-actions = { path = "crates/coach/actions" }
+tb-inference = { path = "crates/coach/inference" }
+tb-search = { path = "crates/coach/search" }
+tb-combat-api = { path = "crates/combat/api" }
+tb-fast = { path = "crates/combat/fast" }
+tb-combat = { path = "crates/combat/mechcore" }
 tb-domain = { path = "crates/core/domain" }
 tb-grbr = { path = "crates/core/grbr" }
 tb-board = { path = "crates/core/board" }

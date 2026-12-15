@@ -1,0 +1,18 @@
+{
+  "artifact": "model.json",
+  "build": "2386",
+  "bytes": 7303,
+  "feature_version": 1,
+  "features": [
+    "round_early",
+    "round_mid",
+    "round_late",
+    "actor_has_unit",
+    "other_has_unit",
+    "is_unlocked",
+    "hp_diff_norm"
+  ],
+  "model": "purchase",
+  "sha256": "27784e56935073442415dc4cea91d27a8c64c7850310066d40c4aebbc5f01ce6",
+  "version": "v1"
+}

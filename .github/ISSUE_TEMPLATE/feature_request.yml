@@ -2,6 +2,17 @@ name: Feature request
 description: Suggest an improvement or new capability for Tactibellum.
 labels: ["enhancement"]
 body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Target surface
+      options:
+        - Desktop app
+        - Web app
+        - Both desktop & web
+        - CLI / Core crate
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:

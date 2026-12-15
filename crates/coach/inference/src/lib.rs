@@ -1,37 +1,9 @@
-//! Shared coaching results. Trial counts describe scenarios, not calibrated odds.
-use crate::counter_matrix::CounterMatrix;
-use crate::decision::{Decision, Play};
-use serde::{Deserialize, Serialize};
+//! Purchase priors for candidate ranking.
+use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Report {
-    pub rows: Vec<Recommendation>,
-    pub elapsed_ms: u64,
-    pub evaluated: u32,
-    pub refused: u32,
-    pub refusal: Option<String>,
-    pub cache_hits: u32,
-    pub timed_out: bool,
-    pub inferred: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Recommendation {
-    pub label: String,
-    pub cost: u32,
-    /// Enemy reactor damage minus own reactor damage.
-    pub mean_margin: f64,
-    /// Paired against saving on exactly the same completed scenarios.
-    pub gain_vs_save: f64,
-    pub worst_gain_vs_save: i64,
-    pub matchup: Option<String>,
-    pub worst_margin: i32,
-    pub wins: u32,
-    pub trials: u32,
-    pub downside: String,
-}
+use tb_actions::{Decision, Play};
+use tb_analysis::counter_matrix::CounterMatrix;
 
 #[derive(Deserialize)]
 struct Logistic {
@@ -39,25 +11,44 @@ struct Logistic {
     bias: f64,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Context {
     policy: BTreeMap<String, Logistic>,
     opponent: BTreeMap<String, Logistic>,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Priors {
     contextual: Context,
     policy: BTreeMap<String, f64>,
     opponent: BTreeMap<String, f64>,
 }
 
+const MODEL: &[u8] = include_bytes!("../../../../models/purchase/v1/model.json");
+const MANIFEST: &[u8] = include_bytes!("../../../../models/purchase/v1/manifest.json");
+
+fn load(manifest: &[u8], model: &[u8]) -> Option<Priors> {
+    use sha2::{Digest, Sha256};
+    #[derive(Deserialize)]
+    struct Manifest {
+        build: String,
+        feature_version: u32,
+        sha256: String,
+    }
+    let metadata: Manifest = serde_json::from_slice(manifest).ok()?;
+    if metadata.build != "2386"
+        || metadata.feature_version != 1
+        || metadata.sha256 != hex::encode(Sha256::digest(model))
+    {
+        return None;
+    }
+    serde_json::from_slice(model).ok()
+}
+
 fn priors() -> &'static Priors {
     static DATA: OnceLock<Priors> = OnceLock::new();
-    DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../../tools/coach/model.json"))
-            .expect("bundled coaching priors")
-    })
+    // With empty priors the counter matrix alone determines shortlist priority.
+    DATA.get_or_init(|| load(MANIFEST, MODEL).unwrap_or_default())
 }
 
 /// Prefer answers to repeated threats. Purchase frequency only breaks close
@@ -150,6 +141,15 @@ fn rank(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rejects_damaged_weights_and_incompatible_features() {
+        use super::{MANIFEST, MODEL, load};
+        assert!(load(MANIFEST, b"{}").is_none());
+        let mut meta: serde_json::Value = serde_json::from_slice(MANIFEST).unwrap();
+        meta["feature_version"] = 2.into();
+        assert!(load(&serde_json::to_vec(&meta).unwrap(), MODEL).is_none());
+    }
+
     #[test]
     fn purchase_priors_are_bounded() {
         let model = super::priors();

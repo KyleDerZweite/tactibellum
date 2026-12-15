@@ -1,12 +1,12 @@
 name: Bug report
-description: Report a bug in replay parsing, analysis, web UI, or the desktop app.
+description: Report a bug in the desktop app, web UI, replay parsing, or analysis.
 labels: ["bug"]
 body:
   - type: textarea
     id: summary
     attributes:
       label: What happened?
-      description: A concise description of the bug and what you expected instead.
+      description: Concise description of the actual behavior and what you expected instead.
     validations:
       required: true
   - type: dropdown
@@ -14,9 +14,9 @@ body:
     attributes:
       label: Where did it happen?
       options:
-        - Web app
         - Desktop app (Linux AppImage)
         - Desktop app (local build)
+        - Web app
         - CLI / Core crate
     validations:
       required: true
@@ -29,6 +29,6 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
-      description: Note — do not attach raw personal replays. Anonymize first with `cargo run -p tb-grbr --example anonymize`.
+      description: Minimal steps, command, or anonymized fixture to reproduce. Do not attach raw personal replays — anonymize first with `cargo run -p tb-grbr --example anonymize -- <in> <out>`.
     validations:
       required: true

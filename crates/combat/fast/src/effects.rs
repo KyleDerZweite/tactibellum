@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-static BUNDLED: &str = include_str!("../../../../../data/sim-effects.json");
+static BUNDLED: &str = include_str!("../../../../data/sim-effects.json");
 
 /// Physical traits of a unit type.
 #[derive(Debug, Clone, PartialEq, Deserialize)]

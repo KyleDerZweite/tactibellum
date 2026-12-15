@@ -1,6 +1,6 @@
 # Architecture
 
-Tactibellum is a local-first Mechabellum replay analyzer. One Rust code base builds a web client with Leptos and WebAssembly and a Linux-first desktop client with Tauri.
+Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [product boundaries and research plan](05_boundaries.md). One Rust code base builds a web client with Leptos and WebAssembly and a Linux-first desktop client with Tauri.
 
 ## Scope
 
@@ -36,8 +36,13 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 | `crates/core/domain` | `tb-domain` | Patch catalog, unit reference and wiki data, `MatchSnapshot` v2, unknown-ID report, salted pseudonyms | Done |
 | `crates/core/grbr` | `tb-grbr` | `.grbr` reader, deployment reconstruction, fight outcomes, consistency checks | Done |
 | `crates/core/board` | `tb-board` | Standard board geometry, sides, training-sample augmentation | Done |
-| `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, combat simulation, surrogate training and inference, Simulator | Active |
-| `crates/combat` | `tb-combat` | Native replay projection, snapshot adapters and detailed 1v1 simulation | Active |
+| `crates/core/analysis` | `tb-analysis` | Round metrics, rules, counters, surrogate and scenario analysis | Active |
+| `crates/coach/actions` | `tb-actions` | Decision inputs, placement, legal plays and shop contract | Active |
+| `crates/coach/inference` | `tb-inference` | Purchase priors and contextual ranking | Active |
+| `crates/coach/search` | `tb-search` | Paired comparisons, cache, deadlines and recommendation reports | Active |
+| `crates/combat/api` | `tb-combat-api` | Evaluator contract and damage ordering | Active |
+| `crates/combat/fast` | `tb-fast` | Approximate squad simulation for instant estimates | Active |
+| `crates/combat/mechcore` | `tb-combat` | Native replay projection, snapshot adapters and detailed 1v1 simulation | Active |
 | `crates/tools` | `tb-tools` | Native catalog generation, model training and engine benchmarks | Active |
 | `crates/ui` | `tb-ui` | Shared Leptos interface components for web and desktop | In progress |
 | `crates/ingest` | `tb-ingest` | Native: Linux Steam, Proton and Flatpak path discovery, replay scanning, SQLite snapshot storage, read-only `Player.log` tailing and file watching | Linux |
@@ -50,7 +55,7 @@ Core crates have no filesystem, network or browser dependencies, and CI builds t
 
 The web replay viewer uses a dieselpunk visual style. Warm steel panels, copper edges and diagonal cuts frame the controls and data. The entry view uses a large illustration. Analysis surfaces use quiet backgrounds with distinct colors and text labels for fight outcomes.
 
-The first interface slice covers replay import, match analysis and a round roster. Roster cards use Mechabellum unit artwork and show up to three copies per squad, with the full member count from the build catalog. The roster summarizes composition. The tactical board will show recorded positions. Unknown unit IDs stay visible as text.
+The first interface slice covers replay import, match analysis and a round roster. Roster cards use Mechabellum unit artwork and show up to three copies per squad, with the full member count from the build catalog. The roster summarizes composition. The tactical board shows recorded positions. Unknown unit IDs stay visible as text.
 
 ## Replay pipeline
 
@@ -76,7 +81,7 @@ Outcomes are the primary label source for datasets.
 
 ## Forecasts and counter ranking
 
-[Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Simulator](../../crates/core/analysis/src/testing_grounds.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
+[Replay analysis](../../crates/ui/src/lib.rs) can use a locally fitted model. The [live calculator](../../crates/core/analysis/src/live_calc.rs) and [Simulator](../../crates/core/analysis/src/simulator.rs) use the bundled checkpoint. Recalculating Analytics does not update those two paths. The current model combines twelve board features with simulated winner and remaining value, averaging simulation features over both player orders.
 
 The calculator scores up to five unit and five tech alternatives after ranking. Their probability changes leave the original ranking in place. A suggestion can exceed available supply. See [current limitations and planned decisions](02_coaching.md).
 

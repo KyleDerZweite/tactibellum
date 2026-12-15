@@ -280,12 +280,10 @@ impl DesktopRuntime {
         .await
     }
 
-    pub async fn coach(
-        decision: &tb_analysis::decision::Decision,
-    ) -> Result<tb_analysis::coach::Report, String> {
+    pub async fn coach(decision: &tb_actions::Decision) -> Result<tb_search::Report, String> {
         #[derive(Serialize)]
         struct CoachArgs<'a> {
-            decision: &'a tb_analysis::decision::Decision,
+            decision: &'a tb_actions::Decision,
         }
         invoke("coach", &CoachArgs { decision }).await
     }

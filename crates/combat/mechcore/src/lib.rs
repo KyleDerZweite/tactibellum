@@ -5,13 +5,44 @@ use mechcore_document::{
     r#match::{Action, Turn},
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
-pub mod adapter;
-pub mod search;
+mod adapter;
 pub mod shop;
-pub use mechcore_document::{Layout, game_build};
+pub use mechcore_document::game_build;
+
+/// Provenance of offline reference fights.
+pub const REVISION: &str = "35ee93db11d068c7c55a787aa31d1f759fb8de80";
+
+/// Lossless deployment for recorded fights. Preserve archive v1 on the wire.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct Deployment(mechcore_document::Layout);
+
+impl Deployment {
+    pub fn round(&self) -> i32 {
+        self.0.round
+    }
+    pub fn build(&self) -> &str {
+        &self.0.game_build
+    }
+    pub fn apply_recorded_seed(&mut self, seed: Option<i32>) {
+        self.0.seed = seed.or(self.0.seed);
+    }
+    pub fn snapshot(&self) -> Result<RoundSnapshot, String> {
+        adapter::to_snapshot(&self.0)
+    }
+}
+
+pub fn from_snapshot(
+    round: &RoundSnapshot,
+    blue: &str,
+    red: &str,
+    map_id: Option<i32>,
+) -> Result<Deployment, String> {
+    adapter::from_snapshot(round, blue, red, map_id).map(Deployment)
+}
 
 /// A missing deployment is a concession or a projection failure, never a draw.
-pub type Deployments = BTreeMap<u32, Result<Layout, String>>;
+pub type Deployments = BTreeMap<u32, Result<Deployment, String>>;
 
 fn project(turns: &[Turn], map: i32, seed: i32) -> Result<Deployments, String> {
     let rules = &CompiledCatalog::embedded()?.economy;
@@ -28,7 +59,7 @@ fn project(turns: &[Turn], map: i32, seed: i32) -> Result<Deployments, String> {
             Err("concession".into())
         } else {
             mechcore_engine::project_match(rules, &turn.state, &turn.actions, turn.round, map, seed)
-                .map(|deployment| deployment.layout)
+                .map(|deployment| Deployment(deployment.layout))
                 .map_err(|e| e.reason().to_string())
         };
         layouts.insert(n, layout);
@@ -70,13 +101,43 @@ pub fn replay(bytes: &[u8]) -> Result<Deployments, String> {
 }
 
 /// Reactor damage taken in blue, red order. Only settled fights produce scores.
-pub fn fight(layout: Layout, cancel: &AtomicBool) -> Result<[i32; 2], String> {
+pub fn fight(layout: Deployment, cancel: &AtomicBool) -> Result<[i32; 2], String> {
     let fight =
-        mechcore_engine::fight_outcome(layout, cancel).map_err(|e| e.reason().to_string())?;
+        mechcore_engine::fight_outcome(layout.0, cancel).map_err(|e| e.reason().to_string())?;
     Ok([
         fight.outcome.blue.core_damage,
         fight.outcome.red.core_damage,
     ])
+}
+
+use tb_combat_api::Evaluator;
+use tb_domain::RoundSnapshot;
+/// Default native evaluator backed by [`crate::from_snapshot`] and [`crate::fight`].
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NativeEvaluator;
+
+impl tb_actions::Shop for NativeEvaluator {
+    fn price(
+        &self,
+        d: &mut tb_actions::Decision,
+        patch: &tb_domain::PatchData,
+    ) -> Result<(), String> {
+        shop::resolve(d, patch)
+    }
+}
+
+impl Evaluator for NativeEvaluator {
+    fn evaluate(
+        &self,
+        round: &RoundSnapshot,
+        blue: &str,
+        red: &str,
+        map_id: Option<i32>,
+        cancel: &AtomicBool,
+    ) -> Result<[i32; 2], String> {
+        let layout = crate::from_snapshot(round, blue, red, map_id)?;
+        crate::fight(layout, cancel)
+    }
 }
 
 #[cfg(test)]
@@ -84,10 +145,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reference_revision_matches_both_pins() {
+        let manifest = include_str!("../Cargo.toml");
+        assert_eq!(manifest.matches(REVISION).count(), 2);
+    }
+
+    #[test]
     fn replayed_current_build_opening_matches_recorded_reactor_damage() {
-        let layout: Layout =
-            serde_json::from_str(include_str!("../../../fixtures/fight-2386.json")).unwrap();
-        assert_eq!(layout.game_build, game_build());
+        let layout: Deployment =
+            serde_json::from_str(include_str!("../../../../fixtures/fight-2386.json")).unwrap();
+        assert_eq!(layout.build(), game_build());
         let cancel = AtomicBool::new(false);
         // Observed in the original game. Red won and blue lost 300 HP.
         assert_eq!(fight(layout.clone(), &cancel).unwrap(), [300, 0]);

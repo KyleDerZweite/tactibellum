@@ -3,7 +3,7 @@
 //! round and side, build scenarios, and run them against the unedited board.
 
 use leptos::prelude::*;
-use tb_analysis::decision::Decision;
+use tb_actions::Decision;
 use tb_analysis::{
     PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, counter_scenarios,
     evaluate_scenarios, placement_sweep,

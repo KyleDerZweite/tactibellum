@@ -41,6 +41,12 @@ enum Command {
     /// Compare fast and detailed fights over a gzip JSONL corpus.
     EvalCorpus {
         input: PathBuf,
+        /// Write deterministic fight/v1 fixtures instead of timing rows.
+        #[arg(long)]
+        references: bool,
+        /// Evaluate only this many source rows, in archive order.
+        #[arg(long)]
+        limit: Option<usize>,
         #[arg(long)]
         out: PathBuf,
         #[arg(long, default_value_t = 4)]
@@ -68,7 +74,7 @@ enum Command {
     /// Train a baseline outcome model from a directory of build-compatible replays.
     TrainSurrogate {
         replay_dir: PathBuf,
-        #[arg(long, default_value = "data/models/surrogate-baseline.json")]
+        #[arg(long, default_value = "target/surrogate-candidate.json")]
         out: PathBuf,
         /// Compare linear, MLP and GBDT models on match-grouped 5-fold CV without writing a checkpoint.
         #[arg(long)]
@@ -131,7 +137,9 @@ fn main() -> Result<()> {
             input,
             out,
             workers,
-        } => eval_corpus::run(&input, &out, workers),
+            references,
+            limit,
+        } => eval_corpus::run(&input, &out, workers, references, limit),
         Command::ExportRounds {
             replay_dir,
             out,

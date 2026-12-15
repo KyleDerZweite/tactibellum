@@ -10,13 +10,13 @@ use std::{
     sync::atomic::AtomicBool,
     time::Duration,
 };
-use tb_analysis::{
-    SurrogateModel,
-    coach::{opponent_priority, priority},
-    decision::{Decision, Play, generate},
-};
-use tb_combat::search::{Evaluator, NativeEvaluator, search};
+use tb_actions::{Decision, Play, generate};
+use tb_analysis::SurrogateModel;
+use tb_combat::NativeEvaluator;
+use tb_combat_api::Evaluator;
 use tb_domain::{FightResult, PatchData, RoundSnapshot};
+use tb_inference::{opponent_priority, priority};
+use tb_search::search;
 
 #[derive(Deserialize)]
 struct Row {
@@ -24,7 +24,7 @@ struct Row {
     mode: Option<String>,
     map_id: Option<String>,
     snapshot: RoundSnapshot,
-    layout: Option<tb_combat::Layout>,
+    layout: Option<tb_combat::Deployment>,
 }
 
 pub fn run(
@@ -77,7 +77,7 @@ pub fn run(
         // Older archives retained only the first target in the snapshot.
         // Recover the remaining points from the same deployment, never an outcome.
         if let Some(layout) = row.layout
-            && let Ok(record) = tb_combat::adapter::to_snapshot(&layout)
+            && let Ok(record) = layout.snapshot()
         {
             for (seat, side) in [("0", "blue"), ("1", "red")] {
                 if let Some(player) = round.players.get_mut(seat) {
@@ -107,7 +107,7 @@ pub fn run(
             round,
             blue: "0".into(),
             red: "1".into(),
-            availability: tb_analysis::decision::Availability {
+            availability: tb_actions::Availability {
                 full_xp: Some(Vec::new()),
                 ..Default::default()
             },
@@ -122,7 +122,14 @@ pub fn run(
         if benchmark {
             benchmark_search(&d, patch, &cancel)?;
         }
-        let report = match search(&d, patch, &cancel, Duration::from_secs(5)) {
+        let report = match search(
+            &NativeEvaluator,
+            &tb_search::EvalCache::new(),
+            &d,
+            patch,
+            &cancel,
+            Duration::from_secs(5),
+        ) {
             Ok(r) => r,
             Err(e) => {
                 eprintln!("Search rejected: {e}");
@@ -244,7 +251,7 @@ fn self_play_bounds_contain_the_mixed_value() {
 }
 
 fn benchmark_search(d: &Decision, patch: &PatchData, cancel: &AtomicBool) -> Result<()> {
-    use tb_combat::search::{EvalCache, SearchConfig, search_with};
+    use tb_search::{EvalCache, SearchConfig, search_with};
     let run = |max_workers, cache: &EvalCache| {
         search_with(
             d,

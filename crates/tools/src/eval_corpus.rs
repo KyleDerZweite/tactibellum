@@ -20,8 +20,9 @@ struct Input {
     round: u32,
     build: String,
     simulator_build: String,
+    projection: Option<String>,
     mode: Option<MatchMode>,
-    layout: Option<tb_combat::Layout>,
+    layout: Option<tb_combat::Deployment>,
     hp: Option<[i64; 2]>,
     next_hp: Option<[i64; 2]>,
     snapshot: Option<RoundSnapshot>,
@@ -81,6 +82,8 @@ struct Prediction {
     battle: String,
     round: u32,
     build: String,
+    #[serde(skip)]
+    projection: &'static str,
     status: &'static str,
     observed: Option<usize>,
     observed_damage: Option<[i64; 2]>,
@@ -95,6 +98,13 @@ fn compute(row: Input) -> Prediction {
     let mut result = Prediction {
         battle: row.battle,
         round: row.round,
+        projection: match row.projection.as_deref() {
+            Some("replay") => "replay",
+            Some("snapshot") => "snapshot",
+            Some("cross_build") => "cross_build",
+            None if row.build == "2.0.0.5.2340" => "tournament_upgrade",
+            _ => "unknown",
+        },
         build: row.build,
         status: "no_layout",
         observed,
@@ -111,7 +121,7 @@ fn compute(row: Input) -> Prediction {
     let Some(layout) = row.layout else {
         return result;
     };
-    if let Ok(board) = tb_combat::adapter::to_snapshot(&layout) {
+    if let Ok(board) = layout.snapshot() {
         result.fast_ran = true;
         result.fast_winner = tb_analysis::simulate_experimental_round(
             &board,
@@ -173,7 +183,32 @@ impl Counts {
     }
 }
 
-pub(super) fn run(input: &Path, out: &Path, workers: usize) -> Result<()> {
+/// Keep measured game labels separate from the pinned engine's predictions.
+/// Exclude identities, archive keys and wall-clock timings.
+fn reference(layout: Option<tb_combat::Deployment>, result: &Prediction) -> serde_json::Value {
+    serde_json::json!({
+        "schema": "fight/v1",
+        "source_build": result.build,
+        "projection": result.projection,
+        "round": result.round,
+        "engine": "mechcore",
+        "revision": tb_combat::REVISION,
+        "simulator_build": tb_combat::game_build(),
+        "deployment": layout,
+        "status": result.status,
+        "reference_damage": result.damage,
+        "observed_damage": result.observed_damage,
+        "observed_winner": result.observed
+    })
+}
+
+pub(super) fn run(
+    input: &Path,
+    out: &Path,
+    workers: usize,
+    references: bool,
+    limit: Option<usize>,
+) -> Result<()> {
     if !(1..=16).contains(&workers) {
         return Err("workers must be between 1 and 16".into());
     }
@@ -181,7 +216,7 @@ pub(super) fn run(input: &Path, out: &Path, workers: usize) -> Result<()> {
     let mut writer = BufWriter::new(File::create_new(out)?);
     let mut stats = BTreeMap::<String, Counts>::new();
     let mut matches = BTreeSet::new();
-    let mut lines = source.lines();
+    let mut lines = source.lines().take(limit.unwrap_or(usize::MAX));
     let mut total = 0;
     loop {
         let batch = lines
@@ -192,8 +227,8 @@ pub(super) fn run(input: &Path, out: &Path, workers: usize) -> Result<()> {
                 if row.schema != 1
                     || row.simulator_build != tb_combat::game_build()
                     || row.layout.as_ref().is_some_and(|l| {
-                        u32::try_from(l.round) != Ok(row.round)
-                            || l.game_build != row.simulator_build
+                        u32::try_from(l.round()) != Ok(row.round)
+                            || l.build() != row.simulator_build
                     })
                 {
                     return Err("unsupported schema or inconsistent simulator build/round".into());
@@ -213,7 +248,8 @@ pub(super) fn run(input: &Path, out: &Path, workers: usize) -> Result<()> {
                         loop {
                             let job = queue.lock().unwrap().next();
                             let Some((i, row)) = job else { break };
-                            results.push((i, compute(row)));
+                            let layout = if references { row.layout.clone() } else { None };
+                            results.push((i, compute(row), layout));
                         }
                         results
                     })
@@ -223,14 +259,18 @@ pub(super) fn run(input: &Path, out: &Path, workers: usize) -> Result<()> {
                 .flat_map(|job| job.join().expect("combat worker failed"))
                 .collect::<Vec<_>>()
         });
-        results.sort_unstable_by_key(|(i, _)| *i);
-        for (_, prediction) in results {
+        results.sort_unstable_by_key(|(i, ..)| *i);
+        for (_, prediction, layout) in results {
             stats
                 .entry(prediction.build.clone())
                 .or_default()
                 .add(&prediction);
             matches.insert(prediction.battle.clone());
-            serde_json::to_writer(&mut writer, &prediction)?;
+            if references {
+                serde_json::to_writer(&mut writer, &reference(layout, &prediction))?;
+            } else {
+                serde_json::to_writer(&mut writer, &prediction)?;
+            }
             writeln!(writer)?;
             total += 1;
         }
@@ -254,6 +294,35 @@ pub(super) fn run(input: &Path, out: &Path, workers: usize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reference_separates_game_and_engine_labels() {
+        let layout =
+            serde_json::from_str(include_str!("../../../fixtures/fight-2386.json")).unwrap();
+        let row = Input {
+            schema: 1,
+            battle: "private".into(),
+            round: 1,
+            build: "2340".into(),
+            simulator_build: tb_combat::game_build().into(),
+            projection: Some("snapshot".into()),
+            mode: None,
+            layout: Some(layout),
+            hp: Some([100, 100]),
+            next_hp: Some([100, 90]),
+            snapshot: None,
+        };
+        let saved = row.layout.clone();
+        let fixture = reference(saved, &compute(row));
+        assert_eq!(fixture["reference_damage"], serde_json::json!([300, 0]));
+        assert_eq!(fixture["observed_damage"], serde_json::json!([0, 10]));
+        assert_eq!(fixture["projection"], "snapshot");
+        assert!(!fixture.to_string().contains("private"));
+        assert!(fixture.get("elapsed_us").is_none());
+        let restored: tb_combat::Deployment =
+            serde_json::from_value(fixture["deployment"].clone()).unwrap();
+        assert_eq!(restored.round(), 1);
+    }
+
     #[test]
     fn only_a_single_damaged_reactor_identifies_a_winner() {
         assert_eq!(winner([1, 0]), Some(1));

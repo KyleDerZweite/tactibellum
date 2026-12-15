@@ -11,8 +11,10 @@ publish.workspace = true
 name = "tb_desktop"
 
 [dependencies]
-tb-combat = { path = "../../crates/combat" }
+tb-combat.workspace = true
+tb-search.workspace = true
 tb-analysis.workspace = true
+tb-actions.workspace = true
 tb-domain.workspace = true
 tb-grbr.workspace = true
 tb-ingest.workspace = true

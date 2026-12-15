@@ -1,0 +1,23 @@
+[package]
+name = "tb-search"
+description = "Compare candidate deployments under a shared deadline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tb-actions.workspace = true
+tb-inference.workspace = true
+tb-analysis.workspace = true
+tb-domain.workspace = true
+tb-combat-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tb-combat.workspace = true
+
+[lints]
+workspace = true

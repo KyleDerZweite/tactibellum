@@ -18,7 +18,7 @@ use super::Result;
 struct Row<'a> {
     schema: u8,
     simulator_build: &'static str,
-    layout: Option<&'a tb_combat::Layout>,
+    layout: Option<&'a tb_combat::Deployment>,
     build: &'static str,
     event: &'a str,
     battle: &'a str,

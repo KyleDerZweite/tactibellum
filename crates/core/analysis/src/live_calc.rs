@@ -1119,7 +1119,7 @@ fn position_unplaced(state: &mut PlayerRoundState, direction: f64, patch: &Patch
     }
 }
 
-pub(crate) fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool {
+pub fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool {
     unit_id
         .parse::<UnitId>()
         .ok()

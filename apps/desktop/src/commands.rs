@@ -410,11 +410,8 @@ pub async fn detailed_fight(
                         "Both armies are required. This replay is missing a deployment.".into(),
                     );
                 }
-                let mut layout = tb_combat::adapter::from_snapshot(&round, &blue, &red, map_id)?;
-                layout.seed = bytes
-                    .as_deref()
-                    .and_then(tb_combat::recorded_seed)
-                    .or(layout.seed);
+                let mut layout = tb_combat::from_snapshot(&round, &blue, &red, map_id)?;
+                layout.apply_recorded_seed(bytes.as_deref().and_then(tb_combat::recorded_seed));
                 layout
             }
         };

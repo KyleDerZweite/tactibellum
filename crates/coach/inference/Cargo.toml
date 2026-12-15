@@ -1,0 +1,20 @@
+[package]
+name = "tb-inference"
+description = "Rank purchases from bundled priors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sha2.workspace = true
+hex.workspace = true
+tb-actions.workspace = true
+tb-analysis.workspace = true
+tb-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

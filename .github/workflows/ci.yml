@@ -25,6 +25,17 @@ jobs:
       # rustup installs the toolchain, components and targets from rust-toolchain.toml.
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
+      - name: Verify the runtime model and build without training sources
+        run: |
+          PYTHONPATH=tools/coach python3 -m unittest tools/coach/test_export.py
+          mv tools/coach "$RUNNER_TEMP/offline-coach"
+      - name: Keep the production search and browser independent of Mechcore
+        run: |
+          cargo tree --locked -p tb-web -p tb-search --edges normal,build --prefix none > "$RUNNER_TEMP/runtime-tree"
+          if grep '^mechcore-' "$RUNNER_TEMP/runtime-tree"; then
+            echo "Select the native backend at the desktop or CLI entry point."
+            exit 1
+          fi
       - run: cargo fmt --all -- --check
       - name: Install Tauri system libraries
         run: |

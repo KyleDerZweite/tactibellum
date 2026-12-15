@@ -4833,6 +4833,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tb-actions"
+version = "0.1.4"
+dependencies = [
+ "serde",
+ "tb-analysis",
+ "tb-board",
+ "tb-domain",
+]
+
+[[package]]
 name = "tb-analysis"
 version = "0.1.4"
 dependencies = [
@@ -4842,6 +4852,7 @@ dependencies = [
  "serde_json",
  "tb-board",
  "tb-domain",
+ "tb-fast",
  "tb-grbr",
  "thiserror 2.0.21",
 ]
@@ -4861,10 +4872,20 @@ version = "0.1.4"
 dependencies = [
  "mechcore-document",
  "mechcore-engine",
+ "serde",
  "serde_json",
+ "tb-actions",
  "tb-analysis",
+ "tb-combat-api",
  "tb-domain",
  "tb-grbr",
+]
+
+[[package]]
+name = "tb-combat-api"
+version = "0.1.4"
+dependencies = [
+ "tb-domain",
 ]
 
 [[package]]
@@ -4876,11 +4897,13 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-updater",
+ "tb-actions",
  "tb-analysis",
  "tb-combat",
  "tb-domain",
  "tb-grbr",
  "tb-ingest",
+ "tb-search",
  "tempfile",
  "xattr",
 ]
@@ -4898,6 +4921,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tb-fast"
+version = "0.1.4"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tb-domain",
+ "tb-grbr",
+]
+
+[[package]]
 name = "tb-grbr"
 version = "0.1.4"
 dependencies = [
@@ -4907,6 +4940,19 @@ dependencies = [
  "serde_yaml_ng",
  "tb-domain",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tb-inference"
+version = "0.1.4"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tb-actions",
+ "tb-analysis",
+ "tb-domain",
 ]
 
 [[package]]
@@ -4924,6 +4970,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tb-search"
+version = "0.1.4"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tb-actions",
+ "tb-analysis",
+ "tb-combat",
+ "tb-combat-api",
+ "tb-domain",
+ "tb-inference",
+]
+
+[[package]]
 name = "tb-tools"
 version = "0.1.4"
 dependencies = [
@@ -4937,10 +4997,14 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tar",
+ "tb-actions",
  "tb-analysis",
  "tb-combat",
+ "tb-combat-api",
  "tb-domain",
  "tb-grbr",
+ "tb-inference",
+ "tb-search",
  "tb-ui",
  "tempfile",
  "ureq",
@@ -4954,10 +5018,12 @@ dependencies = [
  "send_wrapper",
  "serde",
  "serde_json",
+ "tb-actions",
  "tb-analysis",
  "tb-board",
  "tb-domain",
  "tb-grbr",
+ "tb-search",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -4973,9 +5039,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "tb-actions",
  "tb-analysis",
  "tb-domain",
  "tb-grbr",
+ "tb-search",
  "tb-ui",
  "wasm-bindgen",
  "wasm-bindgen-futures",

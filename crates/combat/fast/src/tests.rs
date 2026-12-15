@@ -782,7 +782,7 @@ fn sub_tick_beam_shots_ramp_within_a_single_tick() {
 
 #[test]
 fn runs_on_a_real_replay() {
-    let bytes = include_bytes!("../../../../../fixtures/replays/ranked-2379.grbr");
+    let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
     let snapshot = tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled()))
         .expect("fixture parses");
     let [p0, p1] = [&snapshot.meta.players[0].id, &snapshot.meta.players[1].id];

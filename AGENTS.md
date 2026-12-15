@@ -1,6 +1,6 @@
 # Tactibellum
 
-Local-first Mechabellum replay analyzer and live match assistant in Rust (Leptos/WASM web + Tauri desktop).
+Local-first Mechabellum replay analyzer and live match assistant in Rust (Tauri desktop + Leptos/WASM web, desktop-first).
 
 ## Docs routing
 
@@ -11,14 +11,23 @@ Local-first Mechabellum replay analyzer and live match assistant in Rust (Leptos
 | Combat simulation, ML, recommendations and coaching milestones | [docs/internals/02_coaching.md](docs/internals/02_coaching.md) |
 | Upstream simulator reference and differential testing | [docs/internals/03_mechcore.md](docs/internals/03_mechcore.md) |
 | Independent engine behavior and acceptance cases | [docs/internals/04_engine_spec.md](docs/internals/04_engine_spec.md) |
+| Product boundaries, reference fixtures and future research | [docs/internals/05_boundaries.md](docs/internals/05_boundaries.md) |
 | Ranked external references and integration priorities | [docs/research/README.md](docs/research/README.md) |
 | Local setup, checks & fixtures | [docs/operations/00_development.md](docs/operations/00_development.md) |
 | Linux AppImage releases & signing | [docs/operations/01_appimage-release.md](docs/operations/01_appimage-release.md) |
 
+## Contributing & agent workflow
+
+When extending Tactibellum for a related project, consider contributing a reusable fix upstream. External contributors and coding agents are welcome to help triage issues, add minimal reproductions, and open focused PRs (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+- **Triage:** Verify reported behavior against the current code and anonymized fixtures before diagnosing a root cause. Note the affected surface (desktop app, web app, or core crate) and game build.
+- **Reproduce first:** Capture bugs with a focused unit/integration test or an anonymized `.grbr` fixture (`cargo run -p tb-grbr --example anonymize -- <in> <out>`) before changing production code.
+- **PRs:** Keep each PR scoped to one issue or roadmap slice. Include a concise summary, exact reproduction/verification steps, and any desktop/web UI checks performed.
+
 ## Project rules
 
 - Read [docs/internals/01_architecture.md](docs/internals/01_architecture.md) before starting a roadmap phase. Keep changes within one phase or a defined slice, and verify its milestone before starting the next.
-- Keep replay parsing, state reconstruction, catalog lookup, analysis, and export in the framework-free crates under `crates/core/`. They must build for `wasm32-unknown-unknown`. Keep Leptos, Tauri, and browser APIs out of them.
+- Keep replay parsing, state reconstruction, catalog lookup, analysis and export in framework-free core crates. Put coaching in `crates/coach/` and combat backends in `crates/combat/`. They must build for `wasm32-unknown-unknown`. Keep Leptos, Tauri, and browser APIs out of them.
 - Use the current catalog for live play. Support build 2340 for historical replay and tournament import, keeping it separate from current training and benchmark results. Verify replay fields and game IDs against real samples of that build. Keep unknown IDs representable as typed fallbacks.
 - Use any public code, data, or documentation that helps. Adapt what you take to this code base's architecture and style instead of copying it verbatim. Build tooling you need into the workspace rather than depending on outside checkouts.
 - Keep replay data on the device. Fixtures contain replacement player names and IDs only. Use original project assets and the design tokens in `apps/web/style.css`.

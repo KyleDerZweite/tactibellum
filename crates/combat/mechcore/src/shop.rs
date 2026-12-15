@@ -1,6 +1,6 @@
 //! Resolve per-seat prices from the pinned economy before generating actions.
 use mechcore_document::economy::Economy;
-use tb_analysis::decision::{Decision, ShopPrice};
+use tb_actions::{Decision, ShopPrice};
 use tb_domain::PatchData;
 
 pub fn resolve(d: &mut Decision, patch: &PatchData) -> Result<(), String> {
@@ -77,7 +77,8 @@ pub fn resolve(d: &mut Decision, patch: &PatchData) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tb_analysis::{decision::generate, live_calc::LiveSide};
+    use tb_actions::generate;
+    use tb_analysis::live_calc::LiveSide;
     use tb_domain::ActionRef;
     #[test]
     fn elite_recruitment_affects_level_and_affordability() {

@@ -8,12 +8,12 @@
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use tb_analysis::coach::{Recommendation, Report};
-use tb_analysis::decision::{AREA_SKILLS, Availability, Decision};
+use tb_actions::{AREA_SKILLS, Availability, Decision};
 use tb_analysis::live_calc::LiveSquadInput;
 use tb_analysis::live_calc::{LiveDeviceInput, LiveSide};
 use tb_domain::PatchData;
 use tb_domain::live::LiveSession;
+use tb_search::{Recommendation, Report};
 
 /// Request to run the native desktop coach on a sanitized decision snapshot.
 #[derive(Debug, Clone)]

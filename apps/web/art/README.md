@@ -2,7 +2,7 @@
 
 `replay.webp` comes from the dieselpunk reference supplied by the project owner.
 
-Unit art belongs to the respective Mechabellum rights holders and is outside the project's MIT source code license. The game artwork below comes from the community wikis. Assets are bundled so the roster can render offline without requests to either wiki. Filenames use the game unit ID.
+Unit art belongs to the respective Mechabellum rights holders and is outside the project's source code license. The game artwork below comes from the community wikis. Assets are bundled so the roster can render offline without requests to either wiki. Filenames use the game unit ID.
 
 | ID | Unit | Source |
 | --- | --- | --- |

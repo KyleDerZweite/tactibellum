@@ -409,10 +409,8 @@ impl SurrogateModel {
         static BASELINE: OnceLock<SurrogateModel> = OnceLock::new();
         BASELINE
             .get_or_init(|| {
-                serde_json::from_str(include_str!(
-                    "../../../../data/models/surrogate-baseline.json"
-                ))
-                .expect("bundled surrogate checkpoint must match the model and catalog")
+                serde_json::from_str(include_str!("../../../../models/surrogate/v1/model.json"))
+                    .expect("bundled surrogate checkpoint must match the model and catalog")
             })
             .clone()
     }

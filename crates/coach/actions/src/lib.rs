@@ -16,6 +16,11 @@
 //! Every returned [`Play`] has `round.outcome == None`.
 
 mod abilities;
+
+/// Resolve the active economy separately for each seat before generating plays.
+pub trait Shop {
+    fn price(&self, decision: &mut Decision, patch: &PatchData) -> Result<(), String>;
+}
 pub use abilities::{AREA_SKILLS, Availability, ShopPrice};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,9 +36,9 @@ use tb_domain::{
     Position, RoundSnapshot, UnitStatus,
 };
 
-use crate::armory::id_order;
-use crate::live_calc::LiveSide;
-use crate::metrics::{ESTIMATED_DEPLOYMENT_SLOTS, unit_value};
+use tb_analysis::armory::id_order;
+use tb_analysis::live_calc::LiveSide;
+use tb_analysis::metrics::{ESTIMATED_DEPLOYMENT_SLOTS, unit_value};
 
 /// Earliest round in which titan-role units may be unlocked/bought.
 pub const TITAN_ROUND: u32 = 4;
@@ -65,7 +70,7 @@ pub struct Decision {
     pub inferred: bool,
     /// Live loadouts, blue then red. Missing replay loadouts allow hypothetical techs.
     #[serde(default)]
-    pub loadouts: Option<[crate::live_calc::LiveLoadout; 2]>,
+    pub loadouts: Option<[tb_analysis::live_calc::LiveLoadout; 2]>,
 }
 
 /// One candidate play from a [`Decision`].
@@ -1127,7 +1132,7 @@ fn generate_techs(
     d: &Decision,
     budget: u32,
     patch: &PatchData,
-    loadout: Option<&crate::live_calc::LiveLoadout>,
+    loadout: Option<&tb_analysis::live_calc::LiveLoadout>,
 ) -> Vec<SimplePlay> {
     let own_id = d.own_id();
     let Some(own) = round.players.get(own_id) else {
@@ -1151,7 +1156,8 @@ fn generate_techs(
         };
         let step_surcharge = (owned_techs.len() as u32).saturating_mul(TECH_STEP_COST);
         for (tech_id, tech) in &unit.techs {
-            if loadout.is_some_and(|map| !crate::live_calc::tech_is_equipped(map, unit_id, tech_id))
+            if loadout
+                .is_some_and(|map| !tb_analysis::live_calc::tech_is_equipped(map, unit_id, tech_id))
             {
                 continue;
             }
@@ -1203,7 +1209,7 @@ mod tests {
         RoundOutcome,
     };
 
-    use crate::live_calc::LiveSquadInput;
+    use tb_analysis::live_calc::LiveSquadInput;
 
     fn empty_player(id: &str) -> PlayerRoundState {
         PlayerRoundState {

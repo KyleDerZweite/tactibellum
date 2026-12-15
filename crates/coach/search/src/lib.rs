@@ -1,56 +1,27 @@
 //! Bounded parallel paired coaching search over native combat evaluation.
 //!
-//! Evaluates a shortlisted set of candidate plays from [`tb_analysis::decision::generate`]
+//! Evaluates a shortlisted set of candidate plays from [`tb_actions::generate`]
 //! against a common set of opponent scenarios (baseline plus inferred opponent purchases
-//! when feasible), using an interchangeable [`Evaluator`] (defaulting to [`NativeEvaluator`]
-//! over [`crate::fight`]).
+//! when feasible), using an interchangeable [`Evaluator`] and seat-specific shop.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use tb_analysis::coach::{Recommendation, Report, priority};
-use tb_analysis::decision::{Decision, Play, generate};
+use tb_actions::{Decision, Play, generate};
 use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot};
+mod report;
+pub use report::{Recommendation, Report};
+use tb_inference::priority;
 
 const DEFAULT_MAX_CANDIDATES: usize = 6;
 const DEFAULT_MAX_ENEMY_PURCHASES: usize = 1;
 const DEFAULT_MAX_WORKERS: usize = 4;
 const WATCHDOG_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
-/// Interchangeable combat evaluator for coaching search.
-///
-/// Returns `[blue_core_damage, red_core_damage]` (reactor damage taken in blue, red order),
-/// matching [`crate::fight`].
-pub trait Evaluator: Sync {
-    fn evaluate(
-        &self,
-        round: &RoundSnapshot,
-        blue: &str,
-        red: &str,
-        map_id: Option<i32>,
-        cancel: &AtomicBool,
-    ) -> Result<[i32; 2], String>;
-}
-
-/// Default native evaluator backed by [`crate::adapter::from_snapshot`] and [`crate::fight`].
-#[derive(Debug, Default, Clone, Copy)]
-pub struct NativeEvaluator;
-
-impl Evaluator for NativeEvaluator {
-    fn evaluate(
-        &self,
-        round: &RoundSnapshot,
-        blue: &str,
-        red: &str,
-        map_id: Option<i32>,
-        cancel: &AtomicBool,
-    ) -> Result<[i32; 2], String> {
-        let layout = crate::adapter::from_snapshot(round, blue, red, map_id)?;
-        crate::fight(layout, cancel)
-    }
-}
+use tb_actions::Shop;
+use tb_combat_api::Evaluator;
 
 /// Configuration for [`search_with`].
 #[derive(Debug, Clone, Copy)]
@@ -120,14 +91,15 @@ struct EnemyScenario {
     enemy_state: PlayerRoundState,
 }
 
-/// Run bounded parallel paired coaching search using [`NativeEvaluator`].
-pub fn search(
+/// Run bounded parallel paired coaching search using the caller’s engine and cache.
+pub fn search<E: Evaluator + Shop>(
+    evaluator: &E,
+    cache: &EvalCache,
     d: &Decision,
     patch: &PatchData,
     cancel: &AtomicBool,
     budget: Duration,
 ) -> Result<Report, String> {
-    static CACHE: std::sync::LazyLock<EvalCache> = std::sync::LazyLock::new(EvalCache::new);
     // Bound waves of fights on larger boards while retaining paired responses.
     let count = d
         .round
@@ -145,8 +117,8 @@ pub fn search(
         patch,
         cancel,
         budget.saturating_sub(Duration::from_millis(75)),
-        &NativeEvaluator,
-        &CACHE,
+        evaluator,
+        cache,
         SearchConfig {
             max_candidates,
             ..Default::default()
@@ -156,7 +128,7 @@ pub fn search(
 
 /// Run bounded parallel paired coaching search with a custom [`Evaluator`], [`EvalCache`],
 /// and [`SearchConfig`].
-pub fn search_with<E: Evaluator>(
+pub fn search_with<E: Evaluator + Shop>(
     d: &Decision,
     patch: &PatchData,
     cancel: &AtomicBool,
@@ -182,13 +154,14 @@ pub fn search_with<E: Evaluator>(
     }
     let mut projected = d.clone();
     projected.round.outcome = None;
-    tb_analysis::decision::project_positions(&mut projected, patch)?;
-    crate::shop::resolve(&mut projected, patch)?;
+    tb_actions::project_positions(&mut projected, patch)?;
+    evaluator.price(&mut projected, patch)?;
     let d = &projected;
     let plays = generate(d, patch)?;
     let candidates = shortlist(d, plays, config.max_candidates.max(1));
     let enemy_id = if d.own_blue { &d.red } else { &d.blue };
-    let scenarios = build_enemy_scenarios(d, patch, enemy_id, config.max_enemy_purchases)?;
+    let scenarios =
+        build_enemy_scenarios(evaluator, d, patch, enemy_id, config.max_enemy_purchases)?;
     let has_inferred_enemy = scenarios.len() > 1;
 
     // Order tasks scenario-major so baseline finishes across all candidates before
@@ -458,6 +431,7 @@ fn shortlist(d: &Decision, plays: Vec<Play>, max_candidates: usize) -> Vec<Play>
 }
 
 fn build_enemy_scenarios(
+    evaluator: &impl Shop,
     d: &Decision,
     patch: &PatchData,
     enemy_id: &str,
@@ -489,7 +463,7 @@ fn build_enemy_scenarios(
         blue: d.blue.clone(),
         red: d.red.clone(),
         map_id: d.map_id,
-        availability: tb_analysis::decision::Availability {
+        availability: tb_actions::Availability {
             full_xp: Some(Vec::new()),
             ..Default::default()
         },
@@ -500,7 +474,7 @@ fn build_enemy_scenarios(
         inferred: true,
     };
 
-    crate::shop::resolve(&mut enemy_decision, patch)?;
+    evaluator.price(&mut enemy_decision, patch)?;
     let Ok(enemy_plays) = generate(&enemy_decision, patch) else {
         return Ok(scenarios);
     };
@@ -510,7 +484,7 @@ fn build_enemy_scenarios(
         .into_iter()
         .skip(1)
         .map(|play| {
-            let score = tb_analysis::coach::opponent_priority(&enemy_decision, &play);
+            let score = tb_inference::opponent_priority(&enemy_decision, &play);
             let score = if score.is_finite() {
                 score
             } else {
@@ -717,6 +691,7 @@ fn elapsed_ms(start: Instant) -> u64 {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+    use tb_combat::NativeEvaluator;
 
     fn empty_player(id: &str, supply: f64) -> PlayerRoundState {
         PlayerRoundState {
@@ -754,6 +729,12 @@ mod tests {
         calls: AtomicU32,
         delay: Duration,
         fail: bool,
+    }
+
+    impl Shop for CountingEvaluator {
+        fn price(&self, d: &mut Decision, patch: &PatchData) -> Result<(), String> {
+            NativeEvaluator.price(d, patch)
+        }
     }
 
     impl Evaluator for CountingEvaluator {
@@ -806,7 +787,7 @@ mod tests {
         let mut d = Decision::from_live(&own, &enemy, 3, None, Some(0), patch).unwrap();
         d.supply = 100;
         d.availability.ready_skill = Some("300001".into());
-        tb_analysis::decision::project_positions(&mut d, patch).unwrap();
+        tb_actions::project_positions(&mut d, patch).unwrap();
         let plays = generate(&d, patch).unwrap();
         let mut tested = 0;
         for p in &plays {
@@ -830,9 +811,9 @@ mod tests {
         let own = LiveSide::from_army(&[(15, 1, 1)], None);
         let enemy = LiveSide::from_army(&[(10, 1, 1)], None);
         let mut d = Decision::from_live(&own, &enemy, 5, None, Some(0), patch).unwrap();
-        tb_analysis::decision::project_positions(&mut d, patch).unwrap();
+        tb_actions::project_positions(&mut d, patch).unwrap();
         let mut failures = Vec::new();
-        for id in tb_analysis::decision::AREA_SKILLS {
+        for id in tb_actions::AREA_SKILLS {
             d.availability.ready_skill = Some(id.to_string());
             let cast = generate(&d, patch).unwrap().remove(1);
             assert!(cast.label.starts_with("Cast "));
@@ -858,7 +839,7 @@ mod tests {
         let mut enemy = LiveSide::from_army(&[(10, 1, 1)], None);
         enemy.squads[0].position = Some((21., 63.));
         let mut d = Decision::from_live(&own, &enemy, 1, None, Some(2), patch).unwrap();
-        tb_analysis::decision::project_positions(&mut d, patch).unwrap();
+        tb_actions::project_positions(&mut d, patch).unwrap();
         NativeEvaluator
             .evaluate(&d.round, &d.blue, &d.red, None, &AtomicBool::new(false))
             .unwrap();
@@ -992,7 +973,7 @@ mod tests {
         red.supply_spent = 400.;
         assert_eq!(infer_enemy_supply(&d, "red"), 0);
         assert_eq!(
-            build_enemy_scenarios(&d, PatchData::bundled(), "red", 1)
+            build_enemy_scenarios(&NativeEvaluator, &d, PatchData::bundled(), "red", 1)
                 .unwrap()
                 .len(),
             1

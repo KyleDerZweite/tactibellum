@@ -5,7 +5,7 @@ use tb_domain::{ActionKind, BoardUnit, PatchData, PlayerRoundState, RoundSnapsho
 
 use super::effects::{Effect, SimEffects, Traits};
 use super::{Barrier, Battle, Event, EventKind, SimSquad, scatter};
-use crate::CompositionRole;
+use tb_domain::CompositionRole;
 
 /// Large squads fight as at most this many groups spread over their footprint.
 const MAX_GROUPS: u32 = 3;

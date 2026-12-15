@@ -4,7 +4,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
-use tb_analysis::{coach::Report, decision::Decision};
+use tb_actions::Decision;
+use tb_search::Report;
 
 #[derive(Default)]
 pub struct CoachState {
@@ -30,6 +31,8 @@ pub async fn coach(
     mut decision: Decision,
     state: tauri::State<'_, CoachState>,
 ) -> Result<Report, String> {
+    static CACHE: std::sync::LazyLock<tb_search::EvalCache> =
+        std::sync::LazyLock::new(tb_search::EvalCache::new);
     static GATE: Mutex<()> = Mutex::new(());
     let start = Instant::now();
     if decision.round.players.len() != 2
@@ -52,8 +55,14 @@ pub async fn coach(
         if cancel.load(Ordering::Acquire) || budget.is_zero() {
             return Err("Search expired.".into());
         }
-        let mut report =
-            tb_combat::search::search(&decision, tb_domain::PatchData::bundled(), &cancel, budget)?;
+        let mut report = tb_search::search(
+            &tb_combat::NativeEvaluator,
+            &CACHE,
+            &decision,
+            tb_domain::PatchData::bundled(),
+            &cancel,
+            budget,
+        )?;
         if cancel.load(Ordering::Acquire) {
             return Err("Search cancelled.".into());
         }

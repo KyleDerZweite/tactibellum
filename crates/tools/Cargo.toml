@@ -20,8 +20,12 @@ scraper = "0.29"
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
-tb-combat = { path = "../combat" }
+tb-combat.workspace = true
+tb-search.workspace = true
+tb-combat-api.workspace = true
 tb-analysis.workspace = true
+tb-actions.workspace = true
+tb-inference.workspace = true
 tb-domain.workspace = true
 tb-grbr = { workspace = true, features = ["tournament"] }
 tb-ui.workspace = true
