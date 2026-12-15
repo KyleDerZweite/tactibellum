@@ -49,9 +49,22 @@ pub fn recorded_seed(bytes: &[u8]) -> Option<i32> {
         .filter(|seed| *seed > 0)
 }
 
+pub const INCOMPLETE: &str = "incomplete deployment";
+
 pub fn replay(bytes: &[u8]) -> Result<Deployments, String> {
-    let game = mechcore_document::convert::match_from_grbr(bytes)?;
-    project(&game.turns, game.map_id, game.seed)
+    let convert = mechcore_document::convert::match_from_grbr;
+    match convert(bytes) {
+        Ok(game) => project(&game.turns, game.map_id, game.seed),
+        Err(error) => {
+            let Some((prefix, round)) = tb_grbr::envelope::before_incomplete_turn(bytes) else {
+                return Err(error);
+            };
+            let game = convert(prefix.as_bytes()).map_err(|_| error)?;
+            let mut turns = project(&game.turns, game.map_id, game.seed)?;
+            turns.insert(round, Err(INCOMPLETE.into()));
+            Ok(turns)
+        }
+    }
 }
 
 /// Reactor damage taken in blue, red order. Only settled fights produce scores.

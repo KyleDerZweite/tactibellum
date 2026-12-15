@@ -4863,6 +4863,7 @@ dependencies = [
  "mechcore-engine",
  "serde_json",
  "tb-domain",
+ "tb-grbr",
 ]
 
 [[package]]

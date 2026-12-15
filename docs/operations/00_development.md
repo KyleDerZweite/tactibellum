@@ -193,3 +193,7 @@ systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0 \
 ```
 
 Set `REPLAY_DIR` to a directory of native replay files. The exporter reads direct children, deduplicates battles and reports skipped files. Keep the salt and raw sources private. Compare the export against the original identities before sharing any dataset. A replay can still be recognized by its deployment sequence. The app never publishes an export.
+
+### Recovering from a simulator regression
+
+The fast comparison and replay viewer remain available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.

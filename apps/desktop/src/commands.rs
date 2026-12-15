@@ -394,12 +394,13 @@ pub async fn detailed_fight(
         let bytes = path
             .as_deref()
             .and_then(|p| verified_replay(Path::new(p), &round, &blue, &red));
-        let recorded = bytes.as_deref().and_then(|data| {
-            tb_combat::replay(data)
-                .ok()?
-                .remove(&round.round_number)?
-                .ok()
-        });
+        let recorded = bytes
+            .as_deref()
+            .and_then(|data| tb_combat::replay(data).ok()?.remove(&round.round_number));
+        if matches!(&recorded,Some(Err(reason)) if reason==tb_combat::INCOMPLETE) {
+            return Err("The replay ended before both players finished deploying.".into());
+        }
+        let recorded = recorded.and_then(Result::ok);
         let original = recorded.is_some();
         let layout = match recorded {
             Some(layout) => layout,

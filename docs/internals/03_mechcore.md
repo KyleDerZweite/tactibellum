@@ -4,6 +4,8 @@
 
 Each recorded turn starts from its own checkpoint and actions. A simulated result never becomes the next input. The desktop command verifies the selected round and player order before using an on-disk replay. A [snapshot adapter](../../crates/combat/src/adapter.rs) provides a less complete fallback and reverses the red coordinate frame. The UI displays the source and damage taken. Switching rounds invalidates pending results.
 
+When whole-match conversion fails, the importer checks the last match checkpoint and both player records. If their round numbers agree and one player supplied no actions, it retries conversion on a temporary prefix. This rescued six complete rounds from one truncated replay. The omitted turn remains an `incomplete` archive row. The original replay stays untouched.
+
 ## Starting reference
 
 The inspected [revision 35ee93db](https://github.com/qbisi/mechcore/tree/35ee93db11d068c7c55a787aa31d1f759fb8de80) declares [game build 2.1.0.3.2386](https://github.com/qbisi/mechcore/blob/35ee93db11d068c7c55a787aa31d1f759fb8de80/GAME_VERSION). Tactibellum reads 2386 with a 2379 catalog. Shared replay IDs establish parsing compatibility. Combat constants, effects and maps still need checking. Start with real 2386 fights and record catalog differences. Keep 2367 and 2379 results separate. Relabeling an older replay as 2386 would invalidate the comparison.

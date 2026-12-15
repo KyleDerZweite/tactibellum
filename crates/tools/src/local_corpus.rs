@@ -237,6 +237,7 @@ pub(super) fn run(dir: &Path, out: &Path, salt_file: &Path) -> Result<()> {
                         if compatible { "cross_build" } else { "replay" },
                         Some(layout),
                     ),
+                    Some(Err(reason)) if reason == tb_combat::INCOMPLETE => ("incomplete", None),
                     Some(Err(reason)) if reason == "concession" => ("concession", None),
                     _ => {
                         let map = match_snapshot
