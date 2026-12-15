@@ -474,7 +474,7 @@ pub fn CoachPanel(
                             } else {
                                 view! {
                                     <ul class="coach-list">
-                                        {report.rows.into_iter().map(render_row).collect_view()}
+                                        {report.rows.into_iter().enumerate().map(|(index, row)| render_row(index == 0, row)).collect_view()}
                                     </ul>
                                 }.into_any()
                             }}
@@ -486,37 +486,46 @@ pub fn CoachPanel(
     }
 }
 
-fn render_row(row: Recommendation) -> impl IntoView {
+fn render_row(top: bool, row: Recommendation) -> impl IntoView {
     let alternative = row.label != "Save";
     let worst_positive = row.worst_margin > 0;
     let worst_negative = row.worst_margin < 0;
     view! {
-        <li class="coach-row">
+        <li class="coach-row" class:is-top=top>
             <div class="coach-row-head">
-                <span class="coach-row-label">{row.label}</span>
+                <span class="coach-row-label">
+                    {row.label}
+                    {top.then(|| view! { <span class="coach-flag coach-top-flag">"Top pick"</span> })}
+                </span>
                 <span class="mono coach-row-cost">{format!("{} supply", row.cost)}</span>
             </div>
             <div class="coach-row-metrics mono">
                 <span class="coach-metric">
-                    {format!("Avg {:+.0}", row.mean_margin)}
+                    {format!("Avg margin {:+.0}", row.mean_margin)}
                 </span>
                 <span
                     class="coach-metric coach-worst"
                     class:is-positive=worst_positive
                     class:is-negative=worst_negative
                 >
-                    {format!("Worst {:+}", row.worst_margin)}
+                    {format!("Worst {:+.0}", row.worst_margin)}
                 </span>
                 <span class="panel-muted">
-                    {format!("{}/{} wins", row.wins, row.trials)}
+                    {format!("{} of {} fights won", row.wins, row.trials)}
                 </span>
             </div>
             {alternative.then(|| view! {
-                <p class="coach-downside">{format!("Margin vs Save · average {:+.1} · worst {:+}", row.gain_vs_save, row.worst_gain_vs_save)}</p>
+                <p class="coach-downside">{format!("Vs saving · average {:+.1} · worst {:+}", row.gain_vs_save, row.worst_gain_vs_save)}</p>
             })}
-            {row.matchup.map(|text| view! { <p class="coach-downside">{text}</p> })}
+            {row.matchup.map(|text| view! {
+                <p class="coach-downside">
+                    <span class="coach-note-kind">"Matchup"</span>{text}
+                </p>
+            })}
             {(!row.downside.is_empty()).then(|| view! {
-                <p class="coach-downside">{row.downside}</p>
+                <p class="coach-downside">
+                    <span class="coach-note-kind">"Worst opposing response"</span>{row.downside}
+                </p>
             })}
         </li>
     }

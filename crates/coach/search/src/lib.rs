@@ -674,12 +674,17 @@ fn aggregate_and_rank(
 }
 
 fn format_downside(scenario_label: &str, worst_margin: i32) -> String {
-    if worst_margin < 0 {
-        format!("{scenario_label} ({worst_margin} HP)")
-    } else if worst_margin == 0 {
-        format!("{scenario_label} (draw)")
+    let scenario = if scenario_label == "baseline" {
+        "current board"
     } else {
-        format!("{scenario_label} (+{worst_margin} HP)")
+        scenario_label
+    };
+    if worst_margin < 0 {
+        format!("{scenario} ({worst_margin} HP)")
+    } else if worst_margin == 0 {
+        format!("{scenario} (draw)")
+    } else {
+        format!("{scenario} (+{worst_margin} HP)")
     }
 }
 
@@ -916,6 +921,16 @@ mod tests {
         assert!(paired.iter().all(|row| row.trials == 1));
         outcomes[0].lock().unwrap()[0] = None;
         assert!(aggregate_and_rank(&candidates, &scenarios, &outcomes).is_empty());
+    }
+
+    #[test]
+    fn baseline_notes_read_as_the_current_board() {
+        assert_eq!(format_downside("baseline", -120), "current board (-120 HP)");
+        assert_eq!(format_downside("baseline", 0), "current board (draw)");
+        assert_eq!(
+            format_downside("enemy: Buy Vulcan", 40),
+            "enemy: Buy Vulcan (+40 HP)"
+        );
     }
 
     #[test]
