@@ -21,7 +21,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TABLES: [(&str, &str); 6] = [
     (
         "match_meta",
-        "parent_match_id:h variant_id:u format_version:s schema_hash:h source:s game_build:i catalog_hash:h match_seed:u mode:s total_rounds:r winner:b blue_mmr:i red_mmr:i blue_specialist_id:i red_specialist_id:i",
+        "parent_match_id:h variant_id:u source_build:s event:s format_version:s schema_hash:h source:s game_build:i catalog_hash:h match_seed:u mode:s total_rounds:r winner:b blue_mmr:i red_mmr:i blue_specialist_id:i red_specialist_id:i",
     ),
     (
         "raw_commands",
@@ -267,7 +267,7 @@ fn main() -> Result<()> {
             Ok(fs::File::create_new(out)?.write_all(&restore(Path::new(input))?)?)
         }
         [op, out] if op == "replays" => {
-            let mut groups = BTreeMap::<u64, Tables>::new();
+            let mut groups = BTreeMap::<u64, (usize,Tables)>::new();
             let mut n = 0;
             for line in io::stdin().lock().lines() {
                 let bytes = fs::read(line?)?;
@@ -278,21 +278,28 @@ fn main() -> Result<()> {
                     return Err("round trip failed".into());
                 }
                 let build = tables[0][0]["game_build"].as_u64().ok_or("missing build")?;
-                for (dest, rows) in groups.entry(build).or_default().iter_mut().zip(tables) {
+                let (shard,group)=groups.entry(build).or_default();
+                for (dest, rows) in group.iter_mut().zip(tables) {
                     dest.extend(rows);
+                }
+                if group[0].len()==1000{
+                    write(&Path::new(out).join(format!("build={build}/shard_{shard:04}")),group)?;
+                    *shard+=1;
+                    *group=Tables::default();
                 }
                 n += 1;
             }
-            for (build, tables) in groups {
+            for (build,(shard,tables)) in groups {
+                if tables[0].is_empty(){continue;}
                 write(
-                    &Path::new(out).join(format!("build={build}/shard_0000")),
+                    &Path::new(out).join(format!("build={build}/shard_{shard:04}")),
                     &tables,
                 )?;
             }
             println!("{n} byte-exact round trips");
             Ok(())
         }
-        _ => Err("tmf pack INPUT ARCHIVE | restore ARCHIVE OUTPUT | replays DIR < paths".into()),
+        _ => Err("tmf pack INPUT ARCHIVE | restore ARCHIVE OUTPUT | replays DIR < paths | pilot LABELS DIR < boards".into()),
     }
 }
 

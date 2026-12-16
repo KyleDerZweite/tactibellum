@@ -44,6 +44,27 @@ fn stats(row: &mut V, members: &[V]) -> Result<()> {
     Ok(())
 }
 
+// Bit order is stable across unit types, unlike the per-type tech mask.
+fn special_flags(techs: &V) -> u64 {
+    let mut flags = 0;
+    for name in techs.as_array().into_iter().flatten().filter_map(V::as_str) {
+        flags |= match name {
+            "electromagnetic_barrage"
+            | "electromagnetic_cloud"
+            | "electromagnetic_explosion"
+            | "electromagnetic_interference"
+            | "electromagnetic_shot"
+            | "electromagnetic_twin" => 1,
+            "acid_attack" | "acidic_explosion" => 2,
+            "ignite" => 4,
+            "accumulator_shield" | "energy_shield" | "portable_shield" => 8,
+            "replicate" => 16,
+            _ => 0,
+        };
+    }
+    flags
+}
+
 fn squad(
     id: &str,
     round: u32,
@@ -51,6 +72,7 @@ fn squad(
     officer: Option<i32>,
     u: &tb_domain::BoardUnit,
     preview: &V,
+    layout: &V,
 ) -> Result<(i32, i32, f64, V)> {
     let key = ["blue", "red"][side];
     let idx = u.instance_id.parse::<i32>()?;
@@ -93,6 +115,7 @@ fn squad(
     "rotated":rotated,
     "position_known":u.position_known,
     "tech_mask":mask,
+    "special_flag_mask":special_flags(&layout[key]["techs"][obj["name"].as_str().ok_or("formation name")?]),
     "item_id":u.item_id.as_ref().and_then(|s|s.parse::<i32>().ok()),
     "officer_id":officer,
     "supply_value":value.round() as i32,
@@ -107,6 +130,7 @@ fn squad(
 pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment) -> Result<Vec<V>> {
     let preview = layout.preview()?;
     let board = layout.snapshot()?;
+    let wire = serde_json::to_value(layout)?;
     let mut rows = Vec::new();
     for (side, key) in ["blue", "red"].into_iter().enumerate() {
         let player = &board.players[key];
@@ -115,7 +139,7 @@ pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment) -> Result<Vec<V
             .as_ref()
             .and_then(|s| s.parse::<i32>().ok());
         for u in &player.units {
-            rows.push(squad(id, board.round_number, side, officer, u, &preview)?.3);
+            rows.push(squad(id, board.round_number, side, officer, u, &preview, &wire)?.3);
         }
     }
     Ok(rows)
@@ -129,12 +153,15 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     let preview = layout.preview()?;
     let board = layout.snapshot()?;
     let round = board.round_number;
-    let id = hash(&serde_json::to_vec(r)?);
+    let core = json!({"layout":r["layout"],"battle":r["battle"],"index":r["index"],"plays":r["plays"],"source_build":r["source_build"],"event":r["event"]});
+    let id = hash(&serde_json::to_vec(&core)?);
     let evaluator = format!("mechcore_{}", tb_combat::REVISION);
     let mut m = meta(&id, 2386, "counterfactual");
     m["parent_match_id"] = json!(hash(
         r["battle"].as_str().ok_or("missing battle")?.as_bytes()
     ));
+    m["source_build"] = r["source_build"].clone();
+    m["event"] = r["event"].clone();
     m["variant_id"] = r["index"].clone();
     m["match_seed"] = r["layout"]["seed"].clone();
     m["mode"] = json!("1v1");
@@ -158,7 +185,8 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
             return Err("damage mismatch".into());
         }
         for u in &player.units {
-            let (idx, uid, value, row) = squad(&id, round, side, officer, u, &preview)?;
+            let (idx, uid, value, row) =
+                squad(&id, round, side, officer, u, &preview, &r["layout"])?;
             let end = array(&labels["outcome"][key]["units"])?
                 .iter()
                 .find(|o| o["index"] == idx)
@@ -185,11 +213,27 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
             }));
         }
     }
+    let mut destroyed = 0u8;
+    for (side, key) in ["blue", "red"].iter().enumerate() {
+        for tower in array(&labels["outcome"][*key]["towers"])? {
+            let offset = match tower["name"].as_str() {
+                Some("energy_tower") => 0,
+                Some("research_center") => 1,
+                _ => return Err("unknown tower".into()),
+            };
+            if tower["alive"] == false {
+                destroyed |= 1 << (side * 2 + offset);
+            }
+        }
+    }
+    result["towers_destroyed_mask"] = json!(destroyed);
     result["blue_remaining_value"] = json!(remaining[0].round() as i32);
     result["red_remaining_value"] = json!(remaining[1].round() as i32);
     t[0].push(m);
     t[4].push(result);
-    t[2].push(json!({"match_id":id,"key":"board_v2","value":hex::encode(serde_json::to_vec(r)?)}));
+    t[2].push(
+        json!({"match_id":id,"key":"deployment","value":hex::encode(serde_json::to_vec(&core)?)}),
+    );
     Ok(())
 }
 
