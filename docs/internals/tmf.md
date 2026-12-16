@@ -38,3 +38,36 @@ The CPU run used 5,176 tournament-derived examples and 282/70/70 recorded train/
 | Spatial + V3 residual | 44/70 (62.86%) | 655.6 | .21537 | .61913 | 1 |
 
 Gate 2 remains open. The exploratory hybrid improved error magnitude but lost four classifications relative to the baseline. Its design followed the first test comparison. Keep this split for regression, use match-grouped validation for model development and reserve new independent matches for the next acceptance test. Do not start the placement audit on these results.
+
+## Five-fold acceptance run
+
+This run supersedes the single split above. The earlier evaluation used a fused PyTorch encoder path that changed predictions for continuous attention biases. The regression test now checks inference against gradient-enabled evaluation.
+
+Use the same private directory, V2 pilot, and paths as above. Install scikit-learn alongside the training dependencies. Run each command under a memory limit.
+
+```sh
+mkdir -p "$D/cv"
+"$T" replays "$D/cv/real" < paths
+"$T" features < paths > "$D/cv/features.jsonl"
+"$T" fidelity < paths > "$D/cv/all.fights"
+gzip -dc data/corpus/tournaments-2340.jsonl.gz | "$T" tournaments "$D/cv/history" > "$D/cv/history.jsonl"
+python3 -m lab.training.cv "$D" boards.jsonl "$D/cv/results.json"
+```
+
+All 140 archives round-tripped. Six were outside 1v1. Two 2379 duels lacked projections. Compatible 2379 projections added 459 scored rounds to 422 current rounds. Mechcore reproduced the recorded damage sign in all 881 cases, with HP MAE 0.187 on 2379 and zero on 2386. This is seeded replay fidelity. The separate historical TMF import holds 20,275 tournament rounds, 20,274 layouts and 20,142 one-sided HP observations. Historical outcomes use 2340 rules and stay outside the native replay benchmark.
+
+GroupKFold held out 26 of 130 matches per fold. All 57 local synthetic parent groups mapped uniquely by seed. Excluding variants of held-out parents left 5,486–5,506 simulator examples per fold. Each model trained for three simulator epochs then five recorded epochs at fixed learning rates 0.001 and 0.00015 with AdamW decay 0.05 and 0.1. The two-layer 64-wide encoder used dropout 0.25 and four symmetries. All results below are out of fold. Accuracy excludes one draw.
+
+| Model | Accuracy | Brier | HP MAE | Joint fold wins vs spatial |
+|---|---:|---:|---:|---:|
+| Spatial | 61.02% | .23431 | 720.1 | — |
+| V3 | 57.95% | .24090 | 729.8 | 0/5 |
+| Hybrid | 59.89% | .23271 | 705.8 | 2/5 |
+
+The gate requires consistent improvement in all three metrics, with at least four joint wins out of five and a target above 70% as the corpus grows. Hybrid won folds 3 and 4. On 2386 alone it reached 60.10%, .22783 and 689.0 versus 59.38%, .23222 and 711.6. Gate 2 remains open.
+
+## Iterative acquisition pilot
+
+Build the sim profile examples `generate_boards` and `label_proposals`. Run `python3 -m lab.experiments.active "$D/active"` with a fresh output directory. The 91-feature MLP starts from 203,322 synthetic rows and holds out 393 matches (48,992 rows). Each generation ranks fresh paired deployments by uncertainty, labels 64 using Mechcore and updates its weights with those rows and 2,048 replayed examples. A random control gets the same budget. Each generation saves the model and separate V2 boards and expanded labels for TMF. Models select examples. Only the simulator supplies targets.
+
+Two generations produced 256 distinct boards. Four failed random proposals were replaced. Accuracy moved from 63.981% to 63.944% for active selection and 63.940% for random selection. Brier moved from .24229 to .24291 and .24273 respectively. No improvement was established. This experiment measures simulator prediction, not agent playing strength.
