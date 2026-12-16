@@ -217,6 +217,14 @@ systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 \
     --input "$run_dir/boards.jsonl" --out "$run_dir/model.json"
 ```
 
+Optional Colab CPU training requires the authenticated Colab CLI. Validate a plain JSONL snapshot locally first. Append `--run` to upload the trainer and compressed numeric samples with temporary battle groups, train for up to 600 seconds and download the research model and metrics to a new file.
+
+```sh
+python3 -m lab.training.colab --input "$run_dir/boards.jsonl" --out "$run_dir/colab-model.json"
+```
+
+Keep the client running. It requests session shutdown on completion or error. If interrupted, check the printed session and run `colab stop -s SESSION` if needed. The time limit does not enforce a compute unit cap.
+
 - **Resume requirements:** `generate_boards` truncates an interrupted trailing line and resumes by `index`, requiring the same `--input` (matching SHA-256), `--seed`, and `--pairs-per-round`.
 - **Labels vs. outcomes:** Records contain Mechcore-simulated fight labels rather than recorded match outcomes (recorded outcomes are stripped before sampling).
 - **Scope limits:** Sampling is limited to single-turn paired deployment variations assuming a hypothetical 400 extra supply and two slots per seat.
