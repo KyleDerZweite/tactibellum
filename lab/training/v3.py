@@ -154,7 +154,13 @@ class Encoder(nn.Module):
             F.pad(~valid, (1, 0))[:, None, None, :], -torch.inf
         ).flatten(0, 1)
         for layer in self.layers:
-            z = layer(z, src_mask=bias)
+            # Fused TransformerEncoderLayer inference can treat a continuous
+            # geometry bias as a boolean mask. Keep the same pre-norm path in eval.
+            q = layer.norm1(z)
+            attention = layer.self_attn(q, q, q, attn_mask=bias, need_weights=False)[0]
+            z = z + layer.dropout1(attention)
+            hidden = layer.activation(layer.linear1(layer.norm2(z)))
+            z = z + layer.dropout2(layer.linear2(layer.dropout(hidden)))
         blue, red = [
             (z[:, 1:] * (valid & (u[:, :, 1] == s)).unsqueeze(-1)).sum(1) / 10
             for s in (0, 1)

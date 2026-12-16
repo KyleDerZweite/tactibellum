@@ -108,3 +108,17 @@ class BoardTests(unittest.TestCase):
         base = dict(accuracy=0.6, brier=0.23, hp_mae=600)
         self.assertFalse(wins(dict(accuracy=0.7, brier=0.21, hp_mae=600), base))
         self.assertTrue(wins(dict(accuracy=0.7, brier=0.21, hp_mae=599), base))
+
+    def test_float_geometry_bias_matches_evaluation_with_gradients(self):
+        import torch
+        from lab.training.v3 import Encoder
+
+        torch.manual_seed(42)
+        model = Encoder(5, 64, 0.25).eval()
+        x = torch.rand(4, 8, 22)
+        x[:, :, 0] = 2
+        x[:, :, 1] = torch.arange(8) % 2
+        x[:, :, 2:4] *= 100
+        expected = model(x)[0].detach()
+        with torch.no_grad():
+            torch.testing.assert_close(model(x)[0], expected, atol=1e-5, rtol=1e-5)
