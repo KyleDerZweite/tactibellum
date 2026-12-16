@@ -204,25 +204,32 @@ The replay viewer remains available when a detailed run fails. Keep the failing 
 
 ## Offline Mechcore surrogate experiments
 
-Research-only dataset generation and antisymmetric MLP training for build-2386 Mechcore boards (not used in live desktop/web inference). Requires `numpy` for Python training. Run one memory-bounded job at a time and keep outputs outside Git:
+Board V2 is research-only. Install NumPy and PyTorch. From the repository root, run one bounded job at a time and keep outputs outside Git.
 
 ```sh
 run_dir=$(mktemp -d "$HOME/tactibellum-mechcore.XXXXXX")
+systemd-run --user --scope -p MemoryMax=2G python3 -m lab.datasets.pilot > "$run_dir/input.jsonl"
 systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
-    cargo run --locked --profile sim -p tb-tools --example generate_boards -- \
-    --input data/corpus/local.jsonl.gz --out "$run_dir/boards.jsonl" \
-    --hours 8 --workers 4 --pairs-per-round 6
-systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 \
-    python3 -m lab.training.mechcore \
-    --input "$run_dir/boards.jsonl" --out "$run_dir/model.json"
+    cargo run --locked --release -p tb-tools --example generate_boards -- \
+    --input "$run_dir/input.jsonl" --out "$run_dir/boards.jsonl" \
+    --hours 1 --workers 10 --pairs-per-round 2
+gzip -cn "$run_dir/boards.jsonl" > "$run_dir/boards.jsonl.gz"
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
+    python3 -m lab.training.boards "$run_dir/boards.jsonl.gz" > "$run_dir/results.json"
+head -1 "$run_dir/boards.jsonl" | systemd-run --user --scope -p MemoryMax=4G \
+    cargo run --locked --release -p tb-tools --example expand_boards > "$run_dir/labels.jsonl"
 ```
 
-For tournament variations, pass `data/corpus/tournaments-2340.jsonl.gz` to the generator with a separate output path. To combine completed runs, use `python3 -m lab.datasets.synthetic --local "$local/boards.jsonl" --tournament "$tournament/boards.jsonl" --out "$run_dir/synthetic.jsonl.gz"`. The [published dataset](../../data/corpus/README.md#synthetic-rounds) can go directly into the trainer. Compare `metrics.test_by_source` in the saved model before using pooled metrics.
+Schema 2 stores the exact seeded Mechcore deployment in `layout`. The engine revision, original build, event, battle, round, variant index and ordered blue/red plays (label and cost) describe provenance. The sidecar identifies the generator, input and sampling parameters. Keep it with the uncompressed file for resume. Output order depends on scheduling. The index identifies a candidate within a run. Skipped fights leave gaps. Expanded replay verifies reactor damage and emits duration, survivors and per-unit outcomes keyed by index.
+
+The pilot samples 200 local 2386 and 2,600 tournament rounds. The trainer fits in memory, selects epochs by validation log loss and reports decisive accuracy, Brier, log loss, calibration and forward timing. Seed 42 keeps matches together and holds out tournament events. On Colab run the same training module with `--device cuda` from the repository root. Only use anonymous inputs. See the [pilot results](../internals/board-v2.md).
+
+The original NumPy trainer, consolidation and Colab CLI below use schema 1. Use the [published dataset](../../data/corpus/README.md#synthetic-rounds) with `python3 -m lab.training.mechcore --input data/corpus/synthetic-2386.jsonl.gz --out "$run_dir/model.json"`.
 
 Optional Colab CPU training requires the authenticated Colab CLI. Validate a plain JSONL snapshot locally first. Append `--run` to upload the trainer and compressed numeric samples with temporary battle groups, train for up to 600 seconds and download the research model and metrics to a new file.
 
 ```sh
-python3 -m lab.training.colab --input "$run_dir/boards.jsonl" --out "$run_dir/colab-model.json"
+python3 -m lab.training.colab --input data/corpus/synthetic-2386.jsonl.gz --out "$run_dir/colab-model.json"
 ```
 
 Keep the client running. It requests session shutdown on completion or error. If interrupted, check the printed session and run `colab stop -s SESSION` if needed. The time limit does not enforce a compute unit cap.

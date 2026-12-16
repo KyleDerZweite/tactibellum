@@ -5,7 +5,7 @@
 //! `tb_actions` (including `"Save"`), evaluates each resulting board with
 //! `tb_combat::from_snapshot` + `tb_combat::fight` using the recorded seed or a
 //! deterministic seed derived from the sample index, and stream-appends
-//! schema-v1 JSONL records to `--out` with safe interrupted-tail recovery and
+//! schema-v2 JSONL records to `--out` with safe interrupted-tail recovery and
 //! resume by `index`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +28,7 @@ use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot, UnitStatus};
 
 const TARGET_BUILD: &str = "2386";
 const TOURNAMENT_BUILD: &str = "2.0.0.5.2340";
-const SCHEMA_VERSION: u8 = 1;
+const SCHEMA_VERSION: u8 = 2;
 const DEFAULT_SUPPLY: u32 = 400;
 const DEFAULT_SLOTS: u8 = 2;
 const FLANK_X_THRESHOLD: f64 = 100.0;
@@ -55,7 +55,7 @@ struct Cli {
     #[arg(long)]
     workers: Option<usize>,
 
-    /// Maximum total records to have in --out (including resumed records).
+    /// Maximum candidate prefix, including resumed indices. Failed fights leave gaps.
     #[arg(long)]
     limit: Option<usize>,
 
@@ -70,6 +70,7 @@ struct Cli {
 
 #[derive(Debug, Deserialize)]
 struct CorpusRow {
+    event: Option<String>,
     build: Option<String>,
     mode: Option<String>,
     map_id: Option<serde_json::Value>,
@@ -90,6 +91,11 @@ struct TournamentContext {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct BoardRecord {
+    layout: tb_combat::Deployment,
+    engine: String,
+    source_build: String,
+    event: Option<String>,
+    plays: [(String, u32); 2],
     schema: u8,
     index: u64,
     battle: String,
@@ -102,6 +108,9 @@ struct BoardRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RunConfig {
+    // The first V2 pilot predates the explicit generator field.
+    #[serde(default = "initial_generator")]
+    generator: u32,
     schema: u8,
     build: String,
     input_sha256: String,
@@ -109,8 +118,15 @@ struct RunConfig {
     pairs_per_round: usize,
 }
 
+fn initial_generator() -> u32 {
+    1
+}
+
 #[derive(Debug)]
 struct WorkItem {
+    source_build: String,
+    event: Option<String>,
+    plays: [(String, u32); 2],
     index: u64,
     battle: String,
     round: u32,
@@ -583,11 +599,13 @@ fn verify_existing_sidecar(meta_path: &Path, expected: &RunConfig) -> Result<boo
         .map_err(|e| format!("parse sidecar {}: {e}", meta_path.display()))?;
     if &existing != expected {
         return Err(format!(
-            "incompatible resume config in {}: expected input_sha256={}, seed={}, pairs_per_round={}; found input_sha256={}, seed={}, pairs_per_round={}",
+            "incompatible resume config in {}: expected generator={}, input_sha256={}, seed={}, pairs_per_round={}; found generator={}, input_sha256={}, seed={}, pairs_per_round={}",
             meta_path.display(),
+            expected.generator,
             expected.input_sha256,
             expected.seed,
             expected.pairs_per_round,
+            existing.generator,
             existing.input_sha256,
             existing.seed,
             existing.pairs_per_round,
@@ -653,7 +671,10 @@ fn recover_and_load_completed(
                 path.display()
             )
         })?;
-        if record.schema != SCHEMA_VERSION || record.build != TARGET_BUILD {
+        if record.engine != tb_combat::REVISION
+            || record.schema != SCHEMA_VERSION
+            || record.build != TARGET_BUILD
+        {
             return Err(format!(
                 "incompatible record at line {line_no} of {} (schema={}, build={})",
                 path.display(),
@@ -661,7 +682,9 @@ fn recover_and_load_completed(
                 record.build
             ));
         }
-        completed.insert(record.index);
+        if !completed.insert(record.index) {
+            return Err(format!("duplicate index at line {line_no}"));
+        }
         valid_end += n as u64;
     }
 
@@ -717,6 +740,7 @@ fn run(cli: Cli) -> Result<(), String> {
 
     let input_sha256 = hash_file_sha256(&cli.input)?;
     let expected_config = RunConfig {
+        generator: 1,
         schema: SCHEMA_VERSION,
         build: TARGET_BUILD.to_owned(),
         input_sha256,
@@ -858,12 +882,17 @@ fn run(cli: Cli) -> Result<(), String> {
                     }
                     deployment.apply_recorded_seed(Some(item.seed));
 
-                    let Ok(damage) = tb_combat::fight(deployment, &cancel) else {
+                    let Ok(damage) = tb_combat::fight(deployment.clone(), &cancel) else {
                         skipped_fights.fetch_add(1, Ordering::Relaxed);
                         continue;
                     };
 
                     let record = BoardRecord {
+                        layout: deployment,
+                        engine: tb_combat::REVISION.into(),
+                        source_build: item.source_build,
+                        event: item.event,
+                        plays: item.plays,
                         schema: SCHEMA_VERSION,
                         index: item.index,
                         battle: item.battle,
@@ -916,7 +945,7 @@ fn run(cli: Cli) -> Result<(), String> {
             }
         };
 
-        for (row_idx, line) in reader.lines().enumerate() {
+        'rounds: for (row_idx, line) in reader.lines().enumerate() {
             if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
                 cancel.store(true, Ordering::Relaxed);
                 break;
@@ -1013,6 +1042,10 @@ fn run(cli: Cli) -> Result<(), String> {
             );
 
             for (bi, ri) in pairs {
+                // Bound the deterministic candidate prefix, independent of worker finish order.
+                if cli.limit.is_some_and(|limit| next_index >= limit as u64) {
+                    break 'rounds;
+                }
                 let index = next_index;
                 next_index += 1;
 
@@ -1027,6 +1060,9 @@ fn run(cli: Cli) -> Result<(), String> {
                 let board = combine_plays(&blue_plays[bi], &red_plays[ri], &d.red);
                 let seed = recorded_seed.unwrap_or_else(|| deterministic_seed(index, cli.seed));
                 let item = WorkItem {
+                    source_build: row.build.clone().unwrap(),
+                    event: row.event.clone(),
+                    plays: [&blue_plays[bi], &red_plays[ri]].map(|p| (p.label.clone(), p.cost)),
                     index,
                     battle: battle.clone(),
                     round: d.round.round_number,
@@ -1224,10 +1260,19 @@ mod tests {
         }
     }
 
+    fn test_layout() -> tb_combat::Deployment {
+        serde_json::from_str(include_str!("../../../fixtures/fight-2386.json")).unwrap()
+    }
+
     #[test]
     fn recover_truncates_interrupted_tail_and_resumes_by_index() {
         let mut tmp = tempfile::NamedTempFile::new().expect("temp file");
         let line0 = serde_json::to_string(&BoardRecord {
+            layout: test_layout(),
+            engine: tb_combat::REVISION.into(),
+            source_build: TARGET_BUILD.into(),
+            event: None,
+            plays: Default::default(),
             schema: SCHEMA_VERSION,
             index: 0,
             battle: "anon-0001".to_owned(),
@@ -1239,6 +1284,11 @@ mod tests {
         })
         .unwrap();
         let line1 = serde_json::to_string(&BoardRecord {
+            layout: test_layout(),
+            engine: tb_combat::REVISION.into(),
+            source_build: TARGET_BUILD.into(),
+            event: None,
+            plays: Default::default(),
             schema: SCHEMA_VERSION,
             index: 2,
             battle: "anon-0001".to_owned(),
@@ -1289,6 +1339,11 @@ mod tests {
 
         let mut bad_row = tempfile::NamedTempFile::new().expect("temp file");
         let valid = serde_json::to_string(&BoardRecord {
+            layout: test_layout(),
+            engine: tb_combat::REVISION.into(),
+            source_build: TARGET_BUILD.into(),
+            event: None,
+            plays: Default::default(),
             schema: SCHEMA_VERSION,
             index: 0,
             battle: "anon-0001".to_owned(),
@@ -1323,6 +1378,7 @@ mod tests {
         let out = dir.path().join("boards.jsonl");
         let meta = sidecar_path(&out);
         let cfg = RunConfig {
+            generator: 1,
             schema: SCHEMA_VERSION,
             build: TARGET_BUILD.to_owned(),
             input_sha256: "abc123".to_owned(),
@@ -1359,6 +1415,7 @@ mod tests {
         };
         let layout = tb_combat::from_snapshot(&snapshot, "0", "1", Some(1021)).expect("layout");
         let row = CorpusRow {
+            event: None,
             build: Some(TOURNAMENT_BUILD.to_owned()),
             mode: None,
             map_id: Some(serde_json::json!(1021)),
@@ -1407,8 +1464,13 @@ mod tests {
     }
 
     #[test]
-    fn record_serialization_matches_schema_v1() {
+    fn record_serialization_matches_schema_v2() {
         let rec = BoardRecord {
+            layout: test_layout(),
+            engine: tb_combat::REVISION.into(),
+            source_build: TARGET_BUILD.into(),
+            event: None,
+            plays: Default::default(),
             schema: SCHEMA_VERSION,
             index: 7,
             battle: "anon-abcd".to_owned(),
@@ -1419,7 +1481,12 @@ mod tests {
             winner: 1,
         };
         let v: serde_json::Value = serde_json::to_value(&rec).unwrap();
-        assert_eq!(v["schema"], 1);
+        let decoded: BoardRecord = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(
+            tb_combat::fight(decoded.layout, &AtomicBool::new(false)).unwrap(),
+            [300, 0]
+        );
+        assert_eq!(v["schema"], 2);
         assert_eq!(v["index"], 7);
         assert_eq!(v["battle"], "anon-abcd");
         assert_eq!(v["round"], 4);

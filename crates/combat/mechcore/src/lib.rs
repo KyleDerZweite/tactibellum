@@ -173,6 +173,21 @@ impl Evaluator for NativeEvaluator {
     }
 }
 
+/// Replay one archived deployment with the more expensive expanded recording.
+pub fn research_labels(layout: &Deployment) -> Result<serde_json::Value, String> {
+    let (result, recording) =
+        mechcore_engine::simulate_recording(&layout.0, None, Default::default())
+            .map_err(|e| e.reason().to_string())?;
+    let fight = mechcore_engine::outcome::read_expanded(&recording)
+        .and_then(|reading| reading.fight_expanded())
+        .map_err(|e| e.reason().to_string())?;
+    Ok(serde_json::json!({
+        "duration_ms":result.simulated_duration_milliseconds,
+        "survivors":result.teams.iter().filter(|team|team.alive).collect::<Vec<_>>(),
+        "outcome":fight.outcome,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
