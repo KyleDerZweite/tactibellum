@@ -133,3 +133,18 @@ python3 -m lab.datasets.tmf "$D/pilot" "$BOARDS"
 ```
 
 All 140 archives restored byte-for-byte. The audit found zero category gaps on 881 scored rounds. It compares device, spell point and tower counts and checks for shield and debuff flags. It cannot verify every individual effect or its magnitude. The 4,170 spatial rows include 2,723 constructions, 665 devices, 40 retained points and 742 spell targets. Of those targets, 305 appear only in replay commands. No untargeted spells were observed. The 26,736 squad rows contain 1,349 fitted items and 22,112 known sell values.
+
+## Frozen Hybrid V3 baseline (TMF 0.2)
+
+One repeat of each five-fold run above, with the same parent exclusions, seeds and optimizer schedule. The encoder now uses effect tokens, directed radius membership and per-side global context. Effects have no survival supervision and do not enter the spatial baseline. Accuracy excludes draws.
+
+| Evaluation | Model | Accuracy | Brier | HP MAE | Joint wins |
+|---|---|---:|---:|---:|---:|
+| Recorded (881) | Spatial | 61.02% | .23431 | 720.1 | — |
+| Recorded | V3 | 61.25% | .22905 | 677.7 | 3/5 |
+| Recorded | Hybrid | 63.75% | .22298 | 669.4 | 4/5 |
+| Pilot (5,572) | Spatial | 62.89% | .22740 | 830.1 | — |
+| Pilot | V3 | 64.52% | .22482 | 786.5 | 2/5 |
+| Pilot | Hybrid | 67.22% | .21826 | 759.9 | 4/5 |
+
+Phase 2 is complete. Hybrid V3 is the offline baseline. The last recorded fold's Brier margin was only .000034. The pure pilot Brier score increased slightly from .21789 while accuracy and HP error improved. These comparisons do not isolate individual effects or establish live coaching quality. Defer tuning until the tournament decision dataset is available.
