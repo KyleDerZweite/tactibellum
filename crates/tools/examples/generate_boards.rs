@@ -40,6 +40,9 @@ const DEFAULT_SLOTS: u8 = 2;
     about = "Generate Mechcore-labelled 2386 boards as resumable JSONL"
 )]
 struct Cli {
+    /// Emit unlabelled variants for active selection into a fresh output file.
+    #[arg(long)]
+    propose: bool,
     /// Path to anonymized 2386 corpus (.jsonl.gz or .jsonl).
     #[arg(long)]
     input: PathBuf,
@@ -584,6 +587,7 @@ fn run(cli: Cli) -> Result<(), String> {
     }
 
     let mut out_file = OpenOptions::new()
+        .create_new(cli.propose)
         .read(true)
         .write(true)
         .create(true)
@@ -678,6 +682,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let written_total = Arc::clone(&written_total);
             let skipped_fights = Arc::clone(&skipped_fights);
             let limit = cli.limit;
+            let propose = cli.propose;
 
             scope.spawn(move || {
                 loop {
@@ -712,26 +717,27 @@ fn run(cli: Cli) -> Result<(), String> {
                     }
                     deployment.apply_recorded_seed(Some(item.seed));
 
-                    let Ok(damage) = tb_combat::fight(deployment.clone(), &cancel) else {
-                        skipped_fights.fetch_add(1, Ordering::Relaxed);
-                        continue;
-                    };
-
-                    let record = BoardRecord {
-                        layout: deployment,
-                        engine: tb_combat::REVISION.into(),
-                        source_build: item.source_build,
-                        event: item.event,
-                        plays: item.plays,
-                        schema: SCHEMA_VERSION,
-                        index: item.index,
-                        battle: item.battle,
-                        round: item.round,
-                        build: TARGET_BUILD.to_owned(),
-                        features,
-                        damage,
-                        winner: winner_from_damage(damage),
-                    };
+                    let mut record = serde_json::json!({
+                        "layout":deployment,
+                        "engine":tb_combat::REVISION,
+                        "source_build":item.source_build,
+                        "event":item.event,
+                        "plays":item.plays,
+                        "schema":SCHEMA_VERSION,
+                        "index":item.index,
+                        "battle":item.battle,
+                        "round":item.round,
+                        "build":TARGET_BUILD,
+                        "features":features,
+                    });
+                    if !propose {
+                        let Ok(damage) = tb_combat::fight(deployment, &cancel) else {
+                            skipped_fights.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        };
+                        record["damage"] = serde_json::json!(damage);
+                        record["winner"] = serde_json::json!(winner_from_damage(damage));
+                    }
 
                     let Ok(line) = serde_json::to_string(&record) else {
                         skipped_fights.fetch_add(1, Ordering::Relaxed);
