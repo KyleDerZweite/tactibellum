@@ -13,6 +13,8 @@ def audit(root: Path, boards: Path):
         "match_meta",
         "raw_extensions",
         "raw_commands",
+        "board_context",
+        "board_effects",
         "board_units",
         "round_outcomes",
         "unit_outcomes",
@@ -67,12 +69,71 @@ def audit(root: Path, boards: Path):
             f"SELECT count(*),count(distinct {keys}) FROM {name}"
         ).fetchone() != (count, count):
             raise ValueError(f"Invalid cardinality in {name}")
-    return {"boards": len(expected), "squads": squads}
+    if db.execute("""
+        SELECT count(*), count(distinct (match_id,round,side))
+        FROM board_context WHERE phase='pre_combat' AND side IN (0,1)
+    """).fetchone() != (2 * len(expected),) * 2:
+        raise ValueError("Missing or repeated side context")
+    effects, unique, invalid = db.execute("""
+        SELECT count(*), count(distinct (match_id,round,effect_uid)),
+            countif(x IS NULL OR y IS NULL OR effect_id IS NULL OR phase!='pre_combat')
+        FROM board_effects
+    """).fetchone()
+    if effects != unique or invalid:
+        raise ValueError("Invalid spatial effects")
+    return {"boards": len(expected), "squads": squads, "effects": effects}
+
+
+def coverage(root: Path, observations: Path):
+    """Compare category counts with the independent GRBR reducer on scored duels."""
+    import duckdb
+
+    db = duckdb.connect(config={"threads": 2, "memory_limit": "1GB"})
+    for name in ("board_units", "board_effects", "board_context", "round_outcomes"):
+        db.read_parquet(
+            str(root / "build=*" / "shard_*" / f"{name}.parquet"),
+            hive_partitioning=False,
+        ).create_view(name)
+    db.read_json(str(observations)).create_view("observations")
+    result = db.execute("""
+        WITH units AS (
+            SELECT match_id, round, bit_or(special_flag_mask) flags
+            FROM board_units WHERE phase='pre_combat' GROUP BY ALL
+        ), effects AS (
+            SELECT match_id, round, countif(kind='device') devices_seen,
+                   countif(kind='targeted_spell') targets
+            FROM board_effects WHERE phase='pre_combat' GROUP BY ALL
+        ), context AS (
+            SELECT match_id, round, count(distinct side) sides,
+                   sum(len(global_spells)) globals,
+                   sum(json_array_length(tower_actions)) towers
+            FROM board_context WHERE phase='pre_combat' GROUP BY ALL
+        ), gaps AS (
+            SELECT a.id IS NULL OR coalesce(sides,0)!=2 AS missing_context,
+                   a.devices>coalesce(devices_seen,0) AS missing_device,
+                   a.spells>coalesce(targets,0)+globals AS missing_spell,
+                   a.tower_upgrades>towers AS missing_tower,
+                   a.debuff_units>0 AND flags&7=0 AS missing_debuff,
+                   a.shield_units>0 AND flags&8=0 AS missing_shield
+            FROM units u JOIN round_outcomes USING(match_id,round)
+            LEFT JOIN effects USING(match_id,round)
+            LEFT JOIN context USING(match_id,round)
+            LEFT JOIN observations a ON lower(hex(u.match_id))=a.id AND u.round=a.round
+            WHERE evaluator='grbr_ground_truth'
+        )
+        SELECT count(*) AS rounds, countif(missing_context OR missing_device OR
+            missing_spell OR missing_tower OR missing_debuff OR missing_shield) AS gaps,
+            countif(missing_device) AS devices, countif(missing_spell) AS spells,
+            countif(missing_tower) AS towers, countif(missing_debuff) AS debuffs,
+            countif(missing_shield) AS shields FROM gaps
+    """)
+    return dict(zip([c[0] for c in result.description], result.fetchone()))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("boards", type=Path)
+    parser.add_argument("--recorded", action="store_true", help="Compare replay shards with tmf audit JSONL")
     args = parser.parse_args()
-    print(audit(args.root, args.boards))
+    print((coverage if args.recorded else audit)(args.root, args.boards))

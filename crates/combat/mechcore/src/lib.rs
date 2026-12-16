@@ -65,6 +65,17 @@ impl Deployment {
     }
 }
 
+/// Native placement ID and optional occupied width and depth in metres.
+pub fn placement_geometry(name: &str, construction: bool) -> Option<(i32, Option<(i64, i64)>)> {
+    CompiledCatalog::with_current(|c| {
+        if construction {
+            c.constructions.get(name).map(|d| (d.id, d.footprint))
+        } else {
+            c.contraptions.get(name).map(|d| (d.id, d.footprint))
+        }
+    })
+}
+
 /// Resolves a document unit type name (for example `"fang"`) to its catalog ID.
 pub fn unit_type_id(type_name: &str) -> Option<String> {
     mechcore_document::CompiledCatalog::with_current(|catalog| catalog.unit_id_from_type(type_name))

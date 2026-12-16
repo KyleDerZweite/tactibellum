@@ -4,7 +4,7 @@ use super::*;
 fn array(v: &V) -> Result<&[V]> {
     Ok(v.as_array().ok_or("expected array")?)
 }
-fn number(v: &V) -> Result<f64> {
+pub(super) fn number(v: &V) -> Result<f64> {
     v.as_f64().ok_or_else(|| "missing numeric stat".into())
 }
 
@@ -50,6 +50,7 @@ fn special_flags(techs: &V) -> u64 {
     for name in techs.as_array().into_iter().flatten().filter_map(V::as_str) {
         flags |= match name {
             "electromagnetic_barrage"
+            | "electromagnetic_armor"
             | "electromagnetic_cloud"
             | "electromagnetic_explosion"
             | "electromagnetic_interference"
@@ -116,7 +117,7 @@ fn squad(
     "position_known":u.position_known,
     "tech_mask":mask,
     "special_flag_mask":special_flags(&layout[key]["techs"][obj["name"].as_str().ok_or("formation name")?]),
-    "item_id":u.item_id.as_ref().and_then(|s|s.parse::<i32>().ok()),
+    "item_ids":u.item_ids,"sell_supply":u.sell_supply,
     "officer_id":officer,
     "supply_value":value.round() as i32,
     "footprint_w":if rotated{h}else{w},
@@ -127,7 +128,7 @@ fn squad(
     Ok((idx, uid, value, row))
 }
 
-pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment) -> Result<Vec<V>> {
+pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment, t: &mut Tables) -> Result<Vec<V>> {
     let preview = layout.preview()?;
     let board = layout.snapshot()?;
     let wire = serde_json::to_value(layout)?;
@@ -142,6 +143,7 @@ pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment) -> Result<Vec<V
             rows.push(squad(id, board.round_number, side, officer, u, &preview, &wire)?.3);
         }
     }
+    effects::append(t, id, &board, &wire, &preview)?;
     Ok(rows)
 }
 
@@ -229,6 +231,7 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     result["towers_destroyed_mask"] = json!(destroyed);
     result["blue_remaining_value"] = json!(remaining[0].round() as i32);
     result["red_remaining_value"] = json!(remaining[1].round() as i32);
+    effects::append(t, &id, &board, &r["layout"], &preview)?;
     t[0].push(m);
     t[4].push(result);
     t[2].push(

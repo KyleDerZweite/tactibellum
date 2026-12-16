@@ -117,3 +117,19 @@ V3 matches spatial accuracy and HP MAE on pure simulator labels, with a slightly
 | Any state absent from V3 input (incl. regular techs and items) | 802 | 91.0% |
 
 V3 sees only squad stats, positions, level and the five-bit `special_flag_mask` (electromagnetic, acid, ignite, shield, replicate); 134 of 881 rounds (15.2%) have a non-zero mask. Active spells, devices, tower upgrades, regular unit techs and items are absent from V3 input, and shields from spells or devices are not in the mask. The 91-feature spatial path adds aggregate counts for spells, devices and tower upgrades, but no positions or identities.
+
+## TMF 0.2 deployment state
+
+Re-export both datasets into fresh directories. The replay envelope still defines identity. The two new tables use pre-combat world coordinates and share the match and round keys.
+
+- `board_units` stores ordered `item_ids` and nullable `sell_supply` from matching replay instances. The original simulation layouts already carry fitted equipment. The exporter recomputes tick-zero stats from these layouts.
+- `board_effects` stores one row per device, construction, target or retained control point. The payload retains multi-point geometry and surviving oil grids. Unknown radii, HP and energy stay null. The source distinguishes Mechcore objects from additional replay commands such as Intensive Training.
+- `board_context` stores projected tower state, recorded tower actions and untargeted spells per side. The replay checkpoint separately preserves starting inventory, loadout, construction durability, standing zones, supply parameters and offers. It must not be used wholesale as a policy input.
+
+```sh
+"$T" audit < paths > "$D/audit.jsonl"
+python3 -m lab.datasets.tmf "$D/cv/real" "$D/audit.jsonl" --recorded
+python3 -m lab.datasets.tmf "$D/pilot" "$BOARDS"
+```
+
+All 140 archives restored byte-for-byte. The audit found zero category gaps on 881 scored rounds. It compares device, spell point and tower counts and checks for shield and debuff flags. It cannot verify every individual effect or its magnitude. The 4,170 spatial rows include 2,723 constructions, 665 devices, 40 retained points and 742 spell targets. Of those targets, 305 appear only in replay commands. No untargeted spells were observed. The 26,736 squad rows contain 1,349 fitted items and 22,112 known sell values.

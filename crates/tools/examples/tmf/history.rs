@@ -66,7 +66,8 @@ pub(super) fn tournaments(dir: &Path) -> Result<()> {
         if layout.round() != i32::try_from(round)? {
             return Err("round mismatch".into());
         }
-        t[3].extend(pilot::recorded(&id, &layout)?);
+        let rows = pilot::recorded(&id, &layout, &mut t)?;
+        t[3].extend(rows);
         let features = features::extract_features(&layout.snapshot()?, PatchData::bundled())?;
         println!("{}", json!({"id":id,"round":round,"features":features}));
     }

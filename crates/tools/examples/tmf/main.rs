@@ -1,5 +1,6 @@
 //! Private TMF archives and build-partitioned research datasets.
 mod audit;
+mod effects;
 #[path = "../common/features.rs"]
 mod features;
 mod history;
@@ -22,7 +23,7 @@ use std::{
 use tb_domain::PatchData;
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const TABLES: [(&str, &str); 6] = [
+const TABLES: [(&str, &str); 8] = [
     (
         "match_meta",
         "parent_match_id:h variant_id:u source_build:s event:s format_version:s schema_hash:h source:s game_build:i catalog_hash:h match_seed:u mode:s total_rounds:r winner:b blue_mmr:i red_mmr:i blue_specialist_id:i red_specialist_id:i",
@@ -34,7 +35,7 @@ const TABLES: [(&str, &str); 6] = [
     ("raw_extensions", "round:r key:s value:x"),
     (
         "board_units",
-        "round:r phase:s squad_uid:i side:b unit_id:i level:b xp:i x:f y:f orientation:b rotated:t position_known:t tech_mask:u item_id:i officer_id:i special_flag_mask:u eff_total_hp:f eff_unit_hp:f model_count:r eff_dps:f eff_splash_radius:f eff_range:f eff_speed:f supply_value:i footprint_w:f footprint_h:f is_air:t can_hit_air:t can_hit_ground:t",
+        "round:r phase:s squad_uid:i side:b unit_id:i level:b xp:i x:f y:f orientation:b rotated:t position_known:t tech_mask:u item_ids:l sell_supply:i officer_id:i special_flag_mask:u eff_total_hp:f eff_unit_hp:f model_count:r eff_dps:f eff_splash_radius:f eff_range:f eff_speed:f supply_value:i footprint_w:f footprint_h:f is_air:t can_hit_air:t can_hit_ground:t",
     ),
     (
         "round_outcomes",
@@ -44,8 +45,16 @@ const TABLES: [(&str, &str); 6] = [
         "unit_outcomes",
         "round:r evaluator:s squad_uid:i survived:t remaining_hp_ratio:f damage_dealt:f kills:r",
     ),
+    (
+        "board_effects",
+        "round:r phase:s effect_uid:i side:b kind:s source:s effect_id:i x:f y:f radius:f footprint_w:f footprint_h:f hp_or_energy:f payload:s",
+    ),
+    (
+        "board_context",
+        "round:r phase:s side:b tower_upgrades:s tower_actions:s global_spells:l",
+    ),
 ];
-type Tables = [Vec<V>; 6];
+type Tables = [Vec<V>; 8];
 fn batch(index: usize, rows: &[V]) -> Result<RecordBatch> {
     let mut fields = Vec::new();
     let mut cols: Vec<ArrayRef> = Vec::new();
@@ -62,6 +71,20 @@ fn batch(index: usize, rows: &[V]) -> Result<RecordBatch> {
             };
         }
         let col: ArrayRef = match kind {
+            "l" => {
+                let mut builder = builder::ListBuilder::new(builder::Int32Builder::new());
+                for v in values {
+                    if let Some(items) = v.as_array() {
+                        for item in items {
+                            builder.values().append_value(i32::try_from(
+                                item.as_i64().ok_or("invalid list value")?,
+                            )?);
+                        }
+                    }
+                    builder.append(v.is_array());
+                }
+                Arc::new(builder.finish())
+            }
             "i" => ints!(Int32Array),
             "r" => ints!(Int16Array),
             "b" => ints!(Int8Array),
@@ -124,7 +147,7 @@ fn meta(id: &str, build: u64, source: &str) -> V {
     json!({
     "match_id":id,
     "game_build":build,
-    "format_version":"0.1",
+    "format_version":"0.2",
     "source":source,
     "schema_hash":hash(&serde_json::to_vec(&TABLES).unwrap()),
     "catalog_hash":catalog_hash(),
@@ -179,9 +202,35 @@ fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
                 for (round, layout) in rounds {
                     let rows = layout
                         .map_err(Into::into)
-                        .and_then(|l| pilot::recorded(&id, &l));
+                        .and_then(|l| pilot::recorded(&id, &l, tables));
                     match rows {
-                        Ok(rows) => tables[3].extend(rows),
+                        Ok(mut rows) => {
+                            if let Some(r) =
+                                snapshot.rounds.iter().find(|r| r.round_number == round)
+                            {
+                                for (side, player) in
+                                    snapshot.meta.players.iter().take(2).enumerate()
+                                {
+                                    if let Some(state) = r.players.get(&player.id) {
+                                        effects::supplement(tables, &id, round, side, state)?;
+                                    }
+                                }
+                                for row in &mut rows {
+                                    let uid = row["squad_uid"].as_u64().ok_or("squad uid")?;
+                                    let player = &snapshot.meta.players[(uid % 2) as usize];
+                                    if let Some(u) = r.players.get(&player.id).and_then(|s| {
+                                        s.units.iter().find(|u| {
+                                            u.instance_id == (uid / 2).to_string()
+                                                && u.unit_id.parse::<i32>().ok()
+                                                    == row["unit_id"].as_i64().map(|n| n as i32)
+                                        })
+                                    }) {
+                                        row["sell_supply"] = json!(u.sell_supply);
+                                    }
+                                }
+                            }
+                            tables[3].extend(rows)
+                        }
                         Err(_) => eprintln!("No projected board for round {round}"),
                     }
                 }
@@ -315,7 +364,20 @@ fn original_envelope_survives_parquet_and_zip() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("test.tmf");
     let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
-    pack(bytes, &path)?;
+    let tables = pack(bytes, &path)?;
+    assert!(!tables[3].is_empty());
+    assert!(tables[3].iter().all(|u| u["item_ids"].is_array()));
+    assert!(
+        tables[6]
+            .iter()
+            .any(|e| e["kind"] == "construction"
+                && e["hp_or_energy"].as_f64().is_some_and(|v| v > 0.))
+    );
+    assert!(
+        tables[7]
+            .iter()
+            .all(|c| c["tower_actions"].is_string() && c["global_spells"].is_array())
+    );
     assert_eq!(restore(&path)?, bytes);
     Ok(())
 }
