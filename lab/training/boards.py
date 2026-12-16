@@ -207,6 +207,13 @@ def benchmark(kind, data, parts, rows, epochs):
 
 
 def main():
+    import sys
+
+    if sys.argv[1:2] == ["v3"]:
+        from . import v3
+
+        del sys.argv[1]
+        return v3.main()
     parser = argparse.ArgumentParser()
     parser.add_argument("path")
     parser.add_argument("--epochs", type=int, default=15)

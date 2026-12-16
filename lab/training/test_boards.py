@@ -38,3 +38,32 @@ class BoardTests(unittest.TestCase):
                 torch.testing.assert_close(result, -model(-x, t.flip(1)))
                 torch.testing.assert_close(result, model(x, t.flip(2)))
                 torch.testing.assert_close(result, model(x, t[:, :, :1]))
+
+    def test_v3_symmetry_geometry_and_padding(self):
+        import torch
+        from lab.training.v3 import Encoder, geometry, transform
+
+        u = torch.zeros(1, 3, 22)
+        u[0, :2, 0] = 1
+        u[0, 1, 1] = 1
+        u[0, 0, 2:5] = torch.tensor([3, -4, 6])
+        u[0, 0, 6] = 1
+        u[0, 1, 5] = 1
+        edges = geometry(u)
+        torch.testing.assert_close(edges[0, 0, 1, 6:], torch.ones(3))
+        self.assertAlmostEqual(edges[0, 0, 1, 4].item(), 5 / 300)
+        for flip in (False, True):
+            for swap in (False, True):
+                v = transform(u, flip, swap)
+                torch.testing.assert_close(transform(v, flip, swap), u)
+                torch.testing.assert_close(
+                    geometry(v)[:, :2, :2, 3:], edges[:, :2, :2, 3:]
+                )
+        net = Encoder(2).eval()
+        with torch.no_grad():
+            a, s = net(u)
+            b, t = net(u[:, :2])
+            torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)
+            torch.testing.assert_close(s[:, :2], t, atol=1e-5, rtol=1e-5)
+            u[:, :, -1] = 1
+            torch.testing.assert_close(net(u)[0], a)
