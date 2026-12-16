@@ -165,7 +165,7 @@ Each line is one JSON object. Group by `battle` and order by `round`. Side array
 | `simulator_build`, `layout` | Target balance build and projected combat input after applying actions. A missing layout cannot be simulated. |
 | `next_hp` | Reactor HP from the next checkpoint or the final result. Reserve for labels and exclude it from forecast inputs. |
 
-The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Historical rows stay outside current surrogate training. Keep all rounds from a match in the same split.
+The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Historical outcomes stay outside current surrogate training. The synthetic dataset uses fresh 2386 simulations of projected tournament layouts. Keep all rounds from a match in the same split.
 
 Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. Current-build `train-surrogate`, `eval-sim` and `eval-whatifs` exclude historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
 
@@ -216,6 +216,8 @@ systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 \
     python3 -m lab.training.mechcore \
     --input "$run_dir/boards.jsonl" --out "$run_dir/model.json"
 ```
+
+For tournament variations, pass `data/corpus/tournaments-2340.jsonl.gz` to the generator with a separate output path. To combine completed runs, use `python3 -m lab.datasets.synthetic --local "$local/boards.jsonl" --tournament "$tournament/boards.jsonl" --out "$run_dir/synthetic.jsonl.gz"`. The [published dataset](../../data/corpus/README.md#synthetic-rounds) can go directly into the trainer. Compare `metrics.test_by_source` in the saved model before using pooled metrics.
 
 Optional Colab CPU training requires the authenticated Colab CLI. Validate a plain JSONL snapshot locally first. Append `--run` to upload the trainer and compressed numeric samples with temporary battle groups, train for up to 600 seconds and download the research model and metrics to a new file.
 

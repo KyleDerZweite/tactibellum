@@ -30,7 +30,7 @@ def _write_synthetic_jsonl(
     rows: list[dict] = []
     idx = 0
     for b in range(num_battles):
-        battle_id = f"anon-battle-{b:04d}"
+        battle_id = f"local-anon-battle-{b:04d}"
         for r in range(1, rounds_per_battle + 1):
             x = rng.normal(0.0, 1.0, size=feature_dim)
             # Odd (antisymmetric) nonlinear signal: f(-x) = -f(x).
@@ -237,6 +237,9 @@ class TestMechcoreSurrogate(unittest.TestCase):
 
             # Held-out MLP beats constant 0.5 baseline on accuracy, Brier, and log_loss.
             test_m = artifact["metrics"]["test"]
+            local = artifact["metrics"]["test_by_source"]["local"]
+            self.assertEqual(local["mlp"], test_m["mlp"])
+            self.assertEqual(local["battles"], artifact["dataset"]["split_battles"]["test"])
             mlp_m = test_m["mlp"]
             const_m = test_m["baseline_constant_0.5"]
             self.assertGreater(mlp_m["accuracy"], const_m["accuracy"])

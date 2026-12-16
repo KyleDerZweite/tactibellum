@@ -1,0 +1,24 @@
+{
+  "sources": {
+    "local": {
+      "rows": 96000,
+      "battles": 57,
+      "sha256": "9dfd2b91953198271c54af1c33373b5a68464fa3bdd045485b26e4e9f0347fdc",
+      "kept_rows": 92503,
+      "kept_battles": 57
+    },
+    "tournament": {
+      "rows": 160559,
+      "battles": 2562,
+      "sha256": "056e49a2b49e25340b4b6bd060d73e43d772509f807c39776224c567217e00f9",
+      "kept_rows": 159811,
+      "kept_battles": 2562
+    }
+  },
+  "rows": 252314,
+  "battles": 2619,
+  "zero_vectors": 0,
+  "conflicting_vectors": 514,
+  "repeated_vectors": 3731,
+  "sha256": "6d70ebcc60b65ed9d806ae23d7f27d95be91e60566efc30db0c9d0e9dd96991a"
+}

@@ -1,11 +1,21 @@
 # Round archive v1
 
-The two gzip streams contain 2,689 matches and 21,266 rounds. Read them one JSON object per line. Each fight has its own starting state, so a failed prediction never changes a later deployment. To verify the downloads, run `sha256sum -c SHA256SUMS` from this directory.
+The two recorded gzip streams contain 2,689 matches and 21,266 rounds. Read them one JSON object per line. Each fight has its own starting state, so a failed prediction never changes a later deployment. To verify the downloads, run `sha256sum -c SHA256SUMS` from this directory.
 
 | Archive | Source | Matches | Rows |
 | --- | --- | ---: | ---: |
 | [tournaments-2340.jsonl.gz](tournaments-2340.jsonl.gz) | Tournament snapshot `2b38fc5b`, 18 event folders | 2,562 | 20,275 |
 | [local.jsonl.gz](local.jsonl.gz) | Maintainer's replay collection, builds 2379 and 2386 | 127 | 991 |
+
+## Synthetic rounds
+
+[Mechcore 2386 training data](synthetic-2386.jsonl.gz) contains 252,314 single-round examples from 2,619 of the matches above. The local run contributed 92,503 examples from 57 build-2386 duels. The tournament run contributed 159,811 from 2,562 build-2340 matches projected to 2386. Each run tried hypothetical actions with 400 extra supply and two slots per side. These are simulated outcomes. The generator saved feature differences and damage only, so individual variations cannot be played back.
+
+Each row contains a source-prefixed group alias, round, new index, schema, simulation build, 91 signed blue-minus-red [features](../../crates/tools/examples/generate_boards.rs), damage taken in blue/red order and winner (1 blue, 0 draw, -1 red). Use only features as inputs. Split on whole battle aliases. Report each source separately because local rounds had up to 256 variations and tournament rounds up to eight.
+
+The [manifest](synthetic-2386.jsonl.manifest.json) records input hashes and counts. The [exporter](../../lab/datasets/synthetic.py) checks source rounds, dimensions, finite numbers and winner consistency. Across 256,559 rows it collapsed 3,731 repeated feature vectors including seat mirrors, then excluded 514 vectors with conflicting winners. For matching winners the first sample by alias, round and generator index supplies representative damage. This filtering favors unambiguous examples. Validate deployment candidates against independent recorded games.
+
+The research MLP (seed 42) matched Mechcore on 63.06% of decisive test examples from 393 held-out matches. Brier score was 0.2301 versus 0.2347 for the linear baseline. Local and tournament accuracy were 60.70% and 64.27% respectively. Only seven local matches were held out. These results measure simulator agreement on filtered inputs, with no evidence yet for live win probabilities.
 
 ## Read a round
 
@@ -35,7 +45,7 @@ The export replaces battle IDs with keyed pseudonyms and player IDs with match-l
 
 After [running both evaluations](../../docs/operations/00_development.md#score-the-published-round-archives), run `python3 data/corpus/report.py "$run_dir"` with Python 3.10 or later. The script checks row alignment, reports each build and projection separately, and excludes unlabelled and unsettled fights from paired accuracy. Missing count keys mean zero. Divide absolute error by twice the number of damage pairs for mean absolute error per reactor.
 
-The fast column in the paired comparison uses the experimental edge-distance and sub-tick rules. On the 20,142 historical labels it got 13,834 right compared with 13,627 under the original rules. On the 959 decided local replay snapshots the same change went from 710 to 705 correct. The live model retains its original simulation features. Neither dataset is an untouched validation set.
+The fast column in the paired comparison uses the experimental edge-distance and sub-tick rules. On the 20,142 historical labels it got 13,834 right compared with 13,627 under the original rules. On the 959 decided local replay snapshots the same change went from 710 to 705 correct. Neither dataset is an untouched validation set.
 
 ### Local results
 

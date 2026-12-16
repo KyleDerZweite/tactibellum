@@ -626,6 +626,19 @@ def train_surrogate(
     test_const = evaluate_predictions(const_probs_te, dataset.winners[te_idx])
     test_lin = evaluate_predictions(lin_probs_te, dataset.winners[te_idx])
 
+    # Local boards have far more variants per battle than tournament boards.
+    # Only report known public groups, never user-provided identifiers.
+    by_source = {}
+    for source in ("local", "tournament"):
+        mask = np.array([dataset.battles[i].startswith(source + "-") for i in te_idx])
+        if mask.any():
+            subset = te_idx[mask]
+            by_source[source] = {
+                "battles": len({dataset.battles[i] for i in subset}),
+                "mlp": evaluate_predictions(mlp_probs_te[mask], dataset.winners[subset]),
+                "baseline_linear": evaluate_predictions(lin_probs_te[mask], dataset.winners[subset]),
+            }
+
     split_battles = {
         name: len({dataset.battles[i] for i in idxs})
         for name, idxs in splits.items()
@@ -662,6 +675,7 @@ def train_surrogate(
         "metrics": {
             "train": evaluate_predictions(mlp_probs_tr, dataset.winners[tr_idx]),
             "val": evaluate_predictions(mlp_probs_va, dataset.winners[va_idx]),
+            "test_by_source": by_source,
             "test": {
                 "mlp": test_mlp,
                 "baseline_constant_0.5": test_const,
