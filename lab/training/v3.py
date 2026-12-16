@@ -167,6 +167,13 @@ def spatial(u, f):
     return torch.cat([f, (m * (1 - 2 * u[:, :, 1, None])).sum(1)], 1)
 
 
+def augment_spatial(agg):
+    # Local x and world y give the final xy difference even parity under seat swap.
+    mirrored = agg.clone()
+    mirrored[:, -1] *= -1
+    return torch.cat([agg, mirrored, -mirrored, -agg])
+
+
 def run(kind, data, parts, pre, size, epochs, device):
     from .boards import BoardModel
 
@@ -174,13 +181,16 @@ def run(kind, data, parts, pre, size, epochs, device):
     train, val, test = parts
     units, f, hp = data
     baseline = kind == "spatial"
-    if baseline:
+    hybrid = kind == "hybrid"
+    if baseline or hybrid:
         net = BoardModel("spatial", size).net
         # Same bias-free 96-32-16 backbone with a second signed damage output.
         net[-1] = nn.Linear(16, 2, bias=False)
         x = spatial(units, f)
         x = x / x[train + pre].square().mean(0).sqrt().clamp_min(1e-6)
-    else:
+    if hybrid:
+        net = nn.ModuleDict({"mlp": net, "encoder": Encoder(size)})
+    elif not baseline:
         net = Encoder(size)
     net.to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=0.002)
@@ -200,7 +210,15 @@ def run(kind, data, parts, pre, size, epochs, device):
                     [transform(u, a, b) for b in (False, True) for a in (False, True)]
                 )
                 target = torch.cat([target, target, -target, -target])
-            out, s = net(u)
+            if hybrid:
+                # The last spatial moment is x*y. Only it changes sign under x reflection.
+                agg = x[indices].to(device)
+                if training:
+                    agg = augment_spatial(agg)
+                residual, s = net["encoder"](u)
+                out = net["mlp"](agg) + 0.25 * residual
+            else:
+                out, s = net(u)
             mask = (u[:, :, 0] != 0) & (u[:, :, -1] >= 0)
             aux = (
                 F.binary_cross_entropy_with_logits(s[mask], u[:, :, -1][mask])
@@ -265,10 +283,16 @@ def main():
     parser.add_argument(
         "--device", default="cuda" if torch.cuda.is_available() else "cpu"
     )
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        choices=["spatial", "v3", "hybrid"],
+        default=["spatial", "v3", "hybrid"],
+    )
     args = parser.parse_args()
     torch.set_num_threads(4)
     data, parts, pre, size = prepare(args.root, args.boards)
     report = {"real": list(map(len, parts)), "tournament": len(pre)}
-    for kind in ("spatial", "v3"):
+    for kind in args.models:
         report[kind] = run(kind, data, parts, pre, size, args.epochs, args.device)
     print(json.dumps(report, indent=2, allow_nan=False))

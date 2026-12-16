@@ -67,3 +67,21 @@ class BoardTests(unittest.TestCase):
             torch.testing.assert_close(s[:, :2], t, atol=1e-5, rtol=1e-5)
             u[:, :, -1] = 1
             torch.testing.assert_close(net(u)[0], a)
+
+    def test_hybrid_augmentation_matches_transformed_coordinates(self):
+        import torch
+        from lab.training.v3 import augment_spatial, spatial, transform
+
+        u = torch.zeros(1, 2, 22)
+        u[0, :, 0] = 1
+        u[0, 1, 1] = 1
+        u[0, :, 2:4] = torch.tensor([[23.0, -110.0], [-30.0, 40.0]])
+        f = torch.ones(1, 91)
+        expected = torch.cat(
+            [
+                spatial(transform(u, a, b), -f if b else f)
+                for b in (False, True)
+                for a in (False, True)
+            ]
+        )
+        torch.testing.assert_close(augment_spatial(spatial(u, f)), expected)
