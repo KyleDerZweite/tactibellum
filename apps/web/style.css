@@ -731,6 +731,155 @@ h1.section-heading {
   color: #e4837c;
 }
 
+
+/* Theme-styled select used instead of native <select> */
+.theme-select {
+  position: relative;
+  min-width: 0;
+}
+
+/* A ThemeSelect already draws its own trigger box; neutralize legacy button
+   classes on the wrapper so dropdowns never render an outer and inner box. */
+.theme-select.live-control {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.theme-select.live-control:hover,
+.theme-select.live-control[aria-pressed="true"] {
+  border-color: transparent;
+}
+
+.theme-select-trigger {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  box-shadow: var(--metal-bevel);
+  cursor: pointer;
+}
+
+.theme-select-trigger:hover,
+.theme-select-trigger[aria-expanded="true"] {
+  border-color: var(--border-accent);
+  background: var(--bg-elevated);
+}
+
+.theme-select-trigger:focus-visible,
+.theme-select-option:focus-visible {
+  outline: 2px solid var(--accent-brass);
+  outline-offset: 1px;
+}
+
+.theme-select-trigger:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.theme-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-select-caret {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.theme-select-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  min-width: 100%;
+  max-height: 18rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  background: rgba(20, 22, 27, 0.97);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.theme-select-option {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-select-option:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.theme-select-option.is-selected {
+  background: rgba(212, 155, 84, 0.16);
+  color: var(--accent-brass-hover);
+}
+
+.switcher-filters .theme-select {
+  width: 100%;
+}
+
+.switcher-filters .theme-select-trigger {
+  min-height: 26px;
+  padding: 0.2rem 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+.switcher-filters .theme-select-menu {
+  min-width: 9rem;
+}
+
+.live-specialist-row .theme-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.live-specialist-row .theme-select-trigger {
+  min-height: 28px;
+  font-size: 0.76rem;
+}
+
+.coach-field .theme-select {
+  min-width: 5.5rem;
+}
+
+.tg-builder .theme-select {
+  min-width: 8rem;
+}
+
 /* Match History */
 .history-section {
   display: flex;
@@ -867,6 +1016,22 @@ h1.section-heading {
 .outcome-badge.is-loss {
   background: rgba(168, 56, 48, 0.25);
   color: #e4837c;
+}
+
+.outcome-badge.is-spectate {
+  background: rgba(91, 192, 235, 0.18);
+  color: #8fd7f5;
+}
+
+.match-card.is-spectate {
+  border-color: rgba(91, 192, 235, 0.28);
+}
+
+.match-tags {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .match-names {
@@ -1167,6 +1332,35 @@ h1.section-heading {
   color: var(--text-muted);
 }
 
+.switcher-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+
+.switcher-filter-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.3rem 1.4rem 0.3rem 0.4rem;
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+}
+
+.switcher-row.is-spectate .switcher-opp::before {
+  background: #5bc0eb;
+}
+
+.switcher-row:is(.is-win, .is-loss, .is-spectate) .switcher-opp::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin-inline-end: 0.4em;
+}
+
 /* Center Canvas & True-Grid Tactical Board */
 .center-canvas {
   flex: 1 1 auto;
@@ -1318,6 +1512,7 @@ h1.section-heading {
 }
 
 .board-svg-wrap {
+  position: relative;
   container-type: size;
   flex: 1 1 auto;
   min-height: 0;
@@ -1588,6 +1783,181 @@ h1.section-heading {
   font-size: 5.5px;
   font-weight: 700;
   text-anchor: middle;
+}
+
+/* Replay battlefield objects: buildings, devices, retained zones and spell targets */
+.board-marker {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+
+.board-marker:hover .board-marker-token circle,
+.board-marker:focus-visible .board-marker-token circle,
+.board-marker.is-selected .board-marker-token circle {
+  stroke-width: 2.6;
+}
+
+.board-marker.is-selected .board-marker-area,
+.board-marker.is-selected .board-marker-solid,
+.board-marker.is-selected .board-marker-line {
+  stroke-opacity: 0.95;
+  fill-opacity: 0.2;
+}
+
+.board-marker.is-selected .board-marker-token circle {
+  fill: currentColor;
+  fill-opacity: 0.3;
+}
+
+.board-marker .board-marker-area {
+  fill: currentColor;
+  fill-opacity: 0.08;
+  stroke: currentColor;
+  stroke-opacity: 0.55;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+.board-marker .board-marker-solid {
+  fill: currentColor;
+  fill-opacity: 0.26;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+
+.board-marker .board-marker-line {
+  stroke: currentColor;
+  stroke-opacity: 0.28;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board-marker .board-marker-token circle {
+  fill: var(--bg-base);
+  fill-opacity: 0.82;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.board-marker.is-enemy .board-marker-token circle {
+  stroke-dasharray: 2 1.5;
+}
+
+.board-marker text {
+  fill: currentColor;
+  font-family: var(--font-mono);
+  font-size: 4.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.board-marker-device-shield,
+.board-marker-zone-shield {
+  color: #5bc0eb;
+}
+
+.board-marker-device-missile {
+  color: #ff8c42;
+}
+
+.board-marker-device-interceptor {
+  color: #b388ff;
+}
+
+.board-marker-device,
+.board-marker-zone {
+  color: #7dd3fc;
+}
+
+.board-marker-wall,
+.board-marker-cannon,
+.board-marker-barricade,
+.board-marker-construction {
+  color: #c9b37e;
+}
+
+.board-marker-zone-oil {
+  color: #a3b84f;
+}
+
+.board-marker-spell {
+  color: #ffd166;
+}
+
+
+/* Marker detail card (click a device, building, zone or spell target) */
+.board-marker-card {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 5;
+  width: min(320px, calc(100% - 1.5rem));
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-accent);
+  background: rgba(20, 24, 32, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+}
+
+.board-marker-card.is-inline {
+  position: static;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.board-marker-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.board-marker-card-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.board-marker-card-kind {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.board-marker-card-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.board-marker-card-close:hover {
+  color: var(--text-primary);
+}
+
+.board-marker-card-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.board-marker-card-lines li::before {
+  content: "· ";
+  color: var(--accent-brass);
 }
 
 /* Round Timeline */
@@ -2553,9 +2923,15 @@ h1.section-heading {
   font-size: 0.82rem;
 }
 
-.counter-squad select {
-  font: inherit;
-  padding-inline: 0.2rem;
+.counter-squad .counter-level-select {
+  width: 3.6rem;
+}
+
+.counter-squad .counter-level-select .theme-select-trigger {
+  min-height: 24px;
+  padding: 0.1rem 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
 }
 
 .counter-squad button {
@@ -2663,14 +3039,13 @@ h1.section-heading {
 }
 
 .live-specialist-select {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   max-width: 14rem;
+}
+
+.live-specialist-select .theme-select-trigger {
   background: var(--bg-elevated);
-  color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0.2rem 0.35rem;
   font: inherit;
 }
 
@@ -3627,10 +4002,16 @@ button.tier-chip:focus-visible {
   margin-bottom: 0.65rem;
 }
 
-.live-board-context .live-output {
+.live-board-context {
+  background: rgba(20, 22, 27, 0.94);
+}
+
+.live-board-context .live-output,
+.live-board-context .live-card {
   padding: 0;
   border: 0;
   box-shadow: none;
+  background: transparent;
 }
 
 .live-opponent-context {
@@ -3729,6 +4110,109 @@ button.tier-chip:focus-visible {
   fill-opacity: 0.25;
   stroke: currentColor;
   stroke-width: 2;
+}
+
+.live-board-marker {
+  color: #5bc0eb;
+  pointer-events: auto;
+  cursor: pointer;
+  outline: none;
+}
+
+.live-board-marker:hover .live-board-marker-token,
+.live-board-marker:focus-visible .live-board-marker-token,
+.live-board-marker.is-selected .live-board-marker-token {
+  stroke-width: 2.8;
+}
+
+.live-board-marker.is-selected .live-board-marker-area {
+  fill-opacity: 0.2;
+  stroke-opacity: 0.95;
+}
+
+.live-board-marker.is-enemy .live-board-marker-token {
+  stroke-dasharray: 3 2;
+}
+
+.live-board-marker-device-shield {
+  color: #5bc0eb;
+}
+
+.live-board-marker-device-missile {
+  color: #ff8c42;
+}
+
+.live-board-marker-device-interceptor {
+  color: #b388ff;
+}
+
+.live-board-marker-skill {
+  color: #ffd166;
+}
+
+.live-board-marker-area {
+  fill: currentColor;
+  fill-opacity: 0.08;
+  stroke: currentColor;
+  stroke-opacity: 0.55;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+.live-board-marker-token {
+  fill: var(--bg-base);
+  fill-opacity: 0.85;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.live-board-marker text {
+  fill: currentColor;
+  font-family: var(--font-mono);
+  font-size: 4.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+.live-mp-marker {
+  pointer-events: none;
+  color: #5bc0eb;
+}
+
+.live-mp-marker-missile {
+  color: #ff8c42;
+}
+
+.live-mp-marker-interceptor {
+  color: #b388ff;
+}
+
+.live-mp-marker-skill {
+  color: #ffd166;
+}
+
+.live-mp-marker-area {
+  fill: currentColor;
+  fill-opacity: 0.07;
+  stroke: currentColor;
+  stroke-opacity: 0.45;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+.live-mp-marker-token {
+  fill: var(--bg-base);
+  fill-opacity: 0.85;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.live-mp-marker text {
+  fill: currentColor;
+  font-family: var(--font-mono);
+  font-size: 4.5px;
+  font-weight: 700;
+  text-anchor: middle;
 }
 
 .live-zone,
@@ -4688,4 +5172,41 @@ button.tier-chip:focus-visible {
 .board-mp-seat .board-player-bar {
   flex-wrap: wrap;
   height: auto;
+}
+
+.analytics-unit-filter {
+  min-width: 10rem;
+}
+
+.switcher-filter-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.live-level-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.live-level-select {
+  width: 4.2rem;
+}
+
+.live-level-select .theme-select-trigger {
+  min-height: 28px;
+  padding: 0.25rem 0.4rem;
+}
+
+.coach-field input[type="number"]::-webkit-inner-spin-button,
+.coach-field input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.coach-field input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
 }

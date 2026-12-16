@@ -212,7 +212,18 @@
       "properties": {
         "name": { "$ref": "#/$defs/nonemptyString" },
         "cost": { "$ref": "#/$defs/nullableNonnegativeNumber" },
-        "reactorHpModifier": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
+        "reactorHpModifier": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "damage": { "type": "number", "minimum": 0 },
+        "hits": { "type": "integer", "minimum": 1 },
+        "splashRadius": { "type": "number", "minimum": 0 },
+        "effectRadius": { "type": "number", "minimum": 0 },
+        "triggerRange": { "type": "number", "minimum": 0 },
+        "rangeMin": { "type": "number", "minimum": 0 },
+        "rangeMax": { "type": "number", "minimum": 0 },
+        "energy": { "type": "number", "minimum": 0 },
+        "maxLife": { "type": "number", "minimum": 0 },
+        "lineWidth": { "type": "number", "minimum": 0 },
+        "effectDuration": { "type": "integer", "minimum": 0 }
       }
     }
   }

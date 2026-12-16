@@ -6,10 +6,10 @@ pub mod board;
 pub mod coach;
 pub mod counter;
 pub mod dashboard;
+pub mod dropdown;
 pub mod icons;
 pub mod live;
 pub mod player_names;
-pub mod simulator;
 pub mod tactics;
 pub mod units;
 pub mod viewmodel;
@@ -21,12 +21,14 @@ use tb_domain::{MatchMode, MatchSnapshot};
 
 use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
+use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::icons::{Icon, IconKind};
 use crate::player_names::PlayerNames;
 use crate::tactics::TacticsPanel;
 use crate::units::UnitsPanel;
 use crate::viewmodel::{
-    HangarLoadout, MatchOutcome, MatchSummaryVM, build_round_vms, resolve_own_player_index,
+    HangarLoadout, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter, QueueFilter,
+    build_round_vms, resolve_own_player_index,
 };
 
 fn has_tactical_board(snapshot: &MatchSnapshot) -> bool {
@@ -66,6 +68,9 @@ pub fn ReplayWorkspace(
     // Left drawer (Quick-Replay-Switcher) starts collapsed by default.
     let left_open = RwSignal::new(false);
     let switcher_query = RwSignal::new(String::new());
+    let switcher_queue = RwSignal::new(QueueFilter::All);
+    let switcher_mode = RwSignal::new(ModeFilter::All);
+    let switcher_outcome = RwSignal::new(OutcomeFilter::All);
 
     // Board unit selection (player_id, instance_id) + active tech IDs for Unit Inspector.
     let selected_instance = RwSignal::new(None::<(String, String)>);
@@ -187,25 +192,91 @@ pub fn ReplayWorkspace(
                         <input
                             type="search"
                             class="switcher-search"
-                            placeholder="Filter opponent…"
-                            aria-label="Filter matches by opponent"
+                            placeholder="Search player or opponent…"
+                            aria-label="Search matches by player or opponent"
                             prop:value=move || switcher_query.get()
                             on:input=move |ev| switcher_query.set(event_target_value(&ev))
                         />
+                        <div class="switcher-filters">
+                            <ThemeSelect
+                                value=Signal::derive(move || format!("{:?}", switcher_queue.get()))
+                                options=Signal::derive(|| vec![
+                                    DropdownOption::new("All", "All Queues"),
+                                    DropdownOption::new("Ranked", "Ranked"),
+                                    DropdownOption::new("Casual", "Casual"),
+                                ])
+                                on_change=Callback::new(move |value: String| {
+                                    switcher_queue.set(match value.as_str() {
+                                        "Ranked" => QueueFilter::Ranked,
+                                        "Casual" => QueueFilter::Casual,
+                                        _ => QueueFilter::All,
+                                    });
+                                })
+                                aria_label="Filter replay list by queue".to_owned()
+                                class="switcher-filter-select".to_owned()
+                            />
+                            <ThemeSelect
+                                value=Signal::derive(move || format!("{:?}", switcher_mode.get()))
+                                options=Signal::derive(|| vec![
+                                    DropdownOption::new("All", "All Modes"),
+                                    DropdownOption::new("OneVsOne", "1v1"),
+                                    DropdownOption::new("TwoVsTwo", "2v2"),
+                                    DropdownOption::new("FourPlayer", "4 Player"),
+                                ])
+                                on_change=Callback::new(move |value: String| {
+                                    switcher_mode.set(match value.as_str() {
+                                        "OneVsOne" => ModeFilter::OneVsOne,
+                                        "TwoVsTwo" => ModeFilter::TwoVsTwo,
+                                        "FourPlayer" => ModeFilter::FourPlayer,
+                                        _ => ModeFilter::All,
+                                    });
+                                })
+                                aria_label="Filter replay list by mode".to_owned()
+                                class="switcher-filter-select".to_owned()
+                            />
+                            <ThemeSelect
+                                value=Signal::derive(move || format!("{:?}", switcher_outcome.get()))
+                                options=Signal::derive(|| vec![
+                                    DropdownOption::new("All", "All Outcomes"),
+                                    DropdownOption::new("Wins", "Win"),
+                                    DropdownOption::new("Losses", "Loss"),
+                                    DropdownOption::new("Spectated", "Spectate"),
+                                ])
+                                on_change=Callback::new(move |value: String| {
+                                    switcher_outcome.set(match value.as_str() {
+                                        "Wins" => OutcomeFilter::Wins,
+                                        "Losses" => OutcomeFilter::Losses,
+                                        "Spectated" => OutcomeFilter::Spectated,
+                                        _ => OutcomeFilter::All,
+                                    });
+                                })
+                                aria_label="Filter replay list by outcome".to_owned()
+                                class="switcher-filter-select".to_owned()
+                            />
+                        </div>
                     </div>
                     <ul class="switcher-list">
                         {move || {
                             let q = switcher_query.with(|s| s.trim().to_lowercase());
+                            let qf = switcher_queue.get();
+                            let mf = switcher_mode.get();
+                            let of = switcher_outcome.get();
                             let active = active_match_key.get();
                             matches.with(|list| {
                                 list.iter()
-                                    .filter(|m| q.is_empty() || m.opponent_name.to_lowercase().contains(&q))
+                                    .filter(|m| {
+                                        q.is_empty()
+                                            || m.opponent_name.to_lowercase().contains(&q)
+                                            || m.player_name.to_lowercase().contains(&q)
+                                    })
+                                    .filter(|m| qf.matches(m.is_ranked) && mf.matches(m.mode) && of.matches(m.outcome, m.is_spectated))
                                     .map(|m| {
                                         let key = m.key.clone();
                                         let is_active = active.as_deref() == Some(m.key.as_str());
                                         let cls = match m.outcome {
                                             MatchOutcome::Win => "switcher-row is-win",
                                             MatchOutcome::Loss => "switcher-row is-loss",
+                                            MatchOutcome::Unknown => "switcher-row is-spectate",
                                             _ => "switcher-row",
                                         };
                                         let rounds_txt = m.rounds_count.map_or_else(
@@ -222,7 +293,7 @@ pub fn ReplayWorkspace(
                                                 >
                                                     <span class="switcher-opp">{format!("vs. {}", m.opponent_name)}</span>
                                                     <span class="switcher-meta mono">
-                                                        {format!("{} · {}", m.played_label, rounds_txt)}
+                                                        {format!("{} · {} · {}", m.played_label, rounds_txt, m.outcome.badge())}
                                                     </span>
                                                 </button>
                                             </li>

@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
 use tb_domain::{MatchSnapshot, PatchData};
 
+use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::viewmodel::{
     MatchSummaryVM, TIER_MIN_DECIDED, Tier, compute_opening_heatmap, compute_specialist_stats,
     compute_unit_stats, compute_unit_tiers, is_chaff, opening_placement_units,
@@ -230,17 +231,22 @@ fn OpeningPlacements(
             <header class="analytics-header">
                 <h2 class="section-heading" id="opening-placements">"Opening Placements (R1–R3)"</h2>
                 <div class="heatmap-filters">
-                    <select
-                        class="unit-filter-select"
-                        aria-label="Filter placements by unit"
-                        prop:value=move || unit_filter.get()
-                        on:change=move |ev| unit_filter.set(event_target_value(&ev))
-                    >
-                        <option value="">"All Units"</option>
-                        {move || units.get().into_iter().map(|(id, name)| {
-                            view! { <option value=id>{name}</option> }
-                        }).collect_view()}
-                    </select>
+                    <ThemeSelect
+                        value=Signal::derive(move || unit_filter.get())
+                        options=Signal::derive(move || {
+                            let mut list = vec![DropdownOption::new("", "All Units")];
+                            list.extend(
+                                units
+                                    .get()
+                                    .into_iter()
+                                    .map(|(id, name)| DropdownOption::new(id, name)),
+                            );
+                            list
+                        })
+                        on_change=Callback::new(move |value: String| unit_filter.set(value))
+                        aria_label="Filter placements by unit".to_owned()
+                        class="analytics-unit-filter".to_owned()
+                    />
                     <label class="analytics-toggle">
                         <input type="checkbox" prop:checked=move || winners_only.get()
                             on:change=move |ev| winners_only.set(event_target_checked(&ev)) />

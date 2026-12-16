@@ -19,12 +19,22 @@ use tb_analysis::live_calc::is_air_counter_tech;
 use tb_board::Side;
 use tb_domain::catalog::{CatalogEntry, unit_drop};
 use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LivePredictionRecord, LiveSession};
-use tb_domain::{MatchMode, PatchData};
+use tb_domain::{MatchMode, PatchData, RoundSnapshot};
 
 use crate::coach::{CoachCallbacks, CoachPanel, build_live_decision};
 use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
+use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::player_names::PlayerNames;
-use crate::simulator::DetailedFightRequest;
+
+/// Request to run the native desktop detailed combat simulator on a round's board.
+#[derive(Debug, Clone)]
+pub struct DetailedFightRequest {
+    pub round: RoundSnapshot,
+    pub blue_id: String,
+    pub red_id: String,
+    pub map_id: Option<i32>,
+    pub on_complete: Callback<Result<([i32; 2], bool), String>>,
+}
 
 fn specialists_storage_key(battle_id: &str) -> String {
     format!("tactibellum:live-specialists:{battle_id}")
@@ -385,12 +395,18 @@ fn LiveHud(
                                     </small>
                                     <label class="live-specialist-row">
                                         <span class="panel-muted">"Specialist"</span>
-                                        <select
-                                            class="live-specialist-select"
-                                            aria-label=format!("{name_for_spec} specialist")
-                                            prop:value=move || effective_specialist.get()
-                                            on:change=move |ev| {
-                                                let value = event_target_value(&ev);
+                                        <ThemeSelect
+                                            value=Signal::derive(move || effective_specialist.get())
+                                            options=Signal::derive(move || {
+                                                let mut list = vec![DropdownOption::new("", "Unselected")];
+                                                list.extend(
+                                                    options
+                                                        .iter()
+                                                        .map(|(id, label)| DropdownOption::new(id.clone(), label.clone())),
+                                                );
+                                                list
+                                            })
+                                            on_change=Callback::new(move |value: String| {
                                                 let current_battle = battle_id.get_untracked();
                                                 let (previous_battle, mut next) = specialists.get_untracked();
                                                 if previous_battle != current_battle {
@@ -403,14 +419,10 @@ fn LiveHud(
                                                 }
                                                 save_specialists(current_battle.as_deref(), &next);
                                                 specialists.set((current_battle, next));
-                                            }
-                                        >
-                                            <option value="">"Unselected"</option>
-                                            {options.into_iter().map(|(id, label)| {
-                                                let selected = effective_specialist.with_untracked(|current| current == &id);
-                                                view! { <option value=id selected=selected>{label}</option> }
-                                            }).collect_view()}
-                                        </select>
+                                            })
+                                            aria_label=format!("{name_for_spec} specialist")
+                                            class="live-specialist-select".to_owned()
+                                        />
                                     </label>
                                 </div>
                             }

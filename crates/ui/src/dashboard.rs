@@ -4,16 +4,10 @@
 //! filterable Match History with rich Match Cards (zero raw filenames or KB sizes).
 
 use leptos::prelude::*;
-use tb_domain::PatchData;
 
-use crate::viewmodel::{DashboardKpisVM, MatchOutcome, MatchSummaryVM, QueueFilter};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OutcomeFilter {
-    All,
-    Wins,
-    Losses,
-}
+use crate::viewmodel::{
+    DashboardKpisVM, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter, QueueFilter,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum DashboardLibraryState {
@@ -62,35 +56,19 @@ pub fn DashboardView(
     let query = RwSignal::new(String::new());
     let outcome_filter = RwSignal::new(OutcomeFilter::All);
     let queue_filter = RwSignal::new(QueueFilter::All);
-    let unit_filter = RwSignal::new(String::new());
-
-    let all_units: Vec<(String, String)> = {
-        let mut units: Vec<_> = PatchData::bundled()
-            .units
-            .values()
-            .map(|u| (u.id.clone(), u.name.clone()))
-            .collect();
-        units.sort_by(|a, b| a.1.cmp(&b.1));
-        units
-    };
+    let mode_filter = RwSignal::new(ModeFilter::All);
 
     let filtered = Memo::new(move |_| {
         let q = query.with(|s| s.trim().to_lowercase());
         let of = outcome_filter.get();
         let qf = queue_filter.get();
-        let uf = unit_filter.get();
+        let mf = mode_filter.get();
         matches.with(|list| {
             list.iter()
                 .filter(|m| {
-                    let outcome_ok = match of {
-                        OutcomeFilter::All => true,
-                        OutcomeFilter::Wins => m.outcome == MatchOutcome::Win,
-                        OutcomeFilter::Losses => m.outcome == MatchOutcome::Loss,
-                    };
+                    let outcome_ok = of.matches(m.outcome, m.is_spectated);
                     let queue_ok = qf.matches(m.is_ranked);
-                    let unit_ok = uf.is_empty()
-                        || m.all_player_unit_ids.iter().any(|(id, _)| id == &uf)
-                        || m.all_opponent_unit_ids.iter().any(|(id, _)| id == &uf);
+                    let mode_ok = mf.matches(m.mode);
                     let query_ok = q.is_empty()
                         || m.opponent_name.to_lowercase().contains(&q)
                         || m.player_name.to_lowercase().contains(&q)
@@ -100,7 +78,7 @@ pub fn DashboardView(
                         || m.all_opponent_unit_ids
                             .iter()
                             .any(|(_, name)| name.to_lowercase().contains(&q));
-                    outcome_ok && queue_ok && unit_ok && query_ok
+                    outcome_ok && queue_ok && mode_ok && query_ok
                 })
                 .cloned()
                 .collect::<Vec<_>>()
@@ -338,46 +316,30 @@ pub fn DashboardView(
                                 }
                             }).collect_view()}
                         </div>
+                        <div class="filter-chips" role="group" aria-label="Filter by mode">
+                            {ModeFilter::ALL.into_iter().map(|f| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="filter-chip"
+                                        aria-pressed=move || (mode_filter.get() == f).to_string()
+                                        on:click=move |_| mode_filter.set(f)
+                                    >{f.label()}</button>
+                                }
+                            }).collect_view()}
+                        </div>
                         <div class="filter-chips" role="group" aria-label="Filter by outcome">
-                            {[
-                                (OutcomeFilter::All, "All"),
-                                (OutcomeFilter::Wins, "Wins"),
-                                (OutcomeFilter::Losses, "Losses"),
-                            ].into_iter().map(|(f, label)| {
+                            {OutcomeFilter::ALL.into_iter().map(|f| {
                                 view! {
                                     <button
                                         type="button"
                                         class="filter-chip"
                                         aria-pressed=move || (outcome_filter.get() == f).to_string()
                                         on:click=move |_| outcome_filter.set(f)
-                                    >{label}</button>
+                                    >{f.label()}</button>
                                 }
                             }).collect_view()}
                         </div>
-                        <select
-                            class="unit-filter-select"
-                            aria-label="Filter by unit"
-                            prop:value=move || unit_filter.get()
-                            on:change=move |ev| unit_filter.set(event_target_value(&ev))
-                        >
-                            <option value="">"All Units"</option>
-                            {all_units.into_iter().map(|(id, name)| {
-                                view! { <option value=id>{name}</option> }
-                            }).collect_view()}
-                        </select>
-                        {on_rescan.map(|rescan| {
-                            let is_loading = move || library_state.get() == DashboardLibraryState::Loading;
-                            view! {
-                                <button
-                                    type="button"
-                                    class="btn-secondary"
-                                    disabled=is_loading
-                                    on:click=move |_| rescan.run(())
-                                >
-                                    {move || if is_loading() { "Scanning…" } else { "Rescan" }}
-                                </button>
-                            }
-                        })}
                     </div>
 
                     {move || {
@@ -396,7 +358,7 @@ pub fn DashboardView(
                                                 query.set(String::new());
                                                 outcome_filter.set(OutcomeFilter::All);
                                                 queue_filter.set(QueueFilter::All);
-                                                unit_filter.set(String::new());
+                                                mode_filter.set(ModeFilter::All);
                                             }
                                         >"Reset Filters"</button>
                                     </div>
@@ -491,11 +453,13 @@ pub fn DashboardView(
                                     let stripe = match m.outcome {
                                         MatchOutcome::Win => "match-card is-win",
                                         MatchOutcome::Loss => "match-card is-loss",
+                                        MatchOutcome::Unknown => "match-card is-spectate",
                                         _ => "match-card",
                                     };
                                     let badge_cls = match m.outcome {
                                         MatchOutcome::Win => "outcome-badge is-win",
                                         MatchOutcome::Loss => "outcome-badge is-loss",
+                                        MatchOutcome::Unknown => "outcome-badge is-spectate",
                                         _ => "outcome-badge",
                                     };
                                     let rounds_txt = m.rounds_count.map_or_else(
@@ -519,6 +483,15 @@ pub fn DashboardView(
                                                         <strong class="match-opponent">{format!("vs. {}", m.opponent_name)}</strong>
                                                         {m.opponent_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}
                                                         {m.player_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{} · {mmr} MMR", m.player_name)}</span> })}
+                                                        <span class="match-tags mono">
+                                                            {match m.is_ranked {
+                                                                Some(true) => "Ranked",
+                                                                Some(false) => "Casual",
+                                                                None => "Unknown queue",
+                                                            }}
+                                                            " · "
+                                                            {m.mode_label.clone()}
+                                                        </span>
                                                         <span class="match-date" title=m.played_tooltip>{m.played_label}</span>
                                                     </div>
                                                 </div>

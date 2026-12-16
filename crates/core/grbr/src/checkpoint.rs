@@ -3,7 +3,7 @@ use crate::{
     raw::{RawPlayer, RawReplay, RawRound},
     xml::{Element, position},
 };
-use tb_domain::{Construction, DeploymentCheckpoint, StandingZone};
+use tb_domain::{CommanderSkillSlot, Construction, DeploymentCheckpoint, StandingZone};
 
 fn int(e: Option<&Element>, key: &str) -> Option<i32> {
     e?.field(key)?.parse().ok()
@@ -76,6 +76,20 @@ pub(crate) fn read(raw: &RawReplay, player: &RawPlayer, round: &RawRound) -> Dep
         .filter(|a| a.source_type.ends_with("PAD_ReleaseCommanderSkill"))
         .filter_map(|a| int(Some(&a.fields), "ConstructionIndex"))
         .filter(|i| *i >= 0)
+        .collect();
+    out.blueprints = ints(field("bluepints"));
+    out.energy_tower_skills = ints(field("energyTowerSkills"));
+    out.tower_strengthen_levels = ints(field("towerStrengthenLevels"));
+    out.commander_skills = children(field("commanderSkills"))
+        .filter_map(|skill| {
+            Some(CommanderSkillSlot {
+                index: int(Some(skill), "index")?,
+                id: int(Some(skill), "id")?,
+                is_active: skill.field("isActive") == Some("true"),
+                cooling_round: int(Some(skill), "coolingRound").unwrap_or_default(),
+                get_round: int(Some(skill), "getRound"),
+            })
+        })
         .collect();
     for skill in children(field("commanderSkills")) {
         let Some(skill_id) = int(Some(skill), "id") else {

@@ -487,10 +487,22 @@ fn entries(root: &Path, config: &Value, names: &Names<'_>) -> Result<Value> {
     let mut devices = Map::new();
     for id in [10001, 20001, 30001] {
         let row = find(&device_rows, id, "ContraptionGroupData")?;
-        devices.insert(
-            id.to_string(),
-            entry(row, names, "ContraptionData", Some(number(&row["supply"]))),
-        );
+        let mut value = entry(row, names, "ContraptionData", Some(number(&row["supply"])));
+        for (field, key) in [
+            ("damage", "damage"),
+            ("splashRadius", "splashRadius"),
+            ("triggerRange", "triggerRange"),
+            ("effectRadius", "radius"),
+            ("rangeMin", "rangeMin"),
+            ("rangeMax", "rangeMax"),
+            ("energy", "energy"),
+            ("maxLife", "maxLife"),
+        ] {
+            if row.get(key).is_some() {
+                value[field] = json!(number(&row[key]));
+            }
+        }
+        devices.insert(id.to_string(), value);
     }
     let tower_rows = rows(list(&config["energyTowerSkillDatas"]));
     let mut towers = Map::new();

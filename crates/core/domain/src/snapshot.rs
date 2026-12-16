@@ -119,6 +119,55 @@ pub struct RoundAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FightUnit {
+    pub instance_id: String,
+    pub unit_id: String,
+    pub level: u8,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<f64>,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub position_known: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exp: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sell_supply: Option<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub item_ids: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub durability: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round_count: Option<i32>,
+}
+
+/// Everything one player's `FightReport` records beyond the round result.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FightReportDetails {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dead_score: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destroyed_crystal_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destroyed_huge_mech_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bonus: Option<i64>,
+    /// Devices standing for the fight: shield generators, sentry missiles, interceptors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contraptions: Vec<Construction>,
+    /// Buildings standing for the fight: walls, cannons and barricades.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub constructions: Vec<Construction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standing_zones: Vec<StandingZone>,
+    /// Surviving formations recorded after the fight.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub survivors: Vec<FightUnit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub item_hashes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Construction {
     pub index: i32,
     pub id: i32,
@@ -135,6 +184,18 @@ pub struct StandingZone {
     pub remaining_rounds: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommanderSkillSlot {
+    pub index: i32,
+    pub id: i32,
+    #[serde(default)]
+    pub is_active: bool,
+    #[serde(default)]
+    pub cooling_round: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub get_round: Option<i32>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeploymentCheckpoint {
     pub system_seed: Option<i64>,
@@ -149,6 +210,18 @@ pub struct DeploymentCheckpoint {
     pub standing_zones: Vec<StandingZone>,
     /// Construction indices targeted during deployment, in command order.
     pub construction_targets: Vec<i32>,
+    /// Research Center blueprints already activated at this checkpoint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blueprints: Vec<i32>,
+    /// Energy Tower skill activations still recorded at this checkpoint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub energy_tower_skills: Vec<i32>,
+    /// Tower strengthening levels by tower index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tower_strengthen_levels: Vec<i32>,
+    /// Commander skill panel slots, including cooldown and active state.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commander_skills: Vec<CommanderSkillSlot>,
 }
 
 /// One player's state for one round.
@@ -233,6 +306,9 @@ pub struct PlayerRoundOutcome {
     /// The fight report's `AliveMechCount` for this player.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alive_mech_count: Option<u32>,
+    /// Remaining fields of this player's `FightReport`, when the report exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fight: Option<FightReportDetails>,
 }
 
 /// What the replay records about one round's fight.
@@ -335,6 +411,53 @@ pub struct UnknownIdOccurrence {
     pub round_number: u32,
 }
 
+/// Raw `BattleInfo` header fields, kept alongside the normalized match metadata.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BattleInfo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_time: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_seed: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battle_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepare_time: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy_time: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fight_time: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_round: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blueprint_increase_supply: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_advance_team: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_reinforcement: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_unit_reinforcement: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_construction: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_unit_reinforce: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub survive_mode_difficulty: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_rules: Vec<i32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MatchMeta {
     pub file_name: String,
@@ -351,6 +474,9 @@ pub struct MatchMeta {
     pub played_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map_id: Option<String>,
+    /// Full raw `BattleInfo` fields when parsed from a replay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battle_info: Option<BattleInfo>,
     pub mode: MatchMode,
     pub players: Vec<PlayerMeta>,
     pub result: MatchResult,

@@ -135,6 +135,7 @@ fn anonymize_outcome(outcome: &RoundOutcome, id_map: &BTreeMap<String, String>) 
             reactor_hp_after: p.reactor_hp_after,
             damage_dealt: p.damage_dealt,
             alive_mech_count: p.alive_mech_count,
+            fight: p.fight.clone(),
         })
         .collect();
     RoundOutcome {

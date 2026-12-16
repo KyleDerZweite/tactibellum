@@ -12,12 +12,13 @@
 use std::collections::BTreeMap;
 
 use tb_domain::{
-    FightResult, MatchMode, MatchResult, OutcomeSource, PlayerRoundOutcome, RoundOutcome,
+    Construction, FightReportDetails, FightResult, FightUnit, MatchMode, MatchResult,
+    OutcomeSource, PlayerRoundOutcome, Position, RoundOutcome, StandingZone,
 };
 
 use crate::raw::{RawPlayer, RawReplay};
 use crate::reduce::action_type;
-use crate::xml::{Element, index};
+use crate::xml::{Element, index, orientation, position};
 
 /// Whether the player conceded during their last round's deployment, before finishing it.
 pub fn conceded_during_deployment(player: &RawPlayer) -> bool {
@@ -93,6 +94,142 @@ fn fight_report(raw: &RawReplay, round: u32, player: usize) -> Option<&Element> 
         .child("Reports")?
         .children_named("FightReport")
         .nth(player)
+}
+
+fn i32_field(element: &Element, names: &[&str]) -> Option<i32> {
+    names
+        .iter()
+        .find_map(|name| element.field(name)?.parse().ok())
+}
+
+fn position_field(element: &Element, names: &[&str]) -> Option<Position> {
+    names.iter().find_map(|name| position(element.child(name)))
+}
+
+fn int_list(element: Option<&Element>) -> Vec<i32> {
+    element
+        .into_iter()
+        .flat_map(|e| e.children_named("int"))
+        .filter_map(|v| v.value()?.parse().ok())
+        .collect()
+}
+
+fn placed_objects(
+    container: Option<&Element>,
+    item_name: &str,
+    index_names: &[&str],
+    id_names: &[&str],
+    position_names: &[&str],
+) -> Vec<Construction> {
+    container
+        .into_iter()
+        .flat_map(|c| c.children_named(item_name))
+        .filter_map(|item| {
+            Some(Construction {
+                index: i32_field(item, index_names)?,
+                id: i32_field(item, id_names)?,
+                position: position_field(item, position_names)?,
+                durability: int_list(item.child("durability")),
+            })
+        })
+        .collect()
+}
+
+fn standing_zones(container: Option<&Element>) -> Vec<StandingZone> {
+    container
+        .into_iter()
+        .flat_map(|c| c.children_named("CommanderSkillData"))
+        .filter_map(|skill| Some((i32_field(skill, &["id"])?, skill.child("rangeItems")?)))
+        .flat_map(|(skill_id, range_items)| {
+            range_items
+                .children_named("CommanderSkillRangeItemData")
+                .filter_map(move |zone| {
+                    let remaining_rounds = i32_field(zone, &["round"]).unwrap_or_default();
+                    let active_state = i32_field(zone, &["activeState"]).unwrap_or_default();
+                    if skill_id != 800001 && (remaining_rounds <= 0 || active_state == 0) {
+                        return None;
+                    }
+                    Some(StandingZone {
+                        skill_id,
+                        remaining_rounds,
+                        active_state,
+                        positions: zone
+                            .child("positions")
+                            .into_iter()
+                            .flat_map(|p| p.children_named("Vector2Int"))
+                            .filter_map(|p| position(Some(p)))
+                            .collect(),
+                        grid_info: int_list(zone.child("gridInfo")),
+                    })
+                })
+        })
+        .collect()
+}
+
+fn fight_unit(data: &Element) -> Option<FightUnit> {
+    let at = position(data.child("Position"));
+    Some(FightUnit {
+        instance_id: index(data.field("Index"))?.to_string(),
+        unit_id: data.field("id")?.to_owned(),
+        level: index(data.field("Level"))
+            .and_then(|v| u8::try_from(v.saturating_add(1)).ok())
+            .unwrap_or(1),
+        x: at.map_or(0.0, |p| p.x),
+        y: at.map_or(0.0, |p| p.y),
+        orientation: orientation(data.field("IsRotate")),
+        position_known: at.is_some(),
+        exp: data
+            .field("Exp")
+            .and_then(|v| v.parse().ok())
+            .and_then(|v: u64| u32::try_from(v).ok()),
+        sell_supply: i32_field(data, &["SellSupply"]),
+        item_ids: crate::reduce::equipped_items(data),
+        durability: i32_field(data, &["Durability"]).map(i64::from),
+        round_count: i32_field(data, &["RoundCount"]),
+    })
+}
+
+fn fight_details(report: &Element) -> FightReportDetails {
+    let record = report.child("FightRecord");
+    FightReportDetails {
+        dead_score: report.field("DeadScore").and_then(|v| v.parse().ok()),
+        destroyed_crystal_count: report
+            .field("DestroyedCrystalCount")
+            .and_then(|v| v.parse().ok()),
+        destroyed_huge_mech_count: record
+            .and_then(|r| r.field("DestroyHugeMechCount"))
+            .and_then(|v| v.parse().ok()),
+        bonus: record
+            .and_then(|r| r.field("Bonus"))
+            .and_then(|v| v.parse().ok()),
+        contraptions: placed_objects(
+            report.child("Contraptions"),
+            "ContraptionData",
+            &["index"],
+            &["id"],
+            &["position"],
+        ),
+        constructions: placed_objects(
+            report.child("ConstructionDatas"),
+            "ConstructionSnapshotData",
+            &["Index", "index"],
+            &["ID", "id"],
+            &["Position", "position"],
+        ),
+        standing_zones: standing_zones(report.child("CommanderSkills")),
+        survivors: report
+            .child("unitDatas")
+            .into_iter()
+            .flat_map(|units| units.children_named("NewUnitData"))
+            .filter_map(fight_unit)
+            .collect(),
+        item_hashes: report
+            .child("ItemHashes")
+            .into_iter()
+            .flat_map(|hashes| hashes.children_named("string"))
+            .filter_map(|s| s.value().map(str::to_owned))
+            .collect(),
+    }
 }
 
 #[derive(Debug)]
@@ -188,6 +325,7 @@ pub(crate) fn read_outcomes(raw: &RawReplay, mode: MatchMode) -> Outcomes {
                     damage_dealt: report.and_then(|r| r.field("Score")?.parse().ok()),
                     alive_mech_count: report
                         .and_then(|r| u32::try_from(index(r.field("AliveMechCount"))?).ok()),
+                    fight: report.map(fight_details),
                 }
             })
             .collect();

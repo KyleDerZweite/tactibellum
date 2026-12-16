@@ -18,9 +18,8 @@ use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::icons::{Icon, IconKind};
-use tb_ui::live::{LiveView, reactor_hp_peaks};
+use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
-use tb_ui::simulator::{DetailedFightRequest, SimulatorView};
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
@@ -41,7 +40,6 @@ enum ActiveView {
     Match,
     Live,
     Counter,
-    Simulator,
     Analytics,
     Armory,
 }
@@ -430,14 +428,14 @@ fn App() -> impl IntoView {
         Some(snapshot)
     });
 
-    let breadcrumb_opponent = Memo::new(move |_| {
+    let breadcrumb_match = Memo::new(move |_| {
         let snap = active_snapshot.get()?;
         let pref = effective_player.get();
-        let own_idx = resolve_own_player_index(&snap, &pref);
-        let opp = tb_ui::viewmodel::format_opponent_label(&snap, own_idx, |name| {
-            player_names.display(name)
-        });
-        Some(opp)
+        Some(tb_ui::viewmodel::format_matchup_title(
+            &snap,
+            &pref,
+            |name| player_names.display(name),
+        ))
     });
 
     let open_match_impl = move |key: String, navigate: bool| {
@@ -480,53 +478,6 @@ fn App() -> impl IntoView {
         });
     };
     let open_match = Callback::new(move |key: String| open_match_impl(key, true));
-    // Pick a hydrated duel once the library is ready. Never override an explicit selection.
-    Effect::new(move |_| {
-        if active_view.get() != ActiveView::Simulator {
-            return;
-        }
-        if is_desktop {
-            if hydrated_generation.get() != Some(runtime.replay_list_generation.get()) {
-                return;
-            }
-        } else if !library_ready.get() {
-            return;
-        }
-        let selected = active_key.get();
-        let fallback = snapshots.with(|map| {
-            if selected.as_ref().is_some_and(|key| map.contains_key(key)) {
-                return selected.clone();
-            }
-            map.iter()
-                .filter(|(_, (_, snap))| snap.meta.players.len() == 2 && !snap.rounds.is_empty())
-                .max_by_key(|(_, (mtime, _))| *mtime)
-                .map(|(key, _)| key.clone())
-        });
-        if fallback != selected {
-            active_key.set(fallback);
-        }
-    });
-    let load_for_simulator = Callback::new(move |key: String| open_match_impl(key, false));
-    let run_detailed_fight = is_desktop.then(|| {
-        Callback::new(move |req: DetailedFightRequest| {
-            let path = active_key.get_untracked().filter(|key| {
-                runtime
-                    .replays
-                    .with_untracked(|files| files.iter().any(|f| f.path == *key))
-            });
-            spawn_local(async move {
-                let result = desktop::DesktopRuntime::detailed_fight(
-                    path,
-                    &req.round,
-                    &req.blue_id,
-                    &req.red_id,
-                    req.map_id,
-                )
-                .await;
-                let _ = req.on_complete.try_run(result);
-            });
-        })
-    });
     let run_live_detailed_fight = is_desktop.then(|| {
         Callback::new(move |req: DetailedFightRequest| {
             spawn_local(async move {
@@ -591,7 +542,6 @@ fn App() -> impl IntoView {
         }
         load_seq.update(|s| *s += 1);
         let seq = load_seq.get_untracked();
-        let in_simulator = active_view.get_untracked() == ActiveView::Simulator;
         spawn_local(async move {
             let res = library::read(&file).await;
             if load_seq.get_untracked() != seq {
@@ -606,9 +556,7 @@ fn App() -> impl IntoView {
                         );
                     });
                     active_key.set(Some(key.clone()));
-                    if !in_simulator {
-                        active_view.set(ActiveView::Match);
-                    }
+                    active_view.set(ActiveView::Match);
                     if !is_desktop && library::save(&key, &file).await.is_err() {
                         load_error.set(Some(STORAGE_ERROR.into()));
                     }
@@ -806,7 +754,6 @@ fn App() -> impl IntoView {
                         </button>
                         {[
                             (ActiveView::Counter, "Counter"),
-                            (ActiveView::Simulator, "Simulator"),
                             (ActiveView::Analytics, "Analytics"),
                             (ActiveView::Armory, "Armory"),
                         ]
@@ -828,19 +775,14 @@ fn App() -> impl IntoView {
                                     }
                                 >{label}</button>
                             }).collect_view()}
-                        {move || active_key.get().map(|key| view! {
-                            <button type="button" class="nav-tab"
-                                aria-current=move || (active_view.get() == ActiveView::Match).then_some("page")
-                                on:click=move |_| open_match.run(key.clone())>"Replay"</button>
-                        })}
                     </nav>
 
                     {move || (active_view.get() == ActiveView::Match).then(|| {
-                        let opp = breadcrumb_opponent.get().unwrap_or_else(|| "Match".to_owned());
+                        let label = breadcrumb_match.get().unwrap_or_else(|| "Match".to_owned());
                         view! {
                             <div class="topbar-breadcrumb" aria-label="Current match">
                                 <span class="crumb-sep" aria-hidden="true">"/"</span>
-                                <span class="crumb-label">{format!("vs. {opp}")}</span>
+                                <span class="crumb-label">{label}</span>
                             </div>
                         }
                     })}
@@ -1077,18 +1019,6 @@ fn App() -> impl IntoView {
                     }
                     ActiveView::Counter => view! {
                         <CounterView calculator=calculator />
-                    }.into_any(),
-                    ActiveView::Simulator => view! {
-                        <SimulatorView
-                            snapshot=active_snapshot.into()
-                            matches=matches.into()
-                            active_key=active_key.read_only().into()
-                            on_open_match=load_for_simulator
-                            on_import=trigger_import
-                            desktop=is_desktop
-                            on_detailed_fight=run_detailed_fight
-                            on_coach=coach_callbacks
-                        />
                     }.into_any(),
                 }}
 

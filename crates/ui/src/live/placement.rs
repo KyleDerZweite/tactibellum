@@ -10,7 +10,8 @@ use tb_domain::live::{LivePosition, LiveSession, LiveSquadSource};
 
 use crate::board::{BoardSurface, UnitSelection, project_point, project_rect};
 use crate::counter::{Category, CounterCalculator, UnitPortrait, picker_units};
-use crate::viewmodel::{BoardUnitVM, TechBadgeVM, tech_short_code};
+use crate::dropdown::{DropdownOption, ThemeSelect};
+use crate::viewmodel::{BoardUnitVM, TechBadgeVM, catalog_effect_details, tech_short_code};
 
 use super::board_state::{LiveBoardState, Squad, SquadId};
 use super::unit_name;
@@ -151,12 +152,18 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) 
                         on:click=move |_| own.set(true)>"Own"</button>
                     <button class="live-control" type="button" aria-pressed=move || (!own.get()).to_string()
                         on:click=move |_| own.set(false)>"Enemy"</button>
-                    <label>"Level "
-                        <select class="live-control" on:change=move |ev| {
-                            level.set(event_target_value(&ev).parse().unwrap_or(1));
-                        }>
-                            {(1..=9).map(|level| view! { <option value=level>{level}</option> }).collect_view()}
-                        </select>
+                    <label class="live-level-field">"Level"
+                        <ThemeSelect
+                            value=Signal::derive(move || level.get().to_string())
+                            options=Signal::derive(|| (1..=9u8).map(|level| {
+                                DropdownOption::new(level.to_string(), level.to_string())
+                            }).collect())
+                            on_change=Callback::new(move |value: String| {
+                                level.set(value.parse().unwrap_or(1));
+                            })
+                            aria_label="New squad level".to_owned()
+                            class="live-level-select".to_owned()
+                        />
                     </label>
                 </div>
                 <div class="counter-filters" role="group" aria-label="Filter units">
@@ -310,34 +317,104 @@ pub(super) fn LiveBoard(
             })
         })
     });
-    // Opponent devices and commander skills released this round.
+    // Real devices and commander skill targets on both boards. Devices persist across
+    // rounds, so they are not filtered to the current deployment round.
     let markers = Memo::new(move |_| {
         session.with(|s| {
             let round = s.round.unwrap_or(1);
             let patch = PatchData::bundled();
-            let board = &s.enemy_board;
-            let devices = board
-                .contraptions
-                .iter()
-                .filter(|device| device.round == round)
-                .flat_map(|device| {
-                    let name = patch.devices.get(&device.id.to_string()).map_or_else(
+            let units_of = |board: &tb_domain::live::LiveBoard| -> Vec<(String, u8)> {
+                board
+                    .known_squads()
+                    .filter_map(|(squad, unit_id)| {
+                        Some((unit_id.to_string(), u8::try_from(squad.level).ok()?.max(1)))
+                    })
+                    .collect()
+            };
+            let own_targets = units_of(&s.enemy_board);
+            let enemy_targets = units_of(&s.own_board);
+            let mut markers = Vec::new();
+            for (board, own) in [
+                (&s.own_board, true),
+                (&s.enemy_board, false),
+                (&s.center_board, false),
+            ] {
+                let targets = if own { &own_targets } else { &enemy_targets };
+                for device in &board.contraptions {
+                    let id = device.id.to_string();
+                    let entry = patch.devices.get(&id);
+                    let name = entry.map_or_else(
                         || format!("Device #{}", device.id),
                         |entry| entry.name.clone(),
                     );
-                    device.positions.iter().map(move |at| (*at, name.clone()))
-                });
-            let skills = board
-                .commander_skills
-                .get(&round)
-                .into_iter()
-                .flatten()
-                .flat_map(|skill| {
-                    let name = format!("Commander skill slot {}", skill.skill_index);
-                    skill.positions.iter().map(move |at| (*at, name.clone()))
-                });
-            devices.chain(skills).collect::<Vec<_>>()
+                    let (variant, short, radius) = match device.id {
+                        10001 => ("device-shield", "SHIELD", Some(70.0)),
+                        20001 => ("device-missile", "MISSILE", Some(120.0)),
+                        30001 => ("device-interceptor", "INTERCEPT", Some(150.0)),
+                        _ => ("device", "DEVICE", None),
+                    };
+                    let details = entry
+                        .map(|entry| catalog_effect_details(entry, targets))
+                        .unwrap_or_default();
+                    let side = if own { "Own" } else { "Enemy" };
+                    let tooltip = if details.is_empty() {
+                        format!("{side} {name}")
+                    } else {
+                        format!("{side} {name}\n{}", details.join("\n"))
+                    };
+                    for at in &device.positions {
+                        let key = format!(
+                            "{}:device:{}:{:.0}:{:.0}",
+                            if own { "own" } else { "enemy" },
+                            device.id,
+                            at.x,
+                            at.y
+                        );
+                        markers.push(LiveMarker {
+                            key,
+                            at: *at,
+                            label: name.clone(),
+                            short: short.to_owned(),
+                            variant,
+                            own,
+                            radius,
+                            tooltip: tooltip.clone(),
+                            details: details.clone(),
+                        });
+                    }
+                }
+                for skill in board.commander_skills.get(&round).into_iter().flatten() {
+                    let label = format!("Commander skill slot {}", skill.skill_index);
+                    for at in &skill.positions {
+                        let key = format!(
+                            "{}:skill:{}:{:.0}:{:.0}",
+                            if own { "own" } else { "enemy" },
+                            skill.skill_index,
+                            at.x,
+                            at.y
+                        );
+                        let tooltip = format!("{} {label}", if own { "Own" } else { "Enemy" });
+                        markers.push(LiveMarker {
+                            key,
+                            at: *at,
+                            label: label.clone(),
+                            short: "SKILL".to_owned(),
+                            variant: "skill",
+                            own,
+                            radius: None,
+                            tooltip,
+                            details: vec![label.clone()],
+                        });
+                    }
+                }
+            }
+            markers
         })
+    });
+    let selected_marker_key = RwSignal::new(None::<String>);
+    let selected_marker_vm = Memo::new(move |_| {
+        let key = selected_marker_key.get()?;
+        markers.with(|markers| markers.iter().find(|marker| marker.key == key).cloned())
     });
     let (selected_instance, set_selected_instance) = signal(None);
     Effect::new(move |_| {
@@ -516,12 +593,65 @@ pub(super) fn LiveBoard(
                 }).collect_view()
             })))}
             {move || show_zones.get().then(|| markers.with(|markers| {
-                markers.iter().map(|(at, label)| {
-                    let (x, y) = project_point(f64::from(at.x), f64::from(at.y), flipped);
+                markers.iter().map(|marker| {
+                    let (x, y) = project_point(
+                        f64::from(marker.at.x),
+                        f64::from(marker.at.y),
+                        flipped,
+                    );
+                    let base_class = format!(
+                        "live-board-marker live-board-marker-{} {}",
+                        marker.variant,
+                        if marker.own { "is-own" } else { "is-enemy" }
+                    );
+                    let marker_key = marker.key.clone();
+                    let class_key = marker.key.clone();
+                    let click_key = marker.key.clone();
+                    let on_click = move |ev: leptos::ev::MouseEvent| {
+                        ev.stop_propagation();
+                        selected_marker_key.update(|selected| {
+                            if selected.as_deref() == Some(click_key.as_str()) {
+                                *selected = None;
+                            } else {
+                                *selected = Some(click_key.clone());
+                            }
+                        });
+                    };
+                    let on_key = move |ev: KeyboardEvent| {
+                        if matches!(ev.key().as_str(), "Enter" | " ") {
+                            ev.prevent_default();
+                            selected_marker_key.update(|selected| {
+                                if selected.as_deref() == Some(marker_key.as_str()) {
+                                    *selected = None;
+                                } else {
+                                    *selected = Some(marker_key.clone());
+                                }
+                            });
+                        }
+                    };
                     view! {
-                        <g class="live-enemy-marker">
-                            {leptos::svg::title().child(format!("Enemy {label}"))}
-                            <circle cx=x cy=y r="7" />
+                        <g
+                            class=move || {
+                                let mut classes = base_class.clone();
+                                if selected_marker_key.with(|selected| {
+                                    selected.as_deref() == Some(class_key.as_str())
+                                }) {
+                                    classes.push_str(" is-selected");
+                                }
+                                classes
+                            }
+                            role="button"
+                            tabindex="0"
+                            aria-label=marker.tooltip.clone()
+                            on:click=on_click
+                            on:keydown=on_key
+                        >
+                            {leptos::svg::title().child(marker.tooltip.clone())}
+                            {marker.radius.map(|radius| view! {
+                                <circle class="live-board-marker-area" cx=x cy=y r=radius />
+                            })}
+                            <circle class="live-board-marker-token" cx=x cy=y r="10" />
+                            <text x=x y=y + 2.0>{marker.short.clone()}</text>
                         </g>
                     }
                 }).collect_view()
@@ -560,11 +690,45 @@ pub(super) fn LiveBoard(
                     selected_instance=selected_instance highlighted_unit=highlighted_unit on_select=on_select
                     overlays=overlays on_place=on_place />
             </div>
+            {move || selected_marker_vm.get().map(|marker| view! {
+                <aside class="board-marker-card is-inline" role="dialog" aria-label=marker.label.clone()>
+                    <header class="board-marker-card-head">
+                        <div>
+                            <span class="board-marker-card-kind">
+                                {if marker.own { "Own device" } else { "Enemy device" }}
+                            </span>
+                            <strong>{marker.label.clone()}</strong>
+                        </div>
+                        <button
+                            type="button"
+                            class="board-marker-card-close"
+                            aria-label="Close marker details"
+                            on:click=move |_| selected_marker_key.set(None)
+                        >"×"</button>
+                    </header>
+                    <ul class="board-marker-card-lines">
+                        {marker.details.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+                    </ul>
+                </aside>
+            })}
             <p class="panel-muted" hidden=move || !show_zones.get() || devices.with(Vec::is_empty)>
                 "Device zones are suggestions. Check availability in-game."
             </p>
         </section>
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct LiveMarker {
+    key: String,
+    at: LivePosition,
+    label: String,
+    short: String,
+    variant: &'static str,
+    own: bool,
+    radius: Option<f64>,
+    tooltip: String,
+    details: Vec<String>,
 }
 
 fn nearby(a: LivePosition, b: LivePosition) -> bool {

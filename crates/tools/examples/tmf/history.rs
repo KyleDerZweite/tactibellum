@@ -14,7 +14,21 @@ pub(super) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments
     }
 }
 
-pub(super) fn tournaments(dir: &Path) -> Result<()> {
+pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
+    let mut archive = source
+        .map(fs::File::open)
+        .transpose()?
+        .map(|file| tar::Archive::new(flate2::read::GzDecoder::new(file).take(512 * 1024 * 1024)));
+    let mut entries = archive
+        .as_mut()
+        .map(|a| a.entries())
+        .transpose()?
+        .into_iter()
+        .flatten();
+    let mut decisions = None;
+    let mut original = Vec::new();
+    let mut cursor = 0;
+
     let mut t = Tables::default();
     let mut previous = String::new();
     let mut seen = std::collections::BTreeSet::new();
@@ -31,10 +45,46 @@ pub(super) fn tournaments(dir: &Path) -> Result<()> {
             if !seen.insert(id.clone()) {
                 return Err("non-contiguous tournament match".into());
             }
-            if t[0].len() == 1000 {
+            if t[0].len() == 200 {
                 write(&dir.join(format!("build=2340/shard_{shard:04}")), &t)?;
                 t = Tables::default();
                 shard += 1;
+            }
+            if source.is_some() {
+                if cursor != original.len() {
+                    return Err("incomplete previous match".into());
+                }
+                let bytes = loop {
+                    let mut entry = entries.next().ok_or("short tournament source")??;
+                    if !entry.header().entry_type().is_file() {
+                        continue;
+                    }
+                    let path = entry.path()?;
+                    let parts: Vec<_> = path
+                        .iter()
+                        .map(|s| s.to_str().unwrap_or_default())
+                        .collect();
+                    let [_, "tournaments", event, filename] = parts.as_slice() else {
+                        continue;
+                    };
+                    if !filename.ends_with(".yaml") {
+                        continue;
+                    }
+                    if r["event"] != *event || entry.size() > 2 * 1024 * 1024 {
+                        return Err("invalid tournament source".into());
+                    }
+                    let mut buf = Vec::new();
+                    entry.read_to_end(&mut buf)?;
+                    break buf;
+                };
+                original = tb_grbr::tournament::parse(&bytes)?;
+                let game = tb_combat::planning::historical(&bytes)?;
+                if game.turns.len() != original.len() {
+                    return Err("missing native turn".into());
+                }
+                decisions::opening(&mut t, &id, &game);
+                decisions = Some(game);
+                cursor = 0;
             }
             let mut m = meta(&id, 2340, "tournament_archive");
             m["mode"] = json!("1v1");
@@ -42,6 +92,25 @@ pub(super) fn tournaments(dir: &Path) -> Result<()> {
             m["match_seed"] = r["layout"]["seed"].clone();
             t[0].push(m);
             previous = id.clone();
+        }
+        if let Some(game) = &decisions {
+            let expected =
+                serde_json::to_value(original.get(cursor).ok_or("extra archived turn")?)?;
+            if !expected
+                .as_object()
+                .unwrap()
+                .iter()
+                .all(|(k, v)| r[k] == *v)
+            {
+                return Err(format!("archive mismatch {} round {round}", seen.len()).into());
+            }
+            let turn = &game.turns[cursor];
+            if turn.round != i32::try_from(round)? {
+                return Err("turn number mismatch".into());
+            }
+            decisions::append(&mut t, &id, game, turn, Some(&r))
+                .map_err(|e| format!("match {} round {round}: {e}", seen.len()))?;
+            cursor += 1;
         }
         t[0].last_mut().unwrap()["total_rounds"] = json!(round);
         t[2].push(
@@ -70,6 +139,9 @@ pub(super) fn tournaments(dir: &Path) -> Result<()> {
         t[3].extend(rows);
         let features = features::extract_features(&layout.snapshot()?, PatchData::bundled())?;
         println!("{}", json!({"id":id,"round":round,"features":features}));
+    }
+    if cursor != original.len() {
+        return Err("incomplete final match".into());
     }
     if !t[0].is_empty() {
         write(&dir.join(format!("build=2340/shard_{shard:04}")), &t)?;

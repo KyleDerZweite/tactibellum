@@ -45,8 +45,12 @@ pub struct MatchSummaryVM {
     pub all_opponent_unit_ids: Vec<(String, String)>,
     pub player_specialist: Option<String>,
     pub mode_label: String,
+    /// Structured match mode for mode filters.
+    pub mode: MatchMode,
     /// `None` when the replay and logs carry no queue type, as in older matches.
     pub is_ranked: Option<bool>,
+    /// True when the configured player is not in this match (spectator perspective).
+    pub is_spectated: bool,
 }
 
 /// Dashboard queue filter. Matches without a known queue show only under `All`.
@@ -65,6 +69,76 @@ impl QueueFilter {
             Self::Casual => is_ranked == Some(false),
         }
     }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All Queues",
+            Self::Ranked => "Ranked",
+            Self::Casual => "Casual",
+        }
+    }
+}
+
+/// Match-mode filter shared by Dashboard and the replay switcher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModeFilter {
+    All,
+    OneVsOne,
+    TwoVsTwo,
+    FourPlayer,
+}
+
+impl ModeFilter {
+    pub const ALL: [Self; 4] = [Self::All, Self::OneVsOne, Self::TwoVsTwo, Self::FourPlayer];
+
+    pub fn matches(self, mode: MatchMode) -> bool {
+        match self {
+            Self::All => true,
+            Self::OneVsOne => mode == MatchMode::OneVsOne,
+            Self::TwoVsTwo => mode == MatchMode::TwoVsTwo,
+            Self::FourPlayer => mode == MatchMode::Ffa,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All Modes",
+            Self::OneVsOne => "1v1",
+            Self::TwoVsTwo => "2v2",
+            Self::FourPlayer => "4 Player",
+        }
+    }
+}
+
+/// Match outcome filter shared by Dashboard and the replay switcher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutcomeFilter {
+    All,
+    Wins,
+    Losses,
+    Spectated,
+}
+
+impl OutcomeFilter {
+    pub const ALL: [Self; 4] = [Self::All, Self::Wins, Self::Losses, Self::Spectated];
+
+    pub fn matches(self, outcome: MatchOutcome, is_spectated: bool) -> bool {
+        match self {
+            Self::All => true,
+            Self::Wins => outcome == MatchOutcome::Win,
+            Self::Losses => outcome == MatchOutcome::Loss,
+            Self::Spectated => is_spectated || outcome == MatchOutcome::Unknown,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "All Outcomes",
+            Self::Wins => "Win",
+            Self::Losses => "Loss",
+            Self::Spectated => "Spectate",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -81,7 +155,7 @@ impl MatchOutcome {
             Self::Win => "WIN",
             Self::Loss => "LOSS",
             Self::Draw => "DRAW",
-            Self::Unknown => "MATCH",
+            Self::Unknown => "SPECTATE",
         }
     }
 
@@ -620,7 +694,23 @@ pub fn opposing_players(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<
             .filter(|(idx, _)| *idx != own_player_idx)
             .map(|(_, player)| player)
             .collect(),
-        MatchMode::OneVsOne | MatchMode::Unknown => snapshot
+        MatchMode::OneVsOne => snapshot
+            .meta
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| *idx != own_player_idx)
+            .map(|(_, player)| player)
+            .collect(),
+        MatchMode::Unknown if snapshot.meta.players.len() == 2 => snapshot
+            .meta
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| *idx != own_player_idx)
+            .map(|(_, player)| player)
+            .collect(),
+        MatchMode::Unknown => snapshot
             .meta
             .players
             .iter()
@@ -635,6 +725,86 @@ pub fn opposing_players(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<
             .map(|(_, player)| player)
             .collect(),
     }
+}
+
+/// Compact top-bar matchup title for a replay.
+///
+/// 1v1 from the player's side reads `vs. Opponent`; a spectated 1v1 shows both
+/// players. 2v2 groups the two teams as `A, B vs C, D`. FFA uses one initial
+/// per player to keep the bar compact.
+pub fn format_matchup_title(
+    snapshot: &MatchSnapshot,
+    preferred_player: &str,
+    display_name: impl Fn(&str) -> String,
+) -> String {
+    let players = &snapshot.meta.players;
+    if players.is_empty() {
+        return "Match".to_owned();
+    }
+    if players.len() == 2 {
+        let names: Vec<String> = players.iter().map(|p| display_name(&p.name)).collect();
+        return match find_own_player_index(snapshot, preferred_player) {
+            Some(own_idx) => {
+                let opponents: Vec<String> = names
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(idx, _)| *idx != own_idx)
+                    .map(|(_, name)| name)
+                    .collect();
+                if opponents.is_empty() {
+                    "Match".to_owned()
+                } else {
+                    format!("vs. {}", opponents.join(", "))
+                }
+            }
+            None => names.join(" vs "),
+        };
+    }
+    if snapshot.meta.mode == MatchMode::TwoVsTwo
+        || players.len() == 4 && snapshot.meta.mode != MatchMode::Ffa
+    {
+        let mut teams: Vec<(String, Vec<String>)> = Vec::new();
+        for player in players {
+            let name = display_name(&player.name);
+            let key = player.team.clone().unwrap_or_else(|| name.clone());
+            if let Some((_, members)) = teams.iter_mut().find(|(team, _)| *team == key) {
+                members.push(name);
+            } else {
+                teams.push((key, vec![name]));
+            }
+        }
+        if teams.len() == 2 {
+            return format!("{} vs {}", teams[0].1.join(", "), teams[1].1.join(", "));
+        }
+        let first = players
+            .iter()
+            .take(players.len().div_ceil(2))
+            .map(|p| display_name(&p.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let second = players
+            .iter()
+            .skip(players.len().div_ceil(2))
+            .map(|p| display_name(&p.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return if second.is_empty() {
+            first
+        } else {
+            format!("{first} vs {second}")
+        };
+    }
+    players
+        .iter()
+        .map(|player| {
+            display_name(&player.name)
+                .chars()
+                .find(|c| c.is_alphanumeric())
+                .map(|c| c.to_uppercase().collect::<String>())
+                .unwrap_or_else(|| "?".to_owned())
+        })
+        .collect::<Vec<_>>()
+        .join(" vs ")
 }
 
 /// Format an opponent display label for `own_player_idx`, applying `display_name`
@@ -745,8 +915,10 @@ impl MatchSummaryVM {
             all_player_unit_ids: Vec::new(),
             all_opponent_unit_ids: Vec::new(),
             player_specialist: None,
-            mode_label: "1v1".to_owned(),
+            mode_label: "Match".to_owned(),
+            mode: MatchMode::Unknown,
             is_ranked: None,
+            is_spectated: false,
         }
     }
 
@@ -811,7 +983,7 @@ impl MatchSummaryVM {
         let mode_label = match snapshot.meta.mode {
             MatchMode::OneVsOne => "1v1",
             MatchMode::TwoVsTwo => "2v2",
-            MatchMode::Ffa => "Brawl",
+            MatchMode::Ffa => "4 Player",
             MatchMode::Unknown => "Match",
         }
         .to_owned();
@@ -853,7 +1025,9 @@ impl MatchSummaryVM {
             all_opponent_unit_ids,
             player_specialist,
             mode_label,
+            mode: snapshot.meta.mode,
             is_ranked,
+            is_spectated: participant.is_none(),
         }
     }
 }
@@ -1505,6 +1679,423 @@ pub fn build_board_units(
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoardMarkerKind {
+    Device,
+    Construction,
+    Zone,
+    Spell,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum BoardMarkerShape {
+    Circle { radius: Option<f64> },
+    Rect { width: f64, height: f64 },
+    Line { width: f64 },
+}
+
+/// A non-unit battlefield object drawn above the tactical board.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoardMarkerVM {
+    pub key: String,
+    pub player_id: String,
+    pub is_own: bool,
+    pub kind: BoardMarkerKind,
+    pub variant: &'static str,
+    pub name: String,
+    pub short: String,
+    pub tooltip: String,
+    pub details: Vec<String>,
+    pub points: Vec<(f64, f64)>,
+    pub shape: BoardMarkerShape,
+}
+
+fn fmt_stat(value: f64) -> String {
+    if (value - value.round()).abs() < 0.05 {
+        format!("{:.0}", value.round())
+    } else {
+        format!("{value:.1}")
+    }
+}
+
+fn unit_hp_at_level(unit_id: &str, level: u8) -> Option<f64> {
+    let patch = PatchData::bundled();
+    let hp = patch.unit(unit_id)?.combat.as_ref()?.hp;
+    Some(f64::from(hp) * f64::from(level.max(1)))
+}
+
+fn one_shot_labels(damage: f64, targets: &[(String, u8)]) -> Vec<String> {
+    let patch = PatchData::bundled();
+    let mut by_unit: BTreeMap<&str, u8> = BTreeMap::new();
+    for (unit_id, level) in targets {
+        let entry = by_unit.entry(unit_id.as_str()).or_insert(*level);
+        *entry = (*entry).max(*level);
+    }
+    by_unit
+        .into_iter()
+        .filter_map(|(unit_id, level)| {
+            let hp = unit_hp_at_level(unit_id, level)?;
+            if hp > damage {
+                return None;
+            }
+            let name = patch
+                .unit(unit_id)
+                .map_or_else(|| format!("Unit #{unit_id}"), |unit| unit.name.clone());
+            Some(format!("{name} L{level} ({} HP)", fmt_stat(hp)))
+        })
+        .collect()
+}
+
+/// Human-readable effect lines shared by replay markers and live overlays.
+pub fn catalog_effect_details(
+    entry: &tb_domain::catalog::CatalogEntry,
+    targets: &[(String, u8)],
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(damage) = entry.damage {
+        let hits = entry.hits.unwrap_or(1);
+        if hits > 1 {
+            lines.push(format!(
+                "Damage: {} per hit × {hits} hits",
+                fmt_stat(damage)
+            ));
+        } else {
+            lines.push(format!("Damage: {}", fmt_stat(damage)));
+        }
+        if let Some(radius) = entry.splash_radius {
+            lines.push(format!("Splash radius: {} m", fmt_stat(radius)));
+        }
+        let kills = one_shot_labels(damage, targets);
+        if !kills.is_empty() {
+            lines.push(format!("Can one-shot: {}", kills.join(", ")));
+        }
+    } else if let Some(radius) = entry.splash_radius {
+        lines.push(format!("Splash radius: {} m", fmt_stat(radius)));
+    }
+    if let Some(range) = entry.trigger_range {
+        lines.push(format!("Trigger range: {} m", fmt_stat(range)));
+    }
+    if let Some(min) = entry.range_min {
+        if let Some(max) = entry.range_max {
+            lines.push(format!(
+                "Intercept range: {}–{} m",
+                fmt_stat(min),
+                fmt_stat(max)
+            ));
+        } else {
+            lines.push(format!("Minimum range: {} m", fmt_stat(min)));
+        }
+    } else if let Some(max) = entry.range_max {
+        lines.push(format!("Range: {} m", fmt_stat(max)));
+    }
+    if let Some(radius) = entry.effect_radius {
+        lines.push(format!("Area radius: {} m", fmt_stat(radius)));
+    }
+    if let Some(energy) = entry.energy {
+        lines.push(format!("Shield energy: {}", fmt_stat(energy)));
+    }
+    if let Some(width) = entry.line_width {
+        lines.push(format!("Line width: {} m", fmt_stat(width)));
+    }
+    if let Some(rounds) = entry.effect_duration {
+        lines.push(format!("Duration: {rounds} round(s)"));
+    }
+    if let Some(life) = entry.max_life {
+        lines.push(format!("Max life: {}", fmt_stat(life)));
+    }
+    lines
+}
+
+fn marker_short(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    if words.len() >= 2 {
+        words
+            .iter()
+            .filter_map(|w| w.chars().next())
+            .take(3)
+            .collect::<String>()
+            .to_uppercase()
+    } else {
+        name.chars().take(4).collect::<String>().to_uppercase()
+    }
+}
+
+fn construction_meta(id: i32) -> (&'static str, &'static str, &'static str, f64, f64) {
+    match id {
+        1 | 5 | 6 => ("Defensive Wall", "wall", "WALL", 58.0, 8.0),
+        2 | 7 => ("Anti-Armor Cannon", "cannon", "CANNON", 18.0, 18.0),
+        3 | 8 => ("Rapid-Fire Cannon", "cannon", "CANNON", 18.0, 18.0),
+        4 => ("Magnetic Barricade", "barricade", "BARR", 48.0, 8.0),
+        _ => ("Building", "construction", "BLDG", 16.0, 16.0),
+    }
+}
+
+fn device_meta(id: &str, fallback: &str) -> (&'static str, String, Option<f64>) {
+    match id {
+        "10001" => ("device-shield", "SHIELD".to_owned(), Some(70.0)),
+        "20001" => ("device-missile", "MISSILE".to_owned(), Some(120.0)),
+        "30001" => ("device-interceptor", "INTERCEPT".to_owned(), Some(150.0)),
+        _ => ("device", marker_short(fallback), None),
+    }
+}
+
+/// Visual objects for one round: buildings, devices, retained skill zones and spell targets.
+pub fn build_board_markers(
+    snapshot: &MatchSnapshot,
+    round_index: usize,
+    own_player_idx: usize,
+    display_name: impl Fn(&str) -> String,
+) -> Vec<BoardMarkerVM> {
+    let Some(round) = snapshot.rounds.get(round_index) else {
+        return Vec::new();
+    };
+    let own_id = snapshot
+        .meta
+        .players
+        .get(own_player_idx)
+        .map(|p| p.id.as_str());
+    let catalog = Catalog::bundled();
+    let patch = PatchData::bundled();
+    let mut markers = Vec::new();
+
+    for player in &snapshot.meta.players {
+        let Some(state) = round.players.get(&player.id) else {
+            continue;
+        };
+        let is_own = own_id == Some(player.id.as_str());
+        let player_name = display_name(&player.name);
+        let fight = round
+            .outcome
+            .as_ref()
+            .and_then(|outcome| outcome.player(&player.id))
+            .and_then(|outcome| outcome.fight.as_ref());
+        let player_team = player.team.as_deref();
+        let mut targets: Vec<(String, u8)> = Vec::new();
+        for other in &snapshot.meta.players {
+            if other.id == player.id {
+                continue;
+            }
+            if let (Some(team), Some(other_team)) = (
+                player_team.filter(|team| !team.is_empty()),
+                other
+                    .team
+                    .as_deref()
+                    .filter(|other_team| !other_team.is_empty()),
+            ) && team == other_team
+            {
+                continue;
+            }
+            if let Some(state) = round.players.get(&other.id) {
+                targets.extend(
+                    state
+                        .units
+                        .iter()
+                        .map(|unit| (unit.unit_id.clone(), unit.level)),
+                );
+            }
+        }
+
+        let constructions = fight
+            .filter(|fight| !fight.constructions.is_empty())
+            .map(|fight| fight.constructions.as_slice())
+            .unwrap_or(&state.checkpoint.constructions);
+        for construction in constructions {
+            let (name, variant, short, width, height) = construction_meta(construction.id);
+            let mut details = vec![format!("Structure #{}, {name}", construction.index)];
+            if !construction.durability.is_empty() {
+                if construction.durability.iter().all(|d| *d < 0) {
+                    details.push(format!(
+                        "Durability: intact ({} segments)",
+                        construction.durability.len()
+                    ));
+                } else {
+                    details.push(format!("Durability: {:?}", construction.durability));
+                }
+            }
+            let tooltip = format!("{player_name} · {name}\n{}", details.join("\n"));
+            let key = format!(
+                "{}:construction:{}:{:.1}:{:.1}",
+                player.id, construction.index, construction.position.x, construction.position.y
+            );
+            markers.push(BoardMarkerVM {
+                key,
+                player_id: player.id.clone(),
+                is_own,
+                kind: BoardMarkerKind::Construction,
+                variant,
+                name: name.to_owned(),
+                short: short.to_owned(),
+                tooltip,
+                details,
+                points: vec![(construction.position.x, construction.position.y)],
+                shape: BoardMarkerShape::Rect { width, height },
+            });
+        }
+
+        let mut device_keys = BTreeSet::new();
+        let mut push_device = |id: &str, name: &str, x: f64, y: f64| {
+            let dedup = format!("{id}:{x:.1}:{y:.1}");
+            if !device_keys.insert(dedup) {
+                return;
+            }
+            let (variant, short, radius) = device_meta(id, name);
+            let details = patch
+                .devices
+                .get(id)
+                .map(|entry| catalog_effect_details(entry, &targets))
+                .unwrap_or_default();
+            let tooltip = if details.is_empty() {
+                format!("{player_name} · {name}")
+            } else {
+                format!("{player_name} · {name}\n{}", details.join("\n"))
+            };
+            let key = format!("{}:device:{id}:{x:.1}:{y:.1}", player.id);
+            markers.push(BoardMarkerVM {
+                key,
+                player_id: player.id.clone(),
+                is_own,
+                kind: BoardMarkerKind::Device,
+                variant,
+                name: name.to_owned(),
+                short,
+                tooltip,
+                details,
+                points: vec![(x, y)],
+                shape: BoardMarkerShape::Circle { radius },
+            });
+        };
+        for device in &state.devices {
+            if let Some(at) = device.position {
+                push_device(&device.id, &device.name, at.x, at.y);
+            }
+        }
+        if let Some(fight) = fight {
+            for device in &fight.contraptions {
+                let id = device.id.to_string();
+                let name = catalog.lookup(CatalogKind::Device, &id, None).name;
+                push_device(&id, &name, device.position.x, device.position.y);
+            }
+        }
+
+        let mut zones = state.checkpoint.standing_zones.clone();
+        if let Some(fight) = fight {
+            zones.extend(fight.standing_zones.iter().cloned());
+        }
+        let mut zone_keys = BTreeSet::new();
+        for zone in zones {
+            let pts: Vec<(f64, f64)> = zone.positions.iter().map(|p| (p.x, p.y)).collect();
+            let Some(first) = pts.first().copied() else {
+                continue;
+            };
+            let key = format!(
+                "{}:{:.1}:{:.1}:{:.1}:{:.1}:{}",
+                zone.skill_id,
+                first.0,
+                first.1,
+                pts.get(1).map_or(0.0, |p| p.0),
+                pts.get(1).map_or(0.0, |p| p.1),
+                zone.active_state
+            );
+            if !zone_keys.insert(key) {
+                continue;
+            }
+            let id = zone.skill_id.to_string();
+            let name = catalog.lookup(CatalogKind::Spell, &id, None).name;
+            let (variant, short, shape) = if zone.skill_id == 800001 {
+                (
+                    "zone-shield",
+                    "SHIELD".to_owned(),
+                    BoardMarkerShape::Circle { radius: Some(70.0) },
+                )
+            } else if zone.skill_id == 400002 || pts.len() >= 2 {
+                (
+                    "zone-oil",
+                    if zone.skill_id == 400002 {
+                        "OIL".to_owned()
+                    } else {
+                        marker_short(&name)
+                    },
+                    BoardMarkerShape::Line { width: 30.0 },
+                )
+            } else {
+                (
+                    "zone",
+                    marker_short(&name),
+                    BoardMarkerShape::Circle { radius: None },
+                )
+            };
+            let mut details = patch
+                .spells
+                .get(&id)
+                .map(|entry| catalog_effect_details(entry, &targets))
+                .unwrap_or_default();
+            details.push(format!("{} active point(s)", pts.len()));
+            details.push(format!("{} round(s) left", zone.remaining_rounds));
+            let tooltip = format!("{player_name} · {name}\n{}", details.join("\n"));
+            let key = format!(
+                "{}:zone:{}:{:.1}:{:.1}",
+                player.id, zone.skill_id, first.0, first.1
+            );
+            markers.push(BoardMarkerVM {
+                key,
+                player_id: player.id.clone(),
+                is_own,
+                kind: BoardMarkerKind::Zone,
+                variant,
+                name: name.clone(),
+                short,
+                tooltip,
+                details,
+                points: pts,
+                shape,
+            });
+        }
+
+        for spell in &state.active_spells {
+            let mut pts: Vec<(f64, f64)> = spell.position.iter().map(|p| (p.x, p.y)).collect();
+            pts.extend(spell.additional_positions.iter().map(|p| (p.x, p.y)));
+            let Some(first) = pts.first().copied() else {
+                continue;
+            };
+            let shape = if pts.len() >= 2 {
+                BoardMarkerShape::Line { width: 30.0 }
+            } else {
+                BoardMarkerShape::Circle { radius: None }
+            };
+            let details = patch
+                .spells
+                .get(&spell.id)
+                .map(|entry| catalog_effect_details(entry, &targets))
+                .unwrap_or_default();
+            let mut detail_lines = details;
+            detail_lines.push(format!("Target: ({:.0}, {:.0})", first.0, first.1));
+            let tooltip = format!(
+                "{player_name} · {}\n{}",
+                spell.name,
+                detail_lines.join("\n")
+            );
+            let key = format!(
+                "{}:spell:{}:{:.1}:{:.1}",
+                player.id, spell.id, first.0, first.1
+            );
+            markers.push(BoardMarkerVM {
+                key,
+                player_id: player.id.clone(),
+                is_own,
+                kind: BoardMarkerKind::Spell,
+                variant: "spell",
+                name: spell.name.clone(),
+                short: marker_short(&spell.name),
+                tooltip,
+                details: detail_lines,
+                points: pts,
+                shape,
+            });
+        }
+    }
+    markers
+}
+
 fn to_board_unit_vm(
     unit: &BoardUnit,
     player_id: &str,
@@ -1601,13 +2192,15 @@ pub fn build_tactics_vm(
     loadout: &HangarLoadout,
     display_name: impl Fn(&str) -> String,
 ) -> Option<TacticsVM> {
-    if round.players.len() != 2 || snapshot.meta.players.len() != 2 {
+    let two_player = snapshot.meta.players.len() == 2 || snapshot.meta.mode == MatchMode::OneVsOne;
+    if !two_player || round.players.len() < 2 || snapshot.meta.players.len() < 2 {
         return None;
     }
     let own = snapshot.meta.players.get(own_player_idx)?;
     let opp = opposing_players(snapshot, own_player_idx)
         .into_iter()
-        .next()?;
+        .next()
+        .or_else(|| snapshot.meta.players.iter().find(|p| p.id != own.id))?;
 
     let (defender, attacker) = if inspect_own_weaknesses {
         (opp, own)
@@ -1783,7 +2376,7 @@ pub fn build_match_context(
     let mode = match snapshot.meta.mode {
         MatchMode::OneVsOne => "1v1",
         MatchMode::TwoVsTwo => "2v2",
-        MatchMode::Ffa => "4-Player Brawl",
+        MatchMode::Ffa => "4 Player",
         MatchMode::Unknown => "Standard",
     }
     .to_owned();
@@ -2554,6 +3147,78 @@ mod tests {
     }
 
     #[test]
+    fn filters_cover_queue_mode_and_spectated_outcomes() {
+        assert_eq!(MatchOutcome::Unknown.badge(), "SPECTATE");
+        assert!(ModeFilter::OneVsOne.matches(MatchMode::OneVsOne));
+        assert!(ModeFilter::TwoVsTwo.matches(MatchMode::TwoVsTwo));
+        assert!(ModeFilter::FourPlayer.matches(MatchMode::Ffa));
+        assert!(!ModeFilter::OneVsOne.matches(MatchMode::Ffa));
+        assert!(OutcomeFilter::Spectated.matches(MatchOutcome::Unknown, true));
+        assert!(OutcomeFilter::Spectated.matches(MatchOutcome::Unknown, false));
+        assert!(!OutcomeFilter::Wins.matches(MatchOutcome::Unknown, true));
+        assert!(OutcomeFilter::Wins.matches(MatchOutcome::Win, false));
+    }
+
+    #[test]
+    fn one_v_one_tactics_ignore_stale_equal_team_values() {
+        let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+        let mut snapshot =
+            tb_grbr::parse_replay(bytes, "ranked-2379.grbr", Some(PatchData::bundled())).unwrap();
+        for player in &mut snapshot.meta.players {
+            player.team = Some("0".to_owned());
+        }
+        assert_eq!(opposing_players(&snapshot, 0).len(), 1);
+        let tactics = build_tactics_vm(
+            &snapshot,
+            &snapshot.rounds[0],
+            0,
+            false,
+            &HangarLoadout::new(),
+            |name| name.to_owned(),
+        );
+        assert!(tactics.is_some());
+    }
+
+    #[test]
+    fn matchup_title_handles_spectate_teams_and_ffa() {
+        let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+        let mut snapshot =
+            tb_grbr::parse_replay(bytes, "ranked.grbr", Some(PatchData::bundled())).unwrap();
+        let first = snapshot.meta.players[0].name.clone();
+        let second = snapshot.meta.players[1].name.clone();
+        assert_eq!(
+            format_matchup_title(&snapshot, &first, |name| name.to_owned()),
+            format!("vs. {second}")
+        );
+        assert_eq!(
+            format_matchup_title(&snapshot, "Not In Match", |name| name.to_owned()),
+            format!("{first} vs {second}")
+        );
+        snapshot.meta.mode = MatchMode::TwoVsTwo;
+        snapshot.meta.players = ["A", "B", "C", "D"]
+            .into_iter()
+            .enumerate()
+            .map(|(idx, name)| PlayerMeta {
+                id: format!("p{idx}"),
+                name: name.to_owned(),
+                team: Some(if idx < 2 { "0" } else { "1" }.to_owned()),
+                mmr: None,
+                mmr_delta: None,
+                is_ranked: None,
+            })
+            .collect();
+        assert_eq!(
+            format_matchup_title(&snapshot, "A", |name| name.to_owned()),
+            "A, B vs C, D"
+        );
+        snapshot.meta.mode = MatchMode::Ffa;
+        assert_eq!(
+            format_matchup_title(&snapshot, "A", |name| name.to_owned()),
+            "A vs B vs C vs D"
+        );
+    }
+
+    #[test]
     fn spectated_match_has_no_outcome_or_rating() {
         let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
         let mut snapshot =
@@ -2569,6 +3234,8 @@ mod tests {
         let spectated =
             MatchSummaryVM::from_snapshot("k".into(), &snapshot, None, 0, "Not In This Match");
         assert_eq!(spectated.outcome, MatchOutcome::Unknown);
+        assert_eq!(spectated.outcome.badge(), "SPECTATE");
+        assert!(spectated.is_spectated);
         assert_eq!(spectated.player_mmr, None);
         assert_eq!(spectated.is_ranked, None);
     }
@@ -2813,6 +3480,105 @@ mod tests {
         assert_eq!(
             format_opponent_label(&snap_ffa, 0, |name| format!("anon:{name}")),
             "anon:Rival1, anon:Rival2, anon:Rival3"
+        );
+    }
+    #[test]
+    fn builds_replay_markers_for_buildings_devices_zones_and_spells() {
+        let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+        let mut snapshot =
+            tb_grbr::parse_replay(bytes, "ranked.grbr", Some(PatchData::bundled())).unwrap();
+        let markers = build_board_markers(&snapshot, 0, 0, |name| name.to_owned());
+        assert!(
+            markers
+                .iter()
+                .any(|marker| marker.kind == BoardMarkerKind::Construction),
+            "expected checkpoint buildings"
+        );
+        let state = snapshot.rounds[0]
+            .players
+            .get_mut(&snapshot.meta.players[0].id)
+            .unwrap();
+        state.devices.push(tb_domain::ActionRef {
+            id: "10001".to_owned(),
+            name: "Shield Generator".to_owned(),
+            is_unknown: false,
+            position: Some(tb_domain::Position { x: 20.0, y: -90.0 }),
+            additional_positions: Vec::new(),
+        });
+        state
+            .checkpoint
+            .standing_zones
+            .push(tb_domain::StandingZone {
+                skill_id: 400002,
+                positions: vec![
+                    tb_domain::Position { x: -40.0, y: -90.0 },
+                    tb_domain::Position { x: 40.0, y: -90.0 },
+                ],
+                active_state: 255,
+                grid_info: Vec::new(),
+                remaining_rounds: 1,
+            });
+        state.active_spells.push(tb_domain::ActionRef {
+            id: "300007".to_owned(),
+            name: "Orbital Javelin".to_owned(),
+            is_unknown: false,
+            position: Some(tb_domain::Position { x: 90.0, y: 120.0 }),
+            additional_positions: Vec::new(),
+        });
+        let markers = build_board_markers(&snapshot, 0, 0, |name| name.to_owned());
+        let shield = markers
+            .iter()
+            .find(|marker| marker.variant == "device-shield")
+            .unwrap();
+        assert_eq!(shield.kind, BoardMarkerKind::Device);
+        assert_eq!(
+            shield.shape,
+            BoardMarkerShape::Circle { radius: Some(70.0) }
+        );
+        assert!(
+            shield
+                .details
+                .iter()
+                .any(|line| line.contains("Shield energy: 40000"))
+        );
+        let oil = markers
+            .iter()
+            .find(|marker| marker.variant == "zone-oil")
+            .unwrap();
+        assert!(matches!(oil.shape, BoardMarkerShape::Line { .. }));
+        assert_eq!(oil.points.len(), 2);
+        let spell = markers
+            .iter()
+            .find(|marker| marker.kind == BoardMarkerKind::Spell)
+            .unwrap();
+        assert!(
+            spell.details.iter().any(|line| line == "Damage: 70000"),
+            "{:?}",
+            spell.details
+        );
+        assert!(
+            spell
+                .details
+                .iter()
+                .any(|line| line.starts_with("Can one-shot:")),
+            "{:?}",
+            spell.details
+        );
+
+        let patch = PatchData::bundled();
+        let missile = patch.devices.get("20001").unwrap();
+        let details = catalog_effect_details(missile, &[("10".to_owned(), 1), ("1".to_owned(), 1)]);
+        assert!(details.iter().any(|line| line == "Damage: 5000"));
+        assert!(details.iter().any(|line| line == "Splash radius: 40 m"));
+        assert!(
+            details
+                .iter()
+                .any(|line| line.contains("Crawler L1 (250 HP)")),
+            "{details:?}"
+        );
+        assert!(
+            details.iter().all(|line| !line.contains("Fortress")),
+            "{details:?}"
         );
     }
 }

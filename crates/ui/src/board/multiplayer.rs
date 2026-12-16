@@ -13,7 +13,7 @@ use tb_domain::{
 
 use crate::icons::{Icon, IconKind};
 use crate::player_names::PlayerNames;
-use crate::viewmodel::{BoardUnitVM, TechBadgeVM, UnitKindKey};
+use crate::viewmodel::{BoardMarkerVM, BoardUnitVM, TechBadgeVM, UnitKindKey};
 
 use super::{BoardSurface, FALLBACK_MAX_COMMANDER_HP, UnitSelection, roster_rows};
 
@@ -311,6 +311,7 @@ pub(super) fn MultiplayerReplayBoard(
     flipped: Memo<bool>,
     manual_flip: RwSignal<bool>,
     units: Memo<Vec<BoardUnitVM>>,
+    markers: Memo<Vec<BoardMarkerVM>>,
     show_changed: RwSignal<bool>,
     changed_count: Memo<usize>,
     flanks_closed: Memo<bool>,
@@ -334,6 +335,20 @@ pub(super) fn MultiplayerReplayBoard(
     let neutral_entries = Memo::new(move |_| {
         let r_idx = round.get();
         snapshot.with_value(|snap| neutral_ai_entries(snap, r_idx))
+    });
+    let selected_marker = RwSignal::new(None::<String>);
+    let selected_marker_vm = Memo::new(move |_| {
+        let key = selected_marker.get()?;
+        markers.with(|markers| markers.iter().find(|marker| marker.key == key).cloned())
+    });
+    let on_select_marker = Callback::new(move |key: String| {
+        selected_marker.update(|selected| {
+            if selected.as_deref() == Some(key.as_str()) {
+                *selected = None;
+            } else {
+                *selected = Some(key);
+            }
+        });
     });
 
     let render_seat_card = move |seat: ReplaySeatedPlayer| {
@@ -384,6 +399,15 @@ pub(super) fn MultiplayerReplayBoard(
         let seat_units_id = id.clone();
         let seat_units =
             Signal::derive(move || units.with(|all| player_units_for(all, &seat_units_id)));
+        let marker_id = id.clone();
+        let seat_markers = Signal::derive(move || {
+            markers.with(|all| {
+                all.iter()
+                    .filter(|marker| marker.player_id == marker_id)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        });
         let unpositioned = units.with(|all| unpositioned_unit_count(all, &id));
         let roster = units.with(|all| roster_rows(all, &id, on_inspect_unit));
 
@@ -420,6 +444,9 @@ pub(super) fn MultiplayerReplayBoard(
                         highlighted_unit=highlighted_unit
                         on_select=on_select
                         changes_active=changes_active
+                        markers=seat_markers
+                        selected_marker=selected_marker.read_only().into()
+                        on_select_marker=on_select_marker
                     />
                 </div>
 
@@ -472,6 +499,8 @@ pub(super) fn MultiplayerReplayBoard(
                                 highlighted_unit=highlighted_unit
                                 on_select=on_select
                                 changes_active=changes_active
+                                selected_marker=selected_marker.read_only().into()
+                                on_select_marker=on_select_marker
                             />
                         </div>
                         <div class="board-roster">
@@ -524,6 +553,33 @@ pub(super) fn MultiplayerReplayBoard(
                     ><Icon kind=IconKind::Flip /> "Flip"</button>
                 </div>
             </div>
+
+            {move || selected_marker_vm.get().map(|marker| view! {
+                <aside class="board-marker-card is-inline" role="dialog" aria-label=marker.name.clone()>
+                    <header class="board-marker-card-head">
+                        <div>
+                            <span class="board-marker-card-kind">
+                                {match marker.kind {
+                                    super::BoardMarkerKind::Device => "Device",
+                                    super::BoardMarkerKind::Construction => "Building",
+                                    super::BoardMarkerKind::Zone => "Active area",
+                                    super::BoardMarkerKind::Spell => "Spell target",
+                                }}
+                            </span>
+                            <strong>{marker.name.clone()}</strong>
+                        </div>
+                        <button
+                            type="button"
+                            class="board-marker-card-close"
+                            aria-label="Close marker details"
+                            on:click=move |_| selected_marker.set(None)
+                        >"×"</button>
+                    </header>
+                    <ul class="board-marker-card-lines">
+                        {marker.details.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+                    </ul>
+                </aside>
+            })}
 
             {move || {
                 let own_idx = own_player_idx.get();
@@ -663,6 +719,7 @@ mod tests {
                 battle_id: None,
                 played_at: None,
                 map_id: None,
+                battle_info: None,
                 mode,
                 players,
                 result: MatchResult {

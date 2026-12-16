@@ -1,5 +1,6 @@
 //! Private TMF archives and build-partitioned research datasets.
 mod audit;
+mod decisions;
 mod effects;
 #[path = "../common/features.rs"]
 mod features;
@@ -23,7 +24,7 @@ use std::{
 use tb_domain::PatchData;
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const TABLES: [(&str, &str); 8] = [
+const TABLES: [(&str, &str); 11] = [
     (
         "match_meta",
         "parent_match_id:h variant_id:u source_build:s event:s format_version:s schema_hash:h source:s game_build:i catalog_hash:h match_seed:u mode:s total_rounds:r winner:b blue_mmr:i red_mmr:i blue_specialist_id:i red_specialist_id:i",
@@ -53,8 +54,20 @@ const TABLES: [(&str, &str); 8] = [
         "board_context",
         "round:r phase:s side:b tower_upgrades:s tower_actions:s global_spells:l",
     ),
+    (
+        "round_offers",
+        "round:r side:b offer_kind:s slot_idx:b offer_id:i specialist_id:i supply_cost:i chosen:t",
+    ),
+    (
+        "round_states",
+        "round:r perspective:b phase:s self_hp:i enemy_hp:i self_supply:i enemy_supply_est:i self_deployments_left:b self_tower_levels:l enemy_tower_levels:l self_unlocked_units_mask:u active_card_ids:l tower_debuff_mask:d inventory:l tech_loadout:s self_state:s visible_enemy_units:s",
+    ),
+    (
+        "atomic_steps",
+        "round:r side:b step_idx:r action_type:s target_unit_or_tech_id:i target_squad_uid:i x:f y:f rotated:t anchor_id:i snap_distance_m:f payload:s",
+    ),
 ];
-type Tables = [Vec<V>; 8];
+type Tables = [Vec<V>; 11];
 fn batch(index: usize, rows: &[V]) -> Result<RecordBatch> {
     let mut fields = Vec::new();
     let mut cols: Vec<ArrayRef> = Vec::new();
@@ -85,6 +98,7 @@ fn batch(index: usize, rows: &[V]) -> Result<RecordBatch> {
                 }
                 Arc::new(builder.finish())
             }
+            "d" => ints!(UInt32Array),
             "i" => ints!(Int32Array),
             "r" => ints!(Int16Array),
             "b" => ints!(Int8Array),
@@ -147,7 +161,7 @@ fn meta(id: &str, build: u64, source: &str) -> V {
     json!({
     "match_id":id,
     "game_build":build,
-    "format_version":"0.2",
+    "format_version":"0.3",
     "source":source,
     "schema_hash":hash(&serde_json::to_vec(&TABLES).unwrap()),
     "catalog_hash":catalog_hash(),
@@ -197,6 +211,21 @@ fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
         }
     }
     if matches!(build, 2379 | 2386) && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
+        let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
+            "<Version>2379</Version>",
+            "<Version>2386</Version>",
+            1,
+        );
+        let game = tb_combat::planning::recorded(xml.as_bytes());
+        if let Err(e) = &game {
+            eprintln!("Unprojected decisions {e}");
+        }
+        if let Ok(game) = game {
+            decisions::opening(tables, &id, &game);
+            for turn in &game.turns {
+                decisions::append(tables, &id, &game, turn, None)?;
+            }
+        }
         match history::project(bytes, build) {
             Ok(rounds) => {
                 for (round, layout) in rounds {
@@ -314,7 +343,8 @@ fn restore(path: &Path) -> Result<Vec<u8>> {
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
-        [op,out] if op=="tournaments"=>history::tournaments(Path::new(out)),
+        [op,out] if op=="tournaments"=>history::tournaments(Path::new(out),None),
+        [op,out,archive] if op=="tournaments"=>history::tournaments(Path::new(out),Some(Path::new(archive))),
         [op] if op=="features" || op=="fidelity"=>history::measure(op=="fidelity"),
         [op] if op=="audit" => audit::audit(),
         [op, labels, out] if op == "pilot" => pilot::export(Path::new(labels), Path::new(out)),

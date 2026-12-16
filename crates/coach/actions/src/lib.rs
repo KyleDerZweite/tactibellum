@@ -1390,6 +1390,7 @@ mod tests {
                         reactor_hp_after: Some(4000),
                         damage_dealt: Some(200),
                         alive_mech_count: Some(5),
+                        fight: None,
                     }],
                 }),
             },
@@ -1828,6 +1829,7 @@ mod tests {
                 battle_id: None,
                 played_at: None,
                 map_id: Some("1001".to_owned()),
+                battle_info: None,
                 mode: MatchMode::OneVsOne,
                 players: vec![
                     PlayerMeta {

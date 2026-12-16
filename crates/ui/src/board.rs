@@ -20,7 +20,10 @@ use wasm_bindgen::JsCast;
 
 use crate::icons::{Icon, IconKind};
 use crate::player_names::PlayerNames;
-use crate::viewmodel::{BoardUnitVM, UnitKindKey, build_board_units, default_flip_for_own_south};
+use crate::viewmodel::{
+    BoardMarkerKind, BoardMarkerShape, BoardMarkerVM, BoardUnitVM, UnitKindKey,
+    build_board_markers, build_board_units, default_flip_for_own_south,
+};
 
 pub type UnitSelection = (String, String, String, Vec<String>);
 
@@ -201,6 +204,126 @@ fn unit_token(
     }
 }
 
+fn marker_token(
+    marker: BoardMarkerVM,
+    flipped: bool,
+    selected_marker: Signal<Option<String>>,
+    on_select_marker: Option<Callback<String>>,
+) -> impl IntoView {
+    let class = format!(
+        "board-marker board-marker-{} {}",
+        marker.variant,
+        if marker.is_own { "is-own" } else { "is-enemy" }
+    );
+    let marker_key = marker.key.clone();
+    let selected_key = marker_key.clone();
+    let is_selected = Memo::new(move |_| {
+        selected_marker.with(|selected| selected.as_deref() == Some(selected_key.as_str()))
+    });
+    let click_key = marker_key.clone();
+    let key_key = marker_key.clone();
+    let points: Vec<(f64, f64)> = marker
+        .points
+        .iter()
+        .map(|&(x, y)| project_point(x, y, flipped))
+        .collect();
+    let (cx, cy) = points.first().copied().unwrap_or((0.0, 0.0));
+    let project_radius = |radius: f64| radius;
+    let area = match marker.shape {
+        BoardMarkerShape::Circle { radius } => {
+            let token = view! {
+                <g class="board-marker-token">
+                    <circle cx=cx cy=cy r="10" />
+                    <text x=cx y=cy + 2.0>{marker.short.clone()}</text>
+                </g>
+            };
+            match radius {
+                Some(radius) => view! {
+                    <circle class="board-marker-area" cx=cx cy=cy r=project_radius(radius) />
+                    {token}
+                }
+                .into_any(),
+                None => token.into_any(),
+            }
+        }
+        BoardMarkerShape::Rect { width, height } => {
+            let left = cx - width / 2.0;
+            let top = cy - height / 2.0;
+            view! {
+                <rect class="board-marker-solid" x=left y=top width=width height=height rx="1.5" />
+                <text x=cx y=cy + 2.0>{marker.short.clone()}</text>
+            }
+            .into_any()
+        }
+        BoardMarkerShape::Line { width } => {
+            let points_attr = points
+                .iter()
+                .map(|(x, y)| format!("{x:.1},{y:.1}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let (mid_x, mid_y) = if let (Some(first), Some(last)) = (points.first(), points.last())
+            {
+                ((first.0 + last.0) / 2.0, (first.1 + last.1) / 2.0)
+            } else {
+                (cx, cy)
+            };
+            view! {
+                <polyline
+                    class="board-marker-line"
+                    points=points_attr
+                    fill="none"
+                    stroke-width=width
+                />
+                <g class="board-marker-token">
+                    <circle cx=mid_x cy=mid_y r="10" />
+                    <text x=mid_x y=mid_y + 2.0>{marker.short.clone()}</text>
+                </g>
+            }
+            .into_any()
+        }
+    };
+    let tooltip = marker.tooltip.clone();
+    let on_key = move |ev: KeyboardEvent| {
+        if matches!(ev.key().as_str(), "Enter" | " ") {
+            ev.prevent_default();
+            if let Some(callback) = on_select_marker {
+                callback.run(key_key.clone());
+            }
+        }
+    };
+    view! {
+        <g
+            class=move || {
+                let mut classes = class.clone();
+                if is_selected.get() {
+                    classes.push_str(" is-selected");
+                }
+                classes
+            }
+            role="button"
+            tabindex="0"
+            aria-label=tooltip.clone()
+            aria-pressed=move || is_selected.get().to_string()
+            data-kind=match marker.kind {
+                BoardMarkerKind::Device => "device",
+                BoardMarkerKind::Construction => "construction",
+                BoardMarkerKind::Zone => "zone",
+                BoardMarkerKind::Spell => "spell",
+            }
+            on:click=move |ev: MouseEvent| {
+                if let Some(callback) = on_select_marker {
+                    ev.stop_propagation();
+                    callback.run(click_key.clone());
+                }
+            }
+            on:keydown=on_key
+        >
+            {leptos::svg::title().child(tooltip.clone())}
+            {area}
+        </g>
+    }
+}
+
 fn roster_rows(
     units: &[BoardUnitVM],
     player_id: &str,
@@ -301,6 +424,29 @@ pub fn TacticalBoard(
         snapshot.with_value(|snap| {
             build_board_units(snap, r_idx, own_idx, |name| player_names.display(name))
         })
+    });
+
+    let markers = Memo::new(move |_| {
+        let r_idx = round.get();
+        let own_idx = own_player_idx.get();
+        snapshot.with_value(|snap| {
+            build_board_markers(snap, r_idx, own_idx, |name| player_names.display(name))
+        })
+    });
+
+    let selected_marker = RwSignal::new(None::<String>);
+    let selected_marker_vm = Memo::new(move |_| {
+        let key = selected_marker.get()?;
+        markers.with(|markers| markers.iter().find(|marker| marker.key == key).cloned())
+    });
+    let on_select_marker = Callback::new(move |key: String| {
+        selected_marker.update(|selected| {
+            if selected.as_deref() == Some(key.as_str()) {
+                *selected = None;
+            } else {
+                *selected = Some(key);
+            }
+        });
     });
 
     let show_changed = RwSignal::new(false);
@@ -423,6 +569,7 @@ pub fn TacticalBoard(
                 flipped=flipped
                 manual_flip=manual_flip
                 units=units
+                markers=markers
                 show_changed=show_changed
                 changed_count=changed_count
                 flanks_closed=flanks_closed
@@ -461,7 +608,36 @@ pub fn TacticalBoard(
                 <BoardSurface units=units.into() flipped=flipped.into()
                     flanks_closed=flanks_closed.into() selected_instance=selected_instance
                     highlighted_unit=highlighted_unit on_select=on_select
-                    changes_active=Signal::derive(changes_active) />
+                    changes_active=Signal::derive(changes_active)
+                    markers=markers.into()
+                    selected_marker=selected_marker.read_only().into()
+                    on_select_marker=on_select_marker />
+                {move || selected_marker_vm.get().map(|marker| view! {
+                    <aside class="board-marker-card" role="dialog" aria-label=marker.name.clone()>
+                        <header class="board-marker-card-head">
+                            <div>
+                                <span class="board-marker-card-kind">
+                                    {match marker.kind {
+                                        BoardMarkerKind::Device => "Device",
+                                        BoardMarkerKind::Construction => "Building",
+                                        BoardMarkerKind::Zone => "Active area",
+                                        BoardMarkerKind::Spell => "Spell target",
+                                    }}
+                                </span>
+                                <strong>{marker.name.clone()}</strong>
+                            </div>
+                            <button
+                                type="button"
+                                class="board-marker-card-close"
+                                aria-label="Close marker details"
+                                on:click=move |_| selected_marker.set(None)
+                            >"×"</button>
+                        </header>
+                        <ul class="board-marker-card-lines">
+                            {marker.details.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+                        </ul>
+                    </aside>
+                })}
             </div>
 
             <div class="board-bottom-row">{render_player(Side::South)}</div>
@@ -481,6 +657,9 @@ pub(crate) fn BoardSurface(
     #[prop(optional)] changes_active: Signal<bool>,
     #[prop(optional, into)] overlays: Option<Callback<bool, AnyView>>,
     #[prop(optional, into)] on_place: Option<Callback<(f64, f64)>>,
+    #[prop(optional)] markers: Option<Signal<Vec<BoardMarkerVM>>>,
+    #[prop(optional)] selected_marker: Signal<Option<String>>,
+    #[prop(optional, into)] on_select_marker: Option<Callback<String>>,
 ) -> impl IntoView {
     let live = on_place.is_some();
     let (_, centre) = project_point(0.0, 0.0, false);
@@ -556,6 +735,13 @@ pub(crate) fn BoardSurface(
                     })
                     .collect_view();
                 let overlay_nodes = overlays.map(|render| render.run(fl));
+                let marker_nodes = markers.map(|markers| {
+                    markers
+                        .get()
+                        .into_iter()
+                        .map(|marker| marker_token(marker, fl, selected_marker, on_select_marker))
+                        .collect_view()
+                });
                 let unit_nodes = units
                     .get()
                     .into_iter()
@@ -575,6 +761,7 @@ pub(crate) fn BoardSurface(
                     </text>
                     {tower_nodes}
                     {overlay_nodes}
+                    {marker_nodes}
                     {unit_nodes}
                 }
             }}

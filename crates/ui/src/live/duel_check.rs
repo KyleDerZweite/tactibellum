@@ -5,8 +5,8 @@ use std::time::Duration;
 use leptos::prelude::*;
 use tb_actions::Decision;
 
+use super::DetailedFightRequest;
 use crate::coach::sanitize_decision;
-use crate::simulator::DetailedFightRequest;
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(600);
 

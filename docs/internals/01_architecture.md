@@ -11,7 +11,7 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 
 The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
 
-Active app simulation is Mechcore-only on desktop (web has no fight engine). Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through `tb-combat`: **Live** automatically runs projected 1v1 simulations with loading and retry, **Simulator** runs edited and recorded boards sequentially in detail off the UI thread, and **Coach** compares 1v1 plays via native Mechcore runs. The fast simulator and surrogate remain legacy CLI/offline tools only (no active Fast Sim, surrogate, or UI model fitting in the app). See the [user guide](../simulator.md), [coaching roadmap](02_coaching.md), and [round archive](../../data/corpus/README.md).
+Active app simulation is Mechcore-only on desktop (web has no fight engine). Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through `tb-combat`: **Live** automatically runs projected 1v1 simulations with loading and retry, and **Coach** compares 1v1 plays via native Mechcore runs. The fast simulator and surrogate remain legacy CLI/offline tools only (no active Fast Sim, surrogate, or UI model fitting in the app). What-if scenario editing is planned inside the Replay view. See the [coaching roadmap](02_coaching.md) and [round archive](../../data/corpus/README.md).
 
 ## Roadmap
 
@@ -21,7 +21,7 @@ Active app simulation is Mechcore-only on desktop (web has no fight engine). Des
 | 2. Interface | Done for the current surfaces. `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
 | 3. Desktop | Done for Linux and Windows builds. Tauri client, SQLite storage with JSONL export and deduplication, Proton, Flatpak and Windows registry discovery, 2v2 and FFA grouping, manual **Rescan** and the labeling review queue. Windows hardware QA is open. |
 | 4. Release | Linux AppImage ships with signing and in-app updates. Windows NSIS builds in manual CI; hardware QA, signing and a public download are open. See the [Windows support plan](../operations/02_windows-release.md). |
-| 5. Coaching | In progress. Mechcore-only Live, Simulator and Coach run on desktop. Calibrated round probabilities and opponent models are open. |
+| 5. Coaching | In progress. Mechcore-only Live and Coach run on desktop. Calibrated round probabilities and opponent models are open. |
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 

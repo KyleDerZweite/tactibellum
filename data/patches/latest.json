@@ -2844,7 +2844,9 @@
   "spells": {
     "100002": {
       "name": "Incendiary Bomb",
-      "cost": 100
+      "cost": 100,
+      "lineWidth": 40,
+      "effectDuration": 0
     },
     "200001": {
       "name": "Electromagnetic Impact",
@@ -2860,35 +2862,59 @@
     },
     "300001": {
       "name": "Missile Strike",
-      "cost": 50
+      "cost": 50,
+      "damage": 3000,
+      "hits": 1,
+      "splashRadius": 40
     },
     "300003": {
       "name": "Orbital Bombardment",
-      "cost": 150
+      "cost": 150,
+      "damage": 2500,
+      "hits": 15,
+      "splashRadius": 130
     },
     "300004": {
       "name": "Nuke",
-      "cost": 200
+      "cost": 200,
+      "damage": 70000,
+      "hits": 1,
+      "splashRadius": 100
     },
     "300005": {
       "name": "Lightning Storm",
-      "cost": 250
+      "cost": 250,
+      "damage": 2000,
+      "hits": 30,
+      "splashRadius": 130
     },
     "300006": {
       "name": "Ion Blast",
-      "cost": 200
+      "cost": 200,
+      "damage": 2400,
+      "hits": 60,
+      "effectRadius": 180,
+      "lineWidth": 20
     },
     "300007": {
       "name": "Orbital Javelin",
-      "cost": 200
+      "cost": 200,
+      "damage": 70000,
+      "hits": 1,
+      "splashRadius": 30
     },
     "300016": {
       "name": "Heavy missile strike",
-      "cost": null
+      "cost": null,
+      "damage": 12000,
+      "hits": 1,
+      "splashRadius": 40
     },
     "400002": {
       "name": "Sticky Oil Bomb",
-      "cost": null
+      "cost": null,
+      "lineWidth": 30,
+      "effectDuration": 2
     },
     "500002": {
       "name": "Acid Blast",
@@ -2896,11 +2922,15 @@
     },
     "600002": {
       "name": "Smoke Bomb",
-      "cost": 100
+      "cost": 100,
+      "lineWidth": 50,
+      "effectDuration": 1
     },
     "800001": {
       "name": "Shield Airdrop",
-      "cost": 50
+      "cost": 50,
+      "effectRadius": 70,
+      "energy": 50000
     },
     "900001": {
       "name": "Field Recovery",
@@ -3875,15 +3905,23 @@
   "devices": {
     "10001": {
       "name": "Shield Generator",
-      "cost": 100
+      "cost": 100,
+      "effectRadius": 70,
+      "energy": 40000
     },
     "20001": {
       "name": "Sentry Missile",
-      "cost": 50
+      "cost": 50,
+      "damage": 5000,
+      "splashRadius": 40,
+      "triggerRange": 120
     },
     "30001": {
       "name": "Missile Interceptor",
-      "cost": 100
+      "cost": 100,
+      "rangeMin": 25,
+      "rangeMax": 150,
+      "maxLife": 4000
     }
   },
   "towers": {

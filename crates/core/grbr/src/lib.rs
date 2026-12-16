@@ -25,8 +25,9 @@ pub mod xml;
 use std::collections::{BTreeMap, HashSet};
 
 use tb_domain::{
-    ActionRef, Catalog, CatalogKind, MatchMeta, MatchMode, MatchSnapshot, PatchData, PlayerMeta,
-    PlayerRoundState, ReplayWarning, RoundSnapshot, SCHEMA_VERSION, UnknownIdOccurrence,
+    ActionRef, BattleInfo, Catalog, CatalogKind, MatchMeta, MatchMode, MatchSnapshot, PatchData,
+    PlayerMeta, PlayerRoundState, ReplayWarning, RoundSnapshot, SCHEMA_VERSION,
+    UnknownIdOccurrence,
 };
 
 pub use envelope::MAX_REPLAY_BYTES;
@@ -74,6 +75,48 @@ impl Resolve for Resolver<'_, '_> {
             is_unknown: found.is_unknown,
             position: None,
         }
+    }
+}
+
+fn bool_field(element: &crate::xml::Element, name: &str) -> Option<bool> {
+    match element.field(name)?.trim() {
+        "true" | "True" | "1" => Some(true),
+        "false" | "False" | "0" => Some(false),
+        _ => None,
+    }
+}
+
+fn parse_battle_info(element: &crate::xml::Element) -> BattleInfo {
+    let int64 = |name: &str| -> Option<i64> { element.field(name)?.parse().ok() };
+    let int = |name: &str| -> Option<i32> { int64(name)?.try_into().ok() };
+    let text = |name: &str| element.field(name).map(str::to_owned);
+    BattleInfo {
+        start_time: int64("StartTime"),
+        system_seed: int64("SystemSeed"),
+        battle_id: text("BattleID"),
+        prepare_time: int("PrepareTime"),
+        deploy_time: int("DeployTime"),
+        fight_time: int("FightTime"),
+        map_id: text("MapID"),
+        max_round: int("MaxRound"),
+        blueprint_increase_supply: int("BlueprintIncreaseSupply"),
+        enable_advance_team: bool_field(element, "EnableAdvanceTeam"),
+        enable_reinforcement: bool_field(element, "EnableReinforcement"),
+        enable_unit_reinforcement: bool_field(element, "EnableUnitReinforcement"),
+        enable_construction: bool_field(element, "EnableConstruction"),
+        game_mode: text("GameMode"),
+        match_mode: text("MatchMode"),
+        score_mode: text("ScoreMode"),
+        host_id: text("HostID"),
+        close_unit_reinforce: bool_field(element, "CloseUnitReinforce"),
+        survive_mode_difficulty: text("SurviveModeDifficulty"),
+        match_type: text("MatchType"),
+        game_rules: element
+            .child("gameRules")
+            .into_iter()
+            .flat_map(|rules| rules.children_named("int"))
+            .filter_map(|value| value.value()?.parse().ok())
+            .collect(),
     }
 }
 
@@ -222,6 +265,7 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
             battle_id: raw.battle_info.field("BattleID").map(str::to_owned),
             played_at: start.map(iso_time),
             map_id: raw.battle_info.field("MapID").map(str::to_owned),
+            battle_info: Some(parse_battle_info(&raw.battle_info)),
             mode,
             players: active_players
                 .iter()

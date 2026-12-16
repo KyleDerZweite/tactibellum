@@ -348,7 +348,7 @@ fn render_ffa(
     view! {
         <div class="live-mp-ffa">
             <div class="live-mp-grid live-mp-ffa-grid">{cards}</div>
-            {render_center_ai_board(&session.center_board)}
+            {render_center_ai_board(&session.center_board, session.round.unwrap_or(1))}
         </div>
     }
 }
@@ -411,7 +411,7 @@ fn render_player_board_card(
                 </div>
             </div>
 
-            {render_mini_board_svg(&placed, relation_class, &format!("{name} mini board"))}
+            {render_mini_board_svg(&placed, &player.board, session.round.unwrap_or(1), relation_class, &format!("{name} mini board"))}
 
             <footer class="live-mp-card-foot">
                 <div class="live-mp-foot-summary mono panel-muted">
@@ -504,7 +504,7 @@ fn render_player_hp(
     }
 }
 
-fn render_center_ai_board(center_board: &LiveBoard) -> impl IntoView + use<> {
+fn render_center_ai_board(center_board: &LiveBoard, round: u32) -> impl IntoView + use<> {
     let (placed, unplaced) = partition_board_squads(center_board);
     let empty = placed.is_empty() && unplaced.is_empty();
 
@@ -534,7 +534,7 @@ fn render_center_ai_board(center_board: &LiveBoard) -> impl IntoView + use<> {
                 }.into_any()
             } else {
                 view! {
-                    {render_mini_board_svg(&placed, "is-neutral", "Central AI mini board")}
+                    {render_mini_board_svg(&placed, center_board, round, "is-neutral", "Central AI mini board")}
                     {render_unplaced_squads(&unplaced)}
                 }.into_any()
             }}
@@ -544,6 +544,8 @@ fn render_center_ai_board(center_board: &LiveBoard) -> impl IntoView + use<> {
 
 fn render_mini_board_svg(
     placed: &[&LiveBoardSquad],
+    board: &LiveBoard,
+    round: u32,
     tone_class: &str,
     aria_label: &str,
 ) -> impl IntoView + use<> {
@@ -579,6 +581,42 @@ fn render_mini_board_svg(
                     height=tw
                     rx="3"
                 />
+            }
+        })
+        .collect_view();
+
+    let mut markers = Vec::new();
+    for device in &board.contraptions {
+        let (variant, short, radius) = match device.id {
+            10001 => ("shield", "SHIELD", Some(70.0)),
+            20001 => ("missile", "MISSILE", Some(120.0)),
+            30001 => ("interceptor", "INTERCEPT", Some(150.0)),
+            _ => ("device", "DEVICE", None),
+        };
+        for at in &device.positions {
+            markers.push((*at, variant, short, radius, None::<String>));
+        }
+    }
+    for skill in board.commander_skills.get(&round).into_iter().flatten() {
+        let label = format!("Commander skill slot {}", skill.skill_index);
+        for at in &skill.positions {
+            markers.push((*at, "skill", "SKILL", None, Some(label.clone())));
+        }
+    }
+    let marker_nodes = markers
+        .into_iter()
+        .map(|(at, variant, short, radius, label)| {
+            let (cx, cy) = project_point(f64::from(at.x), f64::from(at.y), false);
+            let tooltip = label.unwrap_or_else(|| short.to_owned());
+            view! {
+                <g class=format!("live-mp-marker live-mp-marker-{variant}")>
+                    {leptos::svg::title().child(tooltip)}
+                    {radius.map(|radius| view! {
+                        <circle class="live-mp-marker-area" cx=cx cy=cy r=radius />
+                    })}
+                    <circle class="live-mp-marker-token" cx=cx cy=cy r="10" />
+                    <text x=cx y=cy + 2.0>{short}</text>
+                </g>
             }
         })
         .collect_view();
@@ -669,6 +707,7 @@ fn render_mini_board_svg(
                 {h_lines}
                 <line class="live-mp-centerline" x1="0" y1=mid_y x2=w y2=mid_y />
                 {towers}
+                {marker_nodes}
                 {tokens}
                 {empty.then(|| view! {
                     <text class="live-mp-empty-label" x=w / 2.0 y=h / 2.0 + 6.0>

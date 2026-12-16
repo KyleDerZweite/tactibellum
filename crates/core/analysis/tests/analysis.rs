@@ -126,6 +126,7 @@ fn snapshot(rounds: Vec<RoundSnapshot>) -> MatchSnapshot {
             battle_id: None,
             played_at: None,
             map_id: Some("1021".into()),
+            battle_info: None,
             mode: MatchMode::OneVsOne,
             players: vec![player("own"), player("enemy")],
             result: MatchResult {

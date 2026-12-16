@@ -5,7 +5,7 @@
 <h1 align="center">Tactibellum</h1>
 
 <p align="center">
-  Mechabellum companion app for Linux and Windows · Replay analyzer, battle simulator and live coach
+  Mechabellum companion app for Linux and Windows · Replay analyzer and live coach
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@ Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstruct
 | ![Analytics showing win rates, unit tiers and opening heatmaps](docs/assets/analytics.png) | ![Counter guide comparing unit compositions](docs/assets/counter.png) | ![Armory listing every unit with its portrait and cost](docs/assets/armory.png) |
 
 - **Replay & Live analysis:** Rebuilds every deployment round, recorded fight result, reactor HP, damage, units, and supply spent, with 2v2 team grouping, 4-player FFA seats (plus central AI only when observed), and desktop **Rescan** to re-index local replays. Counter and Live rank responses by matchups, army composition, and available supply.
-- **Simulator & Coach (desktop):** Powered by Mechcore on desktop only (web has no fight engine). **Live** runs automatic projected 1v1 simulations with loading and retry, **Simulator** runs edited and recorded boards sequentially in detail under build 2386 rules, and duel-only **Coach** ranks extra plays against saving supply via native comparisons. See [Simulator](docs/simulator.md).
+- **Live & Coach (desktop):** Powered by Mechcore on desktop only (web has no fight engine). **Live** runs automatic projected 1v1 simulations with loading and retry, and duel-only **Coach** ranks extra plays against saving supply via native comparisons. See [Coaching roadmap](docs/internals/02_coaching.md).
 
 ## Why Tactibellum
 

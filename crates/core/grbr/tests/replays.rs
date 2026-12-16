@@ -1099,11 +1099,145 @@ fn checkpoint_preserves_wall_and_retained_skill_geometry() {
     let mut replay = raw(&fixture(RANKED));
     each_checkpoint(&mut replay, 0, |_, data| {
         data.set_child(tb_grbr::xml::parse_document("<constructionSnapshotDatas><ConstructionSnapshotData><Index>7</Index><ID>1</ID><Position><x>-140</x><y>-55</y></Position><durability><int>-1</int></durability></ConstructionSnapshotData></constructionSnapshotDatas>").unwrap());
-        data.set_child(tb_grbr::xml::parse_document("<commanderSkills><CommanderSkillData><index>1</index><id>800001</id><rangeItems><CommanderSkillRangeItemData><positions><Vector2Int><x>4</x><y>-131</y></Vector2Int></positions><activeState>3</activeState><round>0</round></CommanderSkillRangeItemData></rangeItems></CommanderSkillData></commanderSkills>").unwrap());
+        data.set_child(tb_grbr::xml::parse_document("<commanderSkills><CommanderSkillData><index>1</index><id>800001</id><isActive>false</isActive><coolingRound>2</coolingRound><getRound>3</getRound><rangeItems><CommanderSkillRangeItemData><positions><Vector2Int><x>4</x><y>-131</y></Vector2Int></positions><activeState>3</activeState><round>0</round></CommanderSkillRangeItemData></rangeItems></CommanderSkillData></commanderSkills>").unwrap());
+        data.set_child(
+            tb_grbr::xml::parse_document("<bluepints><int>3</int><int>5</int></bluepints>")
+                .unwrap(),
+        );
+        data.set_child(
+            tb_grbr::xml::parse_document("<energyTowerSkills><int>1</int></energyTowerSkills>")
+                .unwrap(),
+        );
+        data.set_child(
+            tb_grbr::xml::parse_document(
+                "<towerStrengthenLevels><int>0</int><int>2</int></towerStrengthenLevels>",
+            )
+            .unwrap(),
+        );
     });
     let snapshot = rebuild(&replay);
     let cp = &snapshot.rounds[0].players[&replay.players[0].id].checkpoint;
     assert_eq!(cp.constructions[0].durability, [-1]);
     assert_eq!(cp.constructions[0].index, 7);
     assert_eq!(cp.standing_zones[0].positions[0].y, -131.);
+    assert_eq!(cp.blueprints, [3, 5]);
+    assert_eq!(cp.energy_tower_skills, [1]);
+    assert_eq!(cp.tower_strengthen_levels, [0, 2]);
+    assert_eq!(cp.commander_skills[0].index, 1);
+    assert_eq!(cp.commander_skills[0].id, 800001);
+    assert!(!cp.commander_skills[0].is_active);
+    assert_eq!(cp.commander_skills[0].cooling_round, 2);
+    assert_eq!(cp.commander_skills[0].get_round, Some(3));
+}
+
+#[test]
+fn preserves_battle_info_header_fields() {
+    let snapshot = rebuild(&raw(&fixture(RANKED)));
+    let info = snapshot.meta.battle_info.as_ref().expect("BattleInfo");
+    assert_eq!(
+        info.battle_id.as_deref(),
+        snapshot.meta.battle_id.as_deref()
+    );
+    assert_eq!(info.map_id.as_deref(), snapshot.meta.map_id.as_deref());
+    assert_eq!(info.match_mode.as_deref(), Some("VS_1_1"));
+    assert!(info.max_round.is_some());
+    assert!(info.deploy_time.is_some());
+    assert!(info.game_mode.is_some());
+}
+
+#[test]
+fn parses_fight_report_constructions_and_survivors() {
+    let snapshot = rebuild(&raw(&fixture("overconfidence-2386.grbr")));
+    let fight = snapshot
+        .rounds
+        .iter()
+        .find_map(|round| {
+            round
+                .outcome
+                .as_ref()?
+                .players
+                .iter()
+                .find_map(|p| p.fight.as_ref())
+        })
+        .expect("fight report");
+    assert!(!fight.constructions.is_empty());
+    assert!(fight.constructions.iter().all(|c| c.id > 0));
+    let survivors = snapshot
+        .rounds
+        .iter()
+        .flat_map(|round| round.outcome.iter())
+        .flat_map(|outcome| &outcome.players)
+        .filter_map(|p| p.fight.as_ref())
+        .flat_map(|fight| &fight.survivors)
+        .collect::<Vec<_>>();
+    assert!(!survivors.is_empty());
+    assert!(
+        survivors
+            .iter()
+            .any(|u| u.position_known && u.instance_id != "0")
+    );
+    assert!(
+        snapshot
+            .rounds
+            .iter()
+            .flat_map(|round| round.outcome.iter())
+            .flat_map(|outcome| &outcome.players)
+            .filter_map(|p| p.fight.as_ref())
+            .any(|fight| !fight.item_hashes.is_empty())
+    );
+}
+
+#[test]
+fn parses_fight_report_devices_and_retained_skills() {
+    let mut replay = raw(&fixture(RANKED));
+    let checkpoint = replay
+        .match_checkpoints
+        .iter_mut()
+        .find(|c| c.round_number == 2)
+        .unwrap();
+    let report = checkpoint
+        .fields
+        .child_mut("lastFightResult")
+        .unwrap()
+        .child_mut("Reports")
+        .unwrap()
+        .child_mut("FightReport")
+        .unwrap();
+    report.set_child(
+        parse_document(
+            "<Contraptions><ContraptionData><index>0</index><id>20001</id><position><x>-141</x><y>172</y></position></ContraptionData></Contraptions>",
+        )
+        .unwrap(),
+    );
+    report.set_child(
+        parse_document(
+            "<CommanderSkills><CommanderSkillData><index>1</index><id>800001</id><rangeItems><CommanderSkillRangeItemData><positions><Vector2Int><x>-135</x><y>-85</y></Vector2Int></positions><activeState>3</activeState><round>0</round></CommanderSkillRangeItemData></rangeItems></CommanderSkillData></CommanderSkills>",
+        )
+        .unwrap(),
+    );
+    let snapshot = rebuild(&replay);
+    let fight = snapshot
+        .rounds
+        .iter()
+        .find(|r| r.round_number == 1)
+        .unwrap()
+        .outcome
+        .as_ref()
+        .unwrap()
+        .players[0]
+        .fight
+        .as_ref()
+        .unwrap();
+    assert_eq!(fight.contraptions.len(), 1);
+    assert_eq!(fight.contraptions[0].id, 20001);
+    assert_eq!(
+        (
+            fight.contraptions[0].position.x,
+            fight.contraptions[0].position.y
+        ),
+        (-141.0, 172.0)
+    );
+    assert_eq!(fight.standing_zones.len(), 1);
+    assert_eq!(fight.standing_zones[0].skill_id, 800001);
+    assert_eq!(fight.standing_zones[0].positions[0].x, -135.0);
 }

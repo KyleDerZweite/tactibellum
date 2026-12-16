@@ -33,6 +33,51 @@ pub struct CatalogEntry {
         skip_serializing_if = "Option::is_none"
     )]
     pub combat_modifier: Option<CombatModifier>,
+    /// Damage per hit for devices and damage spells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage: Option<f64>,
+    /// Number of damage packets for a spell or strike.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hits: Option<u32>,
+    /// Radius of the damage or effect area in replay metres.
+    #[serde(
+        default,
+        rename = "splashRadius",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub splash_radius: Option<f64>,
+    /// Persistent effect or shield radius in replay metres.
+    #[serde(
+        default,
+        rename = "effectRadius",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub effect_radius: Option<f64>,
+    /// Trigger radius for traps such as the Sentry Missile.
+    #[serde(
+        default,
+        rename = "triggerRange",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub trigger_range: Option<f64>,
+    #[serde(default, rename = "rangeMin", skip_serializing_if = "Option::is_none")]
+    pub range_min: Option<f64>,
+    #[serde(default, rename = "rangeMax", skip_serializing_if = "Option::is_none")]
+    pub range_max: Option<f64>,
+    /// Shield energy or similar effect budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub energy: Option<f64>,
+    #[serde(default, rename = "maxLife", skip_serializing_if = "Option::is_none")]
+    pub max_life: Option<f64>,
+    /// Width of a line-shaped area effect in replay metres.
+    #[serde(default, rename = "lineWidth", skip_serializing_if = "Option::is_none")]
+    pub line_width: Option<f64>,
+    #[serde(
+        default,
+        rename = "effectDuration",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub effect_duration: Option<i32>,
 }
 
 /// Multiplicative combat modifiers of a tech or item.

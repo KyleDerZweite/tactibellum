@@ -1,4 +1,4 @@
-//! Desktop-only coaching panel shared by Simulator and Live views.
+//! Desktop-only coaching panel for the Live view.
 //!
 //! Invokes the native desktop `coach` / `cancel_coach` commands through callbacks
 //! supplied by `apps/web`. Never displays win probabilities; shows estimated
@@ -14,6 +14,8 @@ use tb_analysis::live_calc::{LiveDeviceInput, LiveSide};
 use tb_domain::PatchData;
 use tb_domain::live::LiveSession;
 use tb_search::{Recommendation, Report};
+
+use crate::dropdown::{DropdownOption, ThemeSelect};
 
 /// Request to run the native desktop coach on a sanitized decision snapshot.
 #[derive(Debug, Clone)]
@@ -359,28 +361,63 @@ pub fn CoachPanel(
             <details class="coach-availability">
                 <summary>"Available actions"</summary>
                 <label class="coach-field">"Remaining unlocks"
-                    <select class="live-control" prop:value=move || unlocks.get().to_string()
-                        on:change=move |ev| unlocks.set(event_target_value(&ev).parse().unwrap_or(0))>
-                        <option value="0">"0"</option><option value="1" selected>"1"</option><option value="2">"2"</option>
-                    </select>
+                    <ThemeSelect
+                        value=Signal::derive(move || unlocks.get().to_string())
+                        options=Signal::derive(|| (0..=2u8).map(|value| {
+                            DropdownOption::new(value.to_string(), value.to_string())
+                        }).collect())
+                        on_change=Callback::new(move |value: String| {
+                            unlocks.set(value.parse().unwrap_or(0));
+                        })
+                        aria_label="Remaining unlocks".to_owned()
+                        class="live-control".to_owned()
+                    />
                 </label>
                 <label class="coach-field">"Ready commander skill"
-                    <select class="live-control" prop:value=move ||ready.get()
-                        on:change=move |ev| {ready.set(event_target_value(&ev));target.set(None);refund.set(None);}>
-                        <option value="">"None confirmed"</option>
-                        {["900001","1000001"].into_iter().chain(AREA_SKILLS.iter().copied()).filter_map(|id|{
-                            let name=&PatchData::bundled().spells.get(id)?.name;
-                            let label=match id {"1500001"=>"Mobile Beacon (blueprint)", "1500002"=>"Mobile Beacon (card)",_=>name.as_str()};
-                            Some(view!{<option value=id>{label.to_owned()}</option>})
-                        }).collect_view()}
-                    </select>
+                    <ThemeSelect
+                        value=Signal::derive(move || ready.get())
+                        options=Signal::derive(|| {
+                            let mut list = vec![DropdownOption::new("", "None confirmed")];
+                            for id in ["900001", "1000001"].into_iter().chain(AREA_SKILLS.iter().copied()) {
+                                let Some(entry) = PatchData::bundled().spells.get(id) else { continue };
+                                let label = match id {
+                                    "1500001" => "Mobile Beacon (blueprint)",
+                                    "1500002" => "Mobile Beacon (card)",
+                                    _ => entry.name.as_str(),
+                                };
+                                list.push(DropdownOption::new(id, label));
+                            }
+                            list
+                        })
+                        on_change=Callback::new(move |value: String| {
+                            ready.set(value);
+                            target.set(None);
+                            refund.set(None);
+                        })
+                        aria_label="Ready commander skill".to_owned()
+                        class="live-control".to_owned()
+                    />
                 </label>
                 {move ||matches!(ready.get().as_str(),"900001"|"1000001").then(||view!{
                     <label class="coach-field">"Target squad"
-                        <select class="live-control" on:change=move |ev|{target.set(event_target_value(&ev).parse().ok());refund.set(None);}>
-                            <option value="">"Choose squad"</option>
-                            {squads.get().into_iter().enumerate().map(|(i,label)|view!{<option value=i.to_string()>{label}</option>}).collect_view()}
-                        </select>
+                        <ThemeSelect
+                            value=Signal::derive(move || target.get().map(|i| i.to_string()).unwrap_or_default())
+                            options=Signal::derive(move || {
+                                let mut list = vec![DropdownOption::new("", "Choose squad")];
+                                list.extend(
+                                    squads.get().into_iter().enumerate().map(|(i, label)| {
+                                        DropdownOption::new(i.to_string(), label)
+                                    }),
+                                );
+                                list
+                            })
+                            on_change=Callback::new(move |value: String| {
+                                target.set(value.parse().ok());
+                                refund.set(None);
+                            })
+                            aria_label="Target squad".to_owned()
+                            class="live-control".to_owned()
+                        />
                     </label>
                 })}
                 {move ||(ready.get()=="900001").then(||view!{
@@ -417,21 +454,19 @@ pub fn CoachPanel(
                 </label>
                 <label class="coach-field">
                     <span>"Slots"</span>
-                    <select
-                        class="live-control mono"
-                        prop:value=move || slots.get().to_string()
-                        on:change=move |ev| {
-                            if let Ok(value) = event_target_value(&ev).parse::<u8>() {
+                    <ThemeSelect
+                        value=Signal::derive(move || slots.get().to_string())
+                        options=Signal::derive(|| (0..=6u8).map(|count| {
+                            DropdownOption::new(count.to_string(), count.to_string())
+                        }).collect())
+                        on_change=Callback::new(move |value: String| {
+                            if let Ok(value) = value.parse::<u8>() {
                                 slots.set(value.min(6));
                             }
-                        }
-                    >
-                        {(0..=6u8).map(|count| view! {
-                            <option value=count.to_string() selected=move || slots.get() == count>
-                                {count.to_string()}
-                            </option>
-                        }).collect_view()}
-                    </select>
+                        })
+                        aria_label="Coach slots".to_owned()
+                        class="live-control mono".to_owned()
+                    />
                 </label>
                 <div class="coach-actions">
                     <button

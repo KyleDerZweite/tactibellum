@@ -14,6 +14,7 @@ use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
 use tb_domain::live::{LivePhase, LiveSession};
 
+use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::live::LiveBoardState;
 use crate::viewmodel::HangarLoadout;
 
@@ -448,14 +449,13 @@ fn SelectedSquads(army: Signal<RwSignal<Army>>, squad: (UnitId, u8)) -> impl Int
             {unit.map(|_| view! { <UnitPortrait id=id /> })}
             <span>{name.clone()}</span>
             <span class="mono" aria-live="polite">{move || format!("×{}", count.get())}</span>
-            <select class="live-control"
-                aria-label=format!("Change level of one {name} at L{level}")
-                title="Change level of one squad"
-                on:change=move |event| {
-                    let select = event_target::<leptos::web_sys::HtmlSelectElement>(&event);
-                    let new_level = select.value().parse::<u8>();
-                    select.set_value(&level.to_string());
-                    if let Ok(new_level) = new_level {
+            <ThemeSelect
+                value=Signal::derive(move || format!("L{level}"))
+                options=Signal::derive(|| (1..=9u8).map(|option| {
+                    DropdownOption::new(format!("L{option}"), format!("L{option}"))
+                }).collect())
+                on_change=Callback::new(move |value: String| {
+                    if let Ok(new_level) = value.trim_start_matches('L').parse::<u8>() {
                         army.get_untracked().update(|army| {
                             if army.contains_key(&squad) {
                                 remove_squad(army, squad);
@@ -464,11 +464,10 @@ fn SelectedSquads(army: Signal<RwSignal<Army>>, squad: (UnitId, u8)) -> impl Int
                             }
                         });
                     }
-                }>
-                {(1..=9).map(|option| view! {
-                    <option value=option selected=option==level>{format!("L{option}")}</option>
-                }).collect_view()}
-            </select>
+                })
+                aria_label=format!("Change level of one {name} at L{level}")
+                class="counter-level-select".to_owned()
+            />
             <button class="live-control" type="button"
                 aria-label=format!("Remove one {name} level {level}")
                 on:click=move |_| army.get_untracked().update(|army| remove_squad(army, squad))>"−"</button>
