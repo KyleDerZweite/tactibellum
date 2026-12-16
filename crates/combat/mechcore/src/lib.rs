@@ -6,6 +6,7 @@ use mechcore_document::{
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
 mod adapter;
+pub mod planning;
 pub mod shop;
 pub use mechcore_document::game_build;
 

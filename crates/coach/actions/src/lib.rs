@@ -1,4 +1,4 @@
-//! Shared decision state and bounded legal play generator.
+//! Atomic deployments and the compatibility play generator.
 //!
 //! Produces a deterministic, bounded list of legal deployment plays from a
 //! [`Decision`] snapshot for the current build rules:
@@ -16,6 +16,7 @@
 //! Every returned [`Play`] has `round.outcome == None`.
 
 mod abilities;
+pub mod atomic;
 
 /// Resolve the active economy separately for each seat before generating plays.
 pub trait Shop {
@@ -47,10 +48,7 @@ pub const MAX_TECHS_PER_UNIT: usize = 4;
 /// Additional supply cost per tech already researched on the same unit type.
 pub const TECH_STEP_COST: u32 = 200;
 
-/// Hard upper bound on total plays returned by [`generate`] (including `"Save"`).
-pub const MAX_PLAYS: usize = 64;
 const MAX_BUY_UNITS: usize = 8;
-const MAX_PLACEMENTS_PER_UNIT: usize = 5;
 const MAX_UPGRADES: usize = 8;
 const MAX_TECHS: usize = 10;
 const MAX_COMBOS: usize = 12;
@@ -445,25 +443,60 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             if !can_unlock(d, own_state, unit, 0) {
                 continue;
             }
-            let placements = find_varied_placements(
-                &base_round,
-                own_side,
-                d.round.round_number,
-                footprint_of(&unit.id, patch),
-                false,
-                MAX_PLACEMENTS_PER_UNIT,
-                patch,
-            );
-            for (variant, (zone_label, pos)) in placements.into_iter().enumerate() {
-                let Some(next_round) = apply_buy(&base_round, d, unit, pos, cost, patch, "buy-1")
+            let placements = [false, true].into_iter().flat_map(|rotated| {
+                let raw = footprint_of(&unit.id, patch);
+                let mut options = find_varied_placements(
+                    &base_round,
+                    own_side,
+                    d.round.round_number,
+                    raw,
+                    rotated,
+                    5,
+                    patch,
+                );
+                let sign = if own_side == Side::South { -1. } else { 1. };
+                let (w, h) = effective_dimensions(raw, rotated, false);
+                for (name, y) in [
+                    ("Front edge", 10. + h / 2.),
+                    ("Behind tower", 180. + h / 2.),
+                ] {
+                    if let Some(pos) = [-140., 140.]
+                        .into_iter()
+                        .map(|x| grid(Position { x, y: sign * y }, w, h))
+                        .find(|&p| fits(&base_round, main_zone(own_side), p, (w, h), patch))
+                    {
+                        options.push((name, pos));
+                    }
+                }
+                options
+                    .into_iter()
+                    .map(move |(zone, pos)| (zone, pos, rotated))
+            });
+            for (variant, (zone_label, pos, rotated)) in placements.enumerate() {
+                let Some(mut next_round) =
+                    apply_buy(&base_round, d, unit, pos, cost, patch, "buy-1")
                 else {
                     continue;
                 };
-                let label = format!("Buy {} @ {zone_label} ({}, {})", unit.name, pos.x, pos.y);
+                if rotated {
+                    next_round
+                        .players
+                        .get_mut(own_id)
+                        .unwrap()
+                        .units
+                        .last_mut()
+                        .unwrap()
+                        .orientation = Some(90.);
+                }
+                let suffix = if rotated { " rotated" } else { "" };
+                let label = format!(
+                    "Buy {} @ {zone_label} ({}, {}){suffix}",
+                    unit.name, pos.x, pos.y
+                );
                 single_buys.push(SingleBuy {
                     unit_id: unit.id.clone(),
                     unit_name: unit.name.clone(),
-                    zone_label: format!("{zone_label} ({}, {})", pos.x, pos.y),
+                    zone_label: format!("{zone_label} ({}, {}){suffix}", pos.x, pos.y),
                     cost,
                     round: next_round.clone(),
                 });
@@ -477,15 +510,9 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                 ));
             }
         }
-        // Give every unit a first placement before filling the remaining budget.
+        // Give every unit a first placement before later variants.
         placement_variants.sort_by_key(|(variant, _)| *variant);
-        let capacity = MAX_PLAYS - MAX_COMBOS - MAX_TECHS - MAX_UPGRADES - plays.len();
-        plays.extend(
-            placement_variants
-                .into_iter()
-                .take(capacity)
-                .map(|(_, p)| p),
-        );
+        plays.extend(placement_variants.into_iter().map(|(_, p)| p));
     }
 
     let loadout = d
@@ -494,9 +521,6 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
         .map(|maps| &maps[usize::from(!d.own_blue)]);
     let upgrades = generate_upgrades(&base_round, d, d.supply, patch);
     for up in upgrades.iter().take(MAX_UPGRADES) {
-        if plays.len() >= MAX_PLAYS {
-            break;
-        }
         plays.push(Play {
             label: up.label.clone(),
             cost: up.cost,
@@ -506,9 +530,6 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
 
     let techs = generate_techs(&base_round, d, d.supply, patch, loadout);
     for tech in techs.iter().take(MAX_TECHS) {
-        if plays.len() >= MAX_PLAYS {
-            break;
-        }
         plays.push(Play {
             label: tech.label.clone(),
             cost: tech.cost,
@@ -519,10 +540,10 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
     let mut combos_added = 0usize;
 
     // Combo 1: Two buys (requires slots >= 2).
-    if d.slots >= 2 && combos_added < MAX_COMBOS && plays.len() < MAX_PLAYS {
+    if d.slots >= 2 && combos_added < MAX_COMBOS {
         let mut seen_pairs: BTreeSet<(String, String)> = BTreeSet::new();
         for first in single_buys.iter().take(6) {
-            if combos_added >= MAX_COMBOS || plays.len() >= MAX_PLAYS {
+            if combos_added >= MAX_COMBOS {
                 break;
             }
             let remaining = d.supply.saturating_sub(first.cost);
@@ -535,7 +556,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             let second_candidates =
                 select_buy_candidates_with_budget(d, after_first_own, remaining, patch);
             for (unit2, cost2) in second_candidates.into_iter().take(3) {
-                if combos_added >= MAX_COMBOS || plays.len() >= MAX_PLAYS {
+                if combos_added >= MAX_COMBOS {
                     break;
                 }
                 let used = u8::from(
@@ -582,9 +603,9 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
     }
 
     // Combo 2: Buy + Tech.
-    if combos_added < MAX_COMBOS && plays.len() < MAX_PLAYS {
+    if combos_added < MAX_COMBOS {
         for buy in single_buys.iter().take(4) {
-            if combos_added >= MAX_COMBOS || plays.len() >= MAX_PLAYS {
+            if combos_added >= MAX_COMBOS {
                 break;
             }
             let remaining = d.supply.saturating_sub(buy.cost);
@@ -607,9 +628,9 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
     }
 
     // Combo 3: Buy + Upgrade.
-    if combos_added < MAX_COMBOS && plays.len() < MAX_PLAYS && d.round.round_number >= 2 {
+    if combos_added < MAX_COMBOS && d.round.round_number >= 2 {
         for buy in single_buys.iter().take(4) {
-            if combos_added >= MAX_COMBOS || plays.len() >= MAX_PLAYS {
+            if combos_added >= MAX_COMBOS {
                 break;
             }
             let remaining = d.supply.saturating_sub(buy.cost);
@@ -629,9 +650,9 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
     }
 
     // Combo 4: Upgrade + Tech.
-    if combos_added < MAX_COMBOS && plays.len() < MAX_PLAYS && d.round.round_number >= 2 {
+    if combos_added < MAX_COMBOS && d.round.round_number >= 2 {
         for up in upgrades.iter().take(3) {
-            if combos_added >= MAX_COMBOS || plays.len() >= MAX_PLAYS {
+            if combos_added >= MAX_COMBOS {
                 break;
             }
             let remaining = d.supply.saturating_sub(up.cost);
@@ -1394,7 +1415,6 @@ mod tests {
         assert_eq!(plays[0].cost, 0);
         assert_eq!(plays[0].round.players, d.round.players);
         assert!(plays.iter().all(|p| p.round.outcome.is_none()));
-        assert!(plays.len() <= MAX_PLAYS);
     }
 
     #[test]
@@ -1629,6 +1649,10 @@ mod tests {
         let patch = PatchData::bundled();
         let d = base_decision(5, 2000, 2);
         let plays = generate(&d, patch).expect("valid decision");
+        assert!(plays.len() > 64);
+        for label in ["Front edge", "Behind tower", "rotated"] {
+            assert!(plays.iter().any(|play| play.label.contains(label)));
+        }
         let expected = |u: &tb_domain::BoardUnit| {
             let raw = footprint_of(&u.unit_id, patch);
             effective_dimensions(
