@@ -71,3 +71,49 @@ The gate requires consistent improvement in all three metrics, with at least fou
 Build the sim profile examples `generate_boards` and `label_proposals`. Run `python3 -m lab.experiments.active "$D/active"` with a fresh output directory. The 91-feature MLP starts from 203,322 synthetic rows and holds out 393 matches (48,992 rows). Each generation ranks fresh paired deployments by uncertainty, labels 64 using Mechcore and updates its weights with those rows and 2,048 replayed examples. A random control gets the same budget. Each generation saves the model and separate V2 boards and expanded labels for TMF. Models select examples. Only the simulator supplies targets.
 
 Two generations produced 256 distinct boards. Four failed random proposals were replaced. Accuracy moved from 63.981% to 63.944% for active selection and 63.940% for random selection. Brier moved from .24229 to .24291 and .24273 respectively. No improvement was established. This experiment measures simulator prediction, not agent playing strength.
+
+Stop the iterative acquisition pilot for now. Two generations of 256 boards are too small to separate selection from noise, and the bottleneck is state completeness on recorded duels rather than ranking more simulator boards.
+
+## Priority-2 diagnostics
+
+### A. Mechcore upper bound on the 881 recorded rounds
+
+`cv.py`'s fidelity check uses exactly the 881 projected scored rounds from 130 recorded 1v1 matches (422 from build 2386 and 459 from build 2379). Mechcore reproduces the recorded damage sign in 881 of 881 rounds (880 of 880 decisive rounds plus one draw). HP MAE is 0.000 HP on build 2386 and 0.187 HP on build 2379, or 0.098 HP over all 881 rounds. This is the deterministic ceiling for a model whose targets come from the simulator for this sample.
+
+### B. Pure-Mechcore pilot holdout (5,572 boards, match split)
+
+Run the same trainer without recorded-round fine-tuning and with five `GroupKFold` folds on pilot `parent_match_id`. Every one of the 5,572 boards is scored out of fold, and every board in a fold's test set has a parent match absent from training. The staged schedule matches acceptance (three passes at learning rate 0.001 and weight decay 0.05, then five passes at 0.00015 and 0.1), here both on the training fold's Mechcore labels. Five draws are excluded from accuracy.
+
+```sh
+python3 -m lab.training.cv "$D" "$BOARDS" "$D/cv/pure.json" --pure
+```
+
+| Model | Accuracy | Brier | HP MAE | Joint fold wins vs spatial |
+|---|---:|---:|---:|---:|
+| Spatial | 62.89% | .22740 | 830.1 | — |
+| V3 | 62.92% | .23179 | 828.2 | 1/5 |
+| Hybrid | 65.85% | .21789 | 779.0 | 5/5 |
+
+V3 matches spatial accuracy and HP MAE on pure simulator labels, with a slightly worse Brier score and only one joint fold win. Its architecture is not clearly inferior on clean Mechcore boards; the hybrid wins all three metrics in all five folds. No `v3.py` bug fix was triggered. The recorded-round gap is consistent with missing state and simulation-to-reality transfer rather than encoder quality. Gate 2 remains open.
+
+### C. State completeness audit on the 881 rounds
+
+`tmf audit < paths > "$D/cv/audit.jsonl"` reports per-round effect counts from the reconstructed replay snapshot; joining its match IDs and rounds to the 881 projected scored rounds gives:
+
+- `phase`: all 26,736 `board_units` rows across 881 of 881 rounds are `pre_combat`.
+- `position_known`: `board_units` has 0 of 26,736 rows with `position_known == false` (0 of 881 rounds). The raw reconstructed snapshot still leaves 18 squads in 18 of 881 rounds (2.04%) without placement evidence; projection fills them before export.
+- Non-encoded effects by round:
+
+| Effect or state | Rounds | Share |
+|---|---:|---:|
+| Active spells | 401 | 45.5% |
+| Devices | 335 | 38.0% |
+| Non-empty `tower_upgrades` (incl. 25 rounds with tower strengthen) | 674 | 76.5% |
+| Shields, any (58 unit shield techs, 48 shield spells, 158 shield devices; categories overlap) | 226 | 25.7% |
+| Debuff techs (electromagnetic, acid or ignite) | 67 | 7.6% |
+| Regular unit techs | 633 | 71.8% |
+| Unit items | 263 | 29.9% |
+| Any of spells, devices, shields, tower upgrades or debuffs | 757 | 85.9% |
+| Any state absent from V3 input (incl. regular techs and items) | 802 | 91.0% |
+
+V3 sees only squad stats, positions, level and the five-bit `special_flag_mask` (electromagnetic, acid, ignite, shield, replicate); 134 of 881 rounds (15.2%) have a non-zero mask. Active spells, devices, tower upgrades, regular unit techs and items are absent from V3 input, and shields from spells or devices are not in the mask. The 91-feature spatial path adds aggregate counts for spells, devices and tower upgrades, but no positions or identities.

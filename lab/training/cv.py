@@ -87,12 +87,88 @@ def wins(model, base):
     )
 
 
+def pilot_parents(root):
+    db = duckdb.connect(config={"threads": 2, "memory_limit": "512MB"})
+    rows = db.execute(
+        f"""
+        SELECT lower(hex(match_id)), lower(hex(parent_match_id))
+        FROM read_parquet('{root / "pilot/build=2386/shard_*/match_meta.parquet"}',
+            hive_partitioning=false)
+        """
+    ).fetchall()
+    db.close()
+    return {mid: parent for mid, parent in rows}
+
+
+def pure_folds(parents):
+    for train, test in GroupKFold(5).split(range(len(parents)), groups=parents):
+        yield train.tolist(), test.tolist()
+
+
+def pure(root, boards, output):
+    torch.set_num_threads(4)
+    data = v3.load(root / "pilot", True, all_pilot=True)
+    keys = list(data)
+    links = pilot_parents(root)
+    parents = [links[mid] for mid, *_ in keys]
+    with boards.open() as stream:
+        syn = {r["index"]: r["features"] for r in map(json.loads, stream)}
+    f = torch.tensor([syn[index] for _, _, _, index in keys], dtype=torch.float32)
+    hp = torch.tensor([key[2] for key in keys], dtype=torch.float32) / 1000
+    raw = torch.nn.utils.rnn.pad_sequence(
+        [torch.tensor(v, dtype=torch.float32) for v in data.values()],
+        batch_first=True,
+    )
+    ids = raw[:, :, 0].long()
+    oof = {m: torch.empty(len(keys), 2) for m in MODELS}
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    report = {"rows": len(keys), "matches": len(set(parents)), "folds": []}
+    for fold, (train, test) in enumerate(pure_folds(parents)):
+        vocab = torch.unique(ids[train])
+        u = raw.clone()
+        u[:, :, 0] = torch.where(
+            ids == 0, 0, (ids.unsqueeze(-1) == vocab).long().argmax(-1) + 1
+        )
+        result = {
+            "fold": fold,
+            "train": len(train),
+            "test_matches": len({parents[i] for i in test}),
+        }
+        for model in MODELS:
+            pred = v3.run(
+                model,
+                (u, f, hp),
+                (train, [], test),
+                train,
+                len(vocab) + 1,
+                5,
+                device,
+                staged=True,
+            )
+            if not torch.isfinite(pred).all():
+                raise ValueError("nonfinite prediction")
+            oof[model][test] = pred
+            result[model] = metrics(pred, hp[test])
+            print(fold, model, result[model], flush=True)
+        report["folds"].append(result)
+        output.write_text(json.dumps(report, indent=2))
+    report["overall"] = {m: metrics(oof[m], hp) for m in MODELS}
+    report["joint_wins"] = {
+        m: sum(wins(r[m], r["spatial"]) for r in report["folds"]) for m in MODELS[1:]
+    }
+    output.write_text(json.dumps(report, indent=2, allow_nan=False))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("boards", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--pure", action="store_true")
     args = parser.parse_args()
+    if args.pure:
+        pure(args.root, args.boards, args.output)
+        return
     root = args.root
     torch.set_num_threads(4)
     data = {}

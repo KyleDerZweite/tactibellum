@@ -1,4 +1,5 @@
 //! Private TMF archives and build-partitioned research datasets.
+mod audit;
 #[path = "../common/features.rs"]
 mod features;
 mod history;
@@ -266,6 +267,7 @@ fn main() -> Result<()> {
     match args.as_slice() {
         [op,out] if op=="tournaments"=>history::tournaments(Path::new(out)),
         [op] if op=="features" || op=="fidelity"=>history::measure(op=="fidelity"),
+        [op] if op=="audit" => audit::audit(),
         [op, labels, out] if op == "pilot" => pilot::export(Path::new(labels), Path::new(out)),
         [op, input, out] if op == "pack" => pack(&fs::read(input)?, Path::new(out)).map(drop),
         [op, input, out] if op == "restore" => {

@@ -109,6 +109,22 @@ class BoardTests(unittest.TestCase):
         self.assertFalse(wins(dict(accuracy=0.7, brier=0.21, hp_mae=600), base))
         self.assertTrue(wins(dict(accuracy=0.7, brier=0.21, hp_mae=599), base))
 
+    @unittest.skipUnless(
+        importlib.util.find_spec("duckdb") and importlib.util.find_spec("sklearn"),
+        "optional CV dependencies",
+    )
+    def test_pure_folds_keep_parent_matches_apart(self):
+        from lab.training.cv import pure_folds
+
+        parents = [str(i // 4) for i in range(120)]
+        tested = []
+        for train, test in pure_folds(parents):
+            self.assertFalse(
+                {parents[i] for i in train} & {parents[i] for i in test}
+            )
+            tested.extend(test)
+        self.assertEqual(sorted(tested), list(range(len(parents))))
+
     def test_float_geometry_bias_matches_evaluation_with_gradients(self):
         import torch
         from lab.training.v3 import Encoder
