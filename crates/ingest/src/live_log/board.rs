@@ -266,6 +266,40 @@ impl BoardTracker {
         self.round_start = None;
     }
 
+    /// Seed the board from a `ResponseStageInfo` `detail.units` snapshot when joining mid-match.
+    /// Any index below `unit_index` not present in `squads` was already sold.
+    pub(super) fn sync_from_stage_units(&mut self, squads: &[LiveSquad], unit_index: Option<u32>) {
+        self.ensure_starters();
+        let max_index = squads
+            .iter()
+            .map(|s| s.index as usize + 1)
+            .max()
+            .unwrap_or(0)
+            .max(unit_index.unwrap_or(0) as usize);
+        if max_index > 0 {
+            self.reserve(max_index - 1);
+        }
+        let mut present = vec![false; self.board.squads.len()];
+        for squad in squads {
+            let index = squad.index as usize;
+            if let Some(tracked) = self.board.squads.get_mut(index) {
+                tracked.unit_id = Some(squad.unit_id);
+                tracked.level = squad.level;
+                tracked.position = squad.position.or(tracked.position);
+                tracked.direction = squad.direction;
+                tracked.sold = false;
+                present[index] = true;
+            }
+        }
+        for (index, tracked) in self.board.squads.iter_mut().enumerate() {
+            if !present[index] && tracked.unit_id.is_none() {
+                tracked.sold = true;
+            }
+        }
+        self.round.clear();
+        self.round_start = None;
+    }
+
     /// Fill in starter units once the starter pack is known.
     pub(super) fn set_starter_units(&mut self, units: &[u32]) {
         self.ensure_starters();

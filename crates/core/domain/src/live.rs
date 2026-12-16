@@ -26,6 +26,8 @@ pub struct LiveSession {
     pub round: Option<u32>,
     pub opponent: Option<String>,
     pub mode: Option<MatchMode>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_spectating: bool,
     #[serde(default)]
     pub players: Vec<LivePlayerInfo>,
     #[serde(default)]
@@ -251,6 +253,26 @@ pub fn apply_match_ratings(snapshot: &mut MatchSnapshot, ratings: &MatchRatings)
             }
         }
     }
+}
+
+/// A model win-probability snapshot recorded during a live or spectated match,
+/// later matched against the saved `.grbr` replay's actual outcome.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LivePredictionRecord {
+    pub battle_id: String,
+    pub round: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_spectating: bool,
+    pub player0_id: String,
+    pub player0_name: String,
+    pub player1_id: String,
+    pub player1_name: String,
+    pub player0_win_prob: f64,
+    pub predicted_winner_id: String,
+    #[serde(default)]
+    pub actual_winner_id: Option<String>,
+    #[serde(default)]
+    pub matched_replay_path: Option<String>,
 }
 
 #[cfg(test)]

@@ -2,11 +2,13 @@
 
 mod board_state;
 mod duel_check;
+mod insights;
 mod multiplayer;
 mod placement;
 
 pub(crate) use board_state::LiveBoardState;
 use duel_check::LiveDuelCheck;
+use insights::LiveInsightsPanel;
 use multiplayer::{MultiplayerLiveView, is_multiplayer};
 use placement::{BoardControls, LiveBoard, UnitSelectionPanel};
 
@@ -16,7 +18,7 @@ use leptos::prelude::*;
 use tb_analysis::live_calc::is_air_counter_tech;
 use tb_board::Side;
 use tb_domain::catalog::{CatalogEntry, unit_drop};
-use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
+use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LivePredictionRecord, LiveSession};
 use tb_domain::{MatchMode, PatchData};
 
 use crate::coach::{CoachCallbacks, CoachPanel, build_live_decision};
@@ -119,12 +121,14 @@ pub fn LiveView(
     calculator: CounterCalculator,
     #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
     #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
+    #[prop(optional_no_strip)] on_record_prediction: Option<Callback<LivePredictionRecord>>,
 ) -> impl IntoView {
     let board = calculator
         .live_board
         .expect("LiveView needs a live calculator");
     let controls = BoardControls::new(board, session);
     let unit_panel_open = RwSignal::new(false);
+    let insights_panel_open = RwSignal::new(false);
     let coach_revision = RwSignal::new(0u64);
     let battle_id = Memo::new(move |_| session.with(|s| s.battle_id.clone()));
     let initial_battle = battle_id.get_untracked();
@@ -214,8 +218,20 @@ pub fn LiveView(
                     when=move || multiplayer.get()
                     fallback=move || {
                         view! {
-                            <div class="live-board-layout" class:is-unit-panel-open=move || unit_panel_open.get()>
-                                <UnitSelectionPanel controls=controls open=unit_panel_open />
+                            <div
+                                class="live-board-layout"
+                                class:is-unit-panel-open=move || unit_panel_open.get() || insights_panel_open.get()
+                            >
+                                <div class="live-left-rail">
+                                    <UnitSelectionPanel controls=controls open=unit_panel_open />
+                                    <LiveInsightsPanel
+                                        board=board
+                                        session=session
+                                        player_names=player_names
+                                        open=insights_panel_open
+                                        on_record_prediction=on_record_prediction
+                                    />
+                                </div>
                                 <div class="live-board-center">
                                     <LiveHud
                                         specialists=specialists

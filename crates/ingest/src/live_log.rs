@@ -164,30 +164,31 @@ struct StageInfo {
 struct StageSnapshot {
     info: BattleInfo,
     players: Vec<StagePlayer>,
+    #[serde(rename = "curRound", default)]
+    cur_round: Option<u32>,
 }
 
 #[derive(Deserialize)]
 struct StagePlayer {
     #[serde(rename = "baseInfo")]
-    base_info: StagePlayerKey,
+    base_info: PlayerInfo,
     detail: StagePlayerDetail,
-}
-
-#[derive(Deserialize)]
-struct StagePlayerKey {
-    userid: String,
     #[serde(default)]
-    team: u32,
-    #[serde(default)]
-    index: u32,
+    operations: Vec<OperationData>,
 }
 
 #[derive(Deserialize)]
 struct StagePlayerDetail {
     #[serde(rename = "reactorCore")]
     reactor_core: Option<u32>,
+    #[serde(rename = "roundSupply", default)]
+    round_supply: Option<i32>,
+    #[serde(rename = "unitIndex", default)]
+    unit_index: Option<u32>,
     #[serde(rename = "unitsTechnology")]
     units_technology: Option<BTreeMap<u32, UnitTechnology>>,
+    #[serde(default)]
+    units: BTreeMap<u32, FightUnit>,
 }
 
 #[derive(Deserialize)]
@@ -417,7 +418,7 @@ impl LiveLogParser {
             && let Some(stages) = decode::<Vec<StageInfo>>(line)
         {
             for stage in stages {
-                self.update_stage(stage);
+                self.update_stage(stage, ratings);
             }
         } else if let Some((sender, operation)) = sent_operation(line) {
             self.record_sent_operation(sender, operation);
@@ -478,8 +479,14 @@ impl LiveLogParser {
             if self.session.phase != LivePhase::Idle {
                 self.session.phase = LivePhase::Finished;
             }
-        } else if line == "[C] player quit match" {
+        } else if line == "[C] player quit match"
+            || (line == "[C] clear match data" && self.session.is_spectating)
+        {
             self.reset_match();
+        } else if line.starts_with("[Discord] UpdateRichPresence: MultiBattleWatch")
+            && self.session.phase != LivePhase::Idle
+        {
+            self.session.is_spectating = true;
         } else if line.starts_with("[Discord] UpdateRichPresence: Battle1V1 ")
             && self.session.phase != LivePhase::Idle
         {
@@ -613,10 +620,118 @@ impl LiveLogParser {
         );
     }
 
-    fn update_stage(&mut self, stage: StageInfo) {
+    fn update_stage(&mut self, stage: StageInfo, ratings: &mut MatchRatings) {
         let snapshot = stage.snap;
+        let mut initialized_from_stage = false;
         if self.battle.as_ref() != Some(&snapshot.info.battle_id) {
-            return;
+            if snapshot.info.battle_id.is_empty() || snapshot.players.is_empty() {
+                return;
+            }
+            let teams: Vec<u32> = snapshot
+                .players
+                .iter()
+                .map(|player| player.base_info.team)
+                .collect();
+            let mode = match teams.as_slice() {
+                [_, _] if snapshot.info.battle_type == Some(3) => Some(MatchMode::OneVsOne),
+                [a, b, c, d] => {
+                    let mut sorted = [*a, *b, *c, *d];
+                    sorted.sort_unstable();
+                    let [first, second, third, fourth] = sorted;
+                    if first != 0 && first == second && second != third && third == fourth {
+                        Some(MatchMode::TwoVsTwo)
+                    } else if (first != second && second != third && third != fourth)
+                        || (sorted == [0, 0, 0, 0] && snapshot.info.sub_type != Some(1))
+                    {
+                        Some(MatchMode::Ffa)
+                    } else if snapshot.info.sub_type == Some(1) {
+                        Some(MatchMode::TwoVsTwo)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            let has_explicit_index = snapshot
+                .players
+                .iter()
+                .any(|player| player.base_info.index.is_some());
+            let player_indices: Vec<u32> = snapshot
+                .players
+                .iter()
+                .enumerate()
+                .map(|(position, player)| {
+                    if has_explicit_index {
+                        player.base_info.index.unwrap_or(0)
+                    } else {
+                        position as u32
+                    }
+                })
+                .collect();
+            let players: Vec<_> = snapshot
+                .players
+                .iter()
+                .zip(&player_indices)
+                .map(|(stage_player, &seat)| {
+                    let player = &stage_player.base_info;
+                    LivePlayerInfo {
+                        team: (player.team != 0).then_some(player.team),
+                        seat: Some(seat),
+                        mmr: player.mmr(mode),
+                        fun_mmr: player.fun_mmr(mode),
+                        is_ranked: !player.is_fun,
+                        is_local: self.account.as_ref() == Some(&player.userid),
+                        id: player.userid.clone(),
+                        name: player.name.clone(),
+                        ..LivePlayerInfo::default()
+                    }
+                })
+                .collect();
+            let battle = snapshot.info.battle_id.clone();
+            for player in &players {
+                if player.id.len() == 18
+                    && player.id.bytes().all(|byte| byte.is_ascii_digit())
+                    && let Some(mmr) = player.mmr
+                {
+                    ratings.entry(battle.clone()).or_default().insert(
+                        player.id.clone(),
+                        PlayerRating {
+                            mmr,
+                            is_ranked: player.is_ranked,
+                            mmr_delta: None,
+                        },
+                    );
+                }
+            }
+            self.reset_match();
+            self.battle = Some(battle.clone());
+            self.player_indices = player_indices;
+            let is_spectating = !players.iter().any(|player| player.is_local);
+            let opponent = match players.as_slice() {
+                [first, second] if first.is_local => Some(second),
+                [first, second] if second.is_local => Some(first),
+                [_, second] if is_spectating => Some(second),
+                _ => None,
+            };
+            let cur_round = snapshot.cur_round.filter(|&r| r > 0);
+            let phase = if cur_round.is_some() {
+                LivePhase::Deploying
+            } else {
+                LivePhase::Starting
+            };
+            self.session = LiveSession {
+                battle_id: Some(battle),
+                phase,
+                round: cur_round,
+                opponent: opponent
+                    .map(|player| player.name.clone())
+                    .filter(|name| !name.is_empty()),
+                mode,
+                is_spectating,
+                players,
+                ..LiveSession::default()
+            };
+            initialized_from_stage = true;
         }
         let is_two_vs_two = self.session.mode == Some(MatchMode::TwoVsTwo);
         let before_selection = stage.state == Some(1)
@@ -632,7 +747,10 @@ impl LiveLogParser {
             let valid_draft = snapshot.info.enable_advance_team
                 && snapshot.info.battle_type == Some(3)
                 && matches!(snapshot.players.as_slice(), [first, second]
-                if matches!((first.base_info.index, second.base_info.index), (0, 1) | (1, 0))
+                if matches!(
+                    (first.base_info.index.unwrap_or(0), second.base_info.index.unwrap_or(0)),
+                    (0, 1) | (1, 0)
+                )
                     && first.base_info.userid != second.base_info.userid
                     && self.session.players.iter().all(|player| {
                         player.id == first.base_info.userid || player.id == second.base_info.userid
@@ -645,7 +763,18 @@ impl LiveLogParser {
             }
         }
         let mut two_vs_two_team_cores: BTreeMap<u32, i64> = BTreeMap::new();
-        for stage_player in snapshot.players {
+        let mut boards_updated = false;
+        let stage_round = snapshot.cur_round.filter(|&r| r > 0).or(self.session.round);
+        let has_explicit_index = snapshot
+            .players
+            .iter()
+            .any(|player| player.base_info.index.is_some());
+        for (position, stage_player) in snapshot.players.into_iter().enumerate() {
+            let seat = if initialized_from_stage && !has_explicit_index {
+                position as u32
+            } else {
+                stage_player.base_info.index.unwrap_or(0)
+            };
             if let Some((player, index)) = self
                 .session
                 .players
@@ -656,10 +785,15 @@ impl LiveLogParser {
                 if let Some(techs) = stage_player.detail.units_technology {
                     player.equipped_techs = equipped_techs(techs);
                 }
-                *index = stage_player.base_info.index;
-                player.seat = Some(stage_player.base_info.index);
+                *index = seat;
+                player.seat = Some(seat);
                 if stage_player.base_info.team != 0 {
                     player.team = Some(stage_player.base_info.team);
+                }
+                if let Some(supply) = stage_player.detail.round_supply
+                    && let Some(round) = stage_round
+                {
+                    player.round_supply.entry(round).or_default().opening = Some(supply);
                 }
                 if let Some(hp) = stage_player.detail.reactor_core
                     && (!before_selection || self.session.phase == LivePhase::Starting)
@@ -673,7 +807,33 @@ impl LiveLogParser {
                         player.unadjusted_reactor_hp = before_selection.then_some(i64::from(hp));
                     }
                 }
+                if !stage_player.detail.units.is_empty() {
+                    let squads: Vec<LiveSquad> = stage_player
+                        .detail
+                        .units
+                        .into_values()
+                        .map(LiveSquad::from)
+                        .collect();
+                    self.boards
+                        .entry(seat)
+                        .or_default()
+                        .sync_from_stage_units(&squads, stage_player.detail.unit_index);
+                    boards_updated = true;
+                }
+                if initialized_from_stage
+                    && !stage_player.operations.is_empty()
+                    && let Some(round) = stage_round
+                {
+                    let tracker = self.boards.entry(seat).or_default();
+                    for op in &stage_player.operations {
+                        tracker.apply(&op.board, round);
+                    }
+                    boards_updated = true;
+                }
             }
+        }
+        if boards_updated {
+            self.sync_boards();
         }
         if is_two_vs_two && !two_vs_two_team_cores.is_empty() {
             for player in &mut self.session.players {
@@ -814,6 +974,9 @@ impl LiveLogParser {
         match (first.is_local, second.is_local) {
             (true, false) => Some(if local { *first_index } else { *second_index }),
             (false, true) => Some(if local { *second_index } else { *first_index }),
+            (false, false) if self.session.is_spectating => {
+                Some(if local { *first_index } else { *second_index })
+            }
             _ => None,
         }
     }
@@ -929,6 +1092,7 @@ impl LiveLogParser {
         self.session.center_board = self.center_board.board().clone();
         self.session.own_board = self
             .local_player_index()
+            .or_else(|| self.player_index(true))
             .and_then(|index| self.boards.get(&index))
             .map(|tracker| tracker.board().clone())
             .unwrap_or_default();
@@ -1789,6 +1953,48 @@ mod tests {
         assert_eq!(session.players[2].board.squads[5].unit_id, Some(12));
         assert_eq!(session.players[3].board.squads[5].unit_id, Some(13));
         assert_eq!(session.center_board.squads[5].unit_id, Some(24));
+    }
+
+    #[test]
+    fn parses_spectated_mid_match_stage_and_operations() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::default();
+        let lines = [
+            "[C] receive server id : 281474976700000099",
+            "[C] [13:31:33 2026/12/16 +01:00] recv message [604] - [ResponseStageInfo]",
+            r#"[{"snap":{"info":{"BattleID":"20261216--spectate1","Type":3,"EnableAdvanceTeam":true},"curRound":7,"players":[{"baseInfo":{"userid":"281474976700000001","name":"Alpha","team":1,"eloScore":2200},"detail":{"reactorCore":3700,"roundSupply":1100,"units":{"0":{"id":2,"level":2,"position":{"x":-160,"y":-170},"index":0,"buyCost":100}}}},{"baseInfo":{"userid":"281474976700000002","name":"Beta","team":2,"index":1,"eloScore":2150},"detail":{"reactorCore":3100,"roundSupply":1100,"units":{"0":{"id":7,"level":1,"position":{"x":160,"y":170},"index":0,"buyCost":200}}}}]},"state":3}]"#,
+            "[Discord] UpdateRichPresence: MultiBattleWatch 0/0",
+            "[C] match enter deploy state . round : [8]",
+            "[C] [13:32:35 2026/12/16 +01:00] recv message [-245] - [PushOperate]",
+            r#"[{"playerIndex":0,"data":{"BuyCard":{"cardId":10,"position":{"x":5,"y":-150}}}}]"#,
+            "[C] [13:32:36 2026/12/16 +01:00] recv message [-246] - [PushOperate]",
+            r#"[{"playerIndex":1,"data":{"BuyCard":{"cardId":20,"position":{"x":-25,"y":160}}}}]"#,
+        ];
+        for line in lines {
+            parser.push_line(line, &mut ratings);
+        }
+
+        let session = parser.session();
+        assert!(session.is_spectating);
+        assert_eq!(session.battle_id.as_deref(), Some("20261216--spectate1"));
+        assert_eq!(session.mode, Some(MatchMode::OneVsOne));
+        assert_eq!(session.phase, LivePhase::Deploying);
+        assert_eq!(session.round, Some(8));
+        assert_eq!(session.players.len(), 2);
+        assert!(!session.players[0].is_local);
+        assert!(!session.players[1].is_local);
+        assert_eq!(session.players[0].reactor_hp, Some(3700));
+        assert_eq!(session.players[1].reactor_hp, Some(3100));
+        assert_eq!(session.own_board.squads[0].unit_id, Some(2));
+        assert_eq!(session.own_board.squads[5].unit_id, Some(10));
+        assert_eq!(session.enemy_board.squads[0].unit_id, Some(7));
+        assert_eq!(session.enemy_board.squads[5].unit_id, Some(20));
+
+        parser.push_line("[C] match enter match over state", &mut ratings);
+        assert_eq!(parser.session().phase, LivePhase::Finished);
+
+        parser.push_line("[C] clear match data", &mut ratings);
+        assert_eq!(parser.session().phase, LivePhase::Idle);
     }
 }
 
