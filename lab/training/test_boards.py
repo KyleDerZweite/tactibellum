@@ -85,3 +85,26 @@ class BoardTests(unittest.TestCase):
             ]
         )
         torch.testing.assert_close(augment_spatial(spatial(u, f)), expected)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("duckdb") and importlib.util.find_spec("sklearn"),
+        "optional CV dependencies",
+    )
+    def test_cv_excludes_held_variants_and_scores_joint_wins(self):
+        from lab.training.cv import folds, wins
+
+        groups = list("aabbccddeeffgg")
+        parents = list("abcdefgxyz")
+        tested = []
+        used = set()
+        for train, test, pre in folds(groups, parents):
+            held = {groups[i] for i in test}
+            self.assertTrue(held.isdisjoint(groups[i] for i in train))
+            self.assertTrue(held.isdisjoint(parents[i - len(groups)] for i in pre))
+            tested.extend(test)
+            used.update(pre)
+        self.assertEqual(sorted(tested), list(range(len(groups))))
+        self.assertEqual(len(used), len(parents))
+        base = dict(accuracy=0.6, brier=0.23, hp_mae=600)
+        self.assertFalse(wins(dict(accuracy=0.7, brier=0.21, hp_mae=600), base))
+        self.assertTrue(wins(dict(accuracy=0.7, brier=0.21, hp_mae=599), base))

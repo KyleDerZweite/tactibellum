@@ -12,13 +12,13 @@ from torch.nn import functional as F
 from .mechcore import evaluate_predictions
 
 
-def load(root, synthetic):
+def load(root, synthetic, *, build="2386", all_pilot=False):
     import duckdb
 
     db = duckdb.connect(config={"threads": 2, "memory_limit": "1GB"})
     for name in ("board_units", "match_meta", "round_outcomes", "unit_outcomes"):
         db.read_parquet(
-            str(root / "build=2386" / "shard_*" / f"{name}.parquet"),
+            str(root / f"build={build}" / "shard_*" / f"{name}.parquet"),
             hive_partitioning=False,
         ).create_view(name)
     # Local synthetic parents are salted aliases. Exclude them to prevent real holdout leakage.
@@ -27,6 +27,8 @@ def load(root, synthetic):
         if synthetic
         else "o.evaluator='grbr_ground_truth' AND m.mode='1v1'"
     )
+    if synthetic and all_pilot:
+        condition = "starts_with(o.evaluator,'mechcore_')"
     rows = db.execute(f"""
         SELECT hex(b.match_id),b.round,o.hp_delta,m.variant_id,
         b.unit_id,b.side,b.x,b.y,b.eff_range,b.is_air,b.can_hit_air,b.can_hit_ground,
@@ -120,21 +122,23 @@ def geometry(u):
 
 
 class Encoder(nn.Module):
-    def __init__(self, size):
+    def __init__(self, size, width=32, dropout=0.0):
         super().__init__()
-        self.stats = nn.Linear(19, 32)
-        self.unit = nn.Embedding(size, 32, padding_idx=0)
-        self.special = nn.Linear(5, 32, bias=False)
-        self.context = nn.Parameter(torch.randn(1, 1, 32) * 0.02)
+        self.stats = nn.Linear(19, width)
+        self.unit = nn.Embedding(size, width, padding_idx=0)
+        self.special = nn.Linear(5, width, bias=False)
+        self.context = nn.Parameter(torch.randn(1, 1, width) * 0.02)
         self.bias = nn.Linear(9, 4, bias=False)
         self.layers = nn.ModuleList(
             nn.TransformerEncoderLayer(
-                32, 4, 64, dropout=0, batch_first=True, norm_first=True
+                width, 4, 2 * width, dropout=dropout, batch_first=True, norm_first=True
             )
             for _ in range(2)
         )
-        self.head = nn.Sequential(nn.Linear(128, 32), nn.GELU(), nn.Linear(32, 2))
-        self.survive = nn.Linear(32, 1)
+        self.head = nn.Sequential(
+            nn.Linear(4 * width, width), nn.GELU(), nn.Linear(width, 2)
+        )
+        self.survive = nn.Linear(width, 1)
 
     def forward(self, u):
         ids = u[:, :, 0].long()
@@ -174,7 +178,7 @@ def augment_spatial(agg):
     return torch.cat([agg, mirrored, -mirrored, -agg])
 
 
-def run(kind, data, parts, pre, size, epochs, device):
+def run(kind, data, parts, pre, size, epochs, device, *, staged=False):
     from .boards import BoardModel
 
     torch.manual_seed(42)
@@ -188,10 +192,11 @@ def run(kind, data, parts, pre, size, epochs, device):
         net[-1] = nn.Linear(16, 2, bias=False)
         x = spatial(units, f)
         x = x / x[train + pre].square().mean(0).sqrt().clamp_min(1e-6)
+    config = (64, 0.25) if staged else (32, 0.0)
     if hybrid:
-        net = nn.ModuleDict({"mlp": net, "encoder": Encoder(size)})
+        net = nn.ModuleDict({"mlp": net, "encoder": Encoder(size, *config)})
     elif not baseline:
-        net = Encoder(size)
+        net = Encoder(size, *config)
     net.to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=0.002)
     rng = random.Random(42)
@@ -236,9 +241,15 @@ def run(kind, data, parts, pre, size, epochs, device):
         net.train()
         order = rng.sample(indices, len(indices))
         batch = 128 if baseline else 16
-        for i in range(0, len(order), batch):
+        if staged and not baseline:
+            order.sort(key=lambda i: lengths[i])
+            chunks = [order[i : i + batch] for i in range(0, len(order), batch)]
+            rng.shuffle(chunks)
+        else:
+            chunks = [order[i : i + batch] for i in range(0, len(order), batch)]
+        for chunk in chunks:
             opt.zero_grad()
-            loss, _ = step(order[i : i + batch], True)
+            loss, _ = step(chunk, True)
             loss.backward()
             nn.utils.clip_grad_norm_(net.parameters(), 1.0)
             opt.step()
@@ -253,6 +264,15 @@ def run(kind, data, parts, pre, size, epochs, device):
             ]
         )
 
+    if staged:
+        lengths = (units[:, :, 0] != 0).sum(1).tolist()
+        opt = torch.optim.AdamW(net.parameters(), lr=0.001, weight_decay=0.05)
+        for _ in range(3):
+            fit(pre)
+        opt = torch.optim.AdamW(net.parameters(), lr=0.00015, weight_decay=0.1)
+        for _ in range(epochs):
+            fit(train)
+        return predict(test)
     best = float("inf")
     for epoch in range(epochs):
         if epoch < 2:
