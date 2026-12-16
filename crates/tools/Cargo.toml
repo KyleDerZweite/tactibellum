@@ -31,3 +31,10 @@ tb-grbr = { workspace = true, features = ["tournament"] }
 tb-ui.workspace = true
 tempfile = "3"
 ureq = "3"
+
+[dev-dependencies]
+arrow-array = "59"
+arrow-schema = "59"
+blake3 = "1"
+parquet = { version = "59", default-features = false, features = ["arrow", "zstd"] }
+zip = { version = "6", default-features = false }
