@@ -3,6 +3,7 @@
 import argparse
 import copy
 import json
+import zlib
 import random
 from pathlib import Path
 
@@ -12,11 +13,68 @@ from torch.nn import functional as F
 from .mechcore import evaluate_predictions
 
 
+# Columns after squad stats: kind, radius, two context bags, survival label.
+SLOTS = 16
+WIDTH = 24 + 2 * SLOTS
+KINDS = ("squad", "construction", "device", "standing_zone", "targeted_spell")
+
+
+def context_ids(upgrades, actions, spells):
+    values = json.loads(upgrades) + json.loads(actions or "[]")
+    values.extend(f"spell:{v}" for v in spells)
+    if len(values) > SLOTS:
+        raise ValueError("Too many global modifiers")
+    return [1 + zlib.crc32(v.encode()) % 4095 for v in values]
+
+
+def add_effects(db, grouped):
+    # Side context travels on the first row only and is read before token pooling.
+    lookup = {(mid, r): units for (mid, r, *_), units in grouped.items()}
+    seen = set()
+    for mid, r, side, buffs, actions, spells in db.execute("""
+        SELECT lower(hex(match_id)),round,side,tower_upgrades,tower_actions,global_spells
+        FROM board_context WHERE phase='pre_combat'
+    """).fetchall():
+        if (mid, r) not in lookup:
+            continue
+        key = mid, r, side
+        if key in seen or side not in (0, 1):
+            raise ValueError("Invalid side context")
+        seen.add(key)
+        ids = context_ids(buffs, actions, spells)
+        start = 23 + side * SLOTS
+        lookup[mid, r][0][start : start + len(ids)] = ids
+    if len(seen) != len(lookup) * 2:
+        raise ValueError("Incomplete side context")
+    for mid, r, side, kind, eid, x, y, radius, hp, w, h in db.execute("""
+        SELECT lower(hex(match_id)),round,side,kind,effect_id,x,y,radius,hp_or_energy,
+               footprint_w,footprint_h FROM board_effects WHERE phase='pre_combat'
+        ORDER BY match_id,round,effect_uid
+    """).fetchall():
+        if (mid, r) not in lookup:
+            continue
+        row = [0] * WIDTH
+        row[:4] = [-eid, side, x, y]
+        row[8] = hp or 0
+        row[15:17] = [w or 0, h or 0]
+        row[18] = 1
+        row[21:23] = [KINDS.index(kind), radius or 0]
+        row[-1] = -1
+        lookup[mid, r].append(row)
+
+
 def load(root, synthetic, *, build="2386", all_pilot=False):
     import duckdb
 
     db = duckdb.connect(config={"threads": 2, "memory_limit": "1GB"})
-    for name in ("board_units", "match_meta", "round_outcomes", "unit_outcomes"):
+    for name in (
+        "board_units",
+        "match_meta",
+        "round_outcomes",
+        "unit_outcomes",
+        "board_effects",
+        "board_context",
+    ):
         db.read_parquet(
             str(root / f"build={build}" / "shard_*" / f"{name}.parquet"),
             hive_partitioning=False,
@@ -44,7 +102,9 @@ def load(root, synthetic, *, build="2386", all_pilot=False):
     grouped = {}
     for mid, r, hp, index, *unit in rows:
         unit[-1] = -1 if unit[-1] is None else int(unit[-1])
+        unit[-1:-1] = [0] * (WIDTH - len(unit))
         grouped.setdefault((mid.lower(), r, hp, index), []).append(unit)
+    add_effects(db, grouped)
     db.close()
     return grouped
 
@@ -92,6 +152,7 @@ def transform(u, flip, swap):
     if swap:
         u[:, :, 1] = (1 - u[:, :, 1]) * (u[:, :, 0] != 0)
         u[:, :, 2:4] *= -1
+        u[:, 0, 23:-1] = u[:, 0, 23:-1].roll(SLOTS, dims=-1)
     return u
 
 
@@ -103,7 +164,9 @@ def geometry(u):
     same = side[:, :, None] == side[:, None]
     reach = dist - radius[:, :, None]
     target = torch.where(air[:, None].bool(), aa[:, :, None], ag[:, :, None])
-    enemy = ~same & (u[:, None, :, 0] != 0)
+    squad = u[:, None, :, 21] == 0
+    enemy = ~same & (u[:, None, :, 0] != 0) & squad
+    effect_radius = u[:, None, :, 22]
     rank = dist.masked_fill(~enemy, torch.inf).argsort().argsort()
     return torch.stack(
         [
@@ -114,8 +177,9 @@ def geometry(u):
             dist / 300,
             reach / 300,
             reach <= 0,
-            target,
+            target * squad,
             enemy / (rank + 1),
+            (effect_radius > 0) & (dist <= effect_radius),
         ],
         -1,
     )
@@ -128,7 +192,10 @@ class Encoder(nn.Module):
         self.unit = nn.Embedding(size, width, padding_idx=0)
         self.special = nn.Linear(5, width, bias=False)
         self.context = nn.Parameter(torch.randn(1, 1, width) * 0.02)
-        self.bias = nn.Linear(9, 4, bias=False)
+        self.kind = nn.Embedding(len(KINDS), width, padding_idx=0)
+        self.modifier = nn.Embedding(4096, width, padding_idx=0)
+        self.global_projection = nn.Linear(2 * width, width, bias=False)
+        self.bias = nn.Linear(10, 4, bias=False)
         self.layers = nn.ModuleList(
             nn.TransformerEncoderLayer(
                 width, 4, 2 * width, dropout=dropout, batch_first=True, norm_first=True
@@ -148,7 +215,10 @@ class Encoder(nn.Module):
         stats[:, :, 7:16] = stats[:, :, 7:16].log1p() / 5
         flags = (u[:, :, 20, None].long() >> torch.arange(5, device=u.device)) & 1
         z = self.stats(stats) + 0.15 * (self.unit(ids) + self.special(flags.float()))
-        z = torch.cat([self.context.expand(len(u), -1, -1), z], 1)
+        z = z + 0.15 * self.kind(u[:, :, 21].long())
+        mods = u[:, 0, 23:-1].long().reshape(len(u), 2, SLOTS)
+        context = self.global_projection(self.modifier(mods).sum(2).flatten(1))
+        z = torch.cat([self.context + 0.15 * context[:, None], z], 1)
         bias = F.pad(self.bias(geometry(u)).permute(0, 3, 1, 2), (1, 0, 1, 0))
         bias = bias.masked_fill(
             F.pad(~valid, (1, 0))[:, None, None, :], -torch.inf
@@ -171,8 +241,9 @@ class Encoder(nn.Module):
 
 
 def spatial(u, f):
-    x = u[:, :, 2] * (1 - 2 * u[:, :, 1]) / 300
-    y = u[:, :, 3] / 300
+    squad = u[:, :, 21] == 0
+    x = u[:, :, 2] * (1 - 2 * u[:, :, 1]) * squad / 300
+    y = u[:, :, 3] * squad / 300
     m = torch.stack([x.abs(), y.abs(), x.square(), y.square(), x * y], -1)
     return torch.cat([f, (m * (1 - 2 * u[:, :, 1, None])).sum(1)], 1)
 

@@ -43,14 +43,16 @@ class BoardTests(unittest.TestCase):
         import torch
         from lab.training.v3 import Encoder, geometry, transform
 
-        u = torch.zeros(1, 3, 22)
+        from lab.training.v3 import WIDTH
+
+        u = torch.zeros(1, 3, WIDTH)
         u[0, :2, 0] = 1
         u[0, 1, 1] = 1
         u[0, 0, 2:5] = torch.tensor([3, -4, 6])
         u[0, 0, 6] = 1
         u[0, 1, 5] = 1
         edges = geometry(u)
-        torch.testing.assert_close(edges[0, 0, 1, 6:], torch.ones(3))
+        torch.testing.assert_close(edges[0, 0, 1, 6:9], torch.ones(3))
         self.assertAlmostEqual(edges[0, 0, 1, 4].item(), 5 / 300)
         for flip in (False, True):
             for swap in (False, True):
@@ -68,11 +70,29 @@ class BoardTests(unittest.TestCase):
             u[:, :, -1] = 1
             torch.testing.assert_close(net(u)[0], a)
 
+    def test_spatial_effects_and_side_context(self):
+        import torch
+        from lab.training.v3 import WIDTH, SLOTS, geometry, transform, spatial
+
+        u = torch.zeros(1, 2, WIDTH)
+        u[0, :, 0] = 1
+        u[0, 0, 23] = 17
+        u[0, 1, 2] = 70
+        u[0, 1, 21:23] = torch.tensor([2, 70])
+        self.assertEqual(geometry(u)[0, 0, 1, -1], 1)
+        self.assertEqual(geometry(u)[0, 1, 0, -1], 0)
+        self.assertEqual(transform(u, False, True)[0, 0, 23 + SLOTS], 17)
+        u[0, 1, 2] += 1
+        self.assertEqual(geometry(u)[0, 0, 1, -1], 0)
+        self.assertFalse(spatial(u, torch.zeros(1, 91)).any())
+
     def test_hybrid_augmentation_matches_transformed_coordinates(self):
         import torch
         from lab.training.v3 import augment_spatial, spatial, transform
 
-        u = torch.zeros(1, 2, 22)
+        from lab.training.v3 import WIDTH
+
+        u = torch.zeros(1, 2, WIDTH)
         u[0, :, 0] = 1
         u[0, 1, 1] = 1
         u[0, :, 2:4] = torch.tensor([[23.0, -110.0], [-30.0, 40.0]])
@@ -119,9 +139,7 @@ class BoardTests(unittest.TestCase):
         parents = [str(i // 4) for i in range(120)]
         tested = []
         for train, test in pure_folds(parents):
-            self.assertFalse(
-                {parents[i] for i in train} & {parents[i] for i in test}
-            )
+            self.assertFalse({parents[i] for i in train} & {parents[i] for i in test})
             tested.extend(test)
         self.assertEqual(sorted(tested), list(range(len(parents))))
 
@@ -131,7 +149,9 @@ class BoardTests(unittest.TestCase):
 
         torch.manual_seed(42)
         model = Encoder(5, 64, 0.25).eval()
-        x = torch.rand(4, 8, 22)
+        from lab.training.v3 import WIDTH
+
+        x = torch.rand(4, 8, WIDTH)
         x[:, :, 0] = 2
         x[:, :, 1] = torch.arange(8) % 2
         x[:, :, 2:4] *= 100
