@@ -1,0 +1,206 @@
+//! Counterfactual boards have their own content IDs. Split on parent_match_id.
+use super::*;
+
+fn array(v: &V) -> Result<&[V]> {
+    Ok(v.as_array().ok_or("expected array")?)
+}
+fn number(v: &V) -> Result<f64> {
+    v.as_f64().ok_or_else(|| "missing numeric stat".into())
+}
+
+fn stats(row: &mut V, members: &[V]) -> Result<()> {
+    let first = members.first().ok_or("empty formation")?;
+    let mut hp = 0.;
+    let mut dps = 0.;
+    let mut splash: f64 = 0.;
+    let mut range: f64 = 0.;
+    let mut air = false;
+    let mut ground = false;
+    for m in members {
+        hp += number(&m["life"]["maximum"])?;
+        for skill in array(&m["skills"])? {
+            if skill["enabled"] != true {
+                continue;
+            }
+            air |= skill["targets"]["air"] == true;
+            ground |= skill["targets"]["ground"] == true;
+            range = range.max(skill["attack_range"].as_f64().unwrap_or_default());
+            splash = splash.max(skill["splash_radius"].as_f64().unwrap_or_default());
+            if let Some(interval) = skill["attack_interval"].as_f64().filter(|v| *v > 0.) {
+                dps += number(&skill["attack_damage"])? / interval;
+            }
+        }
+    }
+    row["eff_total_hp"] = json!(hp);
+    row["eff_unit_hp"] = json!(hp / members.len() as f64);
+    row["model_count"] = json!(members.len());
+    row["eff_dps"] = json!(dps);
+    row["eff_range"] = json!(range);
+    row["eff_splash_radius"] = json!(splash);
+    row["eff_speed"] = first["move_speed"].clone();
+    row["is_air"] = json!(first["domain"] == "air");
+    row["can_hit_air"] = json!(air);
+    row["can_hit_ground"] = json!(ground);
+    Ok(())
+}
+
+fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
+    if r["engine"] != tb_combat::REVISION || r["schema"] != 2 || r["index"] != labels["index"] {
+        return Err("incompatible board or labels".into());
+    }
+    let layout: tb_combat::Deployment = serde_json::from_value(r["layout"].clone())?;
+    let preview = layout.preview()?;
+    let board = layout.snapshot()?;
+    let round = board.round_number;
+    let id = hash(&serde_json::to_vec(r)?);
+    let evaluator = format!("mechcore_{}", tb_combat::REVISION);
+    let mut m = meta(&id, 2386, "counterfactual");
+    m["parent_match_id"] = json!(hash(
+        r["battle"].as_str().ok_or("missing battle")?.as_bytes()
+    ));
+    m["variant_id"] = r["index"].clone();
+    m["match_seed"] = r["layout"]["seed"].clone();
+    m["mode"] = json!("1v1");
+    m["total_rounds"] = json!(1);
+    let mut remaining = [0.; 2];
+    let mut result = outcome(
+        &id,
+        round,
+        &evaluator,
+        r["damage"][1].as_i64().ok_or("red damage")?
+            - r["damage"][0].as_i64().ok_or("blue damage")?,
+    );
+    for (side, key) in ["blue", "red"].into_iter().enumerate() {
+        let player = &board.players[key];
+        let officer = player
+            .specialist_id
+            .as_ref()
+            .and_then(|s| s.parse::<i32>().ok());
+        m[format!("{key}_specialist_id")] = json!(officer);
+        if labels["outcome"][key]["core_damage"] != r["damage"][side] {
+            return Err("damage mismatch".into());
+        }
+        for u in &player.units {
+            let idx = u.instance_id.parse::<i32>()?;
+            let uid = idx
+                .checked_mul(2)
+                .and_then(|n| n.checked_add(side as i32))
+                .ok_or("squad id overflow")?;
+            let obj = array(&preview["objects"])?
+                .iter()
+                .find(|o| o["kind"] == "formation" && o["side"] == key && o["index"] == idx)
+                .ok_or("missing formation")?;
+            let end = array(&labels["outcome"][key]["units"])?
+                .iter()
+                .find(|o| o["index"] == idx)
+                .ok_or("missing squad outcome")?;
+            let patch = PatchData::bundled();
+            let def = patch.unit(&u.unit_id).ok_or("missing catalog unit")?;
+            let rotated = u.orientation == Some(90.);
+            let (w, h) = (def.footprint.width, def.footprint.height);
+            let value = tb_analysis::metrics::unit_value(u, patch);
+            let mask = def
+                .techs
+                .keys()
+                .take(64)
+                .enumerate()
+                .fold(0u64, |m, (i, k)| {
+                    if u.tech_ids.contains(k) {
+                        m | (1 << i)
+                    } else {
+                        m
+                    }
+                });
+            let mut row = json!({
+            "match_id":id,
+            "round":round,
+            "phase":"pre_combat",
+            "side":side,
+            "squad_uid":uid,
+            "unit_id":u.unit_id.parse::<i32>()?,
+            "level":u.level,
+            "x":u.x,
+            "y":u.y,
+            "orientation":if rotated{90}else{0},
+            "rotated":rotated,
+            "position_known":u.position_known,
+            "tech_mask":mask,
+            "item_id":u.item_id.as_ref().and_then(|s|s.parse::<i32>().ok()),
+            "officer_id":officer,
+            "supply_value":value.round() as i32,
+            "footprint_w":if rotated{h}else{w},
+            "footprint_h":if rotated{w}else{h}
+            });
+            stats(&mut row, array(&obj["members"])?)?;
+            let alive = number(&end["alive"])?;
+            let count = number(&row["model_count"])?;
+            remaining[side] += value * (alive / count).min(1.);
+            let max = number(&end["max_hp"])?;
+            let ratio = if max > 0. {
+                Some(number(&end["hp"])? / max)
+            } else {
+                None
+            };
+            t[3].push(row);
+            t[5].push(json!({
+            "match_id":id,
+            "round":round,
+            "evaluator":evaluator,
+            "squad_uid":uid,
+            "survived":alive>0.,
+            "remaining_hp_ratio":ratio,
+            "damage_dealt":end["damage"],
+            "kills":end["kills"]
+            }));
+        }
+    }
+    result["blue_remaining_value"] = json!(remaining[0].round() as i32);
+    result["red_remaining_value"] = json!(remaining[1].round() as i32);
+    t[0].push(m);
+    t[4].push(result);
+    t[2].push(json!({"match_id":id,"key":"board_v2","value":hex::encode(serde_json::to_vec(r)?)}));
+    Ok(())
+}
+
+pub(super) fn export(labels: &Path, out: &Path) -> Result<()> {
+    let mut results = io::BufReader::new(fs::File::open(labels)?).lines();
+    let mut t = Tables::default();
+    let mut shard = 0;
+    for line in io::stdin().lock().lines() {
+        let row: V = serde_json::from_str(&line?)?;
+        let label: V = serde_json::from_str(&results.next().ok_or("short label stream")??)?;
+        append(&mut t, &row, &label).map_err(|e| format!("variant {}: {e}", row["index"]))?;
+        if t[0].len() == 1000 {
+            write(&out.join(format!("build=2386/shard_{shard:04}")), &t)?;
+            t = Tables::default();
+            shard += 1;
+        }
+    }
+    if results.next().is_some() {
+        return Err("extra labels".into());
+    }
+    if !t[0].is_empty() {
+        write(&out.join(format!("build=2386/shard_{shard:04}")), &t)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn preview_and_expanded_labels_join_by_side_and_index() -> Result<()> {
+    let layout: tb_combat::Deployment =
+        serde_json::from_str(include_str!("../../../../fixtures/fight-2386.json"))?;
+    let mut labels = tb_combat::research_labels(&layout)?;
+    labels["index"] = json!(0);
+    let r = json!({"engine":tb_combat::REVISION,"schema":2,"index":0,"battle":"fixture","damage":[300,0],"layout":layout});
+    let mut t = Tables::default();
+    append(&mut t, &r, &labels)?;
+    assert!(!t[3].is_empty());
+    assert_eq!(t[3].len(), t[5].len());
+    assert_eq!(t[4][0]["hp_delta"], -300);
+    for (unit, end) in t[3].iter().zip(&t[5]) {
+        assert_eq!(unit["squad_uid"], end["squad_uid"]);
+        assert!(number(&unit["eff_total_hp"])? > 0.);
+        assert!(end["survived"].is_boolean());
+    }
+    Ok(())
+}

@@ -18,6 +18,12 @@ pub const REVISION: &str = "35ee93db11d068c7c55a787aa31d1f759fb8de80";
 pub struct Deployment(mechcore_document::Layout);
 
 impl Deployment {
+    /// Tick-zero observation after the engine initializes modifiers and formations.
+    pub fn preview(&self) -> Result<serde_json::Value, String> {
+        mechcore_engine::preview_layout(self.0.clone(), &AtomicBool::new(false))
+            .map_err(|e| e.reason().to_string())
+    }
+
     pub fn round(&self) -> i32 {
         self.0.round
     }

@@ -1,4 +1,5 @@
 //! Private TMF archives and build-partitioned research datasets.
+mod pilot;
 use arrow_array::*;
 use arrow_schema::{Field, Schema};
 use parquet::{
@@ -20,7 +21,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TABLES: [(&str, &str); 6] = [
     (
         "match_meta",
-        "format_version:s schema_hash:h source:s game_build:i catalog_hash:h match_seed:u mode:s total_rounds:r winner:b blue_mmr:i red_mmr:i blue_specialist_id:i red_specialist_id:i",
+        "parent_match_id:h variant_id:u format_version:s schema_hash:h source:s game_build:i catalog_hash:h match_seed:u mode:s total_rounds:r winner:b blue_mmr:i red_mmr:i blue_specialist_id:i red_specialist_id:i",
     ),
     (
         "raw_commands",
@@ -116,7 +117,15 @@ fn catalog_hash() -> &'static str {
     HASH.get_or_init(|| hash(&serde_json::to_vec(PatchData::bundled()).unwrap()))
 }
 fn meta(id: &str, build: u64, source: &str) -> V {
-    json!({"match_id":id,"game_build":build,"format_version":"0.1","source":source,"schema_hash":hash(&serde_json::to_vec(&TABLES).unwrap()),"catalog_hash":catalog_hash(),"winner":-1})
+    json!({
+    "match_id":id,
+    "game_build":build,
+    "format_version":"0.1",
+    "source":source,
+    "schema_hash":hash(&serde_json::to_vec(&TABLES).unwrap()),
+    "catalog_hash":catalog_hash(),
+    "winner":-1
+    })
 }
 fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
     let raw = tb_grbr::parse_raw_replay(bytes, "private.grbr")?;
@@ -149,7 +158,14 @@ fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
     for p in raw.players {
         for r in p.rounds {
             for (seq, a) in r.actions.iter().enumerate() {
-                tables[1].push(json!({"match_id":id,"round":r.round_number,"side":p.index,"seq_idx":seq,"cmd_type":a.source_type,"payload_json":hex::encode(serde_json::to_vec(a)?)}));
+                tables[1].push(json!({
+                "match_id":id,
+                "round":r.round_number,
+                "side":p.index,
+                "seq_idx":seq,
+                "cmd_type":a.source_type,
+                "payload_json":hex::encode(serde_json::to_vec(a)?)
+                }));
             }
         }
     }
@@ -229,6 +245,7 @@ fn restore(path: &Path) -> Result<Vec<u8>> {
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
+        [op, labels, out] if op == "pilot" => pilot::export(Path::new(labels), Path::new(out)),
         [op, input, out] if op == "pack" => pack(&fs::read(input)?, Path::new(out)),
         [op, input, out] if op == "restore" => {
             Ok(fs::File::create_new(out)?.write_all(&restore(Path::new(input))?)?)
