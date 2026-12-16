@@ -49,11 +49,10 @@
 //!   preserved.
 //! - **Unit experience, travelling, record_position/rotated, recovered**:
 //!   omitted because `BoardUnit` / `PlayerRoundState` has no corresponding fields.
-//! - **Device numeric IDs**: `mechcore_document` exposes contraption/construction
-//!   type names on `Layout` without a public name-to-ID reverse lookup, so
-//!   `ContraptionPlacement` and `StaticPlacement` are emitted as `ActionRef`
-//!   entries using their `type_name` as both `id` and `name`.
-//! - Standing oil grid masks are not represented.
+//! - **Device display names**: numeric device IDs are resolved through the
+//!   pinned catalog; unknown device names are preserved verbatim as IDs.
+//! - **Standing battle skills**: retained Sticky Oil Bomb areas and Shield
+//!   Airdrop centers are omitted; `active_spells` receives only releases.
 //! - **Economy, actions, reactor HP, outcome**: zeroed / `None` / empty in the
 //!   synthesized `RoundSnapshot`.
 
@@ -62,8 +61,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use mechcore_document::economy::Economy;
 use mechcore_document::{
     BattleSkillEntry, BattleSkillRelease, CompiledCatalog, ContraptionPlacement, DocumentKind,
-    Layout, MAX_TOWER_STRENGTHEN_LEVEL, Position as LayoutPosition, Side, Standing,
-    StaticPlacement, TOWER_COUNT, UnitPlacement, UnitSource,
+    Layout, MAX_TOWER_STRENGTHEN_LEVEL, Position as LayoutPosition, Side, StaticPlacement,
+    TOWER_COUNT, UnitPlacement, UnitSource,
 };
 use tb_domain::{
     ActionRef, BoardUnit, PlayerRoundState, Position as DomainPosition, RoundSnapshot, UnitStatus,
@@ -538,69 +537,71 @@ fn player_from_side(
     // Devices (contraptions and constructions).
     let mut devices: Vec<ActionRef> =
         Vec::with_capacity(side.contraptions.len() + side.constructions.len());
-    for contraption in &side.contraptions {
-        devices.push(ActionRef {
-            additional_positions: Vec::new(),
-            id: contraption.type_name.clone(),
-            name: contraption.type_name.clone(),
+    let device_ref =
+        |type_name: &str, id: Option<i32>, pos: LayoutPosition, is_red: bool| ActionRef {
+            id: id.map_or_else(|| type_name.to_owned(), |id| id.to_string()),
+            name: type_name.to_owned(),
             is_unknown: false,
-            position: Some(local_to_world(contraption.position, is_red)),
+            position: Some(local_to_world(pos, is_red)),
+            additional_positions: Vec::new(),
+        };
+    for contraption in &side.contraptions {
+        let id = CompiledCatalog::with_current(|catalog| {
+            catalog
+                .contraptions
+                .get(&contraption.type_name)
+                .map(|entry| entry.id)
         });
+        devices.push(device_ref(
+            &contraption.type_name,
+            id,
+            contraption.position,
+            is_red,
+        ));
     }
     for construction in &side.constructions {
-        devices.push(ActionRef {
-            additional_positions: Vec::new(),
-            id: construction.type_name.clone(),
-            name: construction.type_name.clone(),
-            is_unknown: false,
-            position: Some(local_to_world(construction.position, is_red)),
+        let id = CompiledCatalog::with_current(|catalog| {
+            catalog
+                .constructions
+                .get(&construction.type_name)
+                .map(|entry| entry.id)
         });
+        devices.push(device_ref(
+            &construction.type_name,
+            id,
+            construction.position,
+            is_red,
+        ));
     }
 
-    // Battle skills -> active_spells.
-    let mut active_spells: Vec<ActionRef> = Vec::with_capacity(side.battle_skills.len());
+    // Battle skills -> active_spells. Standing terrain (retained oil areas and
+    // shield airdrops) has no RoundSnapshot representation and is omitted here;
+    // callers that have the original layout can restore it after conversion.
+    let mut active_spells: Vec<ActionRef> = Vec::new();
     for entry in &side.battle_skills {
-        match entry {
-            BattleSkillEntry::Release(release) => {
-                let skill_id =
-                    CompiledCatalog::with_current(|c| c.battle_skill_id(&release.type_name));
-                let id = skill_id
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| release.type_name.clone());
-                let position = release
-                    .positions
-                    .first()
-                    .map(|&p| local_to_world(p, is_red));
-                active_spells.push(ActionRef {
-                    additional_positions: release
-                        .positions
-                        .iter()
-                        .skip(1)
-                        .map(|&p| local_to_world(p, is_red))
-                        .collect(),
-                    id,
-                    name: release.type_name.clone(),
-                    is_unknown: skill_id.is_none(),
-                    position,
-                });
-            }
-            BattleSkillEntry::Standing(standing) => {
-                let position = match standing {
-                    Standing::Shield { position } => Some(local_to_world(*position, is_red)),
-                    Standing::Oil(area) => area
-                        .control_points
-                        .first()
-                        .map(|&p| local_to_world(p, is_red)),
-                };
-                active_spells.push(ActionRef {
-                    additional_positions: Vec::new(),
-                    id: standing.skill().to_string(),
-                    name: standing.skill_name().to_owned(),
-                    is_unknown: false,
-                    position,
-                });
-            }
-        }
+        let BattleSkillEntry::Release(release) = entry else {
+            continue;
+        };
+        let skill_id = CompiledCatalog::with_current(|c| c.battle_skill_id(&release.type_name));
+        let id = skill_id
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| release.type_name.clone());
+        let position = release
+            .positions
+            .first()
+            .map(|&p| local_to_world(p, is_red));
+        active_spells.push(ActionRef {
+            additional_positions: release
+                .positions
+                .iter()
+                .skip(1)
+                .map(|&p| local_to_world(p, is_red))
+                .collect(),
+            id,
+            name: release.type_name.clone(),
+            is_unknown: skill_id.is_none(),
+            position,
+        });
     }
 
     Ok(PlayerRoundState {

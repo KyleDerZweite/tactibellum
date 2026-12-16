@@ -24,9 +24,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tb_actions::{Decision, Play};
 use tb_analysis::metrics::unit_value;
-use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot};
+use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot, UnitStatus};
 
 const TARGET_BUILD: &str = "2386";
+const TOURNAMENT_BUILD: &str = "2.0.0.5.2340";
 const SCHEMA_VERSION: u8 = 1;
 const DEFAULT_SUPPLY: u32 = 400;
 const DEFAULT_SLOTS: u8 = 2;
@@ -71,10 +72,20 @@ struct Cli {
 struct CorpusRow {
     build: Option<String>,
     mode: Option<String>,
-    map_id: Option<String>,
+    map_id: Option<serde_json::Value>,
     battle: Option<String>,
-    snapshot: RoundSnapshot,
+    snapshot: Option<RoundSnapshot>,
     layout: Option<tb_combat::Deployment>,
+    simulator_build: Option<String>,
+    round: Option<u32>,
+    context: Option<[TournamentContext; 2]>,
+    actions: Option<[Vec<serde_json::Value>; 2]>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TournamentContext {
+    #[serde(default)]
+    unlocked_units: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -106,6 +117,7 @@ struct WorkItem {
     map_id: Option<i32>,
     seed: i32,
     board: RoundSnapshot,
+    standing_source: Option<tb_combat::Deployment>,
 }
 
 /// Deterministic SplitMix64 PRNG (no external RNG dependency).
@@ -141,6 +153,65 @@ fn deterministic_seed(index: u64, base_seed: u64) -> i32 {
     if raw == 0 { 1 } else { raw as i32 }
 }
 
+fn parse_map_id(value: Option<&serde_json::Value>) -> Option<i32> {
+    match value? {
+        serde_json::Value::String(raw) => raw.trim().parse::<i32>().ok(),
+        serde_json::Value::Number(number) => number.as_i64().and_then(|v| i32::try_from(v).ok()),
+        _ => None,
+    }
+}
+
+/// Builds a generator-ready board from a tournament row's projected 2386 layout.
+///
+/// The layout is already the post-deployment board (matching the local corpus
+/// snapshot semantics). Player keys are normalized to `"0"`/`"1"`, unlocked
+/// unit names from the historical 2340 context are mapped to catalog IDs, and
+/// units upgraded by this round's historical actions keep `Upgraded` status so
+/// generated plays do not upgrade the same squad twice in one round.
+fn tournament_board(
+    layout: &tb_combat::Deployment,
+    row: &CorpusRow,
+) -> Result<RoundSnapshot, String> {
+    let mut board = layout.snapshot()?;
+    let mut players = BTreeMap::new();
+    for (source, seat, ctx_idx) in [("blue", "0", 0usize), ("red", "1", 1usize)] {
+        let mut state = board
+            .players
+            .remove(source)
+            .ok_or_else(|| format!("layout missing {source} side"))?;
+        state.player_id = seat.to_owned();
+        if let Some(ctx) = row.context.as_ref().and_then(|c| c.get(ctx_idx)) {
+            for name in &ctx.unlocked_units {
+                if let Some(id) = tb_combat::unit_type_id(name)
+                    && !state.unlocked_units.contains(&id)
+                {
+                    state.unlocked_units.push(id);
+                }
+            }
+        }
+        let upgraded: BTreeSet<String> = row
+            .actions
+            .as_ref()
+            .and_then(|a| a.get(ctx_idx))
+            .into_iter()
+            .flatten()
+            .filter(|a| a.get("type").and_then(serde_json::Value::as_str) == Some("upgrade_unit"))
+            .filter_map(|a| a.get("index").and_then(serde_json::Value::as_i64))
+            .map(|idx| idx.to_string())
+            .collect();
+        if !upgraded.is_empty() {
+            for unit in &mut state.units {
+                if unit.status != UnitStatus::New && upgraded.contains(&unit.instance_id) {
+                    unit.status = UnitStatus::Upgraded;
+                }
+            }
+        }
+        players.insert(seat.to_owned(), state);
+    }
+    board.players = players;
+    Ok(board)
+}
+
 fn extract_recorded_seed(layout: Option<&tb_combat::Deployment>) -> Option<i32> {
     let layout = layout?;
     let value = serde_json::to_value(layout).ok()?;
@@ -172,7 +243,7 @@ fn anonymous_battle_group(battle: Option<&str>, row_idx: usize) -> String {
 fn build_decision(
     mut round: RoundSnapshot,
     layout: Option<&tb_combat::Deployment>,
-    map_id: Option<&str>,
+    map_id: Option<i32>,
 ) -> Decision {
     // Strip recorded outcomes immediately to prevent any outcome leakage.
     round.outcome = None;
@@ -219,7 +290,7 @@ fn build_decision(
         },
         loadouts: Some(Default::default()),
         own_blue: true,
-        map_id: map_id.and_then(|s| s.parse().ok()),
+        map_id,
         slots: DEFAULT_SLOTS,
         supply: DEFAULT_SUPPLY,
         inferred: true,
@@ -741,6 +812,8 @@ fn run(cli: Cli) -> Result<(), String> {
 
     let mut producer_error: Option<String> = None;
     let mut next_index: u64 = 0;
+    let mut skipped_rows: usize = 0;
+    let mut skipped_rounds: usize = 0;
 
     thread::scope(|scope| {
         for _ in 0..workers {
@@ -780,6 +853,9 @@ fn run(cli: Cli) -> Result<(), String> {
                         skipped_fights.fetch_add(1, Ordering::Relaxed);
                         continue;
                     };
+                    if let Some(source) = &item.standing_source {
+                        deployment.inherit_standing_skills(source);
+                    }
                     deployment.apply_recorded_seed(Some(item.seed));
 
                     let Ok(damage) = tb_combat::fight(deployment, &cancel) else {
@@ -858,37 +934,73 @@ fn run(cli: Cli) -> Result<(), String> {
                 }
             };
             let Ok(row) = serde_json::from_str::<CorpusRow>(&line) else {
+                skipped_rows += 1;
                 continue;
             };
-            if row.build.as_deref() != Some(TARGET_BUILD)
-                || row.mode.as_deref() != Some("1v1")
-                || row.snapshot.round_number == 0
-                || !row.snapshot.players.contains_key("0")
-                || !row.snapshot.players.contains_key("1")
-            {
-                continue;
-            }
+            let (board, map_id) = if let Some(snapshot) = row.snapshot.as_ref() {
+                if row.build.as_deref() != Some(TARGET_BUILD)
+                    || row.mode.as_deref() != Some("1v1")
+                    || snapshot.round_number == 0
+                    || !snapshot.players.contains_key("0")
+                    || !snapshot.players.contains_key("1")
+                {
+                    skipped_rows += 1;
+                    continue;
+                }
+                (snapshot.clone(), parse_map_id(row.map_id.as_ref()))
+            } else {
+                let Some(layout) = row.layout.as_ref() else {
+                    skipped_rows += 1;
+                    continue;
+                };
+                let Ok(layout_round) = u32::try_from(layout.round()) else {
+                    skipped_rows += 1;
+                    continue;
+                };
+                if row.build.as_deref() != Some(TOURNAMENT_BUILD)
+                    || row.simulator_build.as_deref() != Some(tb_combat::game_build())
+                    || layout.build() != tb_combat::game_build()
+                    || layout_round == 0
+                    || row.round.is_some_and(|r| r != layout_round)
+                {
+                    skipped_rows += 1;
+                    continue;
+                }
+                match tournament_board(layout, &row) {
+                    Ok(board) => (board, parse_map_id(row.map_id.as_ref())),
+                    Err(_) => {
+                        skipped_rows += 1;
+                        continue;
+                    }
+                }
+            };
 
             let battle = anonymous_battle_group(row.battle.as_deref(), row_idx);
             let recorded_seed = extract_recorded_seed(row.layout.as_ref());
-            let mut d = build_decision(row.snapshot, row.layout.as_ref(), row.map_id.as_deref());
+            let standing_source = row.layout.clone();
+            let mut d = build_decision(board, row.layout.as_ref(), map_id);
             if tb_actions::project_positions(&mut d, patch).is_err() {
+                skipped_rounds += 1;
                 continue;
             }
 
             d.own_blue = true;
             if tb_combat::shop::resolve(&mut d, patch).is_err() {
+                skipped_rounds += 1;
                 continue;
             }
             let Ok(blue_plays) = tb_actions::generate(&d, patch) else {
+                skipped_rounds += 1;
                 continue;
             };
 
             d.own_blue = false;
             if tb_combat::shop::resolve(&mut d, patch).is_err() {
+                skipped_rounds += 1;
                 continue;
             }
             let Ok(red_plays) = tb_actions::generate(&d, patch) else {
+                skipped_rounds += 1;
                 continue;
             };
 
@@ -921,6 +1033,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     map_id: d.map_id,
                     seed,
                     board,
+                    standing_source: standing_source.clone(),
                 };
                 if tx.send(item).is_err() {
                     break;
@@ -957,13 +1070,14 @@ fn run(cli: Cli) -> Result<(), String> {
 
     let final_total = written_total.load(Ordering::Relaxed);
     let added = final_total.saturating_sub(completed.len());
-    let skipped = skipped_fights.load(Ordering::Relaxed);
     eprintln!(
-        "Done in {:.1}s: total={} (+{} new), skipped={}, feature_len={}",
+        "Done in {:.1}s: total={} (+{} new), skipped_rows={}, skipped_rounds={}, skipped_fights={}, feature_len={}",
         start.elapsed().as_secs_f64(),
         final_total,
         added,
-        skipped,
+        skipped_rows,
+        skipped_rounds,
+        skipped_fights.load(Ordering::Relaxed),
         patch.units.len() * 2 + 23
     );
 
@@ -1221,6 +1335,75 @@ mod tests {
         let mut wrong_seed = cfg.clone();
         wrong_seed.seed = 99;
         assert!(verify_existing_sidecar(&meta, &wrong_seed).is_err());
+    }
+
+    #[test]
+    fn tournament_board_maps_players_unlocks_and_upgrade_status() {
+        let patch = PatchData::bundled();
+        let mut unit_ids = patch.units.keys();
+        let u0 = unit_ids.next().expect("unit").clone();
+        let u1 = unit_ids.next().expect("second unit").clone();
+
+        let mut p0 = empty_player("0");
+        p0.units.push(sample_unit("0", &u0, 1, -100.0, -100.0));
+        p0.units.push(sample_unit("1", &u1, 2, 0.0, -100.0));
+        let mut p1 = empty_player("1");
+        p1.units.push(sample_unit("0", &u0, 1, 100.0, 100.0));
+        let mut players = BTreeMap::new();
+        players.insert("0".to_owned(), p0);
+        players.insert("1".to_owned(), p1);
+        let snapshot = RoundSnapshot {
+            round_number: 3,
+            players,
+            outcome: None,
+        };
+        let layout = tb_combat::from_snapshot(&snapshot, "0", "1", Some(1021)).expect("layout");
+        let row = CorpusRow {
+            build: Some(TOURNAMENT_BUILD.to_owned()),
+            mode: None,
+            map_id: Some(serde_json::json!(1021)),
+            battle: Some("battle".to_owned()),
+            snapshot: None,
+            layout: None,
+            simulator_build: Some(tb_combat::game_build().to_owned()),
+            round: Some(3),
+            context: Some([
+                TournamentContext {
+                    unlocked_units: vec!["fang".to_owned()],
+                },
+                TournamentContext {
+                    unlocked_units: vec!["fang".to_owned(), "fang".to_owned()],
+                },
+            ]),
+            actions: Some([
+                vec![serde_json::json!({"type": "upgrade_unit", "index": 1})],
+                Vec::new(),
+            ]),
+        };
+
+        let board = tournament_board(&layout, &row).expect("tournament board");
+        assert_eq!(board.round_number, 3);
+        assert!(board.players.contains_key("0"));
+        assert!(board.players.contains_key("1"));
+        assert_eq!(board.players["0"].player_id, "0");
+        assert_eq!(board.players["1"].player_id, "1");
+        let fang_id = tb_combat::unit_type_id("fang").expect("fang type id");
+        assert!(board.players["0"].unlocked_units.contains(&fang_id));
+        assert_eq!(
+            board.players["1"]
+                .unlocked_units
+                .iter()
+                .filter(|id| *id == &fang_id)
+                .count(),
+            1
+        );
+        let upgraded = board.players["0"]
+            .units
+            .iter()
+            .filter(|u| u.status == UnitStatus::Upgraded)
+            .map(|u| u.instance_id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(upgraded, vec!["1"]);
     }
 
     #[test]

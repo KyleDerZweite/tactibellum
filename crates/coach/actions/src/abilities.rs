@@ -135,6 +135,7 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
                     side,
                     d.round.round_number,
                     footprint_of(&buy.id, patch),
+                    false,
                     1,
                     patch,
                 )

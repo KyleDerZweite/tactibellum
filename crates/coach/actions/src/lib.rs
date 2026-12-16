@@ -405,7 +405,8 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             &vacant,
             own_side,
             d.round.round_number,
-            dimensions(squad, patch),
+            footprint_of(&squad.unit_id, patch),
+            is_rotated_orientation(squad.orientation),
             5,
             patch,
         )
@@ -446,6 +447,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                 own_side,
                 d.round.round_number,
                 footprint_of(&unit.id, patch),
+                false,
                 MAX_PLACEMENTS_PER_UNIT,
                 patch,
             );
@@ -553,6 +555,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                     own_side,
                     d.round.round_number,
                     footprint_of(&unit2.id, patch),
+                    false,
                     1,
                     patch,
                 );
@@ -845,13 +848,28 @@ fn can_unlock(d: &Decision, own: &PlayerRoundState, unit: &PatchUnit, used: u8) 
         || own.units.iter().any(|u| u.unit_id == unit.id)
 }
 
+fn is_rotated_orientation(orientation: Option<f64>) -> bool {
+    orientation.is_some_and(|a| a.rem_euclid(180.) == 90.)
+}
+
+/// Whether a world position lies in either side's flank lanes.
+fn is_flank_position(pos: Position) -> bool {
+    flank_zones(Side::South)
+        .into_iter()
+        .chain(flank_zones(Side::North))
+        .any(|zone| zone.contains(pos))
+}
+
+/// Occupied footprint on the 10 m grid: a unit is turned quarter a turn when
+/// explicitly rotated, and once more in a flank.
+fn effective_dimensions((w, h): (f64, f64), rotated: bool, in_flank: bool) -> (f64, f64) {
+    if rotated ^ in_flank { (h, w) } else { (w, h) }
+}
+
 fn dimensions(u: &BoardUnit, patch: &PatchData) -> (f64, f64) {
-    let (w, h) = footprint_of(&u.unit_id, patch);
-    if u.orientation.is_some_and(|a| a.rem_euclid(180.) == 90.) {
-        (h, w)
-    } else {
-        (w, h)
-    }
+    let raw = footprint_of(&u.unit_id, patch);
+    let in_flank = is_flank_position(Position { x: u.x, y: u.y });
+    effective_dimensions(raw, is_rotated_orientation(u.orientation), in_flank)
 }
 
 fn fits(
@@ -923,18 +941,21 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
                 continue;
             }
             patch.unit(&u.unit_id).ok_or("Unknown unit footprint")?;
-            let zone = flank_zones(side)
-                .into_iter()
-                .find(|zone| {
-                    d.round.round_number >= FLANK_OPENS_IN_ROUND
-                        && zone.contains(Position { x: u.x, y: u.y })
-                })
-                .unwrap_or_else(|| main_zone(side));
+            let flank = flank_zones(side).into_iter().find(|zone| {
+                d.round.round_number >= FLANK_OPENS_IN_ROUND
+                    && zone.contains(Position { x: u.x, y: u.y })
+            });
+            let in_flank = flank.is_some();
+            let zone = flank.unwrap_or_else(|| main_zone(side));
             let near = Position {
                 x: u.x,
                 y: if u.y == 0. { zone.y + 150. } else { u.y },
             };
-            let (w, h) = dimensions(u, patch);
+            let (w, h) = effective_dimensions(
+                footprint_of(&u.unit_id, patch),
+                is_rotated_orientation(u.orientation),
+                in_flank,
+            );
             let pos = (0..(zone.width / 10.) as i32)
                 .flat_map(|x| {
                     (0..(zone.height / 10.) as i32).map(move |y| Position {
@@ -959,7 +980,8 @@ fn find_varied_placements(
     round: &RoundSnapshot,
     own_side: Side,
     round_number: u32,
-    (w, h): (f64, f64),
+    raw_footprint: (f64, f64),
+    rotated: bool,
     limit: usize,
     patch: &PatchData,
 ) -> Vec<(&'static str, Position)> {
@@ -972,7 +994,7 @@ fn find_varied_placements(
     for (name, y) in [("Frontline", 50.), ("Midline", 140.), ("Backline", 240.)] {
         let positions =
             [0., -80., 80., -160., 160., -220., 220.].map(|x| Position { x, y: dir * y });
-        anchors.push((name, main, positions.to_vec()));
+        anchors.push((name, main, positions.to_vec(), false));
     }
     if round_number >= FLANK_OPENS_IN_ROUND {
         let [left, right] = flank_zones(own_side);
@@ -983,18 +1005,20 @@ fn find_varied_placements(
                 [80., 160., 240.]
                     .map(|y| Position { x, y: -dir * y })
                     .to_vec(),
+                true,
             ));
         }
     }
     let mut out = Vec::with_capacity(limit);
-    for (label, zone, candidates) in anchors {
+    for (label, zone, candidates, in_flank) in anchors {
         if out.len() >= limit {
             break;
         }
+        let dims = effective_dimensions(raw_footprint, rotated, in_flank);
         if let Some(pos) = candidates
             .into_iter()
-            .map(|p| grid(p, w, h))
-            .find(|&p| fits(round, zone, p, (w, h), patch))
+            .map(|p| grid(p, dims.0, dims.1))
+            .find(|&p| fits(round, zone, p, dims, patch))
         {
             out.push((label, pos));
         }
@@ -1440,9 +1464,49 @@ mod tests {
         for p in generate(&d, patch).unwrap() {
             assert!(!p.label.contains("Tech "));
             for u in &p.round.players["blue"].units {
-                let (w, h) = footprint_of(&u.unit_id, patch);
+                let (w, h) = dimensions(u, patch);
                 assert_eq!((u.x - w / 2.) % 10., 0.);
                 assert_eq!((u.y - h / 2.) % 10., 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn generated_placements_snap_to_native_grid_including_flanks() {
+        let patch = PatchData::bundled();
+        let d = base_decision(5, 2000, 2);
+        let plays = generate(&d, patch).expect("valid decision");
+        let expected = |u: &tb_domain::BoardUnit| {
+            let raw = footprint_of(&u.unit_id, patch);
+            effective_dimensions(
+                raw,
+                is_rotated_orientation(u.orientation),
+                is_flank_position(Position { x: u.x, y: u.y }),
+            )
+        };
+        for play in &plays {
+            for id in [&d.blue, &d.red] {
+                for u in &play.round.players[id].units {
+                    let (w, h) = expected(u);
+                    assert_eq!(
+                        (u.x - w / 2.) % 10.,
+                        0.,
+                        "unit {} at ({}, {}) is off the x grid in {:?}",
+                        u.unit_id,
+                        u.x,
+                        u.y,
+                        play.label
+                    );
+                    assert_eq!(
+                        (u.y - h / 2.) % 10.,
+                        0.,
+                        "unit {} at ({}, {}) is off the y grid in {:?}",
+                        u.unit_id,
+                        u.x,
+                        u.y,
+                        play.label
+                    );
+                }
             }
         }
     }

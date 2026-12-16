@@ -1,7 +1,7 @@
 //! Detailed native combat. Each deployment starts from its recorded checkpoint.
 
 use mechcore_document::{
-    CompiledCatalog,
+    BattleSkillEntry, CompiledCatalog,
     r#match::{Action, Turn},
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
@@ -30,6 +30,39 @@ impl Deployment {
     pub fn snapshot(&self) -> Result<RoundSnapshot, String> {
         adapter::to_snapshot(&self.0)
     }
+    /// Restores retained standing battle-skill terrain from `source`.
+    ///
+    /// `RoundSnapshot` carries only released spells, so a layout converted to
+    /// a snapshot and back loses standing oil areas and shield airdrops. Keep
+    /// releases from this deployment and prepend the standing entries of
+    /// `source`.
+    pub fn inherit_standing_skills(&mut self, source: &Deployment) {
+        for (target, source_side) in [
+            (&mut self.0.blue, &source.0.blue),
+            (&mut self.0.red, &source.0.red),
+        ] {
+            let mut merged: Vec<BattleSkillEntry> = source_side
+                .battle_skills
+                .iter()
+                .filter(|entry| matches!(entry, BattleSkillEntry::Standing(_)))
+                .cloned()
+                .collect();
+            merged.extend(
+                target
+                    .battle_skills
+                    .iter()
+                    .filter(|entry| matches!(entry, BattleSkillEntry::Release(_)))
+                    .cloned(),
+            );
+            target.battle_skills = merged;
+        }
+    }
+}
+
+/// Resolves a document unit type name (for example `"fang"`) to its catalog ID.
+pub fn unit_type_id(type_name: &str) -> Option<String> {
+    mechcore_document::CompiledCatalog::with_current(|catalog| catalog.unit_id_from_type(type_name))
+        .map(|id| id.to_string())
 }
 
 pub fn from_snapshot(
