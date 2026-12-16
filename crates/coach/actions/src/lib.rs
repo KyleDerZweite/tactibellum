@@ -875,6 +875,17 @@ fn dimensions(u: &BoardUnit, patch: &PatchData) -> (f64, f64) {
     effective_dimensions(raw, is_rotated_orientation(u.orientation), in_flank)
 }
 
+// Build 2386 construction and interceptor dimensions in metres. Shields
+// and missiles have a radius but do not reserve deployment cells.
+fn obstacle(id: &str) -> Option<(f64, f64)> {
+    match id {
+        "1" => Some((60., 10.)),
+        "2" | "3" => Some((20., 20.)),
+        "30001" => Some((30., 30.)),
+        _ => None,
+    }
+}
+
 fn fits(
     round: &RoundSnapshot,
     zone: Rect,
@@ -891,12 +902,21 @@ fn fits(
         }
     }
     for state in round.players.values() {
-        if state.devices.iter().any(|dev| {
-            dev.id == "30001"
-                && dev
-                    .position
-                    .is_some_and(|p| aabb_overlaps(pos, w, h, p, 30., 30.))
-        }) {
+        let blocked = |id: &str, at: Position| {
+            obstacle(id).is_some_and(|(dw, dh)| aabb_overlaps(pos, w, h, at, dw, dh))
+        };
+        if state
+            .devices
+            .iter()
+            .any(|d| d.position.is_some_and(|at| blocked(&d.id, at)))
+            || state.checkpoint.constructions.iter().any(|c| {
+                !state.actions.iter().any(|a| {
+                    !a.undone
+                        && a.kind == tb_domain::ActionKind::Sell
+                        && a.instance_id.as_deref() == Some(&format!("construction:{}", c.index))
+                }) && blocked(&c.id.to_string(), c.position)
+            })
+        {
             return false;
         }
         for existing in &state.units {
@@ -977,6 +997,76 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
         }
     }
     Ok(())
+}
+
+/// Stable world-grid ID. Both rotations have separate IDs, even for square squads.
+pub fn anchor_id(pos: Position, rotated: bool) -> i32 {
+    let x = ((pos.x + 360.) / 5.).round() as i32;
+    let y = ((pos.y + 310.) / 5.).round() as i32;
+    (y * 145 + x) * 2 + i32::from(rotated)
+}
+
+/// Nearest footprint-aligned cell. Grid rows include the front edge and both
+/// rows touching a tower. Keep the requested rotation whenever distances tie.
+pub fn nearest_anchor(
+    round: &RoundSnapshot,
+    red: bool,
+    unit: &BoardUnit,
+    legacy: bool,
+    patch: &PatchData,
+) -> Option<(Position, bool)> {
+    let side = if red { Side::North } else { Side::South };
+    let dims = footprint_of(&unit.unit_id, patch);
+    let distance = |p: Position| (unit.x - p.x).hypot(unit.y - p.y);
+    if legacy {
+        return find_varied_placements(round, side, round.round_number, dims, false, 5, patch)
+            .into_iter()
+            .map(|(_, p)| (p, false))
+            .min_by(|(a, _), (b, _)| distance(*a).total_cmp(&distance(*b)));
+    }
+    let rotated = is_rotated_orientation(unit.orientation);
+    let mut best = None;
+    let mut min = f64::INFINITY;
+    for turn in [rotated, !rotated] {
+        for (i, zone) in std::iter::once(main_zone(side))
+            .chain(flank_zones(side))
+            .enumerate()
+        {
+            if i > 0 && round.round_number < FLANK_OPENS_IN_ROUND {
+                break;
+            }
+            let (w, h) = effective_dimensions(dims, turn, i > 0);
+            let near = grid(
+                Position {
+                    x: unit.x,
+                    y: unit.y,
+                },
+                w,
+                h,
+            );
+            if distance(near) == 0. && fits(round, zone, near, (w, h), patch) {
+                return Some((near, turn));
+            }
+            for row in 0..=((zone.height - h) / 10.) as i32 {
+                let y = zone.y + h / 2. + f64::from(row) * 10.;
+                if (unit.y - y).abs() >= min {
+                    continue;
+                }
+                for col in 0..=((zone.width - w) / 10.) as i32 {
+                    let pos = Position {
+                        x: zone.x + w / 2. + f64::from(col) * 10.,
+                        y,
+                    };
+                    let d = distance(pos);
+                    if d < min && fits(round, zone, pos, (w, h), patch) {
+                        min = d;
+                        best = Some((pos, turn));
+                    }
+                }
+            }
+        }
+    }
+    best
 }
 
 fn find_varied_placements(
@@ -1479,6 +1569,59 @@ mod tests {
                 assert_eq!((u.y - h / 2.) % 10., 0.);
             }
         }
+    }
+
+    #[test]
+    fn grid_keeps_front_edge_and_behind_tower_in_both_orientations() {
+        let patch = PatchData::bundled();
+        let d = base_decision(3, 1000, 2);
+        let mut u = generate(&d, patch)
+            .unwrap()
+            .into_iter()
+            .find_map(|p| p.round.players["p1"].units.first().cloned())
+            .unwrap();
+        for rotated in [false, true] {
+            u.orientation = rotated.then_some(90.);
+            let (w, h) = effective_dimensions(footprint_of(&u.unit_id, patch), rotated, false);
+            for (x, y) in [(0., -10. - h / 2.), (140., -180. - h / 2.)] {
+                let target = grid(Position { x, y }, w, h);
+                u.x = target.x;
+                u.y = target.y;
+                assert_eq!(
+                    nearest_anchor(&d.round, false, &u, false, patch),
+                    Some((target, rotated))
+                );
+                assert_ne!(anchor_id(target, rotated), anchor_id(target, !rotated));
+            }
+        }
+    }
+
+    #[test]
+    fn checkpoint_wall_blocks_overlap_but_allows_touching_edges() {
+        let mut d = base_decision(3, 1000, 2);
+        d.round
+            .players
+            .get_mut("p1")
+            .unwrap()
+            .checkpoint
+            .constructions
+            .push(tb_domain::Construction {
+                index: 0,
+                id: 1,
+                position: Position { x: 0., y: -55. },
+                durability: vec![],
+            });
+        let fits_at = |x| {
+            fits(
+                &d.round,
+                main_zone(Side::South),
+                Position { x, y: -55. },
+                (20., 10.),
+                PatchData::bundled(),
+            )
+        };
+        assert!(!fits_at(30.));
+        assert!(fits_at(40.));
     }
 
     #[test]

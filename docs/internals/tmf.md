@@ -148,3 +148,20 @@ One repeat of each five-fold run above, with the same parent exclusions, seeds a
 | Pilot | Hybrid | 67.22% | .21826 | 759.9 | 4/5 |
 
 Phase 2 is complete. Hybrid V3 is the offline baseline. The last recorded fold's Brier margin was only .000034. The pure pilot Brier score increased slightly from .21789 while accuracy and HP error improved. These comparisons do not isolate individual effects or establish live coaching quality. Defer tuning until the tournament decision dataset is available.
+
+## Tournament placement audit
+
+Use the build 2340 archive and its aligned 2386 `eval-corpus` predictions. Keep the seed and original layout, remove one joined squad at a time in layout order, then place it against both armies and all solid obstacles. Repeat for both sides. A switch into a flank sets the travelling flag. Existing squads remain fixed. Reuse the original result only when the layout is unchanged. Measure absolute change in signed reactor damage, and count sign changes including draws.
+
+```sh
+cargo build --profile sim -p tb-tools --example snap
+for mode in legacy grid; do
+  paste <(gzip -dc data/corpus/tournaments-2340.jsonl.gz) "$SCORES" |
+    target/sim/examples/snap "$mode" > "$D/$mode.jsonl"
+done
+python3 -m lab.experiments.snap "$D/legacy.jsonl" "$D/grid.jsonl"
+```
+
+Legacy uses the first fitting candidate per row without rotation. Both variants check wall, turret and interceptor footprints. The expanded representation factors placement into a 10 m grid aligned to footprint edges and a rotation bit. It includes the front edge and cells directly behind towers. A stable ID packs the world center in 5 m increments and the rotation. Exact reconstruction measures representational coverage. A policy still has to select a good cell.
+
+Across 20,275 rounds (one without a layout), the 135,761 joined squads had 628 exact centers and 3,157 within 10 m under legacy anchors. Mean displacement was 128.32 m, p95 266.83 m, with 33,790 rotation changes. The grid reproduced all centers and rotations exactly. Of 20,212 settled references, Mechcore refused 25 legacy variants with a terrain numbering error. Among the 20,187 paired rounds the legacy anchors changed 4,747 results (23.52%) and shifted signed damage by 537.07 HP on average. Grid displacement and outcome changes were zero by identity.
