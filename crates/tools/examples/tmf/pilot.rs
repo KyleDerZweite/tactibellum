@@ -44,6 +44,83 @@ fn stats(row: &mut V, members: &[V]) -> Result<()> {
     Ok(())
 }
 
+fn squad(
+    id: &str,
+    round: u32,
+    side: usize,
+    officer: Option<i32>,
+    u: &tb_domain::BoardUnit,
+    preview: &V,
+) -> Result<(i32, i32, f64, V)> {
+    let key = ["blue", "red"][side];
+    let idx = u.instance_id.parse::<i32>()?;
+    let uid = idx
+        .checked_mul(2)
+        .and_then(|n| n.checked_add(side as i32))
+        .ok_or("squad id overflow")?;
+    let obj = array(&preview["objects"])?
+        .iter()
+        .find(|o| o["kind"] == "formation" && o["side"] == key && o["index"] == idx)
+        .ok_or("missing formation")?;
+    let patch = PatchData::bundled();
+    let def = patch.unit(&u.unit_id).ok_or("missing catalog unit")?;
+    let rotated = u.orientation == Some(90.);
+    let (w, h) = (def.footprint.width, def.footprint.height);
+    let value = tb_analysis::metrics::unit_value(u, patch);
+    let mask = def
+        .techs
+        .keys()
+        .take(64)
+        .enumerate()
+        .fold(0u64, |m, (i, k)| {
+            if u.tech_ids.contains(k) {
+                m | (1 << i)
+            } else {
+                m
+            }
+        });
+    let mut row = json!({
+    "match_id":id,
+    "round":round,
+    "phase":"pre_combat",
+    "side":side,
+    "squad_uid":uid,
+    "unit_id":u.unit_id.parse::<i32>()?,
+    "level":u.level,
+    "x":u.x,
+    "y":u.y,
+    "orientation":if rotated{90}else{0},
+    "rotated":rotated,
+    "position_known":u.position_known,
+    "tech_mask":mask,
+    "item_id":u.item_id.as_ref().and_then(|s|s.parse::<i32>().ok()),
+    "officer_id":officer,
+    "supply_value":value.round() as i32,
+    "footprint_w":if rotated{h}else{w},
+    "footprint_h":if rotated{w}else{h}
+    });
+    stats(&mut row, array(&obj["members"])?)?;
+
+    Ok((idx, uid, value, row))
+}
+
+pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment) -> Result<Vec<V>> {
+    let preview = layout.preview()?;
+    let board = layout.snapshot()?;
+    let mut rows = Vec::new();
+    for (side, key) in ["blue", "red"].into_iter().enumerate() {
+        let player = &board.players[key];
+        let officer = player
+            .specialist_id
+            .as_ref()
+            .and_then(|s| s.parse::<i32>().ok());
+        for u in &player.units {
+            rows.push(squad(id, board.round_number, side, officer, u, &preview)?.3);
+        }
+    }
+    Ok(rows)
+}
+
 fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     if r["engine"] != tb_combat::REVISION || r["schema"] != 2 || r["index"] != labels["index"] {
         return Err("incompatible board or labels".into());
@@ -81,57 +158,11 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
             return Err("damage mismatch".into());
         }
         for u in &player.units {
-            let idx = u.instance_id.parse::<i32>()?;
-            let uid = idx
-                .checked_mul(2)
-                .and_then(|n| n.checked_add(side as i32))
-                .ok_or("squad id overflow")?;
-            let obj = array(&preview["objects"])?
-                .iter()
-                .find(|o| o["kind"] == "formation" && o["side"] == key && o["index"] == idx)
-                .ok_or("missing formation")?;
+            let (idx, uid, value, row) = squad(&id, round, side, officer, u, &preview)?;
             let end = array(&labels["outcome"][key]["units"])?
                 .iter()
                 .find(|o| o["index"] == idx)
                 .ok_or("missing squad outcome")?;
-            let patch = PatchData::bundled();
-            let def = patch.unit(&u.unit_id).ok_or("missing catalog unit")?;
-            let rotated = u.orientation == Some(90.);
-            let (w, h) = (def.footprint.width, def.footprint.height);
-            let value = tb_analysis::metrics::unit_value(u, patch);
-            let mask = def
-                .techs
-                .keys()
-                .take(64)
-                .enumerate()
-                .fold(0u64, |m, (i, k)| {
-                    if u.tech_ids.contains(k) {
-                        m | (1 << i)
-                    } else {
-                        m
-                    }
-                });
-            let mut row = json!({
-            "match_id":id,
-            "round":round,
-            "phase":"pre_combat",
-            "side":side,
-            "squad_uid":uid,
-            "unit_id":u.unit_id.parse::<i32>()?,
-            "level":u.level,
-            "x":u.x,
-            "y":u.y,
-            "orientation":if rotated{90}else{0},
-            "rotated":rotated,
-            "position_known":u.position_known,
-            "tech_mask":mask,
-            "item_id":u.item_id.as_ref().and_then(|s|s.parse::<i32>().ok()),
-            "officer_id":officer,
-            "supply_value":value.round() as i32,
-            "footprint_w":if rotated{h}else{w},
-            "footprint_h":if rotated{w}else{h}
-            });
-            stats(&mut row, array(&obj["members"])?)?;
             let alive = number(&end["alive"])?;
             let count = number(&row["model_count"])?;
             remaining[side] += value * (alive / count).min(1.);

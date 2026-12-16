@@ -169,6 +169,22 @@ fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
             }
         }
     }
+    if build == 2386 && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
+        match tb_combat::replay(bytes) {
+            Ok(rounds) => {
+                for (round, layout) in rounds {
+                    let rows = layout
+                        .map_err(Into::into)
+                        .and_then(|l| pilot::recorded(&id, &l));
+                    match rows {
+                        Ok(rows) => tables[3].extend(rows),
+                        Err(_) => eprintln!("No projected board for round {round}"),
+                    }
+                }
+            }
+            Err(_) => eprintln!("No projection for replay"),
+        }
+    }
     for r in snapshot.rounds {
         if let Some(o) = r.outcome
             && let [blue, red] = o.players.as_slice()
@@ -182,7 +198,7 @@ fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
 fn outcome(id: &str, round: u32, evaluator: &str, delta: i64) -> V {
     json!({"match_id":id,"round":round,"evaluator":evaluator,"hp_delta":delta,"winner":if delta>0{0}else if delta<0{1}else{-1}})
 }
-fn pack(bytes: &[u8], path: &Path) -> Result<()> {
+fn pack(bytes: &[u8], path: &Path) -> Result<Tables> {
     let mut tables = Tables::default();
     replay(bytes, &mut tables)?;
     let tmp = tempfile::tempdir_in(path.parent().unwrap_or(Path::new(".")))?;
@@ -199,7 +215,7 @@ fn pack(bytes: &[u8], path: &Path) -> Result<()> {
         zip.write_all(&fs::read(tmp.path().join(file))?)?;
     }
     zip.finish()?;
-    Ok(())
+    Ok(tables)
 }
 fn restore(path: &Path) -> Result<Vec<u8>> {
     let mut zip = ZipArchive::new(fs::File::open(path)?)?;
@@ -246,7 +262,7 @@ fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         [op, labels, out] if op == "pilot" => pilot::export(Path::new(labels), Path::new(out)),
-        [op, input, out] if op == "pack" => pack(&fs::read(input)?, Path::new(out)),
+        [op, input, out] if op == "pack" => pack(&fs::read(input)?, Path::new(out)).map(drop),
         [op, input, out] if op == "restore" => {
             Ok(fs::File::create_new(out)?.write_all(&restore(Path::new(input))?)?)
         }
@@ -257,14 +273,14 @@ fn main() -> Result<()> {
                 let bytes = fs::read(line?)?;
                 let path = Path::new(out).join(format!("{}.tmf", hash(&bytes)));
                 fs::create_dir_all(out)?;
-                pack(&bytes, &path)?;
+                let tables = pack(&bytes, &path)?;
                 if restore(&path)? != bytes {
                     return Err("round trip failed".into());
                 }
-                let build = tb_grbr::parse_raw_replay(&bytes, "private.grbr")?
-                    .build()
-                    .ok_or("missing build")?;
-                replay(&bytes, groups.entry(build).or_default())?;
+                let build = tables[0][0]["game_build"].as_u64().ok_or("missing build")?;
+                for (dest, rows) in groups.entry(build).or_default().iter_mut().zip(tables) {
+                    dest.extend(rows);
+                }
                 n += 1;
             }
             for (build, tables) in groups {
