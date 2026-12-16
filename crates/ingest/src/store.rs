@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 use tb_domain::MatchSnapshot;
+use tb_domain::live::LivePredictionRecord;
 
 use crate::IngestError;
 use crate::replays::load_replay;
@@ -122,6 +123,21 @@ CREATE TABLE IF NOT EXISTS kv_state (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL,
     updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS live_predictions (
+    battle_id TEXT NOT NULL,
+    round INTEGER NOT NULL,
+    is_spectating INTEGER NOT NULL DEFAULT 0,
+    player0_id TEXT NOT NULL,
+    player0_name TEXT NOT NULL,
+    player1_id TEXT NOT NULL,
+    player1_name TEXT NOT NULL,
+    player0_win_prob REAL NOT NULL,
+    predicted_winner_id TEXT NOT NULL,
+    actual_winner_id TEXT,
+    matched_replay_path TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (battle_id, round)
 );
 "#;
 
@@ -276,6 +292,7 @@ impl AppStore {
             && cached_mtime == modified_unix
             && let Ok(snapshot) = serde_json::from_str::<MatchSnapshot>(&json)
         {
+            let _ = self.match_predictions_with_replay(path, &snapshot);
             return Ok(snapshot);
         }
 
@@ -291,13 +308,215 @@ impl AppStore {
                 params![key.as_ref(), size_bytes, modified_unix, json],
             );
         }
+        let _ = self.match_predictions_with_replay(path, &snapshot);
         Ok(snapshot)
+    }
+
+    /// Upsert a live/spectate win-probability prediction for `(battle_id, round)`.
+    pub fn record_live_prediction(&self, record: &LivePredictionRecord) -> Result<(), StoreError> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        self.conn.execute(
+            "INSERT INTO live_predictions (
+                battle_id, round, is_spectating,
+                player0_id, player0_name, player1_id, player1_name,
+                player0_win_prob, predicted_winner_id,
+                actual_winner_id, matched_replay_path, updated_at
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(battle_id, round) DO UPDATE SET
+                is_spectating = excluded.is_spectating,
+                player0_id = excluded.player0_id,
+                player0_name = excluded.player0_name,
+                player1_id = excluded.player1_id,
+                player1_name = excluded.player1_name,
+                player0_win_prob = excluded.player0_win_prob,
+                predicted_winner_id = excluded.predicted_winner_id,
+                actual_winner_id = COALESCE(live_predictions.actual_winner_id, excluded.actual_winner_id),
+                matched_replay_path = COALESCE(live_predictions.matched_replay_path, excluded.matched_replay_path),
+                updated_at = excluded.updated_at",
+            params![
+                record.battle_id,
+                record.round as i64,
+                i64::from(record.is_spectating),
+                record.player0_id,
+                record.player0_name,
+                record.player1_id,
+                record.player1_name,
+                record.player0_win_prob,
+                record.predicted_winner_id,
+                record.actual_winner_id,
+                record.matched_replay_path,
+                now,
+            ],
+        )
+        .map_err(|source| StoreError::Query {
+            operation: "record_live_prediction",
+            source,
+        })?;
+        Ok(())
+    }
+
+    /// Retroactively match stored live predictions against a loaded replay's actual winner.
+    pub fn match_predictions_with_replay(
+        &self,
+        path: &Path,
+        snapshot: &MatchSnapshot,
+    ) -> Result<usize, StoreError> {
+        let Some(battle_id) = snapshot.meta.battle_id.as_deref() else {
+            return Ok(0);
+        };
+        let Some(winner_id) = snapshot
+            .meta
+            .result
+            .winner_player_ids
+            .first()
+            .map(String::as_str)
+        else {
+            return Ok(0);
+        };
+        let path_str = path.to_string_lossy();
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE live_predictions
+             SET actual_winner_id = ?1, matched_replay_path = ?2
+             WHERE battle_id = ?3 AND actual_winner_id IS NULL",
+                params![winner_id, path_str.as_ref(), battle_id],
+            )
+            .map_err(|source| StoreError::Query {
+                operation: "match_predictions_with_replay",
+                source,
+            })?;
+        Ok(updated)
+    }
+
+    /// List recorded live predictions, optionally filtered by `battle_id`.
+    pub fn list_live_predictions(
+        &self,
+        battle_id: Option<&str>,
+    ) -> Result<Vec<LivePredictionRecord>, StoreError> {
+        let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<LivePredictionRecord> {
+            Ok(LivePredictionRecord {
+                battle_id: row.get(0)?,
+                round: row.get::<_, i64>(1)? as u32,
+                is_spectating: row.get::<_, i64>(2)? != 0,
+                player0_id: row.get(3)?,
+                player0_name: row.get(4)?,
+                player1_id: row.get(5)?,
+                player1_name: row.get(6)?,
+                player0_win_prob: row.get(7)?,
+                predicted_winner_id: row.get(8)?,
+                actual_winner_id: row.get(9)?,
+                matched_replay_path: row.get(10)?,
+            })
+        };
+        if let Some(battle_id) = battle_id {
+            let mut stmt = self
+                .conn
+                .prepare(
+                    "SELECT battle_id, round, is_spectating,
+                        player0_id, player0_name, player1_id, player1_name,
+                        player0_win_prob, predicted_winner_id,
+                        actual_winner_id, matched_replay_path
+                 FROM live_predictions
+                 WHERE battle_id = ?1
+                 ORDER BY round ASC",
+                )
+                .map_err(|source| StoreError::Query {
+                    operation: "list_live_predictions",
+                    source,
+                })?;
+            let rows = stmt
+                .query_map(params![battle_id], map_row)
+                .map_err(|source| StoreError::Query {
+                    operation: "list_live_predictions",
+                    source,
+                })?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|source| StoreError::Query {
+                    operation: "list_live_predictions",
+                    source,
+                })?;
+            Ok(rows)
+        } else {
+            let mut stmt = self
+                .conn
+                .prepare(
+                    "SELECT battle_id, round, is_spectating,
+                        player0_id, player0_name, player1_id, player1_name,
+                        player0_win_prob, predicted_winner_id,
+                        actual_winner_id, matched_replay_path
+                 FROM live_predictions
+                 ORDER BY updated_at DESC, round ASC",
+                )
+                .map_err(|source| StoreError::Query {
+                    operation: "list_live_predictions",
+                    source,
+                })?;
+            let rows = stmt
+                .query_map([], map_row)
+                .map_err(|source| StoreError::Query {
+                    operation: "list_live_predictions",
+                    source,
+                })?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|source| StoreError::Query {
+                    operation: "list_live_predictions",
+                    source,
+                })?;
+            Ok(rows)
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_predictions_persist_and_match_replay_outcome() {
+        let store = AppStore::open_in_memory().unwrap();
+        let record = LivePredictionRecord {
+            battle_id: "20261216--spectate1".to_owned(),
+            round: 7,
+            is_spectating: true,
+            player0_id: "p0".to_owned(),
+            player0_name: "Alpha".to_owned(),
+            player1_id: "p1".to_owned(),
+            player1_name: "Beta".to_owned(),
+            player0_win_prob: 0.64,
+            predicted_winner_id: "p0".to_owned(),
+            actual_winner_id: None,
+            matched_replay_path: None,
+        };
+        store.record_live_prediction(&record).unwrap();
+        let listed = store
+            .list_live_predictions(Some("20261216--spectate1"))
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].actual_winner_id, None);
+
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/replays/ranked-2379.grbr");
+        let mut snapshot = load_replay(&fixture).unwrap();
+        snapshot.meta.battle_id = Some("20261216--spectate1".to_owned());
+        let expected_winner = snapshot.meta.result.winner_player_ids.first().cloned();
+
+        let matched = store
+            .match_predictions_with_replay(&fixture, &snapshot)
+            .unwrap();
+        if expected_winner.is_some() {
+            assert_eq!(matched, 1);
+            let updated = store
+                .list_live_predictions(Some("20261216--spectate1"))
+                .unwrap();
+            assert_eq!(updated[0].actual_winner_id, expected_winner);
+            assert!(updated[0].matched_replay_path.is_some());
+        }
+    }
 
     #[test]
     fn kv_round_trips_and_persists_on_disk() {

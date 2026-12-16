@@ -378,6 +378,40 @@ pub async fn kv_set(key: String, value: String, app: AppHandle) -> Result<(), St
 }
 
 #[tauri::command]
+pub async fn record_live_prediction(
+    record: tb_domain::live::LivePredictionRecord,
+    app: AppHandle,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppStoreState>();
+        state.with_store(|store| {
+            store
+                .record_live_prediction(&record)
+                .map_err(|e| e.sanitized_message())
+        })
+    })
+    .await
+    .map_err(|_| "Local storage worker failed. Please try again.".to_owned())?
+}
+
+#[tauri::command]
+pub async fn list_live_predictions(
+    battle_id: Option<String>,
+    app: AppHandle,
+) -> Result<Vec<tb_domain::live::LivePredictionRecord>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppStoreState>();
+        state.with_store(|store| {
+            store
+                .list_live_predictions(battle_id.as_deref())
+                .map_err(|e| e.sanitized_message())
+        })
+    })
+    .await
+    .map_err(|_| "Local storage worker failed. Please try again.".to_owned())?
+}
+
+#[tauri::command]
 pub async fn load_replay(path: String, app: AppHandle) -> Result<MatchSnapshot, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppStoreState>();

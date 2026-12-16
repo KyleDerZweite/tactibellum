@@ -849,24 +849,6 @@ fn App() -> impl IntoView {
                 <div class="topbar-center" aria-hidden="true" data-tauri-drag-region=is_desktop.then_some("")></div>
 
                 <div class="topbar-right">
-                    {move || (active_view.get() == ActiveView::Match).then(|| view! {
-                        <button
-                            type="button"
-                            class="utility-btn"
-                            aria-pressed=move || (right_drawer_open.get() && right_drawer_mode.get() == RightDrawerMode::Units).to_string()
-                            on:click=move |_| {
-                                if right_drawer_open.get_untracked()
-                                    && right_drawer_mode.get_untracked() == RightDrawerMode::Units
-                                {
-                                    right_drawer_open.set(false);
-                                } else {
-                                    right_drawer_mode.set(RightDrawerMode::Units);
-                                    right_drawer_open.set(true);
-                                }
-                            }
-                        >"Units"</button>
-                    })}
-
                     {if is_desktop {
                         view! {
                             <div class="popover-anchor">
@@ -1062,18 +1044,37 @@ fn App() -> impl IntoView {
                             </div>
                         </section>
                     }.into_any(),
-                    ActiveView::Live => view! {
-                        <LiveView
-                            session=runtime.live_session.into()
-                            player_names=player_names
-                            peak_hp=peak_hp
-                            watching=runtime.watching.into()
-                            is_desktop=is_desktop
-                            calculator=live_calculator
-                            on_coach=coach_callbacks
-                            on_detailed_fight=run_live_detailed_fight
-                        />
-                    }.into_any(),
+                    ActiveView::Live => {
+                        let on_record_prediction = is_desktop.then(|| {
+                            Callback::new(|record: tb_domain::live::LivePredictionRecord| {
+                                leptos::task::spawn_local(async move {
+                                    #[derive(serde::Serialize)]
+                                    struct Args {
+                                        record: tb_domain::live::LivePredictionRecord,
+                                    }
+                                    let _ = tauri_bridge::invoke::<(), _>(
+                                        "record_live_prediction",
+                                        &Args { record },
+                                    )
+                                    .await;
+                                });
+                            })
+                        });
+                        view! {
+                            <LiveView
+                                session=runtime.live_session.into()
+                                player_names=player_names
+                                peak_hp=peak_hp
+                                watching=runtime.watching.into()
+                                is_desktop=is_desktop
+                                calculator=live_calculator
+                                on_coach=coach_callbacks
+                                on_detailed_fight=run_live_detailed_fight
+                                on_record_prediction=on_record_prediction
+                            />
+                        }
+                        .into_any()
+                    }
                     ActiveView::Counter => view! {
                         <CounterView calculator=calculator />
                     }.into_any(),

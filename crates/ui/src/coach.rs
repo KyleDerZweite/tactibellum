@@ -89,9 +89,40 @@ pub fn build_live_decision(
         } else {
             &session.enemy_board
         };
-        let player = session.players.iter().find(|p| p.is_local == local);
+        let player = session
+            .players
+            .iter()
+            .find(|p| p.is_local == local)
+            .or_else(|| {
+                session
+                    .is_spectating
+                    .then(|| session.players.get(usize::from(!local)))
+                    .flatten()
+            });
+        let is_blue = local == own_is_blue;
+        let fallback_y = if is_blue { -150.0 } else { 150.0 };
+        let mut fallback_idx = 0usize;
+        let squads: Vec<LiveSquadInput> = squads
+            .iter()
+            .cloned()
+            .map(|mut squad| {
+                if squad.position.is_none() {
+                    let col = (fallback_idx % 7) as f64 - 3.0;
+                    let row = (fallback_idx / 7) as f64;
+                    let y = if is_blue {
+                        (fallback_y - row * 35.0).max(-260.0)
+                    } else {
+                        (fallback_y + row * 35.0).min(260.0)
+                    };
+                    squad.position = Some((col * 60.0, y));
+                    squad.estimated = true;
+                    fallback_idx += 1;
+                }
+                squad
+            })
+            .collect();
         LiveSide {
-            squads: squads.to_vec(),
+            squads,
             bought_techs: board.bought_techs.clone(),
             unlocked_units: board.unlocked_units.clone(),
             reactor_hp: player.and_then(|p| p.reactor_hp).map(i64::from),

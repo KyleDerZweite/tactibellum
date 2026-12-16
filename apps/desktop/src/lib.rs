@@ -42,6 +42,8 @@ pub fn run() {
             coach::cancel_coach,
             commands::kv_get,
             commands::kv_set,
+            commands::record_live_prediction,
+            commands::list_live_predictions,
             commands::start_watching,
             commands::stop_watching,
             updates::update_status,
