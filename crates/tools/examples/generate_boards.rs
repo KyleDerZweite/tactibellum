@@ -974,6 +974,8 @@ mod tests {
 
     fn sample_unit(id: &str, unit_id: &str, level: u8, x: f64, y: f64) -> BoardUnit {
         BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: id.to_owned(),
             unit_id: unit_id.to_owned(),
             level,
@@ -989,6 +991,7 @@ mod tests {
 
     fn empty_player(id: &str) -> PlayerRoundState {
         PlayerRoundState {
+            checkpoint: Default::default(),
             player_id: id.to_owned(),
             specialist_id: None,
             active_officer_ids: Vec::new(),

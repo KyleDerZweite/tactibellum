@@ -30,6 +30,7 @@ pub struct RawRound {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RawPlayer {
+    pub profile: tb_domain::DeploymentCheckpoint,
     /// 0-based `PlayerRecord` slot index, matching `FightReport` order and `Seat`.
     pub index: usize,
     pub id: String,
@@ -132,6 +133,7 @@ fn player(
     let max_round_supply = data
         .and_then(|d| d.field("maxRoundSupply"))
         .and_then(|v| v.parse::<i64>().ok());
+    let profile = crate::checkpoint::profile(data);
     let mut rounds_seen = BTreeSet::new();
     let records = record
         .children
@@ -172,6 +174,7 @@ fn player(
         && rounds.is_empty()
         && (index >= 4 || max_reactor_core == Some(1_073_741_823) || max_round_supply == Some(0));
     Ok(RawPlayer {
+        profile,
         index,
         id,
         name,

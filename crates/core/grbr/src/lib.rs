@@ -11,6 +11,7 @@
 //! filesystem or the network, so the crate builds for `wasm32-unknown-unknown`.
 
 pub mod anonymize;
+mod checkpoint;
 pub mod envelope;
 mod error;
 pub mod outcome;
@@ -127,13 +128,14 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
                 resolver,
                 warnings: Vec::new(),
             };
-            let state = reduce_round(
+            let mut state = reduce_round(
                 &player.id,
                 round,
                 previous.as_ref(),
                 player.rounds.get(i + 1),
                 &mut ctx,
             );
+            state.checkpoint = checkpoint::read(raw, player, round);
             warnings.extend(ctx.warnings.into_iter().map(|message| ReplayWarning {
                 message,
                 player_id: Some(player.id.clone()),

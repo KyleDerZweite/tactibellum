@@ -132,8 +132,31 @@ impl Board {
     }
 }
 
+/// What a checkpoint formation wears. Builds from 2367 write the fitted items in the
+/// `equipments` list and leave the legacy single `EquipmentID` at `0`.
+pub(crate) fn equipped_items(data: &Element) -> Vec<i32> {
+    let mut ids: Vec<_> = data
+        .child("equipments")
+        .into_iter()
+        .flat_map(|x| x.children_named("equipment"))
+        .filter_map(|x| x.attr("data")?.trim().parse::<i32>().ok())
+        .filter(|id| *id > 0)
+        .collect();
+    if ids.is_empty()
+        && let Some(id) = data
+            .field("EquipmentID")
+            .and_then(|v| v.parse::<i32>().ok())
+            .filter(|i| *i > 0)
+    {
+        ids.push(id)
+    }
+    ids
+}
+
 fn unplaced(instance_id: String, unit_id: &str, level: u8, tech_ids: Vec<String>) -> BoardUnit {
     BoardUnit {
+        item_ids: vec![],
+        sell_supply: None,
         instance_id,
         unit_id: unit_id.to_owned(),
         level,
@@ -161,6 +184,7 @@ struct Reducer<'c, 'a, R: Resolve> {
     skills: BTreeMap<u64, String>,
     next_index: u64,
     end_checkpoint: HashMap<u64, &'c Element>,
+    next_skills: BTreeMap<u64, String>,
     new_placements: Vec<String>,
     recovered_levels: Vec<(String, u8)>,
 }
@@ -186,6 +210,26 @@ impl<R: Resolve> Reducer<'_, '_, R> {
             .find(|slot| !self.skills.contains_key(slot))
             .unwrap_or_default();
         self.skills.insert(slot, id.to_owned());
+    }
+
+    /// A skill slot absent from the start-of-round checkpoint can be filled from the next
+    /// checkpoint. The opening specialist's skill and server-side grants appear there.
+    fn resolve_skill_slot(&mut self, slot: u64) -> Option<String> {
+        if let Some(id) = self.skills.get(&slot) {
+            return Some(id.clone());
+        }
+        let id = self.next_skills.get(&slot)?.clone();
+        self.skills.insert(slot, id.clone());
+        Some(id)
+    }
+
+    /// The slot a newly granted skill will occupy, found in the next checkpoint without
+    /// reusing a slot this round already holds.
+    fn next_free_skill_slot(&self, id: &str) -> Option<u64> {
+        self.next_skills
+            .iter()
+            .find(|(slot, skill)| skill.as_str() == id && !self.skills.contains_key(slot))
+            .map(|(slot, _)| *slot)
     }
 
     /// Some specialist and card effects spawn a squad without a buy action. Identify it only
@@ -234,6 +278,10 @@ impl<R: Resolve> Reducer<'_, '_, R> {
         };
         if recorded.field("id") != Some(unit.unit_id.as_str()) {
             return;
+        }
+        if unit.item_ids.is_empty() {
+            unit.item_ids = equipped_items(recorded);
+            unit.item_id = unit.item_ids.first().map(ToString::to_string);
         }
         if let Some(at) = position(recorded.child("Position")) {
             place(unit, at);
@@ -291,9 +339,11 @@ pub fn reduce_round<R: Resolve>(
         ctx.resolver.resolve(CatalogKind::Specialist, id, None);
     }
 
-    let end_checkpoint: HashMap<u64, &Element> = next
+    let next_checkpoint = next
         .filter(|n| n.round_number == round.round_number + 1)
-        .and_then(|n| n.checkpoint.as_ref()?.child("units"))
+        .and_then(|n| n.checkpoint.as_ref());
+    let end_checkpoint: HashMap<u64, &Element> = next_checkpoint
+        .and_then(|c| c.child("units"))
         .map(|units| {
             units
                 .children_named("NewUnitData")
@@ -301,6 +351,12 @@ pub fn reduce_round<R: Resolve>(
                 .collect()
         })
         .unwrap_or_default();
+    let next_skills: BTreeMap<u64, String> = next_checkpoint
+        .and_then(|c| c.child("commanderSkills"))
+        .into_iter()
+        .flat_map(|s| s.children_named("CommanderSkillData"))
+        .filter_map(|d| Some((index_text(d, "index")?, d.field("id")?.to_owned())))
+        .collect();
 
     let mut r = Reducer {
         ctx,
@@ -312,6 +368,7 @@ pub fn reduce_round<R: Resolve>(
             .and_then(|c| index_text(c, "unitIndex"))
             .unwrap_or(0),
         end_checkpoint,
+        next_skills,
         new_placements: Vec::new(),
         recovered_levels: Vec::new(),
     };
@@ -372,15 +429,16 @@ pub fn reduce_round<R: Resolve>(
                     r.warn("A checkpoint unit has an invalid or duplicate index or no unit ID.");
                     continue;
                 }
-                let item_id = data.field("EquipmentID").filter(|id| *id != "0");
+                let item_ids = equipped_items(data);
                 r.resolve(CatalogKind::Unit, unit_id, None);
-                if let Some(item) = item_id {
-                    r.resolve(CatalogKind::Item, item, None);
+                for item in &item_ids {
+                    r.resolve(CatalogKind::Item, &item.to_string(), None);
                 }
                 let at = position(data.child("Position"));
                 let is_new = previous.is_some()
                     && prior(&instance_id).map(|u| u.unit_id.as_str()) != Some(unit_id);
                 r.units.set(BoardUnit {
+                    sell_supply: data.field("SellSupply").and_then(|s| s.parse().ok()),
                     instance_id,
                     unit_id: unit_id.to_owned(),
                     level: level(index_text(data, "Level")),
@@ -389,7 +447,8 @@ pub fn reduce_round<R: Resolve>(
                     orientation: orientation(data.field("IsRotate")),
                     position_known: at.is_some(),
                     tech_ids: r.techs_of(unit_id),
-                    item_id: item_id.map(str::to_owned),
+                    item_id: item_ids.first().map(ToString::to_string),
+                    item_ids,
                     status: if is_new {
                         UnitStatus::New
                     } else {
@@ -693,7 +752,14 @@ pub fn reduce_round<R: Resolve>(
                     },
                 );
                 match (recipient.as_deref().and_then(|id| r.units.get_mut(id)), id) {
-                    (Some(unit), Some(id)) => unit.item_id = (id != "0").then(|| id.to_owned()),
+                    (Some(unit), Some(id)) => {
+                        if id == "0" {
+                            unit.item_ids.clear()
+                        } else if let Ok(value) = id.parse() {
+                            unit.item_ids.push(value)
+                        }
+                        unit.item_id = unit.item_ids.first().map(ToString::to_string);
+                    }
                     _ => r.warn(format!(
                         "Equipment cannot resolve its ID or unit index {}.",
                         instance_id.as_deref().unwrap_or("?")
@@ -811,15 +877,8 @@ pub fn reduce_round<R: Resolve>(
                             ..bare(ActionKind::Reinforcement)
                         },
                     );
-                    let next_slot = next
-                        .and_then(|n| n.checkpoint.as_ref()?.child("commanderSkills"))
-                        .and_then(|s| {
-                            s.children_named("CommanderSkillData")
-                                .find(|d| d.field("id") == Some(id))
-                        })
-                        .and_then(|d| index_text(d, "index"));
-                    match next_slot {
-                        Some(slot) if !r.skills.contains_key(&slot) => {
+                    match r.next_free_skill_slot(id) {
+                        Some(slot) => {
                             r.skills.insert(slot, id.to_owned());
                         }
                         _ if !r
@@ -841,7 +900,7 @@ pub fn reduce_round<R: Resolve>(
                     .field("ID")
                     .filter(|id| *id != "0")
                     .map(str::to_owned)
-                    .or_else(|| r.skills.get(&slot?).cloned());
+                    .or_else(|| r.resolve_skill_slot(slot?));
                 let Some(id) = id else {
                     push(&mut actions, bare(ActionKind::Spell));
                     r.warn(format!(
@@ -852,6 +911,20 @@ pub fn reduce_round<R: Resolve>(
                 };
                 let mut reference = r.resolve(CatalogKind::Spell, &id, None);
                 if id == FIELD_RECOVERY {
+                    if let Some(index) = index_text(fields, "ConstructionIndex")
+                        && instance.is_none()
+                    {
+                        push(
+                            &mut actions,
+                            RoundAction {
+                                kind: ActionKind::Sell,
+                                instance_id: Some(format!("construction:{index}")),
+                                reference: Some(reference),
+                                ..unit_details
+                            },
+                        );
+                        continue;
+                    }
                     push(
                         &mut actions,
                         RoundAction {
@@ -862,9 +935,6 @@ pub fn reduce_round<R: Resolve>(
                     );
                     match instance_id.as_deref().and_then(|id| r.units.remove(id)) {
                         Some(sold) => removed_units.push(sold),
-                        None if fields.child("ConstructionIndex").and_then(Element::value).is_some() => {
-                            r.warn("Field Recovery targeted a construction, which is not represented on the board.")
-                        }
                         None => r.warn(format!(
                             "Field Recovery cannot resolve unit index {}.",
                             instance_id.as_deref().unwrap_or("?")
@@ -975,6 +1045,7 @@ pub fn reduce_round<R: Resolve>(
     let special_supply = checkpoint.and_then(|c| c.field("IsSpecialSupply")) == Some("true");
 
     PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: player_id.to_owned(),
         specialist_id,
         active_officer_ids,

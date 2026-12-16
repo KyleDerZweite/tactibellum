@@ -616,6 +616,8 @@ mod tests {
 
     fn unit(unit_id: &str, techs: &[&str]) -> BoardUnit {
         BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: unit_id.into(),
             unit_id: unit_id.into(),
             level: 1,
@@ -631,6 +633,7 @@ mod tests {
 
     fn opponent(units: Vec<BoardUnit>) -> PlayerRoundState {
         PlayerRoundState {
+            checkpoint: Default::default(),
             player_id: "b".into(),
             specialist_id: None,
             active_officer_ids: vec![],

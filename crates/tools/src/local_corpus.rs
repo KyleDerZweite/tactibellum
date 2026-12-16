@@ -101,6 +101,7 @@ fn build_player_id_map(snapshot: &MatchSnapshot) -> BTreeMap<String, String> {
 
 fn anonymize_player_state(state: &PlayerRoundState, side_id: String) -> PlayerRoundState {
     PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: side_id,
         specialist_id: state.specialist_id.clone(),
         active_officer_ids: state.active_officer_ids.clone(),

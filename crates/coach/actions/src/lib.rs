@@ -293,6 +293,8 @@ fn live_side_to_player_state(
             .unwrap_or_default();
 
         let unit = BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: format!("{player_id}-live-{idx}"),
             unit_id: squad.unit_id.to_string(),
             level: squad.level,
@@ -331,6 +333,7 @@ fn live_side_to_player_state(
         .collect();
 
     Ok(PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: player_id.to_owned(),
         specialist_id: None,
         active_officer_ids: Vec::new(),
@@ -1050,6 +1053,8 @@ fn apply_buy(
     }
 
     let squad = BoardUnit {
+        item_ids: vec![],
+        sell_supply: None,
         instance_id: format!("decision-{tag}-{}", own.units.len()),
         unit_id: unit.id.clone(),
         level: d.availability.shop.get(&unit.id).map_or(1, |p| p.level),
@@ -1237,6 +1242,7 @@ mod tests {
 
     fn empty_player(id: &str) -> PlayerRoundState {
         PlayerRoundState {
+            checkpoint: Default::default(),
             player_id: id.to_owned(),
             specialist_id: None,
             active_officer_ids: Vec::new(),
@@ -1324,6 +1330,8 @@ mod tests {
             .unwrap()
             .units
             .push(BoardUnit {
+                item_ids: vec![],
+                sell_supply: None,
                 instance_id: "u1".to_owned(),
                 unit_id: "101".to_owned(),
                 level: 1,
@@ -1419,6 +1427,8 @@ mod tests {
             .unwrap()
             .units
             .push(BoardUnit {
+                item_ids: vec![],
+                sell_supply: None,
                 instance_id: "s1".to_owned(),
                 unit_id: unit_id.clone(),
                 level: 1,

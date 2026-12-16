@@ -936,6 +936,8 @@ fn apply_deltas(
         };
         let (x, y) = slot_position(base_own, unit, counter.placement, own_direction, patch);
         let squad = BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: "hypothetical".to_owned(),
             unit_id: unit_id.clone(),
             level: 1,
@@ -984,6 +986,8 @@ fn apply_deltas(
             CounterAction::Buy => {
                 let (x, y) = slot_position(base_own, unit, None, own_direction, patch);
                 let squad = BoardUnit {
+                    item_ids: vec![],
+                    sell_supply: None,
                     instance_id: "hypothetical".to_owned(),
                     unit_id: recommendation.unit_id.clone(),
                     level: 1,
@@ -1170,6 +1174,8 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
             .map(u32::to_string)
             .collect();
         units.push(BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: units.len().to_string(),
             level: squad.level.clamp(1, 9),
             x,
@@ -1201,6 +1207,7 @@ fn build_state(id: &str, side: &LiveSide, patch: &PatchData) -> PlayerRoundState
         })
         .collect();
     PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: id.to_owned(),
         specialist_id: None,
         active_officer_ids: Vec::new(),

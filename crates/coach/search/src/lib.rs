@@ -700,6 +700,7 @@ mod tests {
 
     fn empty_player(id: &str, supply: f64) -> PlayerRoundState {
         PlayerRoundState {
+            checkpoint: Default::default(),
             player_id: id.to_owned(),
             specialist_id: None,
             active_officer_ids: Vec::new(),

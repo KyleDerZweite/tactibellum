@@ -44,6 +44,8 @@ fn patch() -> PatchData {
 
 fn unit(unit_id: &str, x: f64, y: f64) -> BoardUnit {
     BoardUnit {
+        item_ids: vec![],
+        sell_supply: None,
         instance_id: unit_id.into(),
         unit_id: unit_id.into(),
         level: 1,
@@ -64,6 +66,7 @@ fn at(unit_id: &str) -> BoardUnit {
 fn state(player_id: &str, units: Vec<BoardUnit>) -> PlayerRoundState {
     let p = patch();
     PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: player_id.into(),
         specialist_id: None,
         active_officer_ids: vec![],
@@ -325,6 +328,8 @@ fn detects_concentrated_tech_facing_chaff_once_per_type() {
         ..at("ground")
     };
     let second = BoardUnit {
+        item_ids: vec![],
+        sell_supply: None,
         instance_id: "second".into(),
         ..teched.clone()
     };
@@ -540,16 +545,22 @@ fn uses_adjacent_rounds_and_keeps_tech_after_a_sale() {
 fn computes_overlapping_shares_and_spatial_coverage_with_partial_positions() {
     let own = vec![
         BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             level: 2,
             tech_ids: vec!["aa".into()],
             ..at("ground")
         },
         unit("chaff", 140.0, -150.0),
         BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: "other".into(),
             ..unit("chaff", 150.0, -200.0)
         },
         BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: "unplaced".into(),
             position_known: false,
             ..unit("chaff", 0.0, 0.0)

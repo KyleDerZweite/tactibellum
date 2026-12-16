@@ -212,6 +212,8 @@ pub fn apply_edits(
                     .cloned()
                     .collect();
                 own.units.push(BoardUnit {
+                    item_ids: vec![],
+                    sell_supply: None,
                     instance_id: format!("testing-grounds-{}", own.units.len()),
                     unit_id: unit_id.clone(),
                     level: (*level).clamp(1, 9),

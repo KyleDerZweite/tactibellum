@@ -44,9 +44,6 @@
 //!
 //! ## `to_snapshot` (`Layout` -> `RoundSnapshot`)
 //!
-//! - **Multi-slot equipment**: `tb_domain::BoardUnit::item_id` holds at most one
-//!   item; if a `UnitPlacement` carries multiple `equipments`, only the first is
-//!   preserved.
 //! - **Unit experience, travelling, record_position/rotated, recovered**:
 //!   omitted because `BoardUnit` / `PlayerRoundState` has no corresponding fields.
 //! - **Device display names**: numeric device IDs are resolved through the
@@ -305,8 +302,10 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         let position = world_to_local(unit.x, unit.y, is_red)?;
         let rotated = is_rotated(unit.orientation).then_some(true);
 
-        let mut equipments = Vec::new();
-        if let Some(item_raw) = &unit.item_id {
+        let mut equipments = unit.item_ids.clone();
+        if equipments.is_empty()
+            && let Some(item_raw) = &unit.item_id
+        {
             let item_id = parse_i32_id(item_raw, "equipment")?;
             if item_id > 0 {
                 equipments.push(item_id);
@@ -476,6 +475,8 @@ fn player_from_side(
         };
 
         units.push(BoardUnit {
+            item_ids: u.equipments.clone(),
+            sell_supply: None,
             instance_id: u.index.to_string(),
             unit_id: unit_id.to_string(),
             level,
@@ -605,6 +606,7 @@ fn player_from_side(
     }
 
     Ok(PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: player_id.to_owned(),
         specialist_id,
         active_officer_ids,
@@ -631,6 +633,7 @@ mod tests {
 
     fn empty_player(id: &str) -> PlayerRoundState {
         PlayerRoundState {
+            checkpoint: Default::default(),
             player_id: id.to_owned(),
             specialist_id: None,
             active_officer_ids: Vec::new(),
@@ -702,6 +705,8 @@ mod tests {
         let unit_id = marksman_id();
         let mut blue = empty_player("p1");
         blue.units.push(BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: "0".to_owned(),
             unit_id: unit_id.to_string(),
             level: 1,
@@ -716,6 +721,8 @@ mod tests {
 
         let mut red = empty_player("p2");
         red.units.push(BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: "0".to_owned(),
             unit_id: unit_id.to_string(),
             level: 2,
@@ -850,6 +857,8 @@ mod tests {
         let unit_id = marksman_id();
         let mut blue = empty_player("b");
         blue.units.push(BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: "0".to_owned(),
             unit_id: unit_id.to_string(),
             level: 1,

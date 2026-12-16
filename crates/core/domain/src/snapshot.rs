@@ -47,6 +47,11 @@ pub struct BoardUnit {
     pub tech_ids: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_id: Option<String>,
+    /// All fitted items. Legacy snapshots only carry the primary item above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub item_ids: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sell_supply: Option<i32>,
     pub status: UnitStatus,
 }
 
@@ -113,9 +118,44 @@ pub struct RoundAction {
     pub undone: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Construction {
+    pub index: i32,
+    pub id: i32,
+    pub position: Position,
+    pub durability: Vec<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StandingZone {
+    pub skill_id: i32,
+    pub positions: Vec<Position>,
+    pub active_state: i32,
+    pub grid_info: Vec<i32>,
+    pub remaining_rounds: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeploymentCheckpoint {
+    pub system_seed: Option<i64>,
+    pub first_round_supply: Option<i32>,
+    pub max_round_supply: Option<i32>,
+    pub round_supply_increase: Option<i32>,
+    pub last_round_supply: Option<i32>,
+    pub loadout: std::collections::BTreeMap<i32, Vec<i32>>,
+    pub reinforce_items: Vec<Vec<i32>>,
+    pub inventory: Vec<i32>,
+    pub constructions: Vec<Construction>,
+    pub standing_zones: Vec<StandingZone>,
+    /// Construction indices targeted during deployment, in command order.
+    pub construction_targets: Vec<i32>,
+}
+
 /// One player's state for one round.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayerRoundState {
+    #[serde(default)]
+    pub checkpoint: DeploymentCheckpoint,
     pub player_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specialist_id: Option<String>,

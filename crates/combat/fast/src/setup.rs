@@ -435,6 +435,8 @@ fn cast_spells(
                     continue;
                 };
                 let unit = BoardUnit {
+                    item_ids: vec![],
+                    sell_supply: None,
                     instance_id: String::new(),
                     unit_id: unit_id.into(),
                     level: 1,

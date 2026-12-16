@@ -19,6 +19,8 @@ fn unit_id(name: &str) -> String {
 
 fn board(name: &str, level: u8, x: f64, y: f64) -> BoardUnit {
     BoardUnit {
+        item_ids: vec![],
+        sell_supply: None,
         instance_id: format!("{name}-{x}-{y}"),
         unit_id: unit_id(name),
         level,
@@ -34,6 +36,7 @@ fn board(name: &str, level: u8, x: f64, y: f64) -> BoardUnit {
 
 fn state(id: &str, units: Vec<BoardUnit>) -> PlayerRoundState {
     PlayerRoundState {
+        checkpoint: Default::default(),
         player_id: id.into(),
         specialist_id: None,
         active_officer_ids: Vec::new(),

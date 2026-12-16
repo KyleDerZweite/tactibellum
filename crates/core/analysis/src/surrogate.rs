@@ -745,6 +745,8 @@ impl SurrogateModel {
         let mut augmented = s.own.clone();
         let (x, y) = slot_position(s.own, patch, unit_id);
         let unit = BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: String::new(),
             unit_id: unit_id.to_owned(),
             level: 1,

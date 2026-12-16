@@ -300,6 +300,55 @@ mod deployment {
     }
 
     #[test]
+    fn reads_fitted_equipment_from_the_newer_list() {
+        let m = rebuild(&raw(&fixture("overconfidence-2386.grbr")));
+        let equipped: Vec<_> = m
+            .rounds
+            .iter()
+            .flat_map(|round| round.players.values())
+            .filter_map(|state| state.units.iter().find_map(|unit| unit.item_id.clone()))
+            .collect();
+        assert!(!equipped.is_empty());
+        assert!(equipped.iter().all(|id| id != "0"));
+    }
+
+    #[test]
+    fn resolves_skills_granted_before_the_next_checkpoint() {
+        let m = rebuild(&raw(&fixture("draws-2379.grbr")));
+        let spell_ids = |round_number: u32| -> Vec<String> {
+            m.rounds
+                .iter()
+                .find(|round| round.round_number == round_number)
+                .unwrap()
+                .players["900102"]
+                .actions
+                .iter()
+                .filter(|action| action.kind == ActionKind::Spell)
+                .map(|action| action.reference.as_ref().unwrap().id.clone())
+                .collect()
+        };
+        assert_eq!(spell_ids(1), ["1100001"]);
+        assert_eq!(spell_ids(5), ["1100001", "1100001"]);
+        assert!(m.meta.warnings.is_empty(), "{:?}", m.meta.warnings);
+        let brawl = rebuild(&raw(&fixture(BRAWL)));
+        let state = &brawl.rounds[4].players["900102"];
+        let released: Vec<_> = state
+            .actions
+            .iter()
+            .filter(|action| action.kind == ActionKind::Spell)
+            .map(|action| action.reference.as_ref().unwrap().id.as_str())
+            .collect();
+        assert_eq!(released, ["1500002", "1500001", "1200006"]);
+        assert!(
+            brawl
+                .meta
+                .warnings
+                .iter()
+                .all(|warning| !warning.message.contains("Commander skill index"))
+        );
+    }
+
+    #[test]
     fn records_unknown_unit_and_tech_ids_per_round() {
         let (_, m) = ranked_round_one(|actions| {
             before_finish(
@@ -1015,4 +1064,46 @@ mod consistency {
                 .all(Option::is_none)
         );
     }
+}
+
+#[test]
+fn checkpoint_inventory_excludes_each_fitted_copy() {
+    let mut replay = raw(&fixture(RANKED));
+    each_checkpoint(&mut replay, 0, |_, data| {
+        let Some(unit) = data.child_mut("units").and_then(|u| u.children.first_mut()) else {
+            return;
+        };
+        unit.set_child(
+            tb_grbr::xml::parse_document(
+                r#"<equipments><equipment data="17"/><equipment data="19"/></equipments>"#,
+            )
+            .unwrap(),
+        );
+        unit.set_child(Element::leaf("SellSupply", "-1"));
+        data.set_child(tb_grbr::xml::parse_document("<equipmentDatas><EquipmentData><id>17</id></EquipmentData><EquipmentData><id>19</id></EquipmentData><EquipmentData><id>17</id></EquipmentData></equipmentDatas>").unwrap());
+    });
+    let snapshot = rebuild(&replay);
+    let state = snapshot
+        .rounds
+        .iter()
+        .map(|r| &r.players[&replay.players[0].id])
+        .find(|s| s.units.iter().any(|u| u.item_ids == [17, 19]))
+        .unwrap();
+    assert_eq!(state.checkpoint.inventory, [17]);
+    assert!(state.units.iter().any(|u| u.sell_supply == Some(-1)));
+    assert!(!state.checkpoint.loadout.is_empty());
+}
+
+#[test]
+fn checkpoint_preserves_wall_and_retained_skill_geometry() {
+    let mut replay = raw(&fixture(RANKED));
+    each_checkpoint(&mut replay, 0, |_, data| {
+        data.set_child(tb_grbr::xml::parse_document("<constructionSnapshotDatas><ConstructionSnapshotData><Index>7</Index><ID>1</ID><Position><x>-140</x><y>-55</y></Position><durability><int>-1</int></durability></ConstructionSnapshotData></constructionSnapshotDatas>").unwrap());
+        data.set_child(tb_grbr::xml::parse_document("<commanderSkills><CommanderSkillData><index>1</index><id>800001</id><rangeItems><CommanderSkillRangeItemData><positions><Vector2Int><x>4</x><y>-131</y></Vector2Int></positions><activeState>3</activeState><round>0</round></CommanderSkillRangeItemData></rangeItems></CommanderSkillData></commanderSkills>").unwrap());
+    });
+    let snapshot = rebuild(&replay);
+    let cp = &snapshot.rounds[0].players[&replay.players[0].id].checkpoint;
+    assert_eq!(cp.constructions[0].durability, [-1]);
+    assert_eq!(cp.constructions[0].index, 7);
+    assert_eq!(cp.standing_zones[0].positions[0].y, -131.);
 }

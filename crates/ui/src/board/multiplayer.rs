@@ -634,6 +634,8 @@ mod tests {
 
     fn unit(instance_id: &str, unit_id: &str, x: f64, y: f64, position_known: bool) -> BoardUnit {
         BoardUnit {
+            item_ids: vec![],
+            sell_supply: None,
             instance_id: instance_id.to_owned(),
             unit_id: unit_id.to_owned(),
             level: 1,
@@ -826,6 +828,7 @@ mod tests {
         round_players.insert(
             "p1".to_owned(),
             PlayerRoundState {
+                checkpoint: Default::default(),
                 player_id: "p1".to_owned(),
                 specialist_id: None,
                 active_officer_ids: Vec::new(),
@@ -858,6 +861,7 @@ mod tests {
         round_players.insert(
             "neutral_ai".to_owned(),
             PlayerRoundState {
+                checkpoint: Default::default(),
                 player_id: "neutral_ai".to_owned(),
                 specialist_id: None,
                 active_officer_ids: Vec::new(),
