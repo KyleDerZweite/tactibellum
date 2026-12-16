@@ -84,4 +84,4 @@ Use `--self-play` for the one-round 3×3 experiment. It runs 256 best-response u
 2. Train a masked policy from demonstrated actions first. Run seeded, simultaneous decisions against frozen opponents with both seats swapped. Each policy sees only its own observations. Reward terminal wins and track illegal actions, refusals and compute cost.
 3. Compare against the frozen phase 6 search and phase 7 policy at equal time budgets on held-out openings. Require a positive paired win-rate difference with a 95% confidence interval above zero, no illegal actions and p95 within five seconds. Otherwise keep the experiment offline.
 
-Reserve Testing Grounds for future in-game verification. Independent engine experiments follow the [behavior spec](04_engine_spec.md).
+Reserve Testing Grounds for future in-game verification. Track shared engine fixes [upstream](03_mechcore.md).
