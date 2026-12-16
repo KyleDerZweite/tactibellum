@@ -1,4 +1,6 @@
 //! Private TMF archives and build-partitioned research datasets.
+#[path = "../common/features.rs"]
+mod features;
 mod pilot;
 use arrow_array::*;
 use arrow_schema::{Field, Schema};
@@ -261,6 +263,21 @@ fn restore(path: &Path) -> Result<Vec<u8>> {
 fn main() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
+        [op] if op=="features"=>{
+            for line in io::stdin().lock().lines(){
+                let bytes=fs::read(line?)?;
+                let raw=tb_grbr::parse_raw_replay(&bytes,"private.grbr")?;
+                if raw.build()!=Some(2386)||raw.players.len()!=2 {continue}
+                let id=hash(&bytes);
+                for (round,layout) in tb_combat::replay(&bytes)?{
+                    if let Ok(layout)=layout{
+                        let features=features::extract_features(&layout.snapshot()?,PatchData::bundled())?;
+                        println!("{}",json!({"id":id,"round":round,"features":features}));
+                    }
+                }
+            }
+            Ok(())
+        },
         [op, labels, out] if op == "pilot" => pilot::export(Path::new(labels), Path::new(out)),
         [op, input, out] if op == "pack" => pack(&fs::read(input)?, Path::new(out)).map(drop),
         [op, input, out] if op == "restore" => {
