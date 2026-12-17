@@ -13,6 +13,7 @@ const SOURCE_DEFAULT: &str = "tournament";
 const BUILD_DEFAULT: &str = "2340";
 const EVALUATOR_DEFAULT: &str = "mechcore_2386";
 const FAILURES_FILE: &str = "failures.jsonl";
+type BoardResult = (String, std::result::Result<(V, Vec<V>), String>);
 
 struct Options {
     root: PathBuf,
@@ -346,7 +347,7 @@ fn relabel(options: &Options) -> Result<()> {
             continue;
         }
         let round_started = Instant::now();
-        let results: Vec<(String, std::result::Result<(V, Vec<V>), String>)> = pool.install(|| {
+        let results: Vec<BoardResult> = pool.install(|| {
             boards
                 .par_iter()
                 .map(|(match_id, layout)| {
