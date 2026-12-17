@@ -36,7 +36,7 @@ arrow-array = "59"
 arrow-schema = "59"
 blake3 = "1"
 parquet = { version = "59", default-features = false, features = ["arrow", "zstd"] }
-zip = { version = "6", default-features = false }
+zip = { version = "9", default-features = false }
 
 [lints]
 workspace = true
