@@ -788,28 +788,58 @@ fn audit_match(
     Ok(())
 }
 
-fn shard_dirs(root: &Path) -> Result<Vec<(String, PathBuf)>> {
-    let mut dirs = Vec::new();
-    for build_entry in std::fs::read_dir(root)? {
-        let build_entry = build_entry?;
-        let build_name = build_entry.file_name().to_string_lossy().to_string();
-        if !build_name.starts_with("build=") {
+fn part_table(dir: &Path, table: &str) -> Result<Vec<PathBuf>> {
+    let exact = format!("{table}.parquet");
+    let prefix = format!("{table}_part_");
+    let mut files = Vec::new();
+    if !dir.exists() {
+        return Ok(files);
+    }
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == exact || (name.starts_with(&prefix) && name.ends_with(".parquet")) {
+            files.push(entry.path());
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn build_dirs(root: &Path) -> Result<BTreeMap<String, Vec<PathBuf>>> {
+    let mut builds: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    for source_entry in std::fs::read_dir(root)? {
+        let source_entry = source_entry?;
+        let source_name = source_entry.file_name().to_string_lossy().to_string();
+        if !source_name.starts_with("source=") || !source_entry.file_type()?.is_dir() {
             continue;
         }
-        let build = build_name.trim_start_matches("build=").to_owned();
-        if !build_entry.file_type()?.is_dir() {
-            continue;
-        }
-        for shard_entry in std::fs::read_dir(build_entry.path())? {
-            let shard_entry = shard_entry?;
-            let shard_name = shard_entry.file_name().to_string_lossy().to_string();
-            if shard_name.starts_with("shard_") && shard_entry.file_type()?.is_dir() {
-                dirs.push((build.clone(), shard_entry.path()));
+        for build_entry in std::fs::read_dir(source_entry.path())? {
+            let build_entry = build_entry?;
+            let build_name = build_entry.file_name().to_string_lossy().to_string();
+            let Some(build) = build_name.strip_prefix("build=") else {
+                continue;
+            };
+            if !build_entry.file_type()?.is_dir() {
+                continue;
+            }
+            for round_entry in std::fs::read_dir(build_entry.path())? {
+                let round_entry = round_entry?;
+                let round_name = round_entry.file_name().to_string_lossy().to_string();
+                if !round_name.starts_with("round=") || !round_entry.file_type()?.is_dir() {
+                    continue;
+                }
+                builds
+                    .entry(build.to_owned())
+                    .or_default()
+                    .push(round_entry.path());
             }
         }
     }
-    dirs.sort();
-    Ok(dirs)
+    for dirs in builds.values_mut() {
+        dirs.sort();
+    }
+    Ok(builds)
 }
 
 fn main() -> Result<()> {
@@ -818,16 +848,24 @@ fn main() -> Result<()> {
     let root = PathBuf::from(root);
     let mut by_build: BTreeMap<String, Counters> = BTreeMap::new();
     let mut total = Counters::default();
-    for (build, dir) in shard_dirs(&root)? {
+    for (build, dirs) in build_dirs(&root)? {
         let mut matches: BTreeMap<String, MatchData> = BTreeMap::new();
-        read_steps(&dir.join("atomic_steps.parquet"), &mut matches)?;
-        read_states(&dir.join("round_states.parquet"), &mut matches)?;
-        read_offers(&dir.join("round_offers.parquet"), &mut matches)?;
+        for dir in &dirs {
+            for path in part_table(dir, "atomic_steps")? {
+                read_steps(&path, &mut matches)?;
+            }
+            for path in part_table(dir, "round_states")? {
+                read_states(&path, &mut matches)?;
+            }
+            for path in part_table(dir, "round_offers")? {
+                read_offers(&path, &mut matches)?;
+            }
+        }
         let counters = by_build.entry(build.clone()).or_default();
         for (id, mut data) in matches {
             audit_match(&id, &mut data, counters, &build)?;
         }
-        eprintln!("audited {build} {}", dir.display());
+        eprintln!("audited {build} {} round folders", dirs.len());
     }
     for (build, counters) in &by_build {
         eprintln!("build {build}: {:?}", summary(counters));

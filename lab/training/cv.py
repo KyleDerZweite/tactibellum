@@ -8,6 +8,7 @@ import duckdb
 import torch
 from sklearn.model_selection import GroupKFold
 
+from ..datasets import tmf
 from . import v3
 
 MODELS = ("spatial", "v3", "hybrid")
@@ -15,10 +16,10 @@ MODELS = ("spatial", "v3", "hybrid")
 
 def groups(root):
     db = duckdb.connect(config={"threads": 2, "memory_limit": "512MB"})
-    for name, path in [("real", root / "cv/real"), ("pilot", root / "pilot")]:
-        db.read_parquet(
-            str(path / "build=2386/shard_*/match_meta.parquet"), hive_partitioning=False
-        ).create_view(name)
+    tmf.register(db, root, "match_meta", view="real", source="local", build="2386")
+    tmf.register(
+        db, root, "match_meta", view="pilot", source="counterfactual", build="2386"
+    )
     # An individual variant can have a fallback seed. Resolve the entire parent group.
     links = db.execute("""
         SELECT hex(p.parent_match_id), list(distinct lower(hex(r.match_id))) FILTER (WHERE r.match_id IS NOT NULL)
@@ -57,9 +58,9 @@ def metrics(pred, truth):
     )
 
 
-def fidelity(keys, builds, root):
+def fidelity(keys, builds, work):
     fights = {}
-    for path in (root / "cv").glob("*.fights"):
+    for path in (work / "cv").glob("*.fights"):
         with path.open() as stream:
             for r in map(json.loads, stream):
                 fights[r["id"], r["round"]] = r["delta"]
@@ -89,12 +90,11 @@ def wins(model, base):
 
 def pilot_parents(root):
     db = duckdb.connect(config={"threads": 2, "memory_limit": "512MB"})
+    tmf.register(
+        db, root, "match_meta", source="counterfactual", build="2386"
+    )
     rows = db.execute(
-        f"""
-        SELECT lower(hex(match_id)), lower(hex(parent_match_id))
-        FROM read_parquet('{root / "pilot/build=2386/shard_*/match_meta.parquet"}',
-            hive_partitioning=false)
-        """
+        "SELECT lower(hex(match_id)), lower(hex(parent_match_id)) FROM match_meta"
     ).fetchall()
     db.close()
     return {mid: parent for mid, parent in rows}
@@ -107,7 +107,7 @@ def pure_folds(parents):
 
 def pure(root, boards, output):
     torch.set_num_threads(4)
-    data = v3.load(root / "pilot", True, all_pilot=True)
+    data = v3.load(root, True, all_pilot=True)
     keys = list(data)
     links = pilot_parents(root)
     parents = [links[mid] for mid, *_ in keys]
@@ -165,30 +165,32 @@ def main():
     parser.add_argument("boards", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--pure", action="store_true")
+    parser.add_argument("--work", type=Path, default=None)
     args = parser.parse_args()
     if args.pure:
         pure(args.root, args.boards, args.output)
         return
     root = args.root
+    work = args.work or root
     torch.set_num_threads(4)
     data = {}
     builds = []
     for build in ("2386", "2379"):
-        rows = v3.load(root / "cv/real", False, build=build)
+        rows = v3.load(root, False, build=build)
         data.update(rows)
         builds.extend([build] * len(rows))
     real = [k[0] for k in data]
     report = {
-        "fidelity": fidelity(data, builds, root),
+        "fidelity": fidelity(data, builds, work),
         "matches": len(set(real)),
         "folds": [],
     }
     print(report, flush=True)
     links = groups(root)
-    pilot = v3.load(root / "pilot", True, all_pilot=True)
+    pilot = v3.load(root, True, all_pilot=True)
     parents = [links[k[3]] for k in pilot]
     data.update(pilot)
-    with (root / "cv/features.jsonl").open() as stream:
+    with (work / "cv/features.jsonl").open() as stream:
         obs = {(r["id"], r["round"]): r["features"] for r in map(json.loads, stream)}
     with args.boards.open() as stream:
         syn = {r["index"]: r["features"] for r in map(json.loads, stream)}

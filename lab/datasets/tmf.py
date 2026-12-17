@@ -1,8 +1,124 @@
-"""Audit local TMF pilot shards against the original Board V2 stream."""
+"""Central TMF 0.4 corpus loader and audits."""
 
 import argparse
 import json
 from pathlib import Path
+
+MATCH_TABLES = frozenset(("match_meta", "raw_commands", "raw_extensions"))
+OUTCOME_TABLES = frozenset(("round_outcomes", "unit_outcomes"))
+
+
+def _round_value(name: str):
+    if not name.startswith("round="):
+        return None
+    try:
+        return int(name.split("=", 1)[1])
+    except ValueError:
+        return None
+
+
+def paths(root, table, *, source=None, build=None, rounds=None, evaluator=None):
+    """Return canonical parquet files for one table with partition filters."""
+    root = Path(root)
+    wanted_rounds = None if rounds is None else {
+        int(round_value) for round_value in rounds
+    }
+    wanted_source = None if source is None else str(source)
+    wanted_build = None if build is None else str(build)
+    files = []
+    if not root.exists():
+        return files
+    for source_dir in sorted(root.iterdir()):
+        if not source_dir.is_dir() or not source_dir.name.startswith("source="):
+            continue
+        if wanted_source is not None and source_dir.name[7:] != wanted_source:
+            continue
+        for build_dir in sorted(source_dir.iterdir()):
+            if not build_dir.is_dir() or not build_dir.name.startswith("build="):
+                continue
+            if wanted_build is not None and build_dir.name[6:] != wanted_build:
+                continue
+            if table in MATCH_TABLES:
+                dirs = [build_dir / "matches"]
+            else:
+                dirs = []
+                for round_dir in sorted(build_dir.iterdir()):
+                    if not round_dir.is_dir():
+                        continue
+                    round_num = _round_value(round_dir.name)
+                    if round_num is None:
+                        continue
+                    if wanted_rounds is not None and round_num not in wanted_rounds:
+                        continue
+                    if table in OUTCOME_TABLES:
+                        outcomes = round_dir / "outcomes"
+                        if not outcomes.is_dir():
+                            continue
+                        for eval_dir in sorted(outcomes.iterdir()):
+                            if not eval_dir.is_dir() or not eval_dir.name.startswith(
+                                "evaluator="
+                            ):
+                                continue
+                            if (
+                                evaluator is not None
+                                and eval_dir.name[10:] != str(evaluator)
+                            ):
+                                continue
+                            dirs.append(eval_dir)
+                    else:
+                        dirs.append(round_dir)
+            for directory in dirs:
+                exact = directory / f"{table}.parquet"
+                if exact.exists():
+                    files.append(exact)
+                files.extend(sorted(directory.glob(f"{table}_part_*.parquet")))
+    return sorted(files)
+
+
+def register(
+    db,
+    root,
+    table,
+    *,
+    view=None,
+    source=None,
+    build=None,
+    rounds=None,
+    evaluator=None,
+    split=None,
+):
+    """Register one TMF table as a DuckDB view with optional partition filters."""
+    files = paths(
+        root,
+        table,
+        source=source,
+        build=build,
+        rounds=rounds,
+        evaluator=evaluator,
+    )
+    if not files:
+        raise FileNotFoundError(f"no {table} parquet files under {root}")
+    view = view or table
+    base = f"__tmf_{view}_base"
+    db.execute(f'DROP VIEW IF EXISTS "{base}"')
+    db.read_parquet(
+        [str(path) for path in files],
+        hive_partitioning=False,
+    ).create_view(base)
+    db.execute(f'DROP VIEW IF EXISTS "{view}"')
+    if split is None:
+        db.execute(f'CREATE VIEW "{view}" AS SELECT * FROM "{base}"')
+        return
+    splits = Path(root) / "splits.parquet"
+    if not splits.exists():
+        raise FileNotFoundError(f"missing {splits}")
+    db.execute('DROP VIEW IF EXISTS "__tmf_splits"')
+    db.read_parquet(str(splits), hive_partitioning=False).create_view("__tmf_splits")
+    literal = str(split).replace("'", "''")
+    db.execute(
+        f'CREATE VIEW "{view}" AS SELECT t.* FROM "{base}" t '
+        f'JOIN "__tmf_splits" s USING (match_id) WHERE s.split = \'{literal}\''
+    )
 
 
 def audit(root: Path, boards: Path):
@@ -19,10 +135,7 @@ def audit(root: Path, boards: Path):
         "round_outcomes",
         "unit_outcomes",
     ):
-        db.read_parquet(
-            str(root / "build=*" / "shard_*" / f"{name}.parquet"),
-            hive_partitioning=False,
-        ).create_view(name)
+        register(db, root, name, source="counterfactual")
     expected = {}
     with boards.open() as stream:
         for line in stream:
@@ -40,8 +153,8 @@ def audit(root: Path, boards: Path):
         FROM match_meta m JOIN round_outcomes o USING(match_id)
         JOIN board_units b USING(match_id,round)
         JOIN unit_outcomes u USING(match_id,round,squad_uid,evaluator)
-        WHERE phase='pre_combat' AND source='counterfactual'
-        AND parent_match_id IS NOT NULL AND position_known AND x IS NOT NULL AND y IS NOT NULL
+        WHERE phase='pre_combat'
+        AND m.parent_match_id IS NOT NULL AND position_known AND x IS NOT NULL AND y IS NOT NULL
         AND eff_total_hp>0 AND eff_unit_hp>0 AND model_count>0
         AND eff_range>=0 AND eff_speed>=0 AND eff_splash_radius>=0 AND eff_dps>=0
         AND survived IS NOT NULL AND remaining_hp_ratio BETWEEN 0 AND 1
@@ -90,10 +203,7 @@ def coverage(root: Path, observations: Path):
 
     db = duckdb.connect(config={"threads": 2, "memory_limit": "1GB"})
     for name in ("board_units", "board_effects", "board_context", "round_outcomes"):
-        db.read_parquet(
-            str(root / "build=*" / "shard_*" / f"{name}.parquet"),
-            hive_partitioning=False,
-        ).create_view(name)
+        register(db, root, name, source="local")
     db.read_json(str(observations)).create_view("observations")
     result = db.execute("""
         WITH units AS (

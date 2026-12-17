@@ -1,29 +1,67 @@
-# TMF 0.1 and the combat pilot
+# TMF 0.4 corpus and combat research data
 
-TMF contains private replay data, including names, commands and the complete original file. Keep all outputs local. Use a fresh private directory and run each large command under a memory cap. The examples below use a list of local paths, one per line.
+TMF contains private replay data, including names, commands and the complete original file. Keep all outputs local. Use a fresh private directory and run each large command under a memory cap.
 
-```sh
-umask 077
-D=$(mktemp -d "$HOME/tmf.XXXXXX")
-cargo build --profile sim -p tb-tools --example tmf --example expand_boards
-T=target/sim/examples/tmf
-systemd-run --user --scope -p MemoryMax=4G "$T" replays "$D/recorded" < paths
-"$T" features < paths > "$D/features.jsonl"
-systemd-run --user --scope -p MemoryMax=4G target/sim/examples/expand_boards < boards.jsonl > "$D/labels.jsonl"
-systemd-run --user --scope -p MemoryMax=4G "$T" pilot "$D/labels.jsonl" "$D/pilot" < boards.jsonl
-uv run --with duckdb python -m lab.datasets.tmf "$D/pilot" boards.jsonl
-systemd-run --user --scope -p MemoryMax=7G python3 -m lab.training.boards v3 "$D" boards.jsonl
+The canonical corpus root is `~/.local/share/tactibellum/corpus`. Its layout is:
+
+```
+<root>/manifest.json
+<root>/splits.parquet
+<root>/source=<source>/build=<game_build>/matches/{match_meta,raw_commands,raw_extensions}.parquet
+<root>/source=<source>/build=<game_build>/round=<RR>/{round_offers,round_states,board_units,board_effects,board_context,atomic_steps}.parquet
+<root>/source=<source>/build=<game_build>/round=<RR>/outcomes/evaluator=<eval>/{round_outcomes,unit_outcomes}.parquet
 ```
 
-Use the [V2 pilot input](../operations/00_development.md#offline-mechcore-surrogate-experiments). The final command requires DuckDB, PyTorch and NumPy. For individual files use `tmf pack INPUT.grbr OUTPUT.tmf` and `tmf restore INPUT.tmf OUTPUT.grbr`.
+`manifest.json` has `format_version = "0.4"`, the schema hash, catalog hash, table definitions, split counts and nested row counts per source, build and evaluator. `splits.parquet` contains `match_id`, `source`, `game_build`, `split` (`train`/`val`/`test`, 85/7.5/7.5) and `cv_fold` (`0..4`), stratified by `source` and `game_build` and ordered deterministically by match ID hash. All 11 Parquet tables keep their partition columns (`source`, `game_build`, `round`, `evaluator` where applicable) inside the files, so readers use `hive_partitioning=False` with path globs. A table has one file per table and round; files larger than 50,000 rows use `_part_NNNN` suffixes. Writes go through a temporary file and atomic rename; existing outputs refuse overwrite unless `--overwrite` is passed. A `.tmf` single-match ZIP uses the same table schemas, and `tmf pack`/`tmf restore` preserve the original replay envelope byte for byte.
 
-## Data contract
+## Tables
 
-- Six Zstd Parquet tables share a schema between stored ZIP archives and build partitions. Shards hold up to 1,000 records. The BLAKE3 ID covers the original envelope in `raw_extensions`. Restore verifies those bytes. It does not synthesize replays from edited commands. Sequence numbers are local to each player and round. Unknown timestamps, XP and missing labels remain null.
-- Recorded pre-combat squads are projected only for build 2386 duels. The signed target is blue reactor damage dealt minus red damage dealt. Only rounds with both scores contribute. There are no inferred real survival labels.
-- Each counterfactual has its own input hash and source match group (`parent_match_id`). Never split variants independently. Use world coordinates, negate both axes for the red local frame. Squad IDs are twice the original index plus side. Technology bits follow sorted catalog tech keys for each unit. Special bits 0–4 mark electromagnetic, acid, ignite, shield and replicate techs.
-- HP and movement come from Mechcore at tick zero. Nominal DPS sums enabled skill damage divided by interval across members. It excludes on-hit effects, burst timing and target mitigation. Footprints and supply use the bundled catalog. Remaining value weights supply by surviving model fraction. Tower bits are energy then research for blue, then red.
-- The V3 experiment uses all tournament-derived variants for pretraining and excludes local variants to avoid alias leakage. Real train/validation/test splits use seed 42 on whole match IDs. The spatial baseline shares the 91-feature extractor and has a second damage output. Both models select epochs by validation BCE plus half the Huber loss on damage in thousands. Only synthetic squads supervise survival.
+- `match_meta`: one row per match with `parent_match_id`, `variant_id`, `source_build`, `event`, `format_version`, `schema_hash`, `source`, `game_build`, `catalog_hash`, `match_seed`, `mode`, `total_rounds`, `winner`, MMR, specialist IDs.
+- `raw_commands`: recorded per-player commands per round with sequence index, type and JSON payload.
+- `raw_extensions`: lossless key/value extensions, including `grbr_original`, deployment blobs and `tournament_round` source rows.
+- `board_units`: pre-combat squad geometry, identity, level, techs, items, officer, special flags and tick-zero effective stats.
+- `round_outcomes`: per-round evaluator result with `round`, `evaluator`, `winner`, `hp_delta`, remaining values, tower mask, tick count and result hash.
+- `unit_outcomes`: per-squad evaluator labels with `squad_uid`, `survived`, `remaining_hp_ratio`, `damage_dealt` and `kills`.
+- `board_effects`: devices, constructions, targets and retained control points; `effect_source` distinguishes Mechcore objects from replay-command effects while `source` names the corpus partition.
+- `board_context`: per-side tower upgrades, tower actions and global spells.
+- `round_offers`: visible shop, tech and opening offers with chosen flag.
+- `round_states`: pre-decision perspective observations, including inventory, loadout, visible enemy formations and self state.
+- `atomic_steps`: native decision steps with player coordinates, placement lattice columns, payload and terminal actions.
+
+## Reader and validation commands
+
+Build the sim-profile examples and export into the canonical root:
+
+```sh
+CORPUS="$HOME/.local/share/tactibellum/corpus"
+cargo build --profile sim -p tb-tools --example tmf --example expand_boards --example plan_audit
+T=target/sim/examples/tmf
+"$T" replays "$CORPUS" < paths
+gzip -dc data/corpus/tournaments-2340.jsonl.gz |
+  "$T" tournaments "$CORPUS" "$ARCHIVE" > "$D/features.jsonl"
+"$T" inspect --root "$CORPUS" --source local --build 2386 --round 5 --limit 1
+"$T" inspect --root "$CORPUS" --source tournament --build 2340 --round 1 --json
+```
+
+Python readers use the single loader in `lab/datasets/tmf.py`:
+
+```python
+from lab.datasets import tmf
+tmf.register(db, corpus, "round_states", source="tournament", build="2340", split="train")
+```
+
+`register` and `paths` support optional `source`, `build`, `rounds`, `evaluator` and `split` filters; `split` joins `splits.parquet`. `lab.datasets.decisions`, `lab.training.v3` and `lab.training.cv` use this loader. Rust readers (`plan_audit`, TMF audits) scan the canonical `source=*/build=*/round=*` directories.
+
+### Mechcore 2386 tournament relabel
+
+Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Relabel simulates each pre-combat board round-isolated with Mechcore 2386 in parallel and writes `outcomes/evaluator=mechcore_2386/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
+
+```sh
+"$T" relabel --root "$CORPUS" --source tournament --build 2340 \
+  --evaluator mechcore_2386 --rounds 1..5 --threads 8 --limit 20
+```
+
+`--threads` defaults to `num_cpus - 1`. Complete round output folders are skipped on resume unless `--overwrite` is passed. Progress prints boards, boards/s and ETA per round. The relabel writes unit `survived`, `remaining_hp_ratio`, `damage_dealt`, `kills` and round `hp_delta` (`red_core_damage - blue_core_damage`, winner 0 blue, 1 red, -1 draw).
 
 ## 2026-12-16 gate results
 
@@ -47,11 +85,12 @@ Use the same private directory, V2 pilot, and paths as above. Install scikit-lea
 
 ```sh
 mkdir -p "$D/cv"
-"$T" replays "$D/cv/real" < paths
+CORPUS="$HOME/.local/share/tactibellum/corpus"
+"$T" replays "$CORPUS" < paths
+gzip -dc data/corpus/tournaments-2340.jsonl.gz | "$T" tournaments "$CORPUS" "$ARCHIVE" > "$D/cv/history.jsonl"
 "$T" features < paths > "$D/cv/features.jsonl"
 "$T" fidelity < paths > "$D/cv/all.fights"
-gzip -dc data/corpus/tournaments-2340.jsonl.gz | "$T" tournaments "$D/cv/history" > "$D/cv/history.jsonl"
-python3 -m lab.training.cv "$D" boards.jsonl "$D/cv/results.json"
+python3 -m lab.training.cv "$CORPUS" boards.jsonl "$D/cv/results.json" --work "$D"
 ```
 
 All 140 archives round-tripped. Six were outside 1v1. Two 2379 duels lacked projections. Compatible 2379 projections added 459 scored rounds to 422 current rounds. Mechcore reproduced the recorded damage sign in all 881 cases, with HP MAE 0.187 on 2379 and zero on 2386. This is seeded replay fidelity. The separate historical TMF import holds 20,275 tournament rounds, 20,274 layouts and 20,142 one-sided HP observations. Historical outcomes use 2340 rules and stay outside the native replay benchmark.
@@ -85,7 +124,7 @@ Stop the iterative acquisition pilot for now. Two generations of 256 boards are 
 Run the same trainer without recorded-round fine-tuning and with five `GroupKFold` folds on pilot `parent_match_id`. Every one of the 5,572 boards is scored out of fold, and every board in a fold's test set has a parent match absent from training. The staged schedule matches acceptance (three passes at learning rate 0.001 and weight decay 0.05, then five passes at 0.00015 and 0.1), here both on the training fold's Mechcore labels. Five draws are excluded from accuracy.
 
 ```sh
-python3 -m lab.training.cv "$D" "$BOARDS" "$D/cv/pure.json" --pure
+python3 -m lab.training.cv "$CORPUS" "$BOARDS" "$D/cv/pure.json" --pure
 ```
 
 | Model | Accuracy | Brier | HP MAE | Joint fold wins vs spatial |
@@ -128,7 +167,7 @@ Re-export both datasets into fresh directories. The replay envelope still define
 
 ```sh
 "$T" audit < paths > "$D/audit.jsonl"
-python3 -m lab.datasets.tmf "$D/cv/real" "$D/audit.jsonl" --recorded
+python3 -m lab.datasets.tmf "$HOME/.local/share/tactibellum/corpus" "$D/audit.jsonl" --recorded
 python3 -m lab.datasets.tmf "$D/pilot" "$BOARDS"
 ```
 
@@ -168,15 +207,16 @@ Across 20,275 rounds (one without a layout), the 135,761 joined squads had 628 e
 
 ## TMF 0.3 decision export
 
-Use a fresh private output directory. The original tournament tarball supplies the opening packs, loadouts and native commands. The exporter checks each decoded round against the published corpus. Omitting the tarball only exports historical combat data.
+Use the canonical corpus root. The original tournament tarball supplies the opening packs, loadouts and native commands. The exporter checks each decoded round against the published corpus. Omitting the tarball only exports historical combat data.
 
 ```sh
 cargo build --profile sim -p tb-tools --example tmf
-target/sim/examples/tmf replays "$D/real" < "$PATHS"
+CORPUS="$HOME/.local/share/tactibellum/corpus"
+target/sim/examples/tmf replays "$CORPUS" < "$PATHS"
 gzip -dc data/corpus/tournaments-2340.jsonl.gz |
-  target/sim/examples/tmf tournaments "$D/history" "$ARCHIVE" > "$D/features.jsonl"
-python3 -m lab.datasets.decisions "$D/real"
-python3 -m lab.datasets.decisions "$D/history" --tournaments
+  target/sim/examples/tmf tournaments "$CORPUS" "$ARCHIVE" > "$D/features.jsonl"
+python3 -m lab.datasets.decisions "$CORPUS"
+python3 -m lab.datasets.decisions "$CORPUS" --tournaments
 ```
 
 - Split by match before expanding perspectives. Keep build 2340 separate. Use only `round_states` and visible offer columns as initial observations. Reserve `chosen`, future steps, combat tables and raw extensions for supervision or reconstruction. Round zero records the opening selection separately.

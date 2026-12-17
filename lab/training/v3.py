@@ -10,6 +10,7 @@ from pathlib import Path
 import torch
 from torch import nn
 from torch.nn import functional as F
+from ..datasets import tmf
 from .mechcore import evaluate_predictions
 
 
@@ -63,10 +64,20 @@ def add_effects(db, grouped):
         lookup[mid, r].append(row)
 
 
-def load(root, synthetic, *, build="2386", all_pilot=False):
+def load(
+    root,
+    synthetic,
+    *,
+    build="2386",
+    all_pilot=False,
+    source=None,
+    rounds=None,
+    split=None,
+):
     import duckdb
 
     db = duckdb.connect(config={"threads": 2, "memory_limit": "1GB"})
+    source = source or ("counterfactual" if synthetic else "local")
     for name in (
         "board_units",
         "match_meta",
@@ -75,10 +86,15 @@ def load(root, synthetic, *, build="2386", all_pilot=False):
         "board_effects",
         "board_context",
     ):
-        db.read_parquet(
-            str(root / f"build={build}" / "shard_*" / f"{name}.parquet"),
-            hive_partitioning=False,
-        ).create_view(name)
+        tmf.register(
+            db,
+            root,
+            name,
+            source=source,
+            build=build,
+            rounds=rounds,
+            split=split,
+        )
     # Local synthetic parents are salted aliases. Exclude them to prevent real holdout leakage.
     condition = (
         "m.source_build='2.0.0.5.2340' AND starts_with(o.evaluator,'mechcore_')"
@@ -110,7 +126,7 @@ def load(root, synthetic, *, build="2386", all_pilot=False):
 
 
 def prepare(root, boards):
-    data = load(root / "recorded", False)
+    data = load(root, False)
     real = len(data)
     groups = sorted({k[0] for k in data})
     random.Random(42).shuffle(groups)
@@ -119,7 +135,7 @@ def prepare(root, boards):
     split = [[], [], []]
     for i, (mid, *_) in enumerate(data):
         split[2 if mid in test else 1 if mid in val else 0].append(i)
-    data.update(load(root / "pilot", True))
+    data.update(load(root, True))
     with (root / "features.jsonl").open() as stream:
         features = {
             (r["id"], r["round"]): r["features"] for r in map(json.loads, stream)

@@ -1,7 +1,7 @@
 //! Preserve historical observations separately from their 2386 projections.
 use super::{
-    BufRead, PatchData, Path, Read, Result, Tables, V, decisions, features, fs, hash, io, json,
-    meta, outcome, pilot, write,
+    BufRead, PatchData, Path, Read, Result, Tables, V, corpus, decisions, features, fs, hash, io,
+    json, meta, outcome, pilot,
 };
 
 pub(super) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
@@ -17,7 +17,7 @@ pub(super) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments
     }
 }
 
-pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
+pub(super) fn tournaments(dir: &Path, source: Option<&Path>, overwrite: bool) -> Result<()> {
     let mut archive = source
         .map(fs::File::open)
         .transpose()?
@@ -32,10 +32,10 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
     let mut original = Vec::new();
     let mut cursor = 0;
 
+    let mut staging = corpus::Staging::new(dir, overwrite)?;
     let mut t = Tables::default();
     let mut previous = String::new();
     let mut seen = std::collections::BTreeSet::new();
-    let mut shard = 0;
     for line in io::stdin().lock().lines() {
         let line = line?;
         let r: V = serde_json::from_str(&line)?;
@@ -45,13 +45,13 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
         let id = hash(r["battle"].as_str().ok_or("missing battle")?.as_bytes());
         let round = u32::try_from(r["round"].as_u64().ok_or("round")?)?;
         if id != previous {
+            if !t[0].is_empty() {
+                corpus::annotate(&mut t, "tournament", 2340);
+                staging.add(&t)?;
+                t = Tables::default();
+            }
             if !seen.insert(id.clone()) {
                 return Err("non-contiguous tournament match".into());
-            }
-            if t[0].len() == 200 {
-                write(&dir.join(format!("build=2340/shard_{shard:04}")), &t)?;
-                t = Tables::default();
-                shard += 1;
             }
             if source.is_some() {
                 if cursor != original.len() {
@@ -89,7 +89,7 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
                 decisions = Some(game);
                 cursor = 0;
             }
-            let mut m = meta(&id, 2340, "tournament_archive");
+            let mut m = meta(&id, 2340, "tournament");
             m["mode"] = json!("1v1");
             m["event"] = r["event"].clone();
             m["match_seed"] = r["layout"]["seed"].clone();
@@ -147,9 +147,10 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
         return Err("incomplete final match".into());
     }
     if !t[0].is_empty() {
-        write(&dir.join(format!("build=2340/shard_{shard:04}")), &t)?;
+        corpus::annotate(&mut t, "tournament", 2340);
+        staging.add(&t)?;
     }
-    Ok(())
+    staging.finish()
 }
 
 pub(super) fn measure(fidelity: bool) -> Result<()> {

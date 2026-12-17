@@ -55,7 +55,7 @@ pub(super) fn append(
             let radius = members
                 .and_then(|m| m.first())
                 .and_then(|m| m["radius"].as_f64().or_else(|| m["splash_radius"].as_f64()));
-            t[6].push(json!({"match_id":id,"round":round,"phase":"pre_combat","side":side,"effect_uid":uid,"kind":kind,"source":"mechcore","effect_id":effect,"x":x,"y":y,"radius":radius,"hp_or_energy":hp,"footprint_w":shape.map(|p|p.0),"footprint_h":shape.map(|p|p.1),"payload":payload.to_string()}));
+            t[6].push(json!({"match_id":id,"round":round,"phase":"pre_combat","side":side,"effect_uid":uid,"kind":kind,"effect_source":"mechcore","effect_id":effect,"x":x,"y":y,"radius":radius,"hp_or_energy":hp,"footprint_w":shape.map(|p|p.0),"footprint_h":shape.map(|p|p.1),"payload":payload.to_string()}));
             uid += 1;
         };
         for (field, kind) in [
@@ -167,7 +167,7 @@ pub(super) fn supplement(
                     points.swap_remove(i);
                     continue;
                 }
-                t[6].push(json!({"match_id":id,"round":round,"phase":"pre_combat","side":side,"effect_uid":uid,"kind":"targeted_spell","source":"grbr","effect_id":effect,"x":p.x,"y":p.y,"payload":serde_json::to_string(spell)?}));
+                t[6].push(json!({"match_id":id,"round":round,"phase":"pre_combat","side":side,"effect_uid":uid,"kind":"targeted_spell","effect_source":"grbr","effect_id":effect,"x":p.x,"y":p.y,"payload":serde_json::to_string(spell)?}));
                 uid += 1;
             }
         } else if let Some(i) = globals.iter().position(|v| *v == effect) {

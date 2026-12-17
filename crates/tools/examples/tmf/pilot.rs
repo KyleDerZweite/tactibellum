@@ -1,6 +1,6 @@
 //! Counterfactual boards have their own content IDs. Split on parent_match_id.
 use super::{
-    BufRead, PatchData, Path, Result, Tables, V, effects, fs, hash, io, json, meta, outcome, write,
+    BufRead, PatchData, Path, Result, Tables, V, corpus, effects, fs, hash, io, json, meta, outcome,
 };
 
 fn array(v: &V) -> Result<&[V]> {
@@ -242,27 +242,28 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn export(labels: &Path, out: &Path) -> Result<()> {
+pub(super) fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
     let mut results = io::BufReader::new(fs::File::open(labels)?).lines();
+    let mut staging = corpus::Staging::new(out, overwrite)?;
     let mut t = Tables::default();
-    let mut shard = 0;
     for line in io::stdin().lock().lines() {
         let row: V = serde_json::from_str(&line?)?;
         let label: V = serde_json::from_str(&results.next().ok_or("short label stream")??)?;
         append(&mut t, &row, &label).map_err(|e| format!("variant {}: {e}", row["index"]))?;
         if t[0].len() == 1000 {
-            write(&out.join(format!("build=2386/shard_{shard:04}")), &t)?;
+            corpus::annotate(&mut t, "counterfactual", 2386);
+            staging.add(&t)?;
             t = Tables::default();
-            shard += 1;
         }
     }
     if results.next().is_some() {
         return Err("extra labels".into());
     }
     if !t[0].is_empty() {
-        write(&out.join(format!("build=2386/shard_{shard:04}")), &t)?;
+        corpus::annotate(&mut t, "counterfactual", 2386);
+        staging.add(&t)?;
     }
-    Ok(())
+    staging.finish()
 }
 
 #[test]

@@ -3,16 +3,15 @@
 from pathlib import Path
 import argparse
 
+from .tmf import register
+
 
 def audit(root, *, tournaments=False):
     import duckdb
 
     db = duckdb.connect(config={"threads": 2, "memory_limit": "1GB"})
     for table in ("match_meta", "round_offers", "round_states", "atomic_steps"):
-        db.read_parquet(
-            str(root / "build=*" / "shard_*" / f"{table}.parquet"),
-            hive_partitioning=False,
-        ).create_view(table)
+        register(db, root, table, source="tournament")
     states, keys, invalid = db.execute("""
         SELECT count(*), count(distinct(match_id,round,perspective)),
             countif(phase IS DISTINCT FROM 'pre_decision' OR perspective NOT IN (0,1)
