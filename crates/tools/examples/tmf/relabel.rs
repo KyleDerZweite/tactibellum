@@ -12,6 +12,7 @@ use std::{
 const SOURCE_DEFAULT: &str = "tournament";
 const BUILD_DEFAULT: &str = "2340";
 const EVALUATOR_DEFAULT: &str = "mechcore_2386";
+const FAILURES_FILE: &str = "failures.jsonl";
 
 struct Options {
     root: PathBuf,
@@ -237,13 +238,50 @@ fn table_rows(dir: &Path, table: &str) -> Result<u64> {
     Ok(total)
 }
 
+fn failure_rows(dir: &Path) -> Result<u64> {
+    let path = dir.join(FAILURES_FILE);
+    if !path.exists() {
+        return Ok(0);
+    }
+    let reader = std::io::BufReader::new(fs::File::open(path)?);
+    let mut count = 0u64;
+    for line in std::io::BufRead::lines(reader) {
+        if !line?.trim().is_empty() {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 fn outcome_complete(dir: &Path, expected_boards: u64) -> Result<bool> {
     if corpus::table_files(dir, "round_outcomes")?.is_empty()
         || corpus::table_files(dir, "unit_outcomes")?.is_empty()
     {
         return Ok(false);
     }
-    Ok(table_rows(dir, "round_outcomes")? == expected_boards)
+    Ok(table_rows(dir, "round_outcomes")? + failure_rows(dir)? == expected_boards)
+}
+
+fn write_failures(dir: &Path, failures: &[V]) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = dir.join(FAILURES_FILE);
+    if failures.is_empty() {
+        if path.exists() {
+            fs::remove_file(&path)?;
+        }
+        return Ok(());
+    }
+    let tmp = dir.join(format!(".{FAILURES_FILE}.tmp"));
+    {
+        let mut file = fs::File::create(&tmp)?;
+        for failure in failures {
+            serde_json::to_writer(&mut file, failure)?;
+            file.write_all(b"\n")?;
+        }
+        file.sync_all()?;
+    }
+    fs::rename(&tmp, &path)?;
+    Ok(())
 }
 
 fn relabel(options: &Options) -> Result<()> {
@@ -308,20 +346,34 @@ fn relabel(options: &Options) -> Result<()> {
             continue;
         }
         let round_started = Instant::now();
-        let results: Vec<std::result::Result<(V, Vec<V>), String>> = pool.install(|| {
+        let results: Vec<(String, std::result::Result<(V, Vec<V>), String>)> = pool.install(|| {
             boards
                 .par_iter()
                 .map(|(match_id, layout)| {
-                    simulate_board(match_id, round_u32, &options.evaluator, layout)
+                    let result = simulate_board(match_id, round_u32, &options.evaluator, layout);
+                    (match_id.clone(), result)
                 })
                 .collect()
         });
         let mut outcomes = Vec::with_capacity(results.len());
         let mut units = Vec::new();
-        for result in results {
-            let (outcome, mut rows) = result?;
-            outcomes.push(outcome);
-            units.append(&mut rows);
+        let mut failures = Vec::new();
+        for (match_id, result) in results {
+            match result {
+                Ok((outcome, mut rows)) => {
+                    outcomes.push(outcome);
+                    units.append(&mut rows);
+                }
+                Err(error) => {
+                    eprintln!("round {round:02}: skipping {match_id}: {error}");
+                    failures.push(json!({
+                        "match_id": match_id,
+                        "round": round,
+                        "evaluator": options.evaluator,
+                        "error": error,
+                    }));
+                }
+            }
         }
         let dir = outcome_dir(round);
         corpus::write_table_dir(
@@ -342,6 +394,7 @@ fn relabel(options: &Options) -> Result<()> {
             &units,
             true,
         )?;
+        write_failures(&dir, &failures)?;
         let count = boards.len();
         processed += count;
         let elapsed = round_started.elapsed().as_secs_f64().max(1e-9);
@@ -354,8 +407,13 @@ fn relabel(options: &Options) -> Result<()> {
         } else {
             0.0
         };
+        let failed_note = if failures.is_empty() {
+            String::new()
+        } else {
+            format!(", {} failed", failures.len())
+        };
         println!(
-            "round {round:02}: {count} boards in {elapsed:.2}s ({rate:.1} boards/s), total {processed}/{total_boards}, ETA {eta:.0}s"
+            "round {round:02}: {count} boards in {elapsed:.2}s ({rate:.1} boards/s){failed_note}, total {processed}/{total_boards}, ETA {eta:.0}s"
         );
         let _ = std::io::stderr().flush();
     }
@@ -413,6 +471,59 @@ fn relabel_writes_2386_outcomes_and_resumes() -> Result<()> {
     assert!(root.path().join("manifest.json").exists());
     assert!(root.path().join("splits.parquet").exists());
     // Resume skips the complete round without rewriting or failing.
+    relabel(&options)?;
+    assert_eq!(corpus::read_table_rows(&out, "round_outcomes")?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn relabel_records_failed_boards_and_resumes() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let build_dir = root.path().join("source=tournament/build=2340");
+    let matches = build_dir.join("matches");
+    std::fs::create_dir_all(&matches)?;
+    let layout_value: Json =
+        serde_json::from_str(include_str!("../../../../fixtures/fight-2386.json"))?;
+    let good = hex::encode(serde_json::to_vec(&json!({"layout": layout_value}))?);
+    let bad = hex::encode(serde_json::to_vec(&json!({"layout": {"kind": "layout"}}))?);
+    let rows = vec![
+        json!({
+            "match_id": "00".repeat(32),
+            "round": 1,
+            "key": "tournament_round",
+            "value": good,
+            "source": "tournament",
+            "game_build": 2340,
+        }),
+        json!({
+            "match_id": "11".repeat(32),
+            "round": 1,
+            "key": "tournament_round",
+            "value": bad,
+            "source": "tournament",
+            "game_build": 2340,
+        }),
+    ];
+    corpus::write_table_dir(&matches, 2, &rows, true)?;
+    let round_dir = build_dir.join("round=01");
+    corpus::write_table_dir(&round_dir, 3, &[], true)?;
+    let options = Options {
+        root: root.path().to_path_buf(),
+        source: SOURCE_DEFAULT.to_owned(),
+        build: BUILD_DEFAULT.to_owned(),
+        evaluator: EVALUATOR_DEFAULT.to_owned(),
+        rounds: Some(BTreeSet::from([1])),
+        limit: None,
+        threads: 2,
+        overwrite: false,
+    };
+    relabel(&options)?;
+    let out = build_dir.join("round=01/outcomes/evaluator=mechcore_2386");
+    assert_eq!(corpus::read_table_rows(&out, "round_outcomes")?.len(), 1);
+    let failures = fs::read_to_string(out.join(FAILURES_FILE))?;
+    assert_eq!(failures.lines().count(), 1);
+    assert!(failures.contains(&"11".repeat(32)));
+    // The round counts the recorded failure as complete and resumes cleanly.
     relabel(&options)?;
     assert_eq!(corpus::read_table_rows(&out, "round_outcomes")?.len(), 1);
     Ok(())
