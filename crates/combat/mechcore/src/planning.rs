@@ -1011,6 +1011,12 @@ impl Plan<'_> {
             }
         }
         for slot in &self.state.battle_skills {
+            // A slot that is cooling or already released this round cannot
+            // spend another action in a free rollout, even for an area target
+            // that the deployment transition would accept.
+            if slot.cooldown > 0 || slot.release.is_some() {
+                continue;
+            }
             let mut release = |target| {
                 consider(Action::ReleaseCommanderSkill {
                     index: slot.index,
@@ -1022,11 +1028,6 @@ impl Plan<'_> {
                 || catalog.is_training_skill(slot.id)
                 || catalog.is_redeploy_skill(slot.id)
             {
-                // A release aimed at a unit or construction is refused while
-                // its slot is active or cooling.
-                if slot.cooldown > 0 || slot.release.is_some() {
-                    continue;
-                }
                 for u in self.state.active_units() {
                     release(SkillTarget::Unit(u.index));
                 }
@@ -1036,8 +1037,6 @@ impl Plan<'_> {
                     }
                 }
             } else {
-                // An area release is checked for where it falls, not for the
-                // slot, so it stays available while the slot is active.
                 for area in areas {
                     release(SkillTarget::Area(area.clone()));
                 }
@@ -1487,7 +1486,7 @@ mod tests {
     }
 
     #[test]
-    fn area_skills_stay_available_while_the_slot_is_active() {
+    fn area_skills_are_not_repeatable_while_cooling_or_after_cast() {
         use mechcore_document::r#match::{PanelSkill, Release};
         let catalog = CompiledCatalog::current();
         let blast = catalog.raw.commander_skills["electromagnetic_blast"].id;
@@ -1512,6 +1511,13 @@ mod tests {
                     standing: Vec::new(),
                     release: None,
                 },
+                PanelSkill {
+                    index: 2,
+                    id: blast,
+                    cooldown: 2,
+                    standing: Vec::new(),
+                    release: None,
+                },
             ],
             ..SideState::default()
         };
@@ -1519,14 +1525,40 @@ mod tests {
         let plan = Plan::new(state, false, None, &loadout);
         let area = vec![Position { x: 0, y: -100 }];
         let choices = plan.choices(1, &[], std::slice::from_ref(&area));
-        assert!(choices.contains(&Step::Act(Action::ReleaseCommanderSkill {
-            index: 0,
-            id: blast,
-            target: SkillTarget::Area(area),
-        })));
         assert!(!choices.iter().any(|step| matches!(
             step,
-            Step::Act(Action::ReleaseCommanderSkill { index: 1, .. })
+            Step::Act(Action::ReleaseCommanderSkill { index, .. }) if *index != 2
+        )));
+        assert!(!choices.iter().any(|step| matches!(
+            step,
+            Step::Act(Action::ReleaseCommanderSkill { index, .. }) if *index == 2
+        )));
+        // A slot that is free at round start may release once, then drops out
+        // of the free-rollout choices for the rest of the round.
+        let ready = SideState {
+            tower_strengthen_levels: vec![0, 0],
+            battle_skills: vec![PanelSkill {
+                index: 0,
+                id: blast,
+                cooldown: 0,
+                standing: Vec::new(),
+                release: None,
+            }],
+            ..SideState::default()
+        };
+        let mut rollout = Plan::new(ready, false, None, &loadout);
+        let first = rollout.choices(1, &[], std::slice::from_ref(&area));
+        let step = Step::Act(Action::ReleaseCommanderSkill {
+            index: 0,
+            id: blast,
+            target: SkillTarget::Area(area.clone()),
+        });
+        assert!(first.contains(&step));
+        rollout = rollout.after(&step).expect("first area release applies");
+        let next = rollout.choices(1, &[], std::slice::from_ref(&area));
+        assert!(!next.iter().any(|step| matches!(
+            step,
+            Step::Act(Action::ReleaseCommanderSkill { index: 0, .. })
         )));
         assert!(
             plan.after(&Step::Act(Action::ReleaseCommanderSkill {
