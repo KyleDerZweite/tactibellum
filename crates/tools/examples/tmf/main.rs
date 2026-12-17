@@ -385,7 +385,7 @@ fn main() -> Result<()> {
             println!("{n} byte-exact round trips");
             Ok(())
         }
-        _ => Err("tmf pack INPUT ARCHIVE | restore ARCHIVE OUTPUT | replays DIR < paths | pilot LABELS DIR < boards".into()),
+        _ => Err("tmf pack INPUT ARCHIVE | restore ARCHIVE OUTPUT | replays DIR < paths | pilot LABELS DIR < boards | tournaments DIR [ARCHIVE] < rounds | features | fidelity | audit".into()),
     }
 }
 

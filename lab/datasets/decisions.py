@@ -24,6 +24,15 @@ def audit(root, *, tournaments=False):
     """).fetchone()
     if not states or states != keys or invalid:
         raise ValueError(f"Invalid decision observations: {states}, {keys}, {invalid}")
+    hidden = db.execute("""
+        SELECT count(*) FROM (
+            SELECT unnest(json_keys(visible_enemy_units, '$[*]')) AS fields FROM round_states
+        )
+        WHERE NOT list_has_all(
+            ['index','name','level','position','rotated','equipments'], fields)
+    """).fetchone()[0]
+    if hidden:
+        raise ValueError(f"{hidden} enemy formations with non-public fields")
     db.execute("""
         CREATE VIEW sequences AS SELECT match_id,round,side AS perspective,
           count(*) AS steps, min(step_idx) AS first_step,max(step_idx) AS last_step,
@@ -41,6 +50,7 @@ def audit(root, *, tournaments=False):
     bad = db.execute("""
         SELECT count(*) FROM atomic_steps WHERE action_type IN ('move','buy_place')
         AND (x IS NULL OR y IS NULL OR anchor_id IS NULL OR snap_distance_m IS NULL
+          OR x%5!=0 OR y%5!=0 OR snap_distance_m!=0 OR rotated IS NULL
           OR abs(x)>360 OR abs(y)>310 OR anchor_id!=
           (round((y+310)/5)*145+round((x+360)/5))*2+cast(rotated as int))
     """).fetchone()[0]
@@ -54,6 +64,16 @@ def audit(root, *, tournaments=False):
     ).fetchone()
     if chosen != picks:
         raise ValueError(f"{chosen} chosen offers but {picks} picks")
+    unmatched = db.execute("""
+        SELECT count(*) FROM (
+            SELECT match_id, round, side, offer_id FROM round_offers WHERE chosen
+            EXCEPT ALL
+            SELECT match_id, round, side, target_unit_or_tech_id FROM atomic_steps
+            WHERE action_type='pick_card'
+        )
+    """).fetchone()[0]
+    if unmatched:
+        raise ValueError(f"{unmatched} chosen offers without a matching pick")
     if tournaments:
         missing = db.execute("""
             SELECT count(*) FROM match_meta m, range(1,m.total_rounds+1) r(n), range(2) p(s)

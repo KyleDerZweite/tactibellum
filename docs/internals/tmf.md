@@ -165,3 +165,25 @@ python3 -m lab.experiments.snap "$D/legacy.jsonl" "$D/grid.jsonl"
 Legacy uses the first fitting candidate per row without rotation. Both variants check wall, turret and interceptor footprints. The expanded representation factors placement into a 10 m grid aligned to footprint edges and a rotation bit. It includes the front edge and cells directly behind towers. A stable ID packs the world center in 5 m increments and the rotation. Exact reconstruction measures representational coverage. A policy still has to select a good cell.
 
 Across 20,275 rounds (one without a layout), the 135,761 joined squads had 628 exact centers and 3,157 within 10 m under legacy anchors. Mean displacement was 128.32 m, p95 266.83 m, with 33,790 rotation changes. The grid reproduced all centers and rotations exactly. Of 20,212 settled references, Mechcore refused 25 legacy variants with a terrain numbering error. Among the 20,187 paired rounds the legacy anchors changed 4,747 results (23.52%) and shifted signed damage by 537.07 HP on average. Grid displacement and outcome changes were zero by identity.
+
+## TMF 0.3 decision export
+
+Use a fresh private output directory. The original tournament tarball supplies the opening packs, loadouts and native commands. The exporter checks each decoded round against the published corpus. Omitting the tarball only exports historical combat data.
+
+```sh
+cargo build --profile sim -p tb-tools --example tmf
+target/sim/examples/tmf replays "$D/real" < "$PATHS"
+gzip -dc data/corpus/tournaments-2340.jsonl.gz |
+  target/sim/examples/tmf tournaments "$D/history" "$ARCHIVE" > "$D/features.jsonl"
+python3 -m lab.datasets.decisions "$D/real"
+python3 -m lab.datasets.decisions "$D/history" --tournaments
+```
+
+- Split by match before expanding perspectives. Keep build 2340 separate. Use only `round_states` and visible offer columns as initial observations. Reserve `chosen`, future steps, combat tables and raw extensions for supervision or reconstruction. Round zero records the opening selection separately.
+- Each perspective sees its own inventory, supply, tech loadout and formations. Enemy formations expose only carried units with identity, level, geometry and equipment. Supply estimates stay null. Historical supply comes from the source before Mechcore compatibility adjustments. Use the full unlocked list when IDs exceed the mask.
+- `atomic_steps` preserves native payloads in player coordinates. Placement columns use world coordinates. Decode rotation from the low bit of `anchor_id`, then unpack the center on a 145-column lattice starting at (−360, −310) in 5 m increments. A separate `unlock_unit` handles research before purchase.
+- The exporter checks each sequence against Mechcore’s full deployment. It folds moves into purchases only when the final state matches exactly. A terminal step carries concession status. The audit checks keyed picks, grid positions, public enemy fields, sequence continuity and tournament perspective coverage.
+
+The full build 2340 audit passed for 2,562 matches in 13 shards. All 20,275 rounds have both perspectives, including the concession without a combat layout. There are 40,550 states, 197,626 offers, 40,549 chosen offers and 472,071 steps including opening and terminal actions.
+
+The private archive round-tripped 142/142 files byte for byte. The decision export covers 1,024 rounds from 134 duels (2,048 states, 9,980 offers, 2,046 choices and 21,689 steps). Two Training Ground snapshots, three 2v2 matches and three FFA matches remain archive-only for policy training. Only completed turns of a truncated duel are included. These counts postdate the frozen benchmark.
