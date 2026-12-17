@@ -1,5 +1,5 @@
 //! Per-round state audit for recorded 1v1 replays.
-use super::*;
+use super::{BufRead, PatchData, Result, fs, hash, io, json};
 
 fn normalized(name: &str) -> String {
     name.to_lowercase()

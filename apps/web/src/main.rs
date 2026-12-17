@@ -7,6 +7,10 @@ mod tauri_bridge;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use tb_analysis::live_calc::ReplayMatchupIndex;
@@ -986,37 +990,19 @@ fn App() -> impl IntoView {
                             </div>
                         </section>
                     }.into_any(),
-                    ActiveView::Live => {
-                        let on_record_prediction = is_desktop.then(|| {
-                            Callback::new(|record: tb_domain::live::LivePredictionRecord| {
-                                leptos::task::spawn_local(async move {
-                                    #[derive(serde::Serialize)]
-                                    struct Args {
-                                        record: tb_domain::live::LivePredictionRecord,
-                                    }
-                                    let _ = tauri_bridge::invoke::<(), _>(
-                                        "record_live_prediction",
-                                        &Args { record },
-                                    )
-                                    .await;
-                                });
-                            })
-                        });
-                        view! {
-                            <LiveView
-                                session=runtime.live_session.into()
-                                player_names=player_names
-                                peak_hp=peak_hp
-                                watching=runtime.watching.into()
-                                is_desktop=is_desktop
-                                calculator=live_calculator
-                                on_coach=coach_callbacks
-                                on_detailed_fight=run_live_detailed_fight
-                                on_record_prediction=on_record_prediction
-                            />
-                        }
-                        .into_any()
+                    ActiveView::Live => view! {
+                        <LiveView
+                            session=runtime.live_session.into()
+                            player_names=player_names
+                            peak_hp=peak_hp
+                            watching=runtime.watching.into()
+                            is_desktop=is_desktop
+                            calculator=live_calculator
+                            on_coach=coach_callbacks
+                            on_detailed_fight=run_live_detailed_fight
+                        />
                     }
+                    .into_any(),
                     ActiveView::Counter => view! {
                         <CounterView calculator=calculator />
                     }.into_any(),

@@ -16,6 +16,12 @@ pub mod unknown;
 pub mod wiki;
 
 pub use catalog::{Catalog, CatalogKind, CatalogRef, PatchData, PatchTech, PatchUnit};
-pub use snapshot::*;
+pub use snapshot::{
+    ActionKind, ActionRef, BattleInfo, BoardUnit, CommanderSkillSlot, Construction,
+    DeploymentCheckpoint, FightReportDetails, FightResult, FightUnit, MatchMeta, MatchMode,
+    MatchResult, MatchSnapshot, OutcomeSource, PlayerMeta, PlayerRoundOutcome, PlayerRoundState,
+    Position, ReplayProblem, ReplayWarning, RoundAction, RoundOutcome, RoundSnapshot,
+    SCHEMA_VERSION, StandingZone, UnitStatus, UnknownIdOccurrence,
+};
 pub use unknown::{UnknownIdEntry, UnknownIdReport};
 pub use wiki::{TechNote, TechNotesData};

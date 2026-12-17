@@ -2,6 +2,10 @@
 
 use std::collections::BTreeMap;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_board::{BOUNDS, TOWER_FOOTPRINT, TOWERS};
 use tb_domain::live::{
@@ -10,7 +14,7 @@ use tb_domain::live::{
 };
 use tb_domain::{MatchMode, PatchData};
 
-use crate::board::project_point;
+use crate::board::{abbreviation, project_point};
 use crate::counter::UnitPortrait;
 use crate::player_names::PlayerNames;
 
@@ -219,14 +223,6 @@ fn latest_supply_text(round_supply: &BTreeMap<u32, LiveRoundSupply>) -> Option<S
         (None, None) => return None,
     };
     Some(format!("R{round} · {detail}"))
-}
-
-fn abbreviation(name: &str) -> String {
-    name.split_whitespace()
-        .filter_map(|word| word.chars().next())
-        .take(2)
-        .collect::<String>()
-        .to_uppercase()
 }
 
 fn squad_label(squad: &LiveBoardSquad) -> String {

@@ -3,6 +3,10 @@
 //! Centered max-width 1120px layout with 4-column KPI header and searchable,
 //! filterable Match History with rich Match Cards (zero raw filenames or KB sizes).
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 
 use crate::viewmodel::{

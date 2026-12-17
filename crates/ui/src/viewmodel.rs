@@ -650,7 +650,7 @@ fn find_own_player_index(snapshot: &MatchSnapshot, preferred_name: &str) -> Opti
         .position(|p| p.name.to_lowercase() == needle)
 }
 
-fn normalized_team(player: &PlayerMeta) -> Option<&str> {
+pub(crate) fn normalized_team(player: &PlayerMeta) -> Option<&str> {
     player
         .team
         .as_deref()
@@ -3086,8 +3086,6 @@ mod tests {
                 chaff_saturated: false,
                 unit_cost: 400.0,
                 unlock_cost: 0.0,
-                delta_pp: None,
-                prob_with: None,
             }],
             avoid: vec![],
             enemy_techs: vec![tb_analysis::live_calc::EnemyCounterTech {

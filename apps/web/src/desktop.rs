@@ -3,6 +3,10 @@
 
 use std::time::Duration;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
@@ -52,7 +56,6 @@ pub(crate) struct Install {
 pub(crate) struct ReplayFile {
     pub path: String,
     pub file_name: String,
-    #[allow(dead_code)]
     pub size_bytes: u64,
     pub modified_unix: Option<u64>,
 }

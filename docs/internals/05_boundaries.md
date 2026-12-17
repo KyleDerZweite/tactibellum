@@ -8,8 +8,8 @@ Each Cargo manifest describes its package. Place a rule in the lowest crate that
 
 1. Desktop and CLI select an evaluator, shop and cache. Scope caches to one backend, build and configuration.
 2. Actions construct legal candidate boards. Inference orders the shortlist. Search compares complete pairs and returns a report. Production search has no normal dependency on Mechcore.
-3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. The fast simulator and surrogate remain legacy CLI/offline tools only, not active in the app.
-4. App builds consume checked-in artifacts under `models/`. CI verifies [purchase export](../../lab/coach/README.md#production-export) and removes the offline scripts before building. Corrupt or incompatible purchase weights fall back to counter coverage. Legacy surrogate tooling writes candidates under `target/` by default, and offline MLP training experiments on Mechcore board variations are research-only with no deployment.
+3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. The legacy fast simulator and surrogate were removed; Live Insights runs on a transparent army-value fallback until neural surrogate v3 ships.
+4. App builds consume checked-in artifacts under `models/`. CI verifies [purchase export](../../lab/coach/README.md#production-export) and removes the offline scripts before building. Corrupt or incompatible purchase weights fall back to counter coverage. Offline MLP training experiments on Mechcore board variations are research-only with no deployment; neural surrogate v3 is not wired into the app yet.
 
 ## Replay and reference formats
 

@@ -1,12 +1,11 @@
-//! Catalog-only counter recommendations for manually entered armies, plus an opt-in
-//! experimental fight estimate for legacy tests and benchmarks.
+//! Catalog-only counter recommendations for manually entered armies.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
     ActionRef, BoardUnit, FightResult, MatchSnapshot, PatchData, PatchTech, PlayerRoundState,
-    Position, RoundSnapshot, UnitStatus,
+    Position, UnitStatus,
 };
 
 use crate::armory::{ArmoryUnit, roster};
@@ -14,7 +13,7 @@ use crate::counter_matrix::{CounterMatrix, MAX_SCORE, Placement, Timing};
 use crate::counters::{MAX_SQUADS, matchup};
 use crate::metrics::unit_value;
 use crate::tech_counters::{MAX_RECOMMENDATIONS, rank_matchup_tech};
-use crate::{CounterAction, CounterRecommendation, SurrogateModel};
+use crate::{CounterAction, CounterRecommendation};
 
 pub type UnitId = u32;
 pub type LiveArmy = Vec<(UnitId, u32, u8)>;
@@ -56,10 +55,6 @@ pub struct LiveSide {
     pub unlocked_units: Vec<UnitId>,
     /// Battlefield devices placed for this round.
     pub devices: Vec<LiveDeviceInput>,
-    /// Simulate what-if deltas for the top counters/techs. Expensive (up to
-    /// twenty extra fights); enable only for user-driven manual evaluation,
-    /// not for streaming live updates.
-    pub compute_deltas: bool,
 }
 
 impl LiveSide {
@@ -138,10 +133,6 @@ pub struct LiveCounter {
     /// Supply cost of one squad and its unlock (0 when already fielded/unlocked).
     pub unit_cost: f64,
     pub unlock_cost: f64,
-    /// Win-probability change in percentage points from adding one squad, when simulated.
-    pub delta_pp: Option<f64>,
-    /// Win probability with the added squad, when simulated.
-    pub prob_with: Option<f64>,
 }
 
 /// A unit not to build into the selected enemy army.
@@ -167,10 +158,6 @@ pub struct LiveTechRecommendation {
     pub cost: Option<f64>,
     /// The purchase exceeds the remaining supply this round.
     pub over_budget: bool,
-    /// Win-probability change in percentage points from applying the recommendation.
-    pub delta_pp: Option<f64>,
-    /// Win probability after applying it.
-    pub prob_with: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -208,29 +195,6 @@ pub struct LiveEvaluation {
     pub avoid: Vec<AvoidRecommendation>,
     pub tech_recommendations: Vec<LiveTechRecommendation>,
     pub enemy_techs: Vec<EnemyCounterTech>,
-    pub round_win_prob: Option<f64>,
-    /// Side 0 is your army. With a probability and no winner, both sides survived or both fell.
-    pub sim_winner: Option<usize>,
-    pub sim_value_diff: Option<f64>,
-    pub simulation_over_limit: bool,
-    /// Positions the fight estimate used.
-    pub sim_positions: SimPositions,
-    /// Squads that arrived with a position (logged, manual or estimated layout).
-    pub placed_squads: usize,
-    /// Total squads on both sides of the estimate.
-    pub total_squads: usize,
-}
-
-/// Where the fight estimate placed the squads.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum SimPositions {
-    /// Default formations, because some squad had no position.
-    #[default]
-    DefaultFormations,
-    /// Board positions, some of them estimated for unplaced squads.
-    Mixed,
-    /// Logged or manually placed positions only.
-    Exact,
 }
 
 /// Fewest decided rounds before a replay matchup is shown.
@@ -692,8 +656,6 @@ pub fn rank_counters(
                 chaff_saturated: chaff_applied,
                 unit_cost: candidate.unit.cost,
                 unlock_cost: unlock_cost(candidate, &own_army, context),
-                delta_pp: None,
-                prob_with: None,
             })
         })
         .collect();
@@ -751,67 +713,6 @@ pub fn evaluate_live(
 ) -> LiveEvaluation {
     let (report, _, _) =
         evaluate_live_catalog(enemy_side, own_side, round_number, PatchData::bundled());
-    report
-}
-
-/// Opt-in experimental extension of [`evaluate_live`] that adds a legacy surrogate/fast
-/// fight estimate and optional what-if deltas. Intended for legacy tests and benchmarks
-/// only; active app callers should use [`evaluate_live`].
-pub fn evaluate_live_experimental(
-    enemy_side: &LiveSide,
-    own_side: &LiveSide,
-    round_number: Option<u32>,
-) -> LiveEvaluation {
-    let patch = PatchData::bundled();
-    let (mut report, mut enemy, mut own) =
-        evaluate_live_catalog(enemy_side, own_side, round_number, patch);
-    if enemy.units.is_empty() || own.units.is_empty() {
-        return report;
-    }
-    report.simulation_over_limit = own.units.len().max(enemy.units.len()) > SIM_SQUADS_PER_SIDE;
-    if !report.simulation_over_limit {
-        let squads = || own_side.squads.iter().chain(&enemy_side.squads);
-        report.placed_squads = squads().filter(|squad| squad.position.is_some()).count();
-        report.total_squads = squads().count();
-        report.sim_positions = if !squads().all(|squad| squad.position.is_some()) {
-            // Keep every known/estimated position; only unplaced squads get a default slot.
-            // The live board may be the north side, so derive both halves from the own army.
-            let own_direction = side_direction(&own);
-            position_unplaced(&mut own, own_direction, patch);
-            position_unplaced(&mut enemy, -own_direction, patch);
-            if squads().all(|squad| squad.position.is_none()) {
-                SimPositions::DefaultFormations
-            } else {
-                SimPositions::Mixed
-            }
-        } else if squads().any(|squad| squad.estimated) {
-            SimPositions::Mixed
-        } else {
-            SimPositions::Exact
-        };
-        for state in [&mut own, &mut enemy] {
-            state.estimated_army_value =
-                state.units.iter().map(|unit| unit_value(unit, patch)).sum();
-        }
-        let round = RoundSnapshot {
-            round_number: round_number.unwrap_or(1),
-            players: BTreeMap::from([
-                (own.player_id.clone(), own),
-                (enemy.player_id.clone(), enemy),
-            ]),
-            outcome: None,
-        };
-        if let Some((probability, outcome)) =
-            SurrogateModel::baseline().predict_round_win(&round, "own", "enemy", patch)
-        {
-            report.round_win_prob = Some(probability);
-            report.sim_winner = outcome.winner;
-            report.sim_value_diff = Some(outcome.p0_remaining_value - outcome.p1_remaining_value);
-            if own_side.compute_deltas {
-                apply_deltas(&mut report, &round, own_side, patch, probability);
-            }
-        }
-    }
     report
 }
 
@@ -886,8 +787,6 @@ fn evaluate_live_catalog(
                 equipped,
                 cost,
                 over_budget,
-                delta_pp: None,
-                prob_with: None,
             })
         })
         .collect();
@@ -896,185 +795,6 @@ fn evaluate_live_catalog(
         .sort_by_key(|tech| tech.equipped == Some(false));
     report.tech_recommendations.truncate(MAX_RECOMMENDATIONS);
     (report, enemy, own)
-}
-
-/// What-if deltas for the shown counters and tech upgrades (top 5 each, matching the UI).
-/// Each hypothetical re-runs the surrogate/simulation with one squad or tech added.
-fn apply_deltas(
-    report: &mut LiveEvaluation,
-    round: &RoundSnapshot,
-    own_side: &LiveSide,
-    patch: &PatchData,
-    baseline_prob: f64,
-) {
-    let Some(base_own) = round.players.get("own") else {
-        return;
-    };
-    let prob_with = |own: &PlayerRoundState| {
-        let mut hypothetical = round.clone();
-        hypothetical.players.insert("own".to_owned(), own.clone());
-        SurrogateModel::baseline()
-            .predict_round_win(&hypothetical, "own", "enemy", patch)
-            .map(|(prob, _)| prob)
-    };
-    // Hypothetical purchases are new level-1 squads at the plain squad cost shown in the UI.
-    let own_direction = side_direction(base_own);
-    let bought_techs = |unit_id: UnitId| {
-        own_side
-            .bought_techs
-            .get(&unit_id)
-            .into_iter()
-            .flatten()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-    };
-
-    for counter in report.counters.iter_mut().take(5) {
-        let unit_id = counter.unit_id.to_string();
-        let Some(unit) = patch.unit(&unit_id) else {
-            continue;
-        };
-        let (x, y) = slot_position(base_own, unit, counter.placement, own_direction, patch);
-        let squad = BoardUnit {
-            item_ids: vec![],
-            sell_supply: None,
-            instance_id: "hypothetical".to_owned(),
-            unit_id: unit_id.clone(),
-            level: 1,
-            x,
-            y,
-            orientation: None,
-            position_known: false,
-            tech_ids: bought_techs(counter.unit_id),
-            item_id: None,
-            status: UnitStatus::New,
-        };
-        let mut own = base_own.clone();
-        own.estimated_army_value += unit_value(&squad, patch);
-        own.units.push(squad);
-        if let Some(prob) = prob_with(&own) {
-            counter.delta_pp = Some((prob - baseline_prob) * 100.0);
-            counter.prob_with = Some(prob);
-        }
-    }
-
-    for tech_rec in report.tech_recommendations.iter_mut().take(5) {
-        let recommendation = &tech_rec.recommendation;
-        let (Some(unit), Some(tech_name)) = (
-            patch.unit(&recommendation.unit_id),
-            recommendation.suggested_tech.as_ref(),
-        ) else {
-            continue;
-        };
-        let Some((tech_id, _)) = unit.techs.iter().find(|(_, tech)| &tech.name == tech_name) else {
-            continue;
-        };
-        let mut own = base_own.clone();
-        let applied = match recommendation.action {
-            // A bought tech applies to every squad of the unit, not just the first.
-            CounterAction::OnBoardTech => {
-                let mut applied = false;
-                for squad in own.units.iter_mut().filter(|squad| {
-                    squad.unit_id == recommendation.unit_id
-                        && !squad.tech_ids.iter().any(|owned| owned == tech_id)
-                }) {
-                    squad.tech_ids.push(tech_id.clone());
-                    applied = true;
-                }
-                applied
-            }
-            CounterAction::Buy => {
-                let (x, y) = slot_position(base_own, unit, None, own_direction, patch);
-                let squad = BoardUnit {
-                    item_ids: vec![],
-                    sell_supply: None,
-                    instance_id: "hypothetical".to_owned(),
-                    unit_id: recommendation.unit_id.clone(),
-                    level: 1,
-                    x,
-                    y,
-                    orientation: None,
-                    position_known: false,
-                    tech_ids: vec![tech_id.clone()],
-                    item_id: None,
-                    status: UnitStatus::New,
-                };
-                own.estimated_army_value += unit_value(&squad, patch);
-                own.units.push(squad);
-                true
-            }
-        };
-        if applied && let Some(prob) = prob_with(&own) {
-            tech_rec.delta_pp = Some((prob - baseline_prob) * 100.0);
-            tech_rec.prob_with = Some(prob);
-        }
-    }
-}
-
-/// Which half an army stands on: +1 north (positive y), -1 south (the default).
-fn side_direction(state: &PlayerRoundState) -> f64 {
-    if state.units.iter().map(|unit| unit.y.signum()).sum::<f64>() > 0.0 {
-        1.0
-    } else {
-        -1.0
-    }
-}
-
-/// Formation rank by role/range, mirroring `position_army`.
-fn formation_rank(unit: &tb_domain::PatchUnit) -> u32 {
-    let range = unit.range.unwrap_or_default();
-    if unit.has_role("chaff") || range < 60.0 {
-        0
-    } else if range < 110.0 {
-        1
-    } else {
-        2
-    }
-}
-
-/// Next free default slot for one additional squad, by placement or formation rank.
-fn slot_position(
-    state: &PlayerRoundState,
-    unit: &tb_domain::PatchUnit,
-    placement: Option<Placement>,
-    direction: f64,
-    patch: &PatchData,
-) -> (f64, f64) {
-    let rank = match placement {
-        Some(Placement::Frontline) => 0,
-        Some(Placement::Midline) => 1,
-        Some(Placement::Backline) => 2,
-        _ => formation_rank(unit),
-    };
-    let index = state
-        .units
-        .iter()
-        .filter(|squad| {
-            patch
-                .unit(&squad.unit_id)
-                .is_some_and(|existing| formation_rank(existing) == rank)
-        })
-        .count() as u32;
-    let y = direction * (35.0 + f64::from(rank * 80) + f64::from(index / 17) * 13.0);
-    if placement == Some(Placement::Flank) {
-        // Flank zones lie in the opponent's half beyond |x| = 300 (see tb-board), so a
-        // flank purchase also carries the sim's flank deployment delay.
-        let side = if index.is_multiple_of(2) {
-            -330.0
-        } else {
-            330.0
-        };
-        let flank_y = -direction * (50.0 + f64::from(index % 8) * 13.0);
-        return (side, flank_y);
-    }
-    let column = index % 17;
-    let offset = f64::from(column.div_ceil(2)) * 16.0;
-    let x = if column.is_multiple_of(2) {
-        -offset
-    } else {
-        offset
-    };
-    (x, y)
 }
 
 fn avoid_recommendations(
@@ -1119,32 +839,6 @@ fn avoid_recommendations(
             .then_with(|| a.unit_name.cmp(&b.unit_name))
     });
     avoid
-}
-
-/// Give squads without any position a default slot; squads that already carry a logged,
-/// manual or estimated position keep it.
-fn position_unplaced(state: &mut PlayerRoundState, direction: f64, patch: &PatchData) {
-    let mut ranks = [0u32; 3];
-    for squad in &mut state.units {
-        let Some(unit) = patch.unit(&squad.unit_id) else {
-            continue;
-        };
-        let rank = formation_rank(unit) as usize;
-        let index = ranks[rank];
-        ranks[rank] += 1;
-        if squad.position_known || squad.x != 0.0 || squad.y != 0.0 {
-            continue;
-        }
-        // Start on the centre lane, then alternate out to either side in each rank.
-        let column = index % 17;
-        let offset = f64::from(column.div_ceil(2)) * 16.0;
-        squad.x = if column.is_multiple_of(2) {
-            -offset
-        } else {
-            offset
-        };
-        squad.y = direction * (35.0 + rank as f64 * 80.0 + f64::from(index / 17) * 13.0);
-    }
 }
 
 pub fn tech_is_equipped(loadout: &LiveLoadout, unit_id: &str, tech_id: &str) -> bool {
@@ -1237,7 +931,6 @@ mod tests {
     const STEEL_BALL: UnitId = 8;
     const CRAWLER: UnitId = 10;
     const STORMCALLER: UnitId = 12;
-    const WRAITH: UnitId = 18;
     const FIRE_BADGER: UnitId = 20;
     const TYPHOON: UnitId = 22;
     const DEATH_KNELL: UnitId = 2001;
@@ -1332,23 +1025,6 @@ mod tests {
             },
         );
         assert!(position(&chaff_heavy, STORMCALLER) < position(&chaff_heavy, CRAWLER));
-    }
-
-    #[test]
-    fn flank_slots_land_in_the_opponent_half_on_the_own_side() {
-        let patch = PatchData::bundled();
-        let wasp = patch.unit("6").unwrap();
-        let south = placed(WASP, &[(0.0, -200.0)]);
-        let (x, y) = slot_position(&south, wasp, Some(Placement::Flank), -1.0, patch);
-        assert!(y > 0.0 && x.abs() > 300.0, "south flank slot ({x}, {y})");
-        let north = placed(WASP, &[(0.0, 200.0)]);
-        assert_eq!(side_direction(&north), 1.0);
-        let (x, y) = slot_position(&north, wasp, Some(Placement::Flank), 1.0, patch);
-        assert!(y < 0.0 && x.abs() > 300.0, "north flank slot ({x}, {y})");
-        // A north-side army's default slots stay in the north half.
-        let (front_x, front_y) =
-            slot_position(&north, wasp, Some(Placement::Frontline), 1.0, patch);
-        assert!(front_y > 0.0, "north frontline slot ({front_x}, {front_y})");
     }
 
     #[test]
@@ -1485,55 +1161,6 @@ mod tests {
         let first = &report.tech_recommendations[0];
         assert_eq!(first.equipped, Some(true));
         assert_eq!(first.recommendation.unit_id, FORTRESS.to_string());
-    }
-
-    #[test]
-    fn evaluate_live_is_catalog_only_and_skips_simulation() {
-        let enemy = LiveSide::from_army(&[(FORTRESS, 2, 1), (WASP, 2, 1)], None);
-        let mut own = LiveSide::from_army(&[(CRAWLER, 2, 1)], None);
-        own.compute_deltas = true;
-        let report = evaluate_live(&enemy, &own, Some(3));
-        assert!(!report.counters.is_empty());
-        assert_eq!(report.round_win_prob, None);
-        assert_eq!(report.sim_winner, None);
-        assert_eq!(report.sim_value_diff, None);
-        assert!(!report.simulation_over_limit);
-        assert_eq!(report.sim_positions, SimPositions::DefaultFormations);
-        assert_eq!(report.placed_squads, 0);
-        assert_eq!(report.total_squads, 0);
-        assert!(
-            report
-                .counters
-                .iter()
-                .all(|counter| counter.delta_pp.is_none() && counter.prob_with.is_none())
-        );
-        assert!(
-            report
-                .tech_recommendations
-                .iter()
-                .all(|tech| tech.delta_pp.is_none() && tech.prob_with.is_none())
-        );
-    }
-
-    #[test]
-    fn round_number_and_reactor_hp_reach_the_experimental_estimate() {
-        let side = |unit, hp| LiveSide {
-            reactor_hp: hp,
-            ..LiveSide::from_army(&[(unit, 2, 1)], None)
-        };
-        let prob = |own_hp, enemy_hp, round| {
-            evaluate_live_experimental(&side(CRAWLER, enemy_hp), &side(WRAITH, own_hp), round)
-                .round_win_prob
-                .unwrap()
-        };
-        let unknown = prob(None, None, None);
-        let ahead = prob(Some(4000), Some(1000), Some(1));
-        let behind = prob(Some(1000), Some(4000), Some(1));
-        assert!(
-            behind < unknown && unknown < ahead,
-            "{behind} {unknown} {ahead}"
-        );
-        assert_ne!(prob(Some(4000), Some(1000), Some(9)), ahead);
     }
 
     #[test]

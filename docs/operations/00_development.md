@@ -98,26 +98,18 @@ tool=target/release/tb-tools
 run_eval() {
     systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 "$tool" "$@"
 }
-run_eval eval-sim "$replays" >"$results/sim.txt"
-run_eval train-surrogate "$replays" --benchmark >"$results/models.txt"
-run_eval eval-whatifs "$replays" >"$results/whatifs.txt"
-run_eval eval-perf --replay-dir "$replays" --corpus-size 4 --iters 5 --out "$results/perf.json"
 run_eval eval-latency --squads 40,60 --iters 3
 printf 'Results in %s\n' "$results"
 ```
 
-These commands use a Linux user systemd session. Use an equivalent memory limit on other hosts. Run one job at a time. Limit the input directory itself because the performance benchmark reads files before resizing its corpus. Increase the corpus size for representative workloads and record the hardware, build profile, commit, catalog, checkpoint and replay selection with the results.
+These commands use a Linux user systemd session. Use an equivalent memory limit on other hosts. Run one job at a time. Record the hardware, build profile, commit, catalog and replay selection with the results.
 
 | Command | What it measures | Interpretation |
 | --- | --- | --- |
-| `eval-sim` | Decided 1v1 winners and native fight timing | Simulated draws and timeouts count as misses. The mean and slowest fight exclude UI and search. |
-| `train-surrogate --benchmark` | Logistic, MLP and boosted trees on up to five match-grouped folds | Requires two eligible matches. Compare held-out Brier and log loss alongside accuracy. Training Brier helps identify overfitting. |
-| `eval-whatifs` | First player's best predicted gain among up to three heuristic purchases | The original winner is observed. Alternative outcomes are predictions. Report the eligible count separately. |
-| [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons, optional one-round self-play and current-build surrogate scoring | Additional supply is hypothetical. Report refusals and timeouts with timing. |
-| `eval-perf` | Timed app operations on a resized replay corpus | Repeating files simulates workload size. It adds no independent training examples. |
+| [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons and optional one-round self-play | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-latency` | One projected Mechcore duel and a full Coach search on synthetic 40 and 60 squad boards | Boards come from the bundled catalog, not a replay. Report cold, warm and timeout counts separately. |
 
-Keep `--benchmark` for read-only model comparisons (`train-surrogate` is a legacy offline CLI benchmark; surrogate scoring is no longer active in the app). Omitting `--benchmark` writes a candidate checkpoint (default `target/surrogate-candidate.json`); for an isolated run use `run_eval train-surrogate "$replays" --out "$results/candidate.json"`.
+The legacy fast simulator, surrogate training, `eval-sim`, `eval-whatifs` and `eval-perf` commands were removed with `crates/combat/fast`. Live Insights runs on the transparent army-value fallback until neural surrogate v3 ships.
 
 ### Evidence for engine changes
 
@@ -167,7 +159,7 @@ Each line is one JSON object. Group by `battle` and order by `round`. Side array
 
 The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Historical outcomes stay outside current surrogate training. The synthetic dataset uses fresh 2386 simulations of projected tournament layouts. Keep all rounds from a match in the same split.
 
-Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. Current-build `train-surrogate`, `eval-sim` and `eval-whatifs` exclude historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
+Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. Legacy surrogate training and the removed fast-simulator commands excluded historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
 
 ## Score the published round archives
 

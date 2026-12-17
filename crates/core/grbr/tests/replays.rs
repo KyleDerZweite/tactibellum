@@ -18,11 +18,12 @@ fn fixture(name: &str) -> String {
         "{}/../../../fixtures/replays/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
-    String::from_utf8(std::fs::read(&path).unwrap()).unwrap()
+    let bytes = std::fs::read(&path).expect("fixture replay readable");
+    String::from_utf8(bytes).expect("fixture replay is UTF-8")
 }
 
 fn raw(xml: &str) -> RawReplay {
-    parse_raw_replay(xml.as_bytes(), "test.grbr").unwrap()
+    parse_raw_replay(xml.as_bytes(), "test.grbr").expect("test replay fixture parses")
 }
 
 fn rebuild(raw: &RawReplay) -> MatchSnapshot {
@@ -111,9 +112,12 @@ fn action(xml: &str) -> RawAction {
         r#"<MatchActionData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance""#,
         1,
     );
-    let fields = parse_document(&xml).unwrap();
+    let fields = parse_document(&xml).expect("test action XML parses");
     RawAction {
-        source_type: fields.attr("type").unwrap().to_owned(),
+        source_type: fields
+            .attr("type")
+            .expect("test action has source type")
+            .to_owned(),
         fields,
     }
 }
@@ -126,7 +130,7 @@ fn ranked_round_one(edit: impl FnOnce(&mut Vec<RawAction>)) -> (RawReplay, Match
             .rounds
             .iter_mut()
             .find(|r| r.round_number == 1)
-            .unwrap()
+            .expect("round one exists")
             .actions,
     );
     let snapshot = rebuild(&replay);
@@ -137,7 +141,7 @@ fn before_finish(actions: &mut Vec<RawAction>, inserted: Vec<RawAction>) {
     let finish = actions
         .iter()
         .position(|a| a.source_type == "PAD_FinishDeploy")
-        .unwrap();
+        .expect("fixture has a finish action");
     actions.splice(finish..finish, inserted);
 }
 

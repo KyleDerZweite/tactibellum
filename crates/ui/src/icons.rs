@@ -1,5 +1,9 @@
 //! Shared Lucide icons. See LICENSE-lucide for attribution and terms.
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 
 #[derive(Debug, Clone, Copy)]

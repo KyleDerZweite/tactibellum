@@ -18,7 +18,6 @@ tb-actions = { path = "crates/coach/actions" }
 tb-inference = { path = "crates/coach/inference" }
 tb-search = { path = "crates/coach/search" }
 tb-combat-api = { path = "crates/combat/api" }
-tb-fast = { path = "crates/combat/fast" }
 tb-combat = { path = "crates/combat/mechcore" }
 tb-domain = { path = "crates/core/domain" }
 tb-grbr = { path = "crates/core/grbr" }
@@ -46,6 +45,9 @@ missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+mod_module_files = "deny"
+unwrap_used = "deny"
+wildcard_imports = "deny"
 
 [profile.release]
 lto = true

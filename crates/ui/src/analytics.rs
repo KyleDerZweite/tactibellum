@@ -2,6 +2,10 @@
 
 use std::sync::Arc;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
 use tb_domain::{MatchSnapshot, PatchData};

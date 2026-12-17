@@ -1,6 +1,6 @@
 //! Preserve every effect point and the original payload for non-circular geometry.
 use super::pilot::number;
-use super::*;
+use super::{Result, Tables, V, json};
 
 pub(super) fn append(
     t: &mut Tables,

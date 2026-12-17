@@ -11,7 +11,7 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 
 The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
 
-Active app simulation is Mechcore-only on desktop (web has no fight engine). Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through `tb-combat`: **Live** automatically runs projected 1v1 simulations with loading and retry, and **Coach** compares 1v1 plays via native Mechcore runs. The fast simulator and surrogate remain legacy CLI/offline tools only (no active Fast Sim, surrogate, or UI model fitting in the app). What-if scenario editing is planned inside the Replay view. See the [coaching roadmap](02_coaching.md) and [round archive](../../data/corpus/README.md).
+Active app simulation is Mechcore-only on desktop (web has no fight engine). Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through `tb-combat`: **Live** automatically runs projected 1v1 simulations with loading and retry, and **Coach** compares 1v1 plays via native Mechcore runs. The legacy fast simulator and surrogate were removed. Live Insights shows a transparent army-value fallback with a `~50 %` accuracy hint until the neural surrogate v3 ships. What-if scenario editing is planned inside the Replay view. See the [coaching roadmap](02_coaching.md) and [round archive](../../data/corpus/README.md).
 
 ## Roadmap
 
@@ -30,7 +30,7 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 ## Next slices
 
 1. Release 0.1.5 with the AppImage restart fix, multiplayer grouping and Mechcore-only simulation. Run the [AppImage smoke checklist](../operations/01_appimage-release.md) before tagging.
-2. Replace the removed round-win curve with an estimate that reports its evidence, or leave it out until Mechcore beats the recorded-round baseline on held-out 2386 duels. The [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr) and its test keep the failure case visible.
+2. Replace the transparent army-value fallback with a calibrated estimate that reports its evidence once neural surrogate v3 beats the recorded-round baseline on held-out 2386 duels. The [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr) keeps the historical failure case available for replay tests.
 3. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
 4. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
 5. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
@@ -73,7 +73,7 @@ Outcomes are the primary label source for datasets.
 
 ## Counter ranking and live simulation
 
-Counter ranking runs on web and desktop from matchup coverage, army composition and supply without an active fight engine or UI model fitting. On desktop, Live automatically runs projected 1v1 Mechcore simulations with loading and retry, and Coach ranks plays via native comparisons. Fast Sim and surrogate model fitting remain legacy CLI tools only. See [current limitations and planned decisions](02_coaching.md).
+Counter ranking runs on web and desktop from matchup coverage, army composition and supply without an active fight engine or UI model fitting. On desktop, Live automatically runs projected 1v1 Mechcore simulations with loading and retry, and Coach ranks plays via native comparisons. Live Insights uses the transparent army-value fallback until neural surrogate v3 ships. See [current limitations and planned decisions](02_coaching.md).
 
 ## Live monitoring
 

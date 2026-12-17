@@ -2,6 +2,10 @@
 
 use leptos::ev::{KeyboardEvent, MouseEvent};
 use leptos::html;
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 

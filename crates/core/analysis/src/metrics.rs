@@ -154,8 +154,16 @@ pub fn research_costs(research: &Research, patch: &PatchData) -> ResearchCosts {
 }
 
 fn priced(kind: ActionKind) -> bool {
-    use ActionKind::*;
-    matches!(kind, Buy | Upgrade | Tech | Unlock | Tower | Device | Spell)
+    matches!(
+        kind,
+        ActionKind::Buy
+            | ActionKind::Upgrade
+            | ActionKind::Tech
+            | ActionKind::Unlock
+            | ActionKind::Tower
+            | ActionKind::Device
+            | ActionKind::Spell
+    )
 }
 
 pub fn economy(

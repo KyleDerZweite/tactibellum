@@ -11,11 +11,11 @@ publish.workspace = true
 tournament = ["dep:serde_yaml_ng", "dep:serde_json"]
 
 [dependencies]
-serde_yaml_ng = { version = "0.10", optional = true }
-serde_json = { workspace = true, optional = true }
-tb-domain.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
+serde_json = { workspace = true, optional = true }
+serde_yaml_ng = { version = "0.10", optional = true }
+tb-domain.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

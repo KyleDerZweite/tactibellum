@@ -5,6 +5,10 @@
 use js_sys::{Function, JSON, Promise, Reflect};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (wasm-bindgen)")
+)]
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 

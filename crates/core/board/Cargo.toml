@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-tb-domain.workspace = true
 serde.workspace = true
+tb-domain.workspace = true
 
 [dev-dependencies]
 tb-grbr.workspace = true

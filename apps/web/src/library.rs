@@ -1,4 +1,8 @@
 //! Browser-only persistence. Reparse local files with the current reader on startup.
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (wasm-bindgen)")
+)]
 use wasm_bindgen::prelude::*;
 use web_sys::File;
 

@@ -2,7 +2,7 @@
 //!
 //! Stores parsed replay snapshots (keyed by path + size + mtime) and persistent
 //! key-value app state (live session, match ratings, hangar loadout, dashboard
-//! KPIs, and locally fitted surrogate model weights).
+//! KPIs and live prediction records).
 
 use std::fmt;
 use std::fs;

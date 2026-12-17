@@ -3,8 +3,6 @@
 use std::sync::Mutex;
 
 use serde::Serialize;
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-use tauri::Manager;
 use tauri::{AppHandle, State};
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -97,7 +95,9 @@ mod linux {
     use tempfile::NamedTempFile;
     use xattr::FileExt as XattrFileExt;
 
-    use super::*;
+    use tauri::Manager;
+
+    use super::{AppHandle, STATUS_EVENT, Status, UpdateState, snapshot};
 
     const TARGET: &str = "linux-x86_64";
     const INSTALLED_VERSION: &str = "user.tactibellum.version";

@@ -14,11 +14,15 @@ use placement::{BoardControls, LiveBoard, UnitSelectionPanel};
 
 use std::collections::BTreeMap;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_analysis::live_calc::is_air_counter_tech;
 use tb_board::Side;
 use tb_domain::catalog::{CatalogEntry, unit_drop};
-use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LivePredictionRecord, LiveSession};
+use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData, RoundSnapshot};
 
 use crate::coach::{CoachCallbacks, CoachPanel, build_live_decision};
@@ -131,7 +135,6 @@ pub fn LiveView(
     calculator: CounterCalculator,
     #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
     #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
-    #[prop(optional_no_strip)] on_record_prediction: Option<Callback<LivePredictionRecord>>,
 ) -> impl IntoView {
     let board = calculator
         .live_board
@@ -239,7 +242,6 @@ pub fn LiveView(
                                         session=session
                                         player_names=player_names
                                         open=insights_panel_open
-                                        on_record_prediction=on_record_prediction
                                     />
                                 </div>
                                 <div class="live-board-center">

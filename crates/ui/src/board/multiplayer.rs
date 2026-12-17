@@ -5,6 +5,10 @@
 
 use std::collections::HashSet;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_domain::{
     ActionKind, BoardUnit, Catalog, CatalogKind, MatchMode, MatchSnapshot, PatchData, PlayerMeta,
@@ -13,7 +17,9 @@ use tb_domain::{
 
 use crate::icons::{Icon, IconKind};
 use crate::player_names::PlayerNames;
-use crate::viewmodel::{BoardMarkerVM, BoardUnitVM, TechBadgeVM, UnitKindKey};
+use crate::viewmodel::{
+    BoardMarkerVM, BoardUnitVM, TechBadgeVM, UnitKindKey, normalized_team, tech_short_code,
+};
 
 use super::{BoardSurface, FALLBACK_MAX_COMMANDER_HP, UnitSelection, roster_rows};
 
@@ -79,15 +85,6 @@ pub(super) struct TwoVsTwoReplayLayout {
     pub teams_confirmed: bool,
 }
 
-fn normalized_team(player: &PlayerMeta) -> Option<String> {
-    player
-        .team
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map(str::to_owned)
-}
-
 /// Arrange 2v2 replay players relative to `own_player_idx`: own player + confirmed ally
 /// on the bottom row, confirmed opponents (or team-unknown players) on the top row.
 /// Missing team metadata is never invented.
@@ -116,7 +113,7 @@ pub(super) fn seat_two_vs_two_replay(
             index,
             player_id: player.id.clone(),
             relation,
-            team,
+            team: team.map(str::to_owned),
         };
 
         match relation {
@@ -163,7 +160,7 @@ pub(super) fn seat_ffa_replay(
             } else {
                 ReplaySeatRelation::Opponent
             },
-            team: normalized_team(player),
+            team: normalized_team(player).map(str::to_owned),
         })
         .collect()
 }
@@ -215,20 +212,6 @@ pub(super) fn neutral_ai_entries(
             (id.clone(), vms)
         })
         .collect()
-}
-
-fn tech_short_code(name: &str) -> String {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    if words.len() >= 2 {
-        words
-            .iter()
-            .filter_map(|w| w.chars().next())
-            .take(3)
-            .collect::<String>()
-            .to_uppercase()
-    } else {
-        name.chars().take(3).collect::<String>().to_uppercase()
-    }
 }
 
 fn to_neutral_unit_vm(

@@ -8,10 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-tb-analysis.workspace = true
-tb-domain.workspace = true
-tb-board.workspace = true
 serde.workspace = true
+tb-analysis.workspace = true
+tb-board.workspace = true
+tb-domain.workspace = true
 
 [lints]
 workspace = true

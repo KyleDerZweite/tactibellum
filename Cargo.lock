@@ -5077,7 +5077,6 @@ dependencies = [
  "serde_json",
  "tb-board",
  "tb-domain",
- "tb-fast",
  "tb-grbr",
  "thiserror 2.0.21",
 ]
@@ -5143,16 +5142,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "tb-fast"
-version = "0.1.4"
-dependencies = [
- "serde",
- "serde_json",
- "tb-domain",
- "tb-grbr",
 ]
 
 [[package]]
@@ -5235,7 +5224,6 @@ dependencies = [
  "tb-grbr",
  "tb-inference",
  "tb-search",
- "tb-ui",
  "tempfile",
  "ureq",
  "zip",

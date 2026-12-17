@@ -6,7 +6,6 @@
 //! - [`tech_counters`]: tag an opponent's tech threats and rank tech-aware answers.
 //! - [`combat`]: stationary damage breakpoints.
 //! - [`scenario`]: analysis boards, arrival estimates and share links.
-//! - [`sim`]: deterministic 2D fight simulation.
 
 pub mod armory;
 pub mod combat;
@@ -18,9 +17,6 @@ pub mod report;
 pub mod rounds;
 pub mod rules;
 pub mod scenario;
-pub use tb_fast as sim;
-pub mod simulator;
-pub mod surrogate;
 pub mod tech_counters;
 
 use std::collections::BTreeMap;
@@ -28,18 +24,12 @@ use std::collections::BTreeMap;
 use tb_board::{board_side, has_standard_board};
 use tb_domain::{MatchSnapshot, PatchData};
 
-pub use report::*;
-pub use sim::{
-    Battle, SimConfig, SimOutcome, SimSquad, simulate_experimental_round, simulate_round,
+pub use report::formulas;
+pub use report::{
+    AnalysisReport, CompositionMetrics, EconomyMetrics, Highlight, PlayerMetrics, RoundMetrics,
+    RuleFinding, RuleId, Severity, SpatialMetrics, TowerDefense, UnitHighlight,
 };
-pub use simulator::{
-    PlacementKind, Scenario, ScenarioEdit, ScenarioEvaluation, ScenarioResult, apply_edits,
-    counter_scenarios, evaluate_scenarios, placement_slot, placement_sweep,
-};
-pub use surrogate::{
-    BenchmarkRow, Gbdt, Mlp, RoundFeatures, RoundPrediction, SurrogateCheckpoint, SurrogateEval,
-    SurrogateModel, benchmark_models,
-};
+pub use tb_domain::CompositionRole;
 pub use tech_counters::{
     CounterAction, CounterRecommendation, ModAnswerNote, TechCounterReport, TechThreatTag,
     analyze_matchup_tech, analyze_opponent_tech, analyze_round_tech_counters, mod_answer_notes,

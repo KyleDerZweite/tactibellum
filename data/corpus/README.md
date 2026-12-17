@@ -60,7 +60,7 @@ Under concurrent batch load, the 429 current-build fights took a median 1.56 sec
 
 ### Tournament results under newer rules
 
-The [paired report](results.json) covers all 20,275 tournament rows. One concession has no layout. The detailed engine refused 62 fights and settled 20,212. Of those, 20,080 have a one-sided HP-loss label. On this shared subset, detailed combat predicted 19,294 winners correctly (96.1%) and the experimental fast simulator predicted 13,794 (68.7%). They agreed on the correct answer 13,407 times. Detailed alone was right 5,887 times, fast alone 387 times, and both missed 399.
+The historical [paired report](results.json) covers all 20,275 tournament rows (the experimental fast simulator was removed from the workspace). One concession has no layout. The detailed engine refused 62 fights and settled 20,212. Of those, 20,080 have a one-sided HP-loss label. On this shared subset, detailed combat predicted 19,294 winners correctly (96.1%) and the experimental fast simulator predicted 13,794 (68.7%). They agreed on the correct answer 13,407 times. Detailed alone was right 5,887 times, fast alone 387 times, and both missed 399.
 
 Both reactor damage values matched the recorded HP changes in 11,071 of 20,212 settled fights (54.8%). Mean absolute error was 55.3 HP per reactor. This comparison mixes changed balance, upgraded deployments, imperfect HP labels and simulation errors. Use the same-build sample above to check fidelity. Keep the 387 fast-only wins as candidates for investigation.
 

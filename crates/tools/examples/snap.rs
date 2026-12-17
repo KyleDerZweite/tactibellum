@@ -73,7 +73,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         missed += 1;
                     }
-                    board.players.get_mut(key).unwrap().units.insert(i, unit);
+                    board
+                        .players
+                        .get_mut(key)
+                        .expect("snapshot seat exists")
+                        .units
+                        .insert(i, unit);
                 }
             }
         }

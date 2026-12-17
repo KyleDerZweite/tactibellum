@@ -1,5 +1,5 @@
 //! Only opening observations are policy inputs. Offers and commands carry labels.
-use super::*;
+use super::{Result, Tables, V, json};
 use tb_actions::atomic::{AtomicKind as Kind, DeploymentPlan, Step};
 use tb_combat::planning::{self, Action, Decisions, Plan, ReinforceChoice, SkillTarget, Turn};
 

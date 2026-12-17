@@ -1,5 +1,9 @@
 use leptos::ev::KeyboardEvent;
 use leptos::html;
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use std::collections::BTreeMap;
 use tb_analysis::counter_matrix::Placement;

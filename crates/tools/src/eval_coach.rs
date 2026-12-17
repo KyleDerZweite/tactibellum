@@ -11,10 +11,9 @@ use std::{
     time::Duration,
 };
 use tb_actions::{Decision, Play, generate};
-use tb_analysis::SurrogateModel;
 use tb_combat::NativeEvaluator;
 use tb_combat_api::Evaluator;
-use tb_domain::{FightResult, PatchData, RoundSnapshot};
+use tb_domain::{PatchData, RoundSnapshot};
 use tb_inference::{opponent_priority, priority};
 use tb_search::search;
 
@@ -138,32 +137,13 @@ pub fn run(
         return Err("increase --limit to cover selected rounds".into());
     }
     let mut times = vec![];
-    let (
-        mut improved,
-        mut expired,
-        mut failed,
-        mut refused,
-        mut paired,
-        mut labelled,
-        mut correct,
-        mut brier,
-    ) = (0, 0, 0, 0, 0, 0, 0, 0.0);
-    let model = SurrogateModel::baseline();
+    let (mut improved, mut expired, mut failed, mut refused, mut paired) = (0, 0, 0, 0, 0);
     for line in BufReader::new(MultiGzDecoder::new(File::open(input)?)).lines() {
         let row: Row = serde_json::from_str(&line?)?;
         if row.build != "2386" || row.mode.as_deref() != Some("1v1") {
             continue;
         }
-        let mut round = row.snapshot;
-        let result = round.outcome.take().and_then(|o| o.player("0")?.result);
-        if let Some(r @ (FightResult::Win | FightResult::Lose)) = result
-            && let Some((p, _)) = model.predict_round_win(&round, "0", "1", patch)
-        {
-            labelled += 1;
-            let win = r == FightResult::Win;
-            correct += usize::from((p >= 0.5) == win);
-            brier += (p - f64::from(win)).powi(2);
-        }
+        let round = row.snapshot;
         if times.len() + failed >= limit
             || (!rounds.is_empty() && !pending.remove(&round.round_number))
         {
@@ -213,14 +193,10 @@ pub fn run(
     if !pending.is_empty() {
         return Err(format!("missing requested rounds {pending:?}").into());
     }
-    if labelled == 0 {
-        return Err("no labelled build 2386 rounds".into());
+    if times.is_empty() {
+        return Err("no eligible build 2386 rounds".into());
     }
     times.sort_unstable();
-    println!(
-        "surrogate {correct}/{labelled} Brier {:.4}",
-        brier / labelled as f64
-    );
     if !times.is_empty() {
         println!(
             "searches={} rejected={failed} paired={paired} beat_save={improved} expired={expired} refused={refused} p50={}ms p95={}ms",
@@ -295,10 +271,10 @@ fn bounds(matrix: &[Vec<f64>], steps: usize) -> (f64, f64) {
         }
         a = (0..rows.len())
             .max_by(|&i, &j| rows[i].total_cmp(&rows[j]))
-            .unwrap();
+            .expect("row scores are non-empty");
         b = (0..cols.len())
             .min_by(|&i, &j| cols[i].total_cmp(&cols[j]))
-            .unwrap();
+            .expect("column scores are non-empty");
     }
     (cols[b] / steps as f64, rows[a] / steps as f64)
 }

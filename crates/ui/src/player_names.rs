@@ -1,5 +1,9 @@
 use std::collections::BTreeMap;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_domain::PatchData;
 

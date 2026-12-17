@@ -10,6 +10,10 @@ mod multiplayer;
 use std::collections::BTreeMap;
 
 use leptos::ev::{KeyboardEvent, MouseEvent};
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_board::{
     BOUNDS, FLANK_OPENS_IN_ROUND, NORTH_FLANKS, NORTH_MAIN, Rect, SOUTH_FLANKS, SOUTH_MAIN, Side,
@@ -49,7 +53,7 @@ pub(crate) fn project_rect(r: Rect, flipped: bool) -> (f64, f64, f64, f64) {
     }
 }
 
-fn abbreviation(name: &str) -> String {
+pub(crate) fn abbreviation(name: &str) -> String {
     name.split_whitespace()
         .filter_map(|w| w.chars().next())
         .take(2)

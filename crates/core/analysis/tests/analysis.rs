@@ -22,8 +22,8 @@ fn patch() -> PatchData {
         });
         value
             .as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
+            .expect("unit JSON object")
+            .extend(extra.as_object().expect("extra unit JSON object").clone());
         value
     };
     let tech = |cost: serde_json::Value, roles: &[&str]| json!({"name": "t", "cost": cost, "statModifiers": {}, "addedRoles": roles});
@@ -39,7 +39,7 @@ fn patch() -> PatchData {
         })
         .to_string(),
     )
-    .unwrap()
+    .expect("test catalog parses")
 }
 
 fn unit(unit_id: &str, x: f64, y: f64) -> BoardUnit {

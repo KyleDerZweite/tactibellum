@@ -1,5 +1,9 @@
 //! Round activity and match context in the replay drawer.
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_domain::MatchSnapshot;
 

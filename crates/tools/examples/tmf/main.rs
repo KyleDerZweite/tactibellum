@@ -6,7 +6,10 @@ mod effects;
 mod features;
 mod history;
 mod pilot;
-use arrow_array::*;
+use arrow_array::{
+    ArrayRef, BinaryArray, BooleanArray, FixedSizeBinaryArray, Float32Array, Int8Array, Int16Array,
+    Int32Array, RecordBatch, StringArray, UInt8Array, UInt32Array, UInt64Array, builder,
+};
 use arrow_schema::{Field, Schema};
 use parquet::{
     arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder},
@@ -72,7 +75,9 @@ fn batch(index: usize, rows: &[V]) -> Result<RecordBatch> {
     let mut fields = Vec::new();
     let mut cols: Vec<ArrayRef> = Vec::new();
     for spec in std::iter::once("match_id:h").chain(TABLES[index].1.split_whitespace()) {
-        let (name, kind) = spec.split_once(':').unwrap();
+        let (name, kind) = spec
+            .split_once(':')
+            .expect("table column spec has a type suffix");
         let values = rows.iter().map(|r| &r[name]);
         macro_rules! ints {
             ($a:ty) => {
@@ -155,7 +160,9 @@ fn hash(data: &[u8]) -> String {
 }
 fn catalog_hash() -> &'static str {
     static HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    HASH.get_or_init(|| hash(&serde_json::to_vec(PatchData::bundled()).unwrap()))
+    HASH.get_or_init(|| {
+        hash(&serde_json::to_vec(PatchData::bundled()).expect("catalog serializes"))
+    })
 }
 fn meta(id: &str, build: u64, source: &str) -> V {
     json!({
@@ -163,7 +170,7 @@ fn meta(id: &str, build: u64, source: &str) -> V {
     "game_build":build,
     "format_version":"0.3",
     "source":source,
-    "schema_hash":hash(&serde_json::to_vec(&TABLES).unwrap()),
+    "schema_hash":hash(&serde_json::to_vec(&TABLES).expect("table schema serializes")),
     "catalog_hash":catalog_hash(),
     "winner":-1
     })

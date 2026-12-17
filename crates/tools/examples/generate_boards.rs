@@ -896,7 +896,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 let board = combine_plays(&blue_plays[bi], &red_plays[ri], &d.red);
                 let seed = recorded_seed.unwrap_or_else(|| deterministic_seed(index, cli.seed));
                 let item = WorkItem {
-                    source_build: row.build.clone().unwrap(),
+                    source_build: row.build.clone().expect("source row carries a build"),
                     event: row.event.clone(),
                     plays: [&blue_plays[bi], &red_plays[ri]].map(|p| (p.label.clone(), p.cost)),
                     index,

@@ -9,7 +9,7 @@ use std::{
     sync::{Mutex, atomic::AtomicBool},
     time::Instant,
 };
-use tb_domain::{FightResult, MatchMode, PatchData, RoundSnapshot, catalog::UnitReferenceData};
+use tb_domain::{FightResult, MatchMode, RoundSnapshot};
 
 use super::Result;
 
@@ -38,8 +38,6 @@ struct Counts {
     labelled: usize,
     scored: usize,
     correct: usize,
-    fast_scored: usize,
-    fast_correct: usize,
     exact_damage: usize,
     damage_observations: usize,
     absolute_error: u64,
@@ -88,8 +86,6 @@ struct Prediction {
     observed: Option<usize>,
     observed_damage: Option<[i64; 2]>,
     damage: Option<[i32; 2]>,
-    fast_winner: Option<usize>,
-    fast_ran: bool,
     elapsed_us: u128,
 }
 
@@ -110,8 +106,6 @@ fn compute(row: Input) -> Prediction {
         observed,
         observed_damage,
         damage: None,
-        fast_winner: None,
-        fast_ran: false,
         elapsed_us: 0,
     };
     if row.mode.is_some_and(|m| m != MatchMode::OneVsOne) {
@@ -121,18 +115,6 @@ fn compute(row: Input) -> Prediction {
     let Some(layout) = row.layout else {
         return result;
     };
-    if let Ok(board) = layout.snapshot() {
-        result.fast_ran = true;
-        result.fast_winner = tb_analysis::simulate_experimental_round(
-            &board,
-            "blue",
-            "red",
-            PatchData::bundled(),
-            UnitReferenceData::bundled(),
-            Default::default(),
-        )
-        .winner;
-    }
     let t = Instant::now();
     match tb_combat::fight(layout, &AtomicBool::new(false)) {
         Ok(damage) => {
@@ -154,10 +136,6 @@ impl Counts {
         }
         if p.observed.is_some() {
             self.labelled += 1;
-            if p.fast_ran {
-                self.fast_scored += 1;
-                self.fast_correct += usize::from(p.fast_winner == p.observed);
-            }
         }
         let Some(damage) = p.damage else {
             if p.status == "refused" {
@@ -246,7 +224,7 @@ pub(super) fn run(
                     scope.spawn(|| {
                         let mut results = Vec::new();
                         loop {
-                            let job = queue.lock().unwrap().next();
+                            let job = queue.lock().expect("eval worker queue lock").next();
                             let Some((i, row)) = job else { break };
                             let layout = if references { row.layout.clone() } else { None };
                             results.push((i, compute(row), layout));

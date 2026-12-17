@@ -131,7 +131,7 @@ impl IngestWatcher {
             notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
                 handle(result, &watched_log, &event_tailer, &event_tx);
             })?;
-        let mut initial_reader = tailer.lock().unwrap();
+        let mut initial_reader = tailer.lock().expect("watcher tailer lock");
         watcher.watch(&data_dir, RecursiveMode::Recursive)?;
         if let Some(replays) = &paths.replays_dir {
             let replays = fs::canonicalize(replays).unwrap_or_else(|_| replays.clone());
@@ -173,7 +173,7 @@ fn handle(
         }
     }
     if log_changed {
-        send_log_lines(&mut tailer.lock().unwrap(), tx);
+        send_log_lines(&mut tailer.lock().expect("watcher tailer lock"), tx);
     }
 }
 

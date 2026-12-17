@@ -2,6 +2,10 @@
 
 use std::collections::BTreeMap;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_analysis::CounterAction;
 use tb_analysis::armory::roster;

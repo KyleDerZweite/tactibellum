@@ -143,7 +143,7 @@ pub(super) fn run(archive: &Path, out: &Path, salt_file: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::Value;
-    const SAMPLE_VALID: &str = include_str!("../../../../fixtures/tournament-2340.yaml");
+    const SAMPLE_VALID: &str = include_str!("../../../fixtures/tournament-2340.yaml");
     #[test]
     fn archive_rows_are_linked_anonymous_and_atomic() {
         use flate2::{Compression, write::GzEncoder};

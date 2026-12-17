@@ -6,12 +6,8 @@ fn snapshot(name: &str) -> MatchSnapshot {
         "{}/../../../fixtures/replays/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
-    tb_grbr::parse_replay(
-        &std::fs::read(path).unwrap(),
-        name,
-        Some(PatchData::bundled()),
-    )
-    .unwrap()
+    let bytes = std::fs::read(&path).expect("fixture replay readable");
+    tb_grbr::parse_replay(&bytes, name, Some(PatchData::bundled())).expect("fixture replay parses")
 }
 
 #[test]

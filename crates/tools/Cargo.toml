@@ -1,34 +1,31 @@
 [package]
 name = "tb-tools"
+description = "Offline catalog, archive import and evaluation CLI for Tactibellum"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish = false
-
-[lints]
-workspace = true
+publish.workspace = true
 
 [dependencies]
-flate2 = "1"
-tar = "0.4"
 clap = { version = "4", features = ["derive"] }
 digest-io.workspace = true
+flate2 = "1"
 hex.workspace = true
 regex = "1"
 scraper = "0.29"
-serde = { workspace = true }
+serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha2.workspace = true
-tb-combat.workspace = true
-tb-search.workspace = true
-tb-combat-api.workspace = true
-tb-analysis.workspace = true
+tar = "0.4"
 tb-actions.workspace = true
-tb-inference.workspace = true
+tb-analysis.workspace = true
+tb-combat.workspace = true
+tb-combat-api.workspace = true
 tb-domain.workspace = true
 tb-grbr = { workspace = true, features = ["tournament"] }
-tb-ui.workspace = true
+tb-inference.workspace = true
+tb-search.workspace = true
 tempfile = "3"
 ureq = "3"
 
@@ -38,3 +35,6 @@ arrow-schema = "59"
 blake3 = "1"
 parquet = { version = "59", default-features = false, features = ["arrow", "zstd"] }
 zip = { version = "6", default-features = false }
+
+[lints]
+workspace = true

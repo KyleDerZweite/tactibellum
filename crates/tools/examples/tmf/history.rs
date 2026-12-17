@@ -1,5 +1,8 @@
 //! Preserve historical observations separately from their 2386 projections.
-use super::*;
+use super::{
+    BufRead, PatchData, Path, Read, Result, Tables, V, decisions, features, fs, hash, io, json,
+    meta, outcome, pilot, write,
+};
 
 pub(super) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
     if build == 2379 && tb_combat::game_build() == "2.1.0.3.2386" {
@@ -98,7 +101,7 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
                 serde_json::to_value(original.get(cursor).ok_or("extra archived turn")?)?;
             if !expected
                 .as_object()
-                .unwrap()
+                .expect("serialized turn is a JSON object")
                 .iter()
                 .all(|(k, v)| r[k] == *v)
             {
@@ -112,7 +115,7 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>) -> Result<()> {
                 .map_err(|e| format!("match {} round {round}: {e}", seen.len()))?;
             cursor += 1;
         }
-        t[0].last_mut().unwrap()["total_rounds"] = json!(round);
+        t[0].last_mut().expect("match row exists")["total_rounds"] = json!(round);
         t[2].push(
             json!({"match_id":id,"round":round,"key":"tournament_round","value":hex::encode(line)}),
         );

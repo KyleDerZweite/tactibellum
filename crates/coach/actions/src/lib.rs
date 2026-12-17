@@ -482,10 +482,10 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                     next_round
                         .players
                         .get_mut(own_id)
-                        .unwrap()
+                        .expect("validated decision contains the acting seat")
                         .units
                         .last_mut()
-                        .unwrap()
+                        .expect("buy appended the new squad")
                         .orientation = Some(90.);
                 }
                 let suffix = if rotated { " rotated" } else { "" };
@@ -1010,7 +1010,12 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
                 .filter(|&p| fits(&d.round, zone, p, (w, h), patch))
                 .min_by_key(|p| ((near.x - p.x).powi(2) + (near.y - p.y).powi(2)) as u64)
                 .ok_or("No room to project this board")?;
-            let target = &mut d.round.players.get_mut(id).unwrap().units[i];
+            let target = &mut d
+                .round
+                .players
+                .get_mut(id)
+                .expect("validated decision contains the reprojected seat")
+                .units[i];
             target.x = pos.x;
             target.y = pos.y;
             target.position_known = true;

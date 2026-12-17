@@ -111,7 +111,7 @@ pub fn from_snapshot(
 }
 
 /// Converts a [`mechcore_document::Layout`] into a [`tb_domain::RoundSnapshot`]
-/// with player IDs `"blue"` and `"red"` for fast-sim comparison.
+/// with player IDs `"blue"` and `"red"` for snapshot comparison.
 ///
 /// # Errors
 ///

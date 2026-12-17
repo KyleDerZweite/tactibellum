@@ -7,6 +7,10 @@
 
 use std::collections::BTreeMap;
 
+#[cfg_attr(
+    not(test),
+    expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
+)]
 use leptos::prelude::*;
 use tb_actions::{AREA_SKILLS, Availability, Decision};
 use tb_analysis::live_calc::LiveSquadInput;
@@ -145,7 +149,6 @@ pub fn build_live_decision(
                     })
                 })
                 .collect(),
-            ..Default::default()
         }
     };
     let own = side(true, own_squads);

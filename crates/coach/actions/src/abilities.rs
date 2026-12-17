@@ -1,5 +1,15 @@
 //! Only a confirmed, ready commander skill can be spent. Card prices are not cast costs.
-use super::*;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use tb_analysis::metrics::unit_value;
+use tb_board::{Side, main_zone};
+use tb_domain::{ActionRef, PatchData, PlayerRoundState, Position};
+
+use super::{
+    Decision, Play, apply_buy, can_unlock, find_varied_placements, fits, footprint_of, grid,
+    infer_own_side, select_buy_candidates_with_budget,
+};
 
 pub const AREA_SKILLS: &[&str] = &[
     "100002", "200001", "200002", "200003", "300001", "300003", "300004", "300005", "300006",
@@ -81,7 +91,7 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
         round
             .players
             .get_mut(d.own_id())
-            .unwrap()
+            .expect("validated decision contains the acting seat")
             .active_spells
             .push(ActionRef {
                 id: id.clone(),
@@ -109,7 +119,10 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
     {
         let mut round = d.round.clone();
         round.outcome = None;
-        let s = round.players.get_mut(d.own_id()).unwrap();
+        let s = round
+            .players
+            .get_mut(d.own_id())
+            .expect("validated decision contains the acting seat");
         s.removed_units.push(s.units.remove(index));
         s.estimated_army_value = (s.estimated_army_value - unit_value(squad, patch)).max(0.);
         let funds = d.supply.saturating_add(refund);
@@ -190,7 +203,10 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
         };
         let mut round = d.round.clone();
         round.outcome = None;
-        let s = round.players.get_mut(d.own_id()).unwrap();
+        let s = round
+            .players
+            .get_mut(d.own_id())
+            .expect("validated decision contains the acting seat");
         s.devices.push(ActionRef {
             id: id.into(),
             name: device.name.clone(),

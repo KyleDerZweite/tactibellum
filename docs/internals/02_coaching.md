@@ -1,6 +1,6 @@
 # Coaching
 
-Desktop Live and Simulator share a `Decision` and run the [detailed Mechcore engine](03_mechcore.md) off the UI thread (web has no fight engine): Live runs automatic projected 1v1 simulations with loading and retry, Simulator runs edited and recorded boards sequentially in detail, and Coach compares plays via native runs. Fast Sim, surrogate scoring and UI model fitting are no longer active in the app (legacy CLI tools only).
+Desktop Live and Coach share a `Decision` and run the [detailed Mechcore engine](03_mechcore.md) off the UI thread (web has no fight engine): Live runs automatic projected 1v1 simulations with loading and retry, and Coach compares plays via native runs. The legacy fast simulator and surrogate model were removed; Live Insights shows a transparent army-value fallback with a `~50 %` accuracy hint until the neural surrogate v3 ships. No prediction records are emitted while on the fallback.
 
 ## Phases 4–6 · Performance, legal actions and recommendations
 
@@ -17,7 +17,7 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
   cargo run --profile sim -p tb-tools -- eval-coach data/corpus/local.jsonl.gz --rounds 1,5,9 --benchmark
 ```
 
-Use the first available current-build 1v1 deployment for each requested round with 400 extra supply and two slots per seat. `--benchmark` compares a fresh cache with one worker, a fresh cache with up to four workers and an immediate repeat. Each diagnostic run has 120 seconds to complete. A refusal, timeout or different ranked result fails the comparison. The interactive search runs separately with 75 ms reserved for delivery inside the five-second budget. The surrogate score uses all labelled 2386 duels, independent of the search limit.
+Use the first available current-build 1v1 deployment for each requested round with 400 extra supply and two slots per seat. `--benchmark` compares a fresh cache with one worker, a fresh cache with up to four workers and an immediate repeat. Each diagnostic run has 120 seconds to complete. A refusal, timeout or different ranked result fails the comparison. The interactive search runs separately with 75 ms reserved for delivery inside the five-second budget.
 
 In one local run, the same 12 fights on rounds 1, 5 and 9 took 5.76, 16.17 and 26.79 seconds serially, 1.53, 4.17 and 6.80 seconds with four workers, and 1–7 ms cached. The adaptive search finished all ten rounds of the sampled round-9 match with a median of 2.31 seconds and no refusals. These are capacity checks on one machine. They do not measure live win rate.
 

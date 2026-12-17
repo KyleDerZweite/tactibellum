@@ -1,16 +1,12 @@
-//! Native tools for rebuilding the catalog and training the outcome model.
+//! Native tools for rebuilding the catalog, importing archives and evaluating coaching.
 
 mod catalog;
 mod eval_coach;
 mod eval_corpus;
 mod eval_latency;
-mod eval_perf;
-mod eval_sim;
-mod eval_whatifs;
 mod export;
 mod local_corpus;
 mod tournament;
-mod train_surrogate;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -74,15 +70,6 @@ enum Command {
         #[arg(long)]
         salt_file: PathBuf,
     },
-    /// Train a baseline outcome model from a directory of build-compatible replays.
-    TrainSurrogate {
-        replay_dir: PathBuf,
-        #[arg(long, default_value = "target/surrogate-candidate.json")]
-        out: PathBuf,
-        /// Compare linear, MLP and GBDT models on match-grouped 5-fold CV without writing a checkpoint.
-        #[arg(long)]
-        benchmark: bool,
-    },
     /// Measure Live and Coach latency on synthetic 40 and 60 squad boards.
     EvalLatency {
         /// Board sizes in total squads, split across both sides.
@@ -94,28 +81,6 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// Measure how often the fight simulator predicts the recorded round winner.
-    EvalSim { replay_dir: PathBuf },
-    /// Measure end-to-end latency of app operations (replay parse, hydration, Analytics open, Match open, sim).
-    EvalPerf {
-        /// Directory of .grbr replays (defaults to fixtures/replays).
-        #[arg(long, default_value = "fixtures/replays")]
-        replay_dir: PathBuf,
-        /// Target corpus size (replays are cycled to simulate a realistic library size).
-        #[arg(long, default_value_t = 40)]
-        corpus_size: usize,
-        /// Number of timed iterations per metric.
-        #[arg(long, default_value_t = 5)]
-        iters: usize,
-        /// Optional path to write JSON results.
-        #[arg(long)]
-        out: Option<PathBuf>,
-        /// Optional path to a baseline JSON file to compare against.
-        #[arg(long)]
-        baseline: Option<PathBuf>,
-    },
-    /// Score top counter purchases per decided round against the simulator (Simulator batch).
-    EvalWhatifs { replay_dir: PathBuf },
     /// Build the patch catalog and unit reference from an export.
     Catalog {
         #[arg(long)]
@@ -165,29 +130,9 @@ fn main() -> Result<()> {
             out,
             salt_file,
         } => tournament::run(&archive, &out, &salt_file),
-        Command::TrainSurrogate {
-            replay_dir,
-            out,
-            benchmark,
-        } => train_surrogate::run(&replay_dir, &out, benchmark),
-        Command::EvalSim { replay_dir } => eval_sim::run(&replay_dir),
         Command::EvalLatency { squads, iters, out } => {
             eval_latency::run(&squads, iters, out.as_deref())
         }
-        Command::EvalPerf {
-            replay_dir,
-            corpus_size,
-            iters,
-            out,
-            baseline,
-        } => eval_perf::run(
-            &replay_dir,
-            corpus_size,
-            iters,
-            out.as_deref(),
-            baseline.as_deref(),
-        ),
-        Command::EvalWhatifs { replay_dir } => eval_whatifs::run(&replay_dir),
         Command::Catalog {
             export,
             previous,

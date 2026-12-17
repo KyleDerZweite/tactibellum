@@ -14,7 +14,8 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | **`Player.log`** | Unity runtime log written by the Mechabellum client. Tailed read-only by `tb-ingest` on desktop for live match status and opponent tracking. |
 | **Reactor HP (`reactorCore`)** | Player health at the start of a round in 1v1 matches. In brawls, `reactorCore` counts score upward instead. |
 | **Reinforcement card** | Round drop card (`1RRCLU…` / `3RRCLU…`) that spawns `C` squads of unit `U` at level `L` in round `RR`. |
-| **Squad** | A deployable unit formation on the board (e.g., Crawlers, Marksman), with position, level, facing, XP, and tech upgrades. |
+| **Squad (`BoardUnit`)** | A deployable unit formation on the board (e.g., Crawlers, Marksman), with position, level, facing, XP, and tech upgrades. On the board it is `BoardUnit`; live UI representations are `LiveBoardSquad`/`LiveSquad`. |
+| **Unit** | A catalog definition (`PatchUnit`, `CatalogEntry`), not a deployed formation. Use "Unit" for the type and "Squad" for an instance on the board. |
 | **Unknown ID fallback** | Typed fallback representation in `tb-domain` so unrecognized unit/tech/specialist IDs remain visible instead of crashing parsing. |
 
 ## Forecasting and coaching
@@ -22,11 +23,15 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | Term | Meaning |
 | --- | --- |
 | **Round win probability** | Current estimate that a side wins a decided 1v1 fight given the supplied board. Draws and mutual wins are excluded from training. |
-| **Surrogate** | Legacy offline/CLI predictor of round results (no longer active in the app or UI model fitting). |
+| **Match / Round / Fight / Combat** | **Match** = `MatchSnapshot` (whole replay); **Round** = `RoundSnapshot` (planning phase plus its fight); **Fight** = one round's combat outcome (`FightResult`, `RoundOutcome`); **Combat** = simulation engines (`tb-combat`/Mechcore). `Battle*` stays only for raw replay fields such as `BattleInfo`/`battle_id`. |
+| **Decision / Play / Recommendation** | **Decision** = `tb-actions::Decision` input state; **Play** = one legal candidate board; **Recommendation** = a ranked result (`tb-search::Recommendation` or `CounterRecommendation`). |
+| **Side** | Board geometry uses `Side::{South, North}`; `blue`/`red` appears only at serialization and evaluator boundaries. |
+| **Fallback estimate** | Live Insights has no trained model: `PredictionState::Fallback` shows a transparent army-value estimate with a "~50 %" hint, or `PredictionState::Unavailable` when no squad value exists. No prediction records are emitted while on the fallback. |
+| **Surrogate v3** | Planned neural round-outcome model; the legacy `SurrogateModel` and fast simulator were removed. Live Insights stays on the transparent fallback until v3 ships. |
 | **Calibration** | Agreement between probabilities and observed frequencies. Among comparable rounds assigned 70%, about seven in ten should be wins. |
 | **Brier score** | Mean squared difference between a probability and a binary outcome. Lower is better. A constant 50% prediction scores 0.25. |
 | **What-if delta** | Forecast for an edited board minus the baseline forecast, in percentage points. The edited outcome is hypothetical. |
-| **Simulator** | Desktop Mechcore sequential detailed comparisons of edited and recorded boards. |
+| **Simulator** | Detailed Mechcore combat engine exposed through `tb-combat`; Live and Coach call it on desktop. |
 | **Testing Grounds** | In-game mode for controlled fights. Desktop automation is planned. |
 | **Opponent scenario** | One plausible enemy deployment consistent with what the player knew at decision time. |
 | **Legal play** | A sequence of actions satisfying placement, supply, unlock, loadout and deployment rules at a particular decision point. |
