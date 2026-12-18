@@ -1,5 +1,7 @@
 //! Only opening observations are policy inputs. Offers and commands carry labels.
-use super::{Result, Tables, V, json};
+use serde_json::{Value as V, json};
+
+use crate::{error::Result, schema::Tables};
 use tb_actions::atomic::{AtomicKind as Kind, DeploymentPlan, Step};
 use tb_combat::planning::{self, Action, Decisions, Plan, ReinforceChoice, SkillTarget, Turn};
 
@@ -10,7 +12,7 @@ fn offer_id(choice: ReinforceChoice) -> i32 {
     }
 }
 
-pub(super) fn opening(t: &mut Tables, id: &str, game: &Decisions) {
+pub(crate) fn opening(t: &mut Tables, id: &str, game: &Decisions) {
     for (side, seat) in game.seats.iter().enumerate() {
         for (slot, offer) in seat.offers.iter().enumerate() {
             let chosen = seat.chosen == Some(slot as i32);
@@ -122,7 +124,7 @@ fn step(action: &Action, side: usize, before: &Plan, after: &Plan) -> Result<V> 
     )
 }
 
-pub(super) fn append(
+pub(crate) fn append(
     t: &mut Tables,
     id: &str,
     game: &Decisions,
@@ -265,7 +267,8 @@ fn serialized_steps_replay_to_the_same_afterstate() -> Result<()> {
                     }
                     break;
                 }
-                let action = Action::read_in_round(payload, turn.round)?;
+                let action =
+                    Action::read_in_round(payload, turn.round).map_err(|e| e.to_string())?;
                 p = p.after(&Step::Act(action))?;
             }
             assert_eq!(p.state, planning::reference(turn, seat == 1)?);

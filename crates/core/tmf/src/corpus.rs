@@ -1,5 +1,4 @@
 //! Canonical TMF 0.4 corpus directories: atomic partitioned Parquet, splits and manifest.
-use super::{TABLES, Tables, V, batch, catalog_hash, fs, json, schema_hash};
 use arrow_array::{Array, FixedSizeBinaryArray, Int32Array, RecordBatch, StringArray};
 use arrow_schema::{DataType, Field, Schema};
 use parquet::{
@@ -7,25 +6,30 @@ use parquet::{
     basic::{Compression, ZstdLevel},
     file::properties::WriterProperties,
 };
+use serde_json::{Value as V, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
     io::{BufRead, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
 use tempfile::TempDir;
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-pub(super) const FORMAT_VERSION: &str = "0.4";
+
+use crate::{
+    error::Result,
+    schema::{FORMAT_VERSION, TABLES, Tables, batch, catalog_hash, schema_hash},
+};
 const CHUNK_ROWS: usize = 50_000;
 const MATCH_TABLES: [usize; 3] = [0, 1, 2];
 const ROUND_TABLES: [usize; 6] = [3, 6, 7, 8, 9, 10];
 const OUTCOME_TABLES: [usize; 2] = [4, 5];
 
-pub(super) fn table_index(name: &str) -> Option<usize> {
+pub(crate) fn table_index(name: &str) -> Option<usize> {
     TABLES.iter().position(|(table, _)| *table == name)
 }
 
-pub(super) fn annotate(tables: &mut Tables, source: &str, build: u64) {
+pub(crate) fn annotate(tables: &mut Tables, source: &str, build: u64) {
     for (index, rows) in tables.iter_mut().enumerate() {
         for row in rows {
             if index == 0 {
@@ -43,12 +47,7 @@ fn properties() -> WriterProperties {
         .build()
 }
 
-pub(super) fn write_parquet_atomic(
-    path: &Path,
-    table: usize,
-    rows: &[V],
-    overwrite: bool,
-) -> Result<()> {
+fn write_parquet_atomic(path: &Path, table: usize, rows: &[V], overwrite: bool) -> Result<()> {
     if path.exists() && !overwrite {
         return Err(format!("refusing to overwrite {}", path.display()).into());
     }
@@ -88,7 +87,7 @@ fn stale_table_files(dir: &Path, table: &str) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-pub(super) fn table_files(dir: &Path, table: &str) -> Result<Vec<PathBuf>> {
+pub(crate) fn table_files(dir: &Path, table: &str) -> Result<Vec<PathBuf>> {
     let part = format!("{table}_part_");
     let exact = format!("{table}.parquet");
     let mut out = Vec::new();
@@ -106,7 +105,7 @@ pub(super) fn table_files(dir: &Path, table: &str) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-pub(super) fn write_table_dir(dir: &Path, table: usize, rows: &[V], overwrite: bool) -> Result<()> {
+pub(crate) fn write_table_dir(dir: &Path, table: usize, rows: &[V], overwrite: bool) -> Result<()> {
     let name = TABLES[table].0;
     fs::create_dir_all(dir)?;
     let existing = stale_table_files(dir, name)?;
@@ -129,7 +128,8 @@ pub(super) fn write_table_dir(dir: &Path, table: usize, rows: &[V], overwrite: b
     Ok(())
 }
 
-pub(super) struct Staging {
+#[derive(Debug)]
+pub struct Staging {
     root: PathBuf,
     staging: TempDir,
     overwrite: bool,
@@ -140,7 +140,7 @@ pub(super) struct Staging {
 }
 
 impl Staging {
-    pub(super) fn new(root: &Path, overwrite: bool) -> Result<Self> {
+    pub fn new(root: &Path, overwrite: bool) -> Result<Self> {
         fs::create_dir_all(root)?;
         let staging = tempfile::Builder::new()
             .prefix(".tmf-staging-")
@@ -186,7 +186,7 @@ impl Staging {
         Ok(path)
     }
 
-    pub(super) fn add(&mut self, tables: &Tables) -> Result<()> {
+    pub fn add(&mut self, tables: &Tables) -> Result<()> {
         for (index, rows) in tables.iter().enumerate() {
             for row in rows {
                 let relative = self.partition(index, row)?;
@@ -209,7 +209,7 @@ impl Staging {
         Ok(())
     }
 
-    pub(super) fn finish(mut self) -> Result<()> {
+    pub fn finish(mut self) -> Result<()> {
         self.writers.clear();
         let staging_path = self.staging.path().to_path_buf();
         let root = self.root.clone();
@@ -515,7 +515,7 @@ fn count_rows(root: &Path) -> Result<BTreeMap<String, BTreeMap<String, BuildCoun
     Ok(counts)
 }
 
-pub(super) fn finalize(root: &Path) -> Result<()> {
+pub(crate) fn finalize(root: &Path) -> Result<()> {
     let mut entries = collect_matches(root)?;
     let split_counts = write_splits(root, &mut entries)?;
     let counts = count_rows(root)?;
@@ -544,7 +544,7 @@ pub(super) fn finalize(root: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn read_table_rows(dir: &Path, table: &str) -> Result<Vec<V>> {
+pub fn read_table_rows(dir: &Path, table: &str) -> Result<Vec<V>> {
     let files = table_files(dir, table)?;
     if files.is_empty() {
         return Ok(Vec::new());
@@ -554,7 +554,7 @@ pub(super) fn read_table_rows(dir: &Path, table: &str) -> Result<Vec<V>> {
     for path in files {
         let reader = ParquetRecordBatchReaderBuilder::try_new(fs::File::open(path)?)?.build()?;
         for batch in reader {
-            rows.extend(super::rows_from_batch(index, &batch?)?);
+            rows.extend(crate::schema::rows_from_batch(index, &batch?)?);
         }
     }
     Ok(rows)

@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use tb_analysis::metrics::unit_value;
 use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot};
+
+use crate::error::Result;
 const FLANK_X_THRESHOLD: f64 = 100.;
 #[derive(Debug, Default)]
 struct SideSummary {
@@ -115,10 +117,7 @@ fn summarize_side(state: &PlayerRoundState, patch: &PatchData, forward_sign: f64
 /// 2. Per-unit squad count diff (`patch.units` sorted by unit ID)
 /// 3. 16 aggregate army, level, tech, item, spell, tower, device, role, unlock diffs
 /// 4. 7 symmetric spatial diffs (forwardness, frontline, backline, x/y spread, width, flank value)
-pub(super) fn extract_features(
-    board: &RoundSnapshot,
-    patch: &PatchData,
-) -> Result<Vec<f64>, String> {
+pub fn extract_features(board: &RoundSnapshot, patch: &PatchData) -> Result<Vec<f64>> {
     let blue = board
         .players
         .get("0")
@@ -173,7 +172,7 @@ pub(super) fn extract_features(
     ]);
 
     if features.iter().any(|v| !v.is_finite()) {
-        return Err("non-finite feature value".to_owned());
+        return Err("non-finite feature value".into());
     }
     Ok(features)
 }

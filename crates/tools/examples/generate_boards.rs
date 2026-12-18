@@ -23,10 +23,8 @@ use flate2::read::MultiGzDecoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tb_actions::{Decision, Play};
-#[path = "common/features.rs"]
-mod features;
-use features::extract_features;
 use tb_domain::{PatchData, RoundSnapshot, UnitStatus};
+use tb_tmf::extract_features;
 
 const TARGET_BUILD: &str = "2386";
 const TOURNAMENT_BUILD: &str = "2.0.0.5.2340";

@@ -1,10 +1,20 @@
 //! Preserve historical observations separately from their 2386 projections.
-use super::{
-    BufRead, PatchData, Path, Read, Result, Tables, V, corpus, decisions, features, fs, hash, io,
-    json, meta, outcome, pilot,
+use serde_json::{Value as V, json};
+use std::{
+    fs,
+    io::{self, BufRead, Read},
+    path::Path,
+};
+use tb_domain::PatchData;
+
+use crate::{
+    corpus, decisions,
+    error::Result,
+    features, pilot,
+    schema::{Tables, hash, meta, outcome},
 };
 
-pub(super) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
+pub(crate) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
     if build == 2379 && tb_combat::game_build() == "2.1.0.3.2386" {
         let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
             "<Version>2379</Version>",
@@ -17,7 +27,7 @@ pub(super) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments
     }
 }
 
-pub(super) fn tournaments(dir: &Path, source: Option<&Path>, overwrite: bool) -> Result<()> {
+pub fn tournaments(dir: &Path, source: Option<&Path>, overwrite: bool) -> Result<()> {
     let mut archive = source
         .map(fs::File::open)
         .transpose()?
@@ -153,7 +163,7 @@ pub(super) fn tournaments(dir: &Path, source: Option<&Path>, overwrite: bool) ->
     staging.finish()
 }
 
-pub(super) fn measure(fidelity: bool) -> Result<()> {
+pub fn measure(fidelity: bool) -> Result<()> {
     for line in io::stdin().lock().lines() {
         let bytes = fs::read(line?)?;
         let raw = tb_grbr::parse_raw_replay(&bytes, "private.grbr")?;

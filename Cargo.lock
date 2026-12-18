@@ -5320,19 +5320,42 @@ dependencies = [
 ]
 
 [[package]]
-name = "tb-tools"
+name = "tb-tmf"
 version = "0.1.4"
 dependencies = [
  "arrow-array",
  "arrow-schema",
  "blake3",
- "clap",
- "digest-io",
  "flate2",
  "hex",
  "num_cpus",
  "parquet",
  "rayon",
+ "regex",
+ "serde",
+ "serde_json",
+ "tar",
+ "tb-actions",
+ "tb-analysis",
+ "tb-combat",
+ "tb-domain",
+ "tb-grbr",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
+name = "tb-tools"
+version = "0.1.4"
+dependencies = [
+ "arrow-array",
+ "arrow-schema",
+ "clap",
+ "digest-io",
+ "flate2",
+ "hex",
+ "parquet",
  "regex",
  "scraper",
  "serde",
@@ -5347,9 +5370,9 @@ dependencies = [
  "tb-grbr",
  "tb-inference",
  "tb-search",
+ "tb-tmf",
  "tempfile",
  "ureq",
- "zip",
 ]
 
 [[package]]

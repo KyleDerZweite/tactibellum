@@ -1,5 +1,12 @@
 //! Per-round state audit for recorded 1v1 replays.
-use super::{BufRead, PatchData, Result, fs, hash, io, json};
+use serde_json::json;
+use std::{
+    fs,
+    io::{self, BufRead},
+};
+use tb_domain::PatchData;
+
+use crate::{error::Result, schema::hash};
 
 fn normalized(name: &str) -> String {
     name.to_lowercase()
@@ -27,7 +34,7 @@ fn special(name: &str) -> bool {
     )
 }
 
-pub(super) fn audit() -> Result<()> {
+pub fn audit() -> Result<()> {
     let patch = PatchData::bundled();
     for line in io::stdin().lock().lines() {
         let bytes = fs::read(line?)?;

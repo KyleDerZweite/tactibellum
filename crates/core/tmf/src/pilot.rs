@@ -1,12 +1,22 @@
 //! Counterfactual boards have their own content IDs. Split on parent_match_id.
-use super::{
-    BufRead, PatchData, Path, Result, Tables, V, corpus, effects, fs, hash, io, json, meta, outcome,
+use serde_json::{Value as V, json};
+use std::{
+    fs,
+    io::{self, BufRead},
+    path::Path,
+};
+use tb_domain::PatchData;
+
+use crate::{
+    corpus, effects,
+    error::Result,
+    schema::{Tables, hash, meta, outcome},
 };
 
 fn array(v: &V) -> Result<&[V]> {
     Ok(v.as_array().ok_or("expected array")?)
 }
-pub(super) fn number(v: &V) -> Result<f64> {
+pub(crate) fn number(v: &V) -> Result<f64> {
     v.as_f64().ok_or_else(|| "missing numeric stat".into())
 }
 
@@ -130,7 +140,7 @@ fn squad(
     Ok((idx, uid, value, row))
 }
 
-pub(super) fn recorded(id: &str, layout: &tb_combat::Deployment, t: &mut Tables) -> Result<Vec<V>> {
+pub(crate) fn recorded(id: &str, layout: &tb_combat::Deployment, t: &mut Tables) -> Result<Vec<V>> {
     let preview = layout.preview()?;
     let board = layout.snapshot()?;
     let wire = serde_json::to_value(layout)?;
@@ -242,7 +252,7 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
+pub fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
     let mut results = io::BufReader::new(fs::File::open(labels)?).lines();
     let mut staging = corpus::Staging::new(out, overwrite)?;
     let mut t = Tables::default();

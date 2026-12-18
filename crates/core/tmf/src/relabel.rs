@@ -1,9 +1,11 @@
 //! Parallel round-isolated Mechcore 2386 outcome labels for an existing corpus.
-use super::{Result, TABLES, V, corpus, fs, json};
+use crate::{corpus, error::Result, schema::TABLES};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value as Json;
+use serde_json::{Value as V, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
     io::Write,
     path::{Path, PathBuf},
     time::Instant,
@@ -422,14 +424,14 @@ fn relabel(options: &Options) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn run(args: &[String]) -> Result<()> {
+pub fn run(args: &[String]) -> Result<()> {
     let options = parse_args(args)?;
     relabel(&options)
 }
 
 #[test]
 fn relabel_writes_2386_outcomes_and_resumes() -> Result<()> {
-    use super::json;
+    use serde_json::json;
     let root = tempfile::tempdir()?;
     let build_dir = root.path().join("source=tournament/build=2340");
     let matches = build_dir.join("matches");

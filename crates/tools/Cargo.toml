@@ -30,13 +30,10 @@ tempfile = "3"
 ureq = "3"
 
 [dev-dependencies]
-num_cpus = "1"
-rayon = "1"
 arrow-array = "60"
 arrow-schema = "60"
-blake3 = "1"
 parquet = { version = "60", default-features = false, features = ["arrow", "zstd"] }
-zip = { version = "9", default-features = false }
+tb-tmf.workspace = true
 
 [lints]
 workspace = true

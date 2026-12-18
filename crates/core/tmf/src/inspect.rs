@@ -1,10 +1,16 @@
 //! Summarize a canonical TMF 0.4 corpus directory or one slice of it.
-use super::{Result, TABLES, corpus, fs, rows_from_batch};
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use serde_json::{Map, Value as V, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
     path::{Path, PathBuf},
+};
+
+use crate::{
+    corpus,
+    error::Result,
+    schema::{TABLES, rows_from_batch},
 };
 
 const MATCH_TABLES: [&str; 3] = ["match_meta", "raw_commands", "raw_extensions"];
@@ -209,7 +215,7 @@ fn parse_args(args: &[String]) -> Result<Filters> {
     Ok(filters)
 }
 
-pub(super) fn run(args: &[String]) -> Result<()> {
+pub fn run(args: &[String]) -> Result<()> {
     let filters = parse_args(args)?;
     let mut counts = BTreeMap::<String, u64>::new();
     let mut sample_paths: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();

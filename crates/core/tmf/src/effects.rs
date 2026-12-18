@@ -1,8 +1,9 @@
 //! Preserve every effect point and the original payload for non-circular geometry.
-use super::pilot::number;
-use super::{Result, Tables, V, json};
+use serde_json::{Value as V, json};
 
-pub(super) fn append(
+use crate::{error::Result, pilot::number, schema::Tables};
+
+pub(crate) fn append(
     t: &mut Tables,
     id: &str,
     board: &tb_domain::RoundSnapshot,
@@ -120,7 +121,7 @@ pub(super) fn append(
 
 /// Layouts omit economy-only tower actions and some commander releases.
 /// Match projected points as a multiset so repeated casts stay distinct.
-pub(super) fn supplement(
+pub(crate) fn supplement(
     t: &mut Tables,
     id: &str,
     round: u32,
