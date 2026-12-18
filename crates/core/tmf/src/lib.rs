@@ -20,7 +20,7 @@ pub use error::{Error, Result};
 pub use features::extract_features;
 pub use history::{measure, tournaments};
 pub use inspect::run as inspect;
-pub use pack::{pack, replay, restore};
+pub use pack::{encode_upload_archive, pack, replay, restore};
 pub use pilot::export;
 pub use projection::{UPLOAD_OMITTED_TABLES, project_upload};
 pub use relabel::run as relabel;

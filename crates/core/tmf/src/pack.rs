@@ -12,6 +12,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 use crate::{
     corpus,
     error::{Error, Result},
+    projection::UPLOAD_OMITTED_TABLES,
     schema::{TABLES, Tables, hash, meta, outcome},
 };
 
@@ -166,6 +167,36 @@ pub fn pack(bytes: &[u8], path: &Path, overwrite: bool) -> Result<Tables> {
     Ok(tables)
 }
 
+/// Encode upload-safe tables as an in-memory TMF archive.
+///
+/// Omitted tables (`raw_extensions`) are not written to the archive. The
+/// caller still owns zstd compression and anonymous projection.
+pub fn encode_upload_archive(tables: &Tables) -> Result<Vec<u8>> {
+    let tmp = tempfile::tempdir()?;
+    for (index, (name, _)) in TABLES.iter().enumerate() {
+        if UPLOAD_OMITTED_TABLES.contains(name) {
+            continue;
+        }
+        corpus::write_table_dir(tmp.path(), index, &tables[index], true)?;
+    }
+    let mut zip = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, _) in TABLES {
+        if UPLOAD_OMITTED_TABLES.contains(&name) {
+            continue;
+        }
+        let file = format!("{name}.parquet");
+        zip.start_file(
+            &file,
+            SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Stored)
+                .large_file(true),
+        )?;
+        zip.write_all(&fs::read(tmp.path().join(&file))?)?;
+    }
+    let cursor = zip.finish()?;
+    Ok(cursor.into_inner())
+}
+
 pub fn restore(path: &Path) -> Result<Vec<u8>> {
     let mut zip = ZipArchive::new(fs::File::open(path)?)?;
     let mut tmp = tempfile::tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
@@ -236,6 +267,23 @@ mod tests {
                 .all(|c| c["tower_actions"].is_string() && c["global_spells"].is_array())
         );
         assert_eq!(restore(&path)?, bytes);
+        Ok(())
+    }
+
+    #[test]
+    fn upload_archive_omits_raw_extensions() -> Result<()> {
+        let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
+        let mut tables = Tables::default();
+        replay(bytes, &mut tables)?;
+        let projected = crate::project_upload(&tables, [0x42; 32])?;
+        let archive = encode_upload_archive(&projected)?;
+        let mut zip = ZipArchive::new(std::io::Cursor::new(archive))?;
+        assert!(zip.by_name("raw_extensions.parquet").is_err());
+        let names: Vec<String> = (0..zip.len())
+            .map(|index| Ok(zip.by_index(index)?.name()?.into_owned()))
+            .collect::<Result<_>>()?;
+        assert_eq!(names.len(), TABLES.len() - UPLOAD_OMITTED_TABLES.len());
+        assert!(names.iter().any(|name| name == "match_meta.parquet"));
         Ok(())
     }
 

@@ -5,6 +5,7 @@
 mod coach;
 pub mod commands;
 mod restart;
+mod telemetry;
 pub mod triage;
 mod updates;
 
@@ -28,9 +29,11 @@ pub fn run() {
         .manage(coach::CoachState::default())
         .manage(WatcherState::default())
         .manage(AppStoreState::default())
+        .manage(telemetry::TelemetryState::default())
         .manage(updates::UpdateState::default())
         .setup(|app| {
             updates::setup(app.handle());
+            telemetry::setup(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -49,6 +52,9 @@ pub fn run() {
             updates::update_status,
             updates::retry_update,
             updates::restart_app,
+            telemetry::get_telemetry_opt_in,
+            telemetry::set_telemetry_opt_in,
+            telemetry::telemetry_contributed_matches,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

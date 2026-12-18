@@ -287,12 +287,18 @@ pub async fn list_replays(
     scan_root: String,
     app: AppHandle,
 ) -> Result<Vec<ReplayEntryDto>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let telemetry_app = app.clone();
+    let telemetry_root = PathBuf::from(&scan_root);
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppStoreState>();
         list_replays_with_store(&state, Path::new(&scan_root))
     })
     .await
-    .map_err(|_| "Replay scanner worker failed. Please try again.".to_owned())?
+    .map_err(|_| "Replay scanner worker failed. Please try again.".to_owned())?;
+    if result.is_ok() {
+        crate::telemetry::notify_replays(&telemetry_app, &telemetry_root);
+    }
+    result
 }
 
 /// Lazily initialized SQLite store state. Opening is deferred to background
@@ -526,12 +532,15 @@ pub fn start_watching(
     // Stop the previous watcher first so a failed start never leaves it running.
     state.clear();
     let paths = watch_paths(data_dir, replays_dir);
+    let telemetry_app = app.clone();
+    let scan_root = paths.replay_scan_root().to_path_buf();
     let watcher = start_forwarding(&paths, watch_id, move |event| {
         if let Err(error) = app.emit(event.name, event.payload) {
             eprintln!("could not emit {}: {error}", event.name);
         }
     })?;
     state.replace(watcher);
+    crate::telemetry::notify_replays(&telemetry_app, &scan_root);
     Ok(())
 }
 

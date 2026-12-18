@@ -11,6 +11,7 @@ pub mod icons;
 pub mod live;
 pub mod player_names;
 pub mod tactics;
+pub mod telemetry_settings;
 pub mod units;
 pub mod viewmodel;
 

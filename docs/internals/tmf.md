@@ -19,6 +19,7 @@ The canonical corpus root is `~/.local/share/tactibellum/corpus`. Its layout is:
 - `tb-tmf` (`crates/core/tmf`) owns the table schema, atomic corpus reader/writer, replay conversion, relabeling, feature extraction and upload projection. `crates/tools/examples/tmf/main.rs` is only a thin CLI shell over this library.
 - `tb-protocol` (`crates/core/protocol`) owns the serializable client/service contracts (`Manifest`, `ContributeRequest`/`ContributeResponse`, `canonical_match_hash`). It has no HTTP or server-runtime dependencies and builds for WASM.
 - `tb_tmf::project_upload(&tables, dedupe_hash)` builds the opt-in telemetry projection. It empties `raw_extensions` (listed in `UPLOAD_OMITTED_TABLES`), replaces `match_id`/`parent_match_id` with the canonical dedupe hash and removes known player, battle, account and local-file identifier fields from nested JSON payloads. No upload writer may emit `raw_extensions`.
+- Desktop opt-in telemetry (`apps/desktop/src/telemetry.rs`) is off by default (`telemetry_opt_in = false`); no cloud request is made without it. When enabled, it fetches and caches `GET /v1/manifest.json` in the app data directory, honors `uploads_enabled`, `min_build`, `tmf_version` and `max_batch_size`, and posts zstd-compressed anonymous TMF archives (no `raw_extensions`) to `POST /v1/contribute`. Uploaded canonical hashes and the contribution counter live in `telemetry-state.json`; failures stay silent and retry on the next start. Configure the base URL with `TACTIBELLUM_CLOUD_BASE_URL` or the `cloud_base_url` app key.
 
 ## Tables
 

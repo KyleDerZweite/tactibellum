@@ -21,6 +21,7 @@ tb-combat-api = { path = "crates/combat/api" }
 tb-combat = { path = "crates/combat/mechcore" }
 tb-domain = { path = "crates/core/domain" }
 tb-grbr = { path = "crates/core/grbr" }
+tb-protocol = { path = "crates/core/protocol" }
 tb-tmf = { path = "crates/core/tmf" }
 tb-board = { path = "crates/core/board" }
 tb-analysis = { path = "crates/core/analysis" }
@@ -34,12 +35,14 @@ flate2 = "1"
 num_cpus = "1"
 parquet = { version = "60", default-features = false, features = ["arrow", "zstd"] }
 rayon = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tar = "0.4"
 tempfile = "3"
 thiserror = "2"
 zip = { version = "9", default-features = false }
+zstd = "0.14"
 roxmltree = "0.21"
 sha2 = "0.11"
 digest-io = "0.1"

@@ -24,6 +24,7 @@ use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
+use tb_ui::telemetry_settings::TelemetrySettings;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
@@ -130,12 +131,15 @@ fn App() -> impl IntoView {
         });
     };
     Effect::new(move |_| {
-        if settings_open.get()
-            && let Some(button) = close_settings_button.get()
-        {
-            request_animation_frame(move || {
-                let _ = button.focus();
-            });
+        if settings_open.get() {
+            if is_desktop {
+                runtime.refresh_telemetry();
+            }
+            if let Some(button) = close_settings_button.get() {
+                request_animation_frame(move || {
+                    let _ = button.focus();
+                });
+            }
         }
     });
 
@@ -1131,6 +1135,14 @@ fn App() -> impl IntoView {
                                         }
                                     >"Save & Rescan"</button>
                                 </div>
+                            })}
+
+                            {is_desktop.then(|| view! {
+                                <TelemetrySettings
+                                    enabled=runtime.telemetry_opt_in.read_only().into()
+                                    contributed_matches=runtime.telemetry_contributed_matches.read_only().into()
+                                    on_toggle=Callback::new(move |enabled| runtime.set_telemetry_opt_in(enabled))
+                                />
                             })}
 
                             <div class="setting-dev">

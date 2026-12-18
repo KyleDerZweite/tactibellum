@@ -165,6 +165,8 @@ pub(crate) struct DesktopRuntime {
     pub generation: RwSignal<u64>,
     pub library_status: RwSignal<LibraryStatus>,
     pub update_status: RwSignal<Option<UpdateStatus>>,
+    pub telemetry_opt_in: RwSignal<bool>,
+    pub telemetry_contributed_matches: RwSignal<u64>,
 }
 
 impl DesktopRuntime {
@@ -184,10 +186,13 @@ impl DesktopRuntime {
             generation: RwSignal::new(0),
             library_status: RwSignal::new(LibraryStatus::Loading),
             update_status: RwSignal::new(None),
+            telemetry_opt_in: RwSignal::new(false),
+            telemetry_contributed_matches: RwSignal::new(0),
         }
     }
 
     pub fn boot(self) {
+        self.refresh_telemetry();
         let initial_generation = self.generation.get_untracked();
         self.arm_library_timeout(initial_generation);
         spawn_local(async move {
@@ -239,6 +244,35 @@ impl DesktopRuntime {
 
     pub fn rescan(self, override_path: String, auto_watch: bool) {
         spawn_local(self.discover(override_path, auto_watch));
+    }
+
+    pub fn refresh_telemetry(self) {
+        spawn_local(async move {
+            if let Ok(enabled) = invoke::<bool, _>("get_telemetry_opt_in", &NoArgs {}).await {
+                self.telemetry_opt_in.set(enabled);
+            }
+            if let Ok(count) = invoke::<u64, _>("telemetry_contributed_matches", &NoArgs {}).await {
+                self.telemetry_contributed_matches.set(count);
+            }
+        });
+    }
+
+    pub fn set_telemetry_opt_in(self, enabled: bool) {
+        self.telemetry_opt_in.set(enabled);
+        spawn_local(async move {
+            #[derive(Serialize)]
+            struct OptInArgs {
+                enabled: bool,
+            }
+            if invoke::<(), _>("set_telemetry_opt_in", &OptInArgs { enabled })
+                .await
+                .is_err()
+            {
+                self.telemetry_opt_in.set(!enabled);
+                return;
+            }
+            set_timeout(move || self.refresh_telemetry(), Duration::from_secs(2));
+        });
     }
 
     pub fn toggle_watching(self) {
