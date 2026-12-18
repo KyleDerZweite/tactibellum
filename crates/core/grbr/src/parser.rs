@@ -1,0 +1,132 @@
+//! Versioned replay parsing and normalization into the common [`RawReplay`] IR.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use tb_domain::FightResult;
+
+use crate::envelope;
+use crate::error::ReplayError;
+use crate::raw::{RawPlayer, RawReplay};
+use crate::xml::{Element, index, parse_document};
+
+mod common;
+mod v2340;
+mod v2379;
+mod v2409;
+
+/// Builds whose format the reader supports, oldest first.
+/// Build 2340 is historical. Builds 2367, 2379 and 2386 share the 2379 replay format.
+/// Build 2409 (game 2.2) uses the cumulative result and equipment-index format.
+pub const SUPPORTED_BUILDS: &[u64] = &[2340, 2367, 2379, 2386, 2409];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub enum BuildFamily {
+    Legacy2340,
+    Modern2379,
+    Build2409,
+}
+
+impl BuildFamily {
+    pub fn from_build(build: u64) -> Option<Self> {
+        match build {
+            2340 => Some(Self::Legacy2340),
+            2367 | 2379 | 2386 => Some(Self::Modern2379),
+            2409 => Some(Self::Build2409),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub struct VersionFormat {
+    build: u64,
+    family: BuildFamily,
+}
+
+impl VersionFormat {
+    pub fn from_build(build: u64) -> Option<Self> {
+        BuildFamily::from_build(build).map(|family| Self { build, family })
+    }
+
+    pub fn build(self) -> u64 {
+        self.build
+    }
+
+    pub fn family(self) -> BuildFamily {
+        self.family
+    }
+
+    fn parse_root(
+        self,
+        root: Element,
+        file_name: &str,
+        version: String,
+    ) -> Result<RawReplay, ReplayError> {
+        match self.family {
+            BuildFamily::Legacy2340 => v2340::parse(root, file_name, version, self),
+            BuildFamily::Modern2379 => v2379::parse(root, file_name, version, self),
+            BuildFamily::Build2409 => v2409::parse(root, file_name, version, self),
+        }
+    }
+
+    /// One result per fight, indexed from round 1, including match-end results where available.
+    pub fn fight_results(self, raw: &RawReplay, player: &RawPlayer) -> Vec<Option<FightResult>> {
+        match self.family {
+            BuildFamily::Legacy2340 => v2340::fight_results(player),
+            BuildFamily::Modern2379 => v2379::fight_results(player),
+            BuildFamily::Build2409 => v2409::fight_results(raw, player),
+        }
+    }
+
+    /// EquipmentData.index -> item ID map for one checkpoint (2409 only).
+    pub fn equipment_map(self, checkpoint: Option<&Element>) -> BTreeMap<u64, i32> {
+        match self.family {
+            BuildFamily::Legacy2340 | BuildFamily::Modern2379 => BTreeMap::new(),
+            BuildFamily::Build2409 => v2409::equipment_map(checkpoint),
+        }
+    }
+
+    /// Fitted item IDs from a `NewUnitData` element.
+    pub fn equipped_items(self, data: &Element, equipment: &BTreeMap<u64, i32>) -> Vec<i32> {
+        match self.family {
+            BuildFamily::Legacy2340 => v2340::equipped_items(data),
+            BuildFamily::Modern2379 => v2379::equipped_items(data),
+            BuildFamily::Build2409 => v2409::equipped_items(data, equipment),
+        }
+    }
+
+    /// Resolve `PAD_UseEquipment` to an item ID (or typed unknown fallback).
+    pub fn use_equipment_id(
+        self,
+        fields: &Element,
+        current: &BTreeMap<u64, i32>,
+        next: &BTreeMap<u64, i32>,
+    ) -> Option<String> {
+        match self.family {
+            BuildFamily::Legacy2340 => v2340::use_equipment_id(fields),
+            BuildFamily::Modern2379 => v2379::use_equipment_id(fields),
+            BuildFamily::Build2409 => v2409::use_equipment_id(fields, current, next),
+        }
+    }
+}
+
+/// Read a replay file into its source IR.
+pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, ReplayError> {
+    let xml = envelope::xml_text(input)?;
+    if xml.is_empty() {
+        return Err(ReplayError::Empty);
+    }
+    let root = parse_document(xml)?;
+    if root.name != "BattleRecord" {
+        return Err(ReplayError::NotBattleRecord);
+    }
+    // Read Version before interpreting players, checkpoints or actions.
+    let version = root.field("Version").map(str::to_owned);
+    let build = version
+        .as_deref()
+        .and_then(|v| index(v.rsplit('.').next()))
+        .ok_or(ReplayError::MissingVersion)?;
+    let format = VersionFormat::from_build(build).ok_or(ReplayError::UnsupportedBuild(build))?;
+    format.parse_root(root, file_name, version.unwrap_or_default())
+}

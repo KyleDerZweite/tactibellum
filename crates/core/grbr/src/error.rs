@@ -28,7 +28,7 @@ pub enum ReplayError {
     #[error("The replay has no readable game version.")]
     MissingVersion,
     #[error(
-        "The replay is from game build {0}. Tactibellum reads builds 2340, 2367, 2379 and 2386."
+        "The replay is from game build {0}. Tactibellum reads builds 2340, 2367, 2379, 2386 and 2409."
     )]
     UnsupportedBuild(u64),
 }

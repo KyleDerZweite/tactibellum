@@ -3,7 +3,7 @@
 //! [`parse_replay`] turns a replay file into a [`MatchSnapshot`]:
 //!
 //! 1. [`envelope`] extracts the BattleRecord XML from plain or natively wrapped files.
-//! 2. [`raw`] reads the source records without interpreting them.
+//! 2. [`parser`] reads the source records versioned and normalizes them into [`raw`] IR.
 //! 3. [`reduce`] rebuilds each player's board per round from checkpoints and actions.
 //! 4. [`outcome`] reads fight results, reactor HP and damage; [`validate`] checks they agree.
 //!
@@ -15,6 +15,7 @@ mod checkpoint;
 pub mod envelope;
 mod error;
 pub mod outcome;
+mod parser;
 pub mod raw;
 pub mod reduce;
 #[cfg(feature = "tournament")]
@@ -32,7 +33,8 @@ use tb_domain::{
 
 pub use envelope::MAX_REPLAY_BYTES;
 pub use error::ReplayError;
-pub use raw::{RawReplay, parse_raw_replay};
+pub use parser::{BuildFamily, SUPPORTED_BUILDS, VersionFormat, parse_raw_replay};
+pub use raw::RawReplay;
 
 use crate::reduce::{Resolve, RoundContext, reduce_round};
 
@@ -104,6 +106,7 @@ fn parse_battle_info(element: &crate::xml::Element) -> BattleInfo {
         enable_reinforcement: bool_field(element, "EnableReinforcement"),
         enable_unit_reinforcement: bool_field(element, "EnableUnitReinforcement"),
         enable_construction: bool_field(element, "EnableConstruction"),
+        max_blueprint_level: int("MaxBlueprintLevel"),
         game_mode: text("GameMode"),
         match_mode: text("MatchMode"),
         score_mode: text("ScoreMode"),

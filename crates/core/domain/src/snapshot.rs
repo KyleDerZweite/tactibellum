@@ -165,6 +165,9 @@ pub struct FightReportDetails {
     pub survivors: Vec<FightUnit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub item_hashes: Vec<String>,
+    /// Indices of squads destroyed in this fight (`DeadUnits`, build 2409+).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dead_units: Vec<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -440,6 +443,8 @@ pub struct BattleInfo {
     pub enable_unit_reinforcement: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enable_construction: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_blueprint_level: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

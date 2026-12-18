@@ -1,4 +1,4 @@
-//! Reconstruction, outcome and consistency tests on anonymized build 2379 replays.
+//! Reconstruction, outcome and consistency tests on anonymized replay fixtures.
 
 use tb_domain::{
     ActionKind, CatalogKind, FightResult, MatchSnapshot, OutcomeSource, PatchData, RoundSnapshot,
@@ -1244,4 +1244,306 @@ fn parses_fight_report_devices_and_retained_skills() {
     assert_eq!(fight.standing_zones.len(), 1);
     assert_eq!(fight.standing_zones[0].skill_id, 800001);
     assert_eq!(fight.standing_zones[0].positions[0].x, -135.0);
+}
+
+mod build2409 {
+    use super::*;
+    use tb_grbr::BuildFamily;
+    use tb_grbr::SUPPORTED_BUILDS;
+
+    const REVERSAL: &str = "2409/match-reversal-2409.grbr";
+    const UNKNOWN_EQUIPMENT: &str = "2409/match-equipment-unknown-2409.grbr";
+    const CLEAN: &str = "2409/match-clean-2409.grbr";
+
+    fn rebuild_named(name: &str) -> (RawReplay, MatchSnapshot) {
+        let replay = raw(&fixture(name));
+        let snapshot = rebuild(&replay);
+        (replay, snapshot)
+    }
+
+    #[test]
+    fn build_families_and_supported_builds_are_strict() {
+        assert_eq!(BuildFamily::from_build(2340), Some(BuildFamily::Legacy2340));
+        for build in [2367, 2379, 2386] {
+            assert_eq!(
+                BuildFamily::from_build(build),
+                Some(BuildFamily::Modern2379)
+            );
+        }
+        assert_eq!(BuildFamily::from_build(2409), Some(BuildFamily::Build2409));
+        assert_eq!(BuildFamily::from_build(2408), None);
+        assert!(SUPPORTED_BUILDS.contains(&2409));
+        let error = parse_raw_replay(
+            b"<BattleRecord><Version>2408</Version><playerRecords><PlayerRecord><id>1</id></PlayerRecord></playerRecords></BattleRecord>",
+            "test",
+        )
+        .unwrap_err();
+        assert_eq!(error, ReplayError::UnsupportedBuild(2408));
+    }
+
+    #[test]
+    fn every_supported_build_reconstructs_cleanly_and_settled() {
+        let cases: [(u64, &str); 5] = [
+            (2340, RANKED),
+            (2367, RANKED),
+            (2379, RANKED),
+            (2386, "overconfidence-2386.grbr"),
+            (2409, CLEAN),
+        ];
+        for (build, name) in cases {
+            let mut xml = fixture(name);
+            if matches!(build, 2340 | 2367) {
+                xml = xml.replacen(
+                    "<Version>2379</Version>",
+                    &format!("<Version>{build}</Version>"),
+                    1,
+                );
+            }
+            let replay = raw(&xml);
+            assert_eq!(replay.build(), Some(build), "{name}");
+            assert_eq!(validate(&replay), [], "{name}: {:?}", validate(&replay));
+            let snapshot = rebuild(&replay);
+            assert!(snapshot.meta.problems.is_empty(), "{name}");
+            let unexpected: Vec<_> = snapshot
+                .meta
+                .warnings
+                .iter()
+                .filter(|warning| {
+                    !(build == 2340 && warning.message.contains("Historical build 2340"))
+                })
+                .collect();
+            assert!(unexpected.is_empty(), "{build}: {unexpected:?}");
+            assert!(snapshot.meta.result.settled, "{build}");
+            assert!(!snapshot.rounds.is_empty(), "{build}");
+            assert!(
+                snapshot.rounds.iter().all(|round| {
+                    let outcome = round.outcome.as_ref().expect("round outcome");
+                    assert_eq!(outcome.players.len(), 2);
+                    outcome.players.iter().all(|player| player.result.is_some())
+                }),
+                "{build} outcome incomplete"
+            );
+        }
+    }
+
+    #[test]
+    fn final_round_result_comes_from_match_end_standings() {
+        let (raw, snapshot) = rebuild_named(REVERSAL);
+        let last = snapshot.rounds.last().unwrap();
+        assert_eq!(last.round_number, 12);
+        assert_eq!(
+            results(last),
+            [Some(FightResult::Win), Some(FightResult::Lose)]
+        );
+        assert_eq!(
+            &snapshot.meta.result.winner_player_ids,
+            std::slice::from_ref(&snapshot.meta.players[0].id)
+        );
+        // The normalized cumulative list contains one result per fight, including the last.
+        let last_list = raw.players[0]
+            .round(12)
+            .unwrap()
+            .checkpoint
+            .as_ref()
+            .unwrap()
+            .child("roundFightResult")
+            .unwrap();
+        assert_eq!(last_list.children_named("FightResultType").count(), 12);
+        let round11 = snapshot.round(11).unwrap();
+        assert_eq!(
+            results(round11),
+            [Some(FightResult::Lose), Some(FightResult::Win)]
+        );
+        assert_eq!(validate(&raw), []);
+
+        let (_, reversed) = rebuild_named(UNKNOWN_EQUIPMENT);
+        let last = reversed.rounds.last().unwrap();
+        assert_eq!(
+            results(last),
+            [Some(FightResult::Lose), Some(FightResult::Win)]
+        );
+        assert_eq!(
+            &reversed.meta.result.winner_player_ids,
+            std::slice::from_ref(&reversed.meta.players[1].id)
+        );
+    }
+
+    #[test]
+    fn equipment_indices_resolve_through_equipment_data_index() {
+        let (_, snapshot) = rebuild_named(REVERSAL);
+        let item_ids: Vec<i32> = snapshot
+            .rounds
+            .iter()
+            .flat_map(|round| round.players.values())
+            .flat_map(|state| state.units.iter())
+            .flat_map(|unit| unit.item_ids.iter().copied())
+            .collect();
+        assert!(item_ids.contains(&13030009));
+        assert!(item_ids.contains(&13030001));
+        assert!(item_ids.contains(&13030523));
+        assert!(item_ids.contains(&13030006));
+        assert!(item_ids.iter().all(|id| !(1..=15).contains(id)));
+        let resolved_actions: Vec<&str> = snapshot
+            .rounds
+            .iter()
+            .flat_map(|round| round.players.values())
+            .flat_map(|state| state.actions.iter())
+            .filter(|action| action.kind == ActionKind::Item)
+            .filter_map(|action| action.reference.as_ref())
+            .filter(|reference| !reference.is_unknown)
+            .map(|reference| reference.id.as_str())
+            .collect();
+        assert!(resolved_actions.contains(&"13030009"));
+        assert!(
+            snapshot
+                .meta
+                .unknown_ids
+                .iter()
+                .all(|unknown| !(unknown.kind == CatalogKind::Item
+                    && (1..=15).contains(&unknown.id.parse::<i32>().unwrap_or(0))))
+        );
+        // The final-round EIDX has no next checkpoint, so it stays a typed unknown item.
+        assert!(
+            snapshot
+                .meta
+                .unknown_ids
+                .iter()
+                .any(|unknown| { unknown.kind == CatalogKind::Item && unknown.id == "eidx:16" })
+        );
+        let unknown_action = snapshot
+            .rounds
+            .iter()
+            .flat_map(|round| round.players.values())
+            .flat_map(|state| state.actions.iter())
+            .filter(|action| action.kind == ActionKind::Item)
+            .filter_map(|action| action.reference.as_ref())
+            .find(|reference| reference.id == "eidx:16")
+            .expect("typed fallback reference");
+        assert!(unknown_action.is_unknown);
+        assert_eq!(unknown_action.name, "Unknown Item #eidx:16");
+    }
+
+    #[test]
+    fn unknown_final_round_equipment_is_a_typed_fallback() {
+        let (_, snapshot) = rebuild_named(UNKNOWN_EQUIPMENT);
+        let unknown_items: std::collections::BTreeSet<_> = snapshot
+            .meta
+            .unknown_ids
+            .iter()
+            .filter(|unknown| unknown.kind == CatalogKind::Item)
+            .map(|unknown| unknown.id.as_str())
+            .collect();
+        assert_eq!(unknown_items.len(), 3);
+        assert!(unknown_items.contains("eidx:0"));
+        assert!(unknown_items.contains("eidx:1"));
+        assert!(unknown_items.contains("eidx:2"));
+        let references: Vec<_> = snapshot
+            .rounds
+            .iter()
+            .flat_map(|round| round.players.values())
+            .flat_map(|state| state.actions.iter())
+            .filter(|action| action.kind == ActionKind::Item)
+            .filter_map(|action| action.reference.as_ref())
+            .collect();
+        assert!(references.iter().all(|reference| reference.is_unknown));
+    }
+
+    #[test]
+    fn equipment_lookup_uses_index_not_array_position() {
+        let xml = r#"<BattleRecord xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <Version>2409</Version>
+          <playerRecords><PlayerRecord><id>1</id><name>A</name><playerRoundRecords>
+            <PlayerRoundRecord><round>1</round>
+              <playerData><reactorCore>4500</reactorCore><units><NewUnitData>
+                <id>10</id><Index>0</Index><Level>0</Level>
+                <Position><x>0</x><y>0</y></Position>
+                <equipments><equipment data="0"/></equipments>
+              </NewUnitData><NewUnitData>
+                <id>10</id><Index>1</Index><Level>0</Level>
+                <Position><x>10</x><y>0</y></Position>
+                <equipments><equipment data="2"/></equipments>
+              </NewUnitData></units>
+              <equipmentDatas>
+                <EquipmentData><id>13030006</id><index>1</index></EquipmentData>
+                <EquipmentData><id>9999999</id><index>2</index></EquipmentData>
+                <EquipmentData><id>13030010</id><index>0</index></EquipmentData>
+              </equipmentDatas>
+              </playerData>
+              <actionRecords><MatchActionData xsi:type="PAD_UseEquipment">
+                <EIDX>0</EIDX><UnitIndex>0</UnitIndex>
+              </MatchActionData></actionRecords>
+            </PlayerRoundRecord>
+            <PlayerRoundRecord><round>2</round>
+              <playerData><reactorCore>4500</reactorCore><units/>
+                <equipmentDatas>
+                  <EquipmentData><id>13030006</id><index>1</index></EquipmentData>
+                  <EquipmentData><id>13030010</id><index>0</index></EquipmentData>
+                </equipmentDatas>
+              </playerData><actionRecords/>
+            </PlayerRoundRecord>
+          </playerRoundRecords></PlayerRecord></playerRecords>
+        </BattleRecord>"#;
+        let replay = raw(xml);
+        let round1 = replay.players[0].round(1).unwrap();
+        let unit = &round1
+            .checkpoint
+            .as_ref()
+            .unwrap()
+            .child("units")
+            .unwrap()
+            .children[0];
+        let data = unit.child("equipments").unwrap().children[0]
+            .attr("data")
+            .unwrap();
+        assert_eq!(data, "13030010");
+        assert_eq!(
+            round1.actions[0].fields.field("EquipmentID"),
+            Some("13030010")
+        );
+        let snapshot = reconstruct(&replay, Some(PatchData::bundled()));
+        let unit = &snapshot.rounds[0].players["1"].units[1];
+        assert_eq!(unit.item_ids, [9999999]);
+        assert!(
+            snapshot
+                .meta
+                .unknown_ids
+                .iter()
+                .any(|unknown| { unknown.kind == CatalogKind::Item && unknown.id == "9999999" })
+        );
+    }
+
+    #[test]
+    fn build_2409_new_fields_are_preserved_additively() {
+        let (raw, snapshot) = rebuild_named(REVERSAL);
+        assert_eq!(raw.battle_info.field("MaxBlueprintLevel"), Some("3"));
+        let info = snapshot.meta.battle_info.as_ref().expect("BattleInfo");
+        assert_eq!(info.max_blueprint_level, Some(3));
+        assert!(raw.match_checkpoints.iter().any(|checkpoint| {
+            checkpoint.fields.child("deadCount").is_some()
+                && checkpoint.fields.child("RoundExcludeReinforce").is_some()
+        }));
+        assert!(raw.players.iter().flat_map(|p| &p.rounds).any(|round| {
+            round
+                .checkpoint
+                .as_ref()
+                .and_then(|checkpoint| checkpoint.child("shop"))
+                .and_then(|shop| shop.child("unitAutoRefreshes"))
+                .is_some()
+        }));
+        assert!(raw.players.iter().flat_map(|p| &p.rounds).any(|round| {
+            round
+                .actions
+                .iter()
+                .any(|action| action.fields.child("Params").is_some())
+        }));
+        assert!(snapshot.rounds.iter().any(|round| {
+            round.outcome.as_ref().is_some_and(|outcome| {
+                outcome
+                    .players
+                    .iter()
+                    .filter_map(|player| player.fight.as_ref())
+                    .any(|fight| !fight.dead_units.is_empty())
+            })
+        }));
+    }
 }

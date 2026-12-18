@@ -1,7 +1,8 @@
 //! Fight results, reactor HP and damage per round, and the match result.
 //!
-//! - Every round record of a player carries the same `roundFightResult` list, one entry per
-//!   fight. `preRoundFightResult` reads `Win` for both players and is ignored.
+//! - Version parsers normalize `roundFightResult` on every round record to a full list with one
+//!   entry per fight; `preRoundFightResult` reads `Win` for both players and is ignored. Build
+//!   2409 records carry cumulative lists and get their final fight result from match-end standings.
 //! - Reactor HP at the start of a round is the round record's `reactorCore`.
 //! - The fight report of round `r` is in match checkpoint `r + 1`. `Reports` follow player order;
 //!   `Score` is the reactor damage that player dealt.
@@ -32,18 +33,17 @@ pub fn conceded_during_deployment(player: &RawPlayer) -> bool {
         == Some("PAD_GiveUp")
 }
 
-/// The fight result list as written: the first non-empty one.
+/// The normalized full fight result list stored on the last round record, one entry per fight.
 pub fn fight_result_list(player: &RawPlayer) -> Vec<&str> {
     player
         .rounds
-        .iter()
-        .filter_map(|r| r.checkpoint.as_ref()?.child("roundFightResult"))
+        .last()
+        .and_then(|r| r.checkpoint.as_ref()?.child("roundFightResult"))
         .map(|list| {
             list.children_named("FightResultType")
                 .map(|e| e.text.trim())
-                .collect::<Vec<_>>()
+                .collect()
         })
-        .find(|list| !list.is_empty())
         .unwrap_or_default()
 }
 
@@ -229,6 +229,7 @@ fn fight_details(report: &Element) -> FightReportDetails {
             .flat_map(|hashes| hashes.children_named("string"))
             .filter_map(|s| s.value().map(str::to_owned))
             .collect(),
+        dead_units: int_list(report.child("DeadUnits")),
     }
 }
 
