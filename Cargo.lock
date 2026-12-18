@@ -5297,6 +5297,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tb-protocol"
+version = "0.1.4"
+dependencies = [
+ "blake3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tb-search"
 version = "0.1.4"
 dependencies = [
