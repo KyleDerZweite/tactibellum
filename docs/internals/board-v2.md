@@ -1,6 +1,8 @@
 # Board V2 pilot
 
-[Reproduce the run](../operations/00_development.md#offline-mechcore-surrogate-experiments). Mechcore 35ee93db, simulation build 2386, generator 1, seed 92643040559105. Input SHA-256 `8a124e4b2a4584a9c31bcaf395f87620173583bbafd8e079639e108bdf7d8b9a`.
+Historical results from the private ML/training pipeline. Training code, experiment reproduction commands and checkpoints moved to the private `tactibellum-cloud` repository (`ml/`). The public client repo does not contain the surrogate trainer.
+
+[Historical reproduction context](../operations/00_development.md#offline-mechcore-surrogate-experiments). Mechcore 35ee93db, simulation build 2386, generator 1, seed 92643040559105. Input SHA-256 `8a124e4b2a4584a9c31bcaf395f87620173583bbafd8e079639e108bdf7d8b9a`.
 
 Of 5,600 candidates, 5,572 yielded distinct seeded layouts (396 local, 5,176 projected from tournament build 2340). Five draws have target 0.5 and are excluded from accuracy. The initial 5,200 rows took 579.9 s. Resume added 372 in 42 s, leaving 28 failed candidates. Ten workers averaged 9.0 boards/s. JSONL took 22.28 MB, gzip 2.01 MB. Expanded replay reproduced damage on one sampled board. The first 16 indices of the original local run reproduced all features and damage using its original input and 256 pairs per round. Consolidated indices cannot substitute for raw indices.
 

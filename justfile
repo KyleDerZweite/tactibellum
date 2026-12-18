@@ -50,11 +50,12 @@ check-all: build-web
 triage: build-web
     cargo run --locked -p tb-desktop -- triage --agent
 
-# Offline research CLI. Run from the repository root.
+# Offline research CLI for the remaining public helpers. Run from the repository root.
 lab *args:
     python3 -m lab {{args}}
 
-# Check offline experiments and issue routing independently of the app
+# Check remaining public lab helpers and issue routing independently of the app.
+# Private ML/training pipelines and their tests live in tactibellum-cloud.
 check-lab:
     python3 -m unittest discover -s lab -t .
     node --test .github/scripts/triage.test.cjs

@@ -12,6 +12,8 @@ Desktop Live and Coach share a `Decision` and run the [detailed Mechcore engine]
 
 ## Evaluation
 
+The training and evaluation pipeline for Mechcore surrogate/encoder models, policies, cross-validation, rollout gates, transitions and self-play experiments lives in the private `tactibellum-cloud` repository. This public repo keeps only the runtime coaching model export (`lab/coach/export.py`) and the offline opponent/value evaluation script behind `python3 -m lab evaluate`.
+
 ```sh
 systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
   cargo run --profile sim -p tb-tools -- eval-coach data/corpus/local.jsonl.gz --rounds 1,5,9 --benchmark
@@ -76,7 +78,9 @@ Run `python3 -m lab evaluate` to compare next purchases, no-purchase activity, p
 
 ## Phase 8 · Self-play and reinforcement learning
 
-Run `python3 -m lab verify` for transition coverage. Run `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 lab/experiments/openings.sh` for a bounded experiment with two training and two held-out battles. The masked policy learns from simultaneous payoff matrices. Swap seats for evaluation and keep results offline. The action sets assume 400 additional supply and two slots on a revealed board.
+Transition verification, the masked single-round self-play experiment and reward-training pipelines live in `tactibellum-cloud`. Keep their experiments offline until they pass the gates below; the public client repo does not carry training or self-play code.
+
+The self-play experiment learns from simultaneous payoff matrices with two training and two held-out battles. Swap seats for evaluation and keep results offline. The action sets assume 400 additional supply and two slots on a revealed board.
 
 Use `--self-play` for the one-round 3×3 experiment. It runs 256 best-response updates against empirical frequencies. It cannot measure the value of saving for future rounds.
 

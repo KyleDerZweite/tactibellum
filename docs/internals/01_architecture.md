@@ -39,7 +39,7 @@ The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12
 
 ## Workspace
 
-Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, the shared client owns interaction, and framework-free crates own game rules. [Lab](../../lab/) runs offline. Release builds use only approved [models](../../models/).
+Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, the shared client owns interaction, and framework-free crates own game rules. Public [Lab](../../lab/) keeps only offline coaching/opponent evaluation scripts. Private ML/training and experiments live in `tactibellum-cloud`; release builds use only approved [models](../../models/).
 
 ## Interface design
 

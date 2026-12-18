@@ -45,7 +45,7 @@ After [setup](docs/operations/00_development.md), run `just dev-desktop` to laun
 
 ## Mechabellum AI research
 
-Run `python3 -m lab --help` for offline opponent modeling, replay verification, single-round self-play, and research-only offline MLP training experiments on Mechcore board variations (no deployment). [Lab](lab/) shares the native combat engine with the app. Its training code stays outside the desktop release.
+Run `python3 -m lab --help` for the remaining public offline helpers (opponent/value evaluation and opening payoff matrices). [Lab](lab/) keeps the coaching artifact export that CI checks before building the desktop release. Private ML training, surrogate/encoder and policy experiments, cross-validation and self-play live in the private `tactibellum-cloud` repository and never ship in the desktop client.
 
 ## Replay benchmarks
 
