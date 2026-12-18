@@ -14,6 +14,12 @@ The canonical corpus root is `~/.local/share/tactibellum/corpus`. Its layout is:
 
 `manifest.json` has `format_version = "0.4"`, the schema hash, catalog hash, table definitions, split counts and nested row counts per source, build and evaluator. `splits.parquet` contains `match_id`, `source`, `game_build`, `split` (`train`/`val`/`test`, 85/7.5/7.5) and `cv_fold` (`0..4`), stratified by `source` and `game_build` and ordered deterministically by match ID hash. All 11 Parquet tables keep their partition columns (`source`, `game_build`, `round`, `evaluator` where applicable) inside the files, so readers use `hive_partitioning=False` with path globs. A table has one file per table and round; files larger than 50,000 rows use `_part_NNNN` suffixes. Writes go through a temporary file and atomic rename; existing outputs refuse overwrite unless `--overwrite` is passed. A `.tmf` single-match ZIP uses the same table schemas, and `tmf pack`/`tmf restore` preserve the original replay envelope byte for byte.
 
+## Shared crates
+
+- `tb-tmf` (`crates/core/tmf`) owns the table schema, atomic corpus reader/writer, replay conversion, relabeling, feature extraction and upload projection. `crates/tools/examples/tmf/main.rs` is only a thin CLI shell over this library.
+- `tb-protocol` (`crates/core/protocol`) owns the serializable client/service contracts (`Manifest`, `ContributeRequest`/`ContributeResponse`, `canonical_match_hash`). It has no HTTP or server-runtime dependencies and builds for WASM.
+- `tb_tmf::project_upload(&tables, dedupe_hash)` builds the opt-in telemetry projection. It empties `raw_extensions` (listed in `UPLOAD_OMITTED_TABLES`), replaces `match_id`/`parent_match_id` with the canonical dedupe hash and removes known player, battle, account and local-file identifier fields from nested JSON payloads. No upload writer may emit `raw_extensions`.
+
 ## Tables
 
 - `match_meta`: one row per match with `parent_match_id`, `variant_id`, `source_build`, `event`, `format_version`, `schema_hash`, `source`, `game_build`, `catalog_hash`, `match_seed`, `mode`, `total_rounds`, `winner`, MMR, specialist IDs.
