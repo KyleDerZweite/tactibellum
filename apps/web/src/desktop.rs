@@ -356,6 +356,18 @@ impl DesktopRuntime {
         invoke::<(), _>("cancel_coach", &NoArgs {}).await
     }
 
+    pub async fn predict_live_round(
+        decision: &tb_actions::Decision,
+        build: Option<u32>,
+    ) -> Result<Option<tb_ui::live::SurrogatePrediction>, String> {
+        #[derive(Serialize)]
+        struct PredictArgs<'a> {
+            decision: &'a tb_actions::Decision,
+            build: Option<u32>,
+        }
+        invoke("predict_live_round", &PredictArgs { decision, build }).await
+    }
+
     pub async fn kv_get(key: &str) -> Result<Option<String>, String> {
         #[derive(Serialize)]
         struct KeyArgs<'a> {

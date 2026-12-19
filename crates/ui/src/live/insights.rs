@@ -13,7 +13,7 @@ use tb_domain::PatchData;
 use tb_domain::live::LiveSession;
 
 use crate::coach::build_live_decision;
-use crate::live::LiveBoardState;
+use crate::live::{LiveBoardState, SurrogatePrediction, SurrogateRequest};
 use crate::player_names::PlayerNames;
 
 const MIN_INSIGHT_ROUND: u32 = 2;
@@ -24,6 +24,13 @@ const UNAVAILABLE_MESSAGE: &str =
 
 #[derive(Clone, PartialEq)]
 enum PredictionState {
+    /// Local ONNX surrogate model prediction for the active game build.
+    Surrogate {
+        model_id: String,
+        reported_accuracy: Option<f64>,
+        left_round_win_prob: f64,
+        expected_hp_delta: f64,
+    },
     /// No trained model is loaded. A small army-value edge shifts the prior from 50%.
     Fallback {
         left_round_win_prob: f64,
@@ -32,6 +39,24 @@ enum PredictionState {
     },
     /// Armies are present but the catalog has no value for any squad.
     Unavailable,
+}
+
+fn surrogate_summary(model_id: &str, reported_accuracy: Option<f64>) -> String {
+    match reported_accuracy {
+        Some(acc) => format!("Modell: {model_id} · Genauigkeit ~{:.1} %", acc * 100.0),
+        None => format!("Modell: {model_id} · lokales Surrogate-Modell aktiv"),
+    }
+}
+
+fn format_hp_delta(delta: f64) -> String {
+    let rounded = delta.round();
+    if rounded > 0.0 {
+        format!("+{rounded:.0} HP")
+    } else if rounded < 0.0 {
+        format!("{rounded:.0} HP")
+    } else {
+        "0 HP".to_owned()
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -145,8 +170,11 @@ pub(super) fn LiveInsightsPanel(
     session: Signal<LiveSession>,
     player_names: PlayerNames,
     open: RwSignal<bool>,
+    #[prop(optional_no_strip)] on_predict: Option<Callback<SurrogateRequest>>,
 ) -> impl IntoView {
     let history = RwSignal::new((Option::<String>::None, BTreeMap::<u32, f64>::new()));
+    let surrogate_cache = RwSignal::new(Option::<(String, SurrogatePrediction)>::None);
+    let last_request_key = RwSignal::new(Option::<String>::None);
 
     let insight = Memo::new(move |_| {
         if !open.get() {
@@ -154,6 +182,7 @@ pub(super) fn LiveInsightsPanel(
         }
         let (own_squads, enemy_squads) = board.sides();
         let own_is_blue = board.own_side.get() == Side::South;
+        let cached_surrogate = surrogate_cache.get();
         session.with(|s| {
             let round = s.round?;
             if round < MIN_INSIGHT_ROUND || s.players.len() != 2 {
@@ -185,13 +214,45 @@ pub(super) fn LiveInsightsPanel(
             };
             let own_value = side_value(own_seat);
             let enemy_value = side_value(enemy_seat);
-            let prediction = match fallback_round_probability(own_value, enemy_value) {
-                Some(left_round_win_prob) => PredictionState::Fallback {
+            let request_key = format!(
+                "{}:{round}:{}:{}:{:.0}:{:.0}",
+                s.battle_id.as_deref().unwrap_or(""),
+                own_squads.len(),
+                enemy_squads.len(),
+                own_value,
+                enemy_value,
+            );
+            let active_surrogate = cached_surrogate
+                .as_ref()
+                .filter(|(key, _)| *key == request_key)
+                .map(|(_, pred)| pred);
+            let prediction = if let Some(pred) = active_surrogate {
+                let left_round_win_prob = if own_is_blue {
+                    pred.blue_round_win_prob
+                } else {
+                    1.0 - pred.blue_round_win_prob
+                }
+                .clamp(0.01, 0.99);
+                let expected_hp_delta = if own_is_blue {
+                    pred.expected_hp_delta
+                } else {
+                    -pred.expected_hp_delta
+                };
+                PredictionState::Surrogate {
+                    model_id: pred.model_id.clone(),
+                    reported_accuracy: pred.reported_accuracy,
                     left_round_win_prob,
-                    left_value: own_value,
-                    right_value: enemy_value,
-                },
-                None => PredictionState::Unavailable,
+                    expected_hp_delta,
+                }
+            } else {
+                match fallback_round_probability(own_value, enemy_value) {
+                    Some(left_round_win_prob) => PredictionState::Fallback {
+                        left_round_win_prob,
+                        left_value: own_value,
+                        right_value: enemy_value,
+                    },
+                    None => PredictionState::Unavailable,
+                }
             };
 
             let (left_player, right_player) = match s.players.as_slice() {
@@ -213,7 +274,11 @@ pub(super) fn LiveInsightsPanel(
             let left_techs: usize = left_player.board.bought_techs.values().map(Vec::len).sum();
             let right_techs: usize = right_player.board.bought_techs.values().map(Vec::len).sum();
             let left_match_win_prob = match prediction {
-                PredictionState::Fallback {
+                PredictionState::Surrogate {
+                    left_round_win_prob,
+                    ..
+                }
+                | PredictionState::Fallback {
                     left_round_win_prob,
                     ..
                 } => {
@@ -253,6 +318,80 @@ pub(super) fn LiveInsightsPanel(
                 right_hp: right_player.reactor_hp,
             })
         })
+    });
+
+    Effect::new(move |_| {
+        let Some(callback) = on_predict else {
+            return;
+        };
+        if !open.get() {
+            return;
+        }
+        let (own_squads, enemy_squads) = board.sides();
+        let own_is_blue = board.own_side.get() == Side::South;
+        let payload = session.with(|s| {
+            let round = s.round?;
+            if round < MIN_INSIGHT_ROUND || s.players.len() != 2 {
+                return None;
+            }
+            if own_squads.is_empty() && enemy_squads.is_empty() {
+                return None;
+            }
+            let decision = build_live_decision(&own_squads, &enemy_squads, own_is_blue, s, 200, 2)?;
+            let patch = PatchData::bundled();
+            let (own_seat, enemy_seat) = if own_is_blue {
+                ("blue", "red")
+            } else {
+                ("red", "blue")
+            };
+            let side_value = |seat: &str| {
+                decision
+                    .round
+                    .players
+                    .get(seat)
+                    .map(|state| {
+                        state
+                            .units
+                            .iter()
+                            .map(|unit| unit_value(unit, patch))
+                            .sum::<f64>()
+                    })
+                    .unwrap_or_default()
+            };
+            let key = format!(
+                "{}:{round}:{}:{}:{:.0}:{:.0}",
+                s.battle_id.as_deref().unwrap_or(""),
+                own_squads.len(),
+                enemy_squads.len(),
+                side_value(own_seat),
+                side_value(enemy_seat),
+            );
+            Some((key, decision))
+        });
+        let Some((key, decision)) = payload else {
+            return;
+        };
+        if last_request_key.with_untracked(|prev| prev.as_deref() == Some(key.as_str())) {
+            return;
+        }
+        last_request_key.set(Some(key.clone()));
+        callback.run(SurrogateRequest {
+            decision,
+            build: None,
+            on_complete: Callback::new(
+                move |result: Result<Option<SurrogatePrediction>, String>| {
+                    if let Ok(Some(prediction)) = result {
+                        surrogate_cache.set(Some((key.clone(), prediction)));
+                    } else {
+                        surrogate_cache.update(|current| {
+                            if current.as_ref().is_some_and(|(k, _)| *k == key) {
+                                *current = None;
+                            }
+                        });
+                    }
+                },
+            ),
+        });
     });
 
     Effect::new(move |_| {
@@ -344,6 +483,99 @@ pub(super) fn LiveInsightsPanel(
                                     {stats}
                                 </div>
                             }.into_any(),
+                            PredictionState::Surrogate {
+                                model_id,
+                                reported_accuracy,
+                                left_round_win_prob,
+                                expected_hp_delta,
+                            } => {
+                                let Some(left_match_win_prob) = snap.left_match_win_prob else {
+                                    return ().into_any();
+                                };
+                                let left_pct = (left_match_win_prob * 100.0).clamp(0.0, 100.0);
+                                let right_pct = 100.0 - left_pct;
+                                let favored = if left_match_win_prob >= 0.52 {
+                                    format!("Match pick: {}", snap.left_name)
+                                } else if left_match_win_prob <= 0.48 {
+                                    format!("Match pick: {}", snap.right_name)
+                                } else {
+                                    "Match pick: Even".to_owned()
+                                };
+                                view! {
+                                    <div class="live-insights-content">
+                                        <div class="live-insights-header">
+                                            <span class="live-insights-badge">
+                                                {if snap.is_spectating { "Spectate" } else { "Live" }}
+                                                {" · R"}{snap.round}
+                                            </span>
+                                            <span class="live-insights-favored">{favored}</span>
+                                        </div>
+                                        <p class="live-insights-hint">{surrogate_summary(&model_id, reported_accuracy)}</p>
+                                        <div class="live-insights-prob-labels">
+                                            <span class="live-insights-side-left">
+                                                {snap.left_name.clone()}" "
+                                                <strong class="mono">{format_pct(left_match_win_prob)}</strong>
+                                            </span>
+                                            <span class="live-insights-side-right">
+                                                <strong class="mono">{format_pct(1.0 - left_match_win_prob)}</strong>
+                                                " "{snap.right_name.clone()}
+                                            </span>
+                                        </div>
+                                        <div
+                                            class="live-insights-bar"
+                                            role="img"
+                                            aria-label=format!(
+                                                "Match win probability: {} {:.0}% vs {} {:.0}%",
+                                                snap.left_name, left_pct, snap.right_name, right_pct
+                                            )
+                                        >
+                                            <div
+                                                class="live-insights-bar-left"
+                                                style=format!("width: {left_pct:.1}%")
+                                            ></div>
+                                        </div>
+                                        <dl class="live-insights-stats">
+                                            <div>
+                                                <dt>"This round"</dt>
+                                                <dd class="mono">{format_pct(left_round_win_prob)}" vs "{format_pct(1.0 - left_round_win_prob)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>"Expected HP"</dt>
+                                                <dd class="mono">{format_hp_delta(expected_hp_delta)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>"Trend"</dt>
+                                                <dd class="mono">{trend}" ("{trend_delta}")"</dd>
+                                            </div>
+                                            <div>
+                                                <dt>"Squads"</dt>
+                                                <dd class="mono">{snap.left_squads}" vs "{snap.right_squads}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>"Techs"</dt>
+                                                <dd class="mono">{snap.left_techs}" vs "{snap.right_techs}</dd>
+                                            </div>
+                                            <div>
+                                                <dt>"HP"</dt>
+                                                <dd class="mono">{hp_summary}</dd>
+                                            </div>
+                                        </dl>
+                                        {(rounds.len() > 1).then(|| {
+                                            let items: Vec<_> = rounds.into_iter().collect();
+                                            view! {
+                                                <div class="live-insights-history">
+                                                    <span class="live-insights-history-title">"Round curve"</span>
+                                                    <ul class="live-insights-history-list mono">
+                                                        {items.into_iter().map(|(r, p)| view! {
+                                                            <li>"R"{r}": "{format_pct(p)}</li>
+                                                        }).collect_view()}
+                                                    </ul>
+                                                </div>
+                                            }
+                                        })}
+                                    </div>
+                                }.into_any()
+                            }
                             PredictionState::Fallback {
                                 left_round_win_prob,
                                 left_value,
@@ -446,7 +678,7 @@ pub(super) fn LiveInsightsPanel(
 
 #[cfg(test)]
 mod tests {
-    use super::fallback_round_probability;
+    use super::{fallback_round_probability, format_hp_delta, surrogate_summary};
 
     #[test]
     fn fallback_centers_equal_armies_at_half() {
@@ -458,5 +690,16 @@ mod tests {
         let edge = fallback_round_probability(100.0, 0.0).expect("value present");
         assert!((edge - 0.6).abs() < 1e-12);
         assert_eq!(fallback_round_probability(0.0, 0.0), None);
+    }
+
+    #[test]
+    fn surrogate_labels_format_model_accuracy_and_hp_delta() {
+        assert_eq!(
+            surrogate_summary("surrogate-v3-b2386", Some(0.6669)),
+            "Modell: surrogate-v3-b2386 · Genauigkeit ~66.7 %"
+        );
+        assert_eq!(format_hp_delta(245.4), "+245 HP");
+        assert_eq!(format_hp_delta(-120.2), "-120 HP");
+        assert_eq!(format_hp_delta(0.0), "0 HP");
     }
 }

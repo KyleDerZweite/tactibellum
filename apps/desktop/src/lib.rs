@@ -30,6 +30,7 @@ pub fn run() {
         .manage(WatcherState::default())
         .manage(AppStoreState::default())
         .manage(telemetry::TelemetryState::default())
+        .manage(telemetry::SurrogateState::default())
         .manage(updates::UpdateState::default())
         .setup(|app| {
             updates::setup(app.handle());
@@ -55,6 +56,7 @@ pub fn run() {
             telemetry::get_telemetry_opt_in,
             telemetry::set_telemetry_opt_in,
             telemetry::telemetry_contributed_matches,
+            telemetry::predict_live_round,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

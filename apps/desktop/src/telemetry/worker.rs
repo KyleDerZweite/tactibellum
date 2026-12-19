@@ -152,6 +152,7 @@ pub(crate) async fn sync_if_enabled(
     let Some(manifest) = manifest::load_or_fetch(client, base_url, data_root).await else {
         return SyncOutcome::Offline;
     };
+    super::models::sync_models(client, data_root, &manifest).await;
     if !uploads_allowed(&manifest) {
         return SyncOutcome::Disabled;
     }
