@@ -15,7 +15,7 @@ extern "C" {
     async fn restore(visit: &js_sys::Function) -> Result<(), JsValue>;
 }
 
-pub async fn load() -> Result<Vec<File>, JsValue> {
+pub(crate) async fn load() -> Result<Vec<File>, JsValue> {
     let files = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let output = files.clone();
     let visit = move |_: String, file: File| output.borrow_mut().push(file);
@@ -24,7 +24,7 @@ pub async fn load() -> Result<Vec<File>, JsValue> {
     Ok(files.take())
 }
 
-pub async fn read(file: &File) -> Result<(String, tb_domain::MatchSnapshot), String> {
+pub(crate) async fn read(file: &File) -> Result<(String, tb_domain::MatchSnapshot), String> {
     use sha2::{Digest, Sha256};
     if file.size() > super::MAX_REPLAY_BYTES as f64 {
         return Err(super::ReplayError::TooLarge.to_string());

@@ -11,7 +11,11 @@ use crate::player_names::PlayerNames;
 use crate::viewmodel::{UnitKindKey, build_match_context, build_round_changes};
 
 #[component]
-pub fn ActivityPanel(
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
+)]
+pub(crate) fn ActivityPanel(
     snapshot: StoredValue<MatchSnapshot>,
     player_names: PlayerNames,
     round_index: ReadSignal<usize>,

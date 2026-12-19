@@ -102,7 +102,7 @@ pub(crate) enum UpdateState {
 }
 
 impl UpdateState {
-    pub fn message(&self) -> String {
+    pub(crate) fn message(&self) -> String {
         match self {
             Self::Unavailable => "Automatic updates are unavailable in this build.".to_owned(),
             Self::Idle => "Ready to check for updates.".to_owned(),
@@ -116,7 +116,7 @@ impl UpdateState {
         }
     }
 
-    pub fn can_retry(&self) -> bool {
+    pub(crate) fn can_retry(&self) -> bool {
         matches!(self, Self::Idle | Self::UpToDate | Self::Failed(_))
     }
 }
@@ -170,7 +170,7 @@ pub(crate) struct DesktopRuntime {
 }
 
 impl DesktopRuntime {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             install: RwSignal::new(None),
             replays: RwSignal::new(Vec::new()),
@@ -191,7 +191,7 @@ impl DesktopRuntime {
         }
     }
 
-    pub fn boot(self) {
+    pub(crate) fn boot(self) {
         self.refresh_telemetry();
         let initial_generation = self.generation.get_untracked();
         self.arm_library_timeout(initial_generation);
@@ -214,7 +214,7 @@ impl DesktopRuntime {
         });
     }
 
-    pub fn restart_app(self) {
+    pub(crate) fn restart_app(self) {
         spawn_local(async move {
             if invoke::<(), _>("restart_app", &NoArgs {}).await.is_err() {
                 self.update_status.update(|status| {
@@ -228,7 +228,7 @@ impl DesktopRuntime {
         });
     }
 
-    pub fn retry_update(self) {
+    pub(crate) fn retry_update(self) {
         spawn_local(async move {
             if invoke::<(), _>("retry_update", &NoArgs {}).await.is_err() {
                 self.update_status.update(|status| {
@@ -242,11 +242,11 @@ impl DesktopRuntime {
         });
     }
 
-    pub fn rescan(self, override_path: String, auto_watch: bool) {
+    pub(crate) fn rescan(self, override_path: String, auto_watch: bool) {
         spawn_local(self.discover(override_path, auto_watch));
     }
 
-    pub fn refresh_telemetry(self) {
+    pub(crate) fn refresh_telemetry(self) {
         spawn_local(async move {
             if let Ok(enabled) = invoke::<bool, _>("get_telemetry_opt_in", &NoArgs {}).await {
                 self.telemetry_opt_in.set(enabled);
@@ -257,7 +257,7 @@ impl DesktopRuntime {
         });
     }
 
-    pub fn set_telemetry_opt_in(self, enabled: bool) {
+    pub(crate) fn set_telemetry_opt_in(self, enabled: bool) {
         self.telemetry_opt_in.set(enabled);
         spawn_local(async move {
             #[derive(Serialize)]
@@ -275,7 +275,7 @@ impl DesktopRuntime {
         });
     }
 
-    pub fn toggle_watching(self) {
+    pub(crate) fn toggle_watching(self) {
         if self.watching.get_untracked() {
             self.watching.set(false);
             self.active_watch_id.set(None);
@@ -311,11 +311,11 @@ impl DesktopRuntime {
         }
     }
 
-    pub async fn load_replay_path(path: &str) -> Result<MatchSnapshot, String> {
+    pub(crate) async fn load_replay_path(path: &str) -> Result<MatchSnapshot, String> {
         invoke::<MatchSnapshot, _>("load_replay", &PathArgs { path }).await
     }
 
-    pub async fn detailed_fight(
+    pub(crate) async fn detailed_fight(
         path: Option<String>,
         round: &tb_domain::RoundSnapshot,
         blue: &str,
@@ -344,7 +344,9 @@ impl DesktopRuntime {
         .await
     }
 
-    pub async fn coach(decision: &tb_actions::Decision) -> Result<tb_search::Report, String> {
+    pub(crate) async fn coach(
+        decision: &tb_actions::Decision,
+    ) -> Result<tb_search::Report, String> {
         #[derive(Serialize)]
         struct CoachArgs<'a> {
             decision: &'a tb_actions::Decision,
@@ -352,11 +354,11 @@ impl DesktopRuntime {
         invoke("coach", &CoachArgs { decision }).await
     }
 
-    pub async fn cancel_coach() -> Result<(), String> {
+    pub(crate) async fn cancel_coach() -> Result<(), String> {
         invoke::<(), _>("cancel_coach", &NoArgs {}).await
     }
 
-    pub async fn predict_live_round(
+    pub(crate) async fn predict_live_round(
         decision: &tb_actions::Decision,
         build: Option<u32>,
     ) -> Result<Option<tb_ui::live::SurrogatePrediction>, String> {
@@ -368,7 +370,7 @@ impl DesktopRuntime {
         invoke("predict_live_round", &PredictArgs { decision, build }).await
     }
 
-    pub async fn kv_get(key: &str) -> Result<Option<String>, String> {
+    pub(crate) async fn kv_get(key: &str) -> Result<Option<String>, String> {
         #[derive(Serialize)]
         struct KeyArgs<'a> {
             key: &'a str,
@@ -376,7 +378,7 @@ impl DesktopRuntime {
         invoke("kv_get", &KeyArgs { key }).await
     }
 
-    pub async fn kv_set(key: &str, value: &str) -> Result<(), String> {
+    pub(crate) async fn kv_set(key: &str, value: &str) -> Result<(), String> {
         #[derive(Serialize)]
         struct KvArgs<'a> {
             key: &'a str,

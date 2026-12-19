@@ -165,6 +165,10 @@ fn fallback_round_probability(left_value: f64, right_value: f64) -> Option<f64> 
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(super) is the intended visibility"
+)]
 pub(super) fn LiveInsightsPanel(
     board: LiveBoardState,
     session: Signal<LiveSession>,

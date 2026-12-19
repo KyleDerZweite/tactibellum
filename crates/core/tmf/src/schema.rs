@@ -12,7 +12,7 @@ use tb_domain::PatchData;
 
 use crate::error::Result;
 
-pub const FORMAT_VERSION: &str = "0.4";
+pub(crate) const FORMAT_VERSION: &str = "0.4";
 
 pub const TABLES: [(&str, &str); 11] = [
     (

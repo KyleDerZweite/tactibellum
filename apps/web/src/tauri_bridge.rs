@@ -12,9 +12,9 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
-pub const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
-pub const EVENT_LIVE_SESSION: &str = "ingest://live-session";
-pub const EVENT_ERROR: &str = "ingest://error";
+pub(crate) const EVENT_REPLAY_CHANGED: &str = "ingest://replay-changed";
+pub(crate) const EVENT_LIVE_SESSION: &str = "ingest://live-session";
+pub(crate) const EVENT_ERROR: &str = "ingest://error";
 
 fn tauri_global() -> Option<JsValue> {
     let window = web_sys::window()?;
@@ -33,19 +33,19 @@ fn tauri_function(module: &str, name: &str) -> Result<Function, String> {
 }
 
 /// Whether the page runs inside the Tauri desktop shell.
-pub fn is_tauri() -> bool {
+pub(crate) fn is_tauri() -> bool {
     tauri_global().is_some()
 }
 
-pub async fn minimize_window() -> Result<(), String> {
+pub(crate) async fn minimize_window() -> Result<(), String> {
     call_window_method("minimize").await
 }
 
-pub async fn toggle_maximize_window() -> Result<(), String> {
+pub(crate) async fn toggle_maximize_window() -> Result<(), String> {
     call_window_method("toggleMaximize").await
 }
 
-pub async fn close_window() -> Result<(), String> {
+pub(crate) async fn close_window() -> Result<(), String> {
     call_window_method("close").await
 }
 
@@ -84,7 +84,10 @@ fn error_text(value: &JsValue) -> String {
 }
 
 /// Call a Tauri command. Argument names are camelCase, as Tauri expects.
-pub async fn invoke<T: DeserializeOwned, A: Serialize>(cmd: &str, args: &A) -> Result<T, String> {
+pub(crate) async fn invoke<T: DeserializeOwned, A: Serialize>(
+    cmd: &str,
+    args: &A,
+) -> Result<T, String> {
     let invoke = tauri_function("core", "invoke")?;
     let promise = invoke
         .call2(&JsValue::NULL, &JsValue::from_str(cmd), &to_js(args)?)
@@ -97,7 +100,7 @@ pub async fn invoke<T: DeserializeOwned, A: Serialize>(cmd: &str, args: &A) -> R
 
 /// Call `handler` with the payload of every `event` for the lifetime of the page.
 /// Resolves once Tauri has registered the listener.
-pub async fn listen<T: DeserializeOwned + 'static>(
+pub(crate) async fn listen<T: DeserializeOwned + 'static>(
     event: &str,
     handler: impl Fn(T) + 'static,
 ) -> Result<(), String> {

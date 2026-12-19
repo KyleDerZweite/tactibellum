@@ -76,7 +76,7 @@ use tb_domain::{
 /// Returns an error if either player is missing, a unit has an unknown position
 /// or invalid level/ID, a coordinate is non-finite or out of `i32` range, or an
 /// officer/tech/equipment/device/spell ID cannot be mapped to the pinned build.
-pub fn from_snapshot(
+pub(crate) fn from_snapshot(
     round: &RoundSnapshot,
     blue: &str,
     red: &str,
@@ -117,7 +117,7 @@ pub fn from_snapshot(
 ///
 /// Returns an error if `layout.round` is negative, a unit type name cannot be
 /// resolved in the pinned catalog, or a unit level is out of `u8` range.
-pub fn to_snapshot(layout: &Layout) -> Result<RoundSnapshot, String> {
+pub(crate) fn to_snapshot(layout: &Layout) -> Result<RoundSnapshot, String> {
     let round_number = u32::try_from(layout.round)
         .map_err(|_| format!("layout round {} cannot be negative", layout.round))?;
 

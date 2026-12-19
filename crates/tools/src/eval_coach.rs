@@ -94,7 +94,7 @@ enum Split {
 }
 
 /// Each line is a previously revealed position. Never emit player or source IDs.
-pub fn matrices() -> Result<()> {
+pub(crate) fn matrices() -> Result<()> {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
@@ -121,7 +121,7 @@ pub fn matrices() -> Result<()> {
     Ok(())
 }
 
-pub fn run(
+pub(crate) fn run(
     input: &Path,
     limit: usize,
     self_play: bool,

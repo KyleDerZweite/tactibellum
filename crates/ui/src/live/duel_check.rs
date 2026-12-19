@@ -220,6 +220,10 @@ fn start_duel_flight(
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(super) is the intended visibility"
+)]
 pub(super) fn LiveDuelCheck(
     on_detailed_fight: Callback<DetailedFightRequest>,
     build_decision: Callback<(u32, u8), Option<Decision>>,

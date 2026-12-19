@@ -48,7 +48,7 @@ pub(super) struct Squad {
 }
 
 impl Squad {
-    pub fn new(own: bool, unit: u32, level: u32) -> Self {
+    pub(super) fn new(own: bool, unit: u32, level: u32) -> Self {
         Self {
             own,
             unit,

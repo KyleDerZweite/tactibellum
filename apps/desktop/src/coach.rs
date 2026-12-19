@@ -8,7 +8,7 @@ use tb_actions::Decision;
 use tb_search::Report;
 
 #[derive(Default)]
-pub struct CoachState {
+pub(crate) struct CoachState {
     current: Mutex<Option<Arc<AtomicBool>>>,
 }
 
@@ -22,12 +22,12 @@ impl CoachState {
 }
 
 #[tauri::command]
-pub fn cancel_coach(state: tauri::State<'_, CoachState>) {
+pub(crate) fn cancel_coach(state: tauri::State<'_, CoachState>) {
     state.replace(None);
 }
 
 #[tauri::command]
-pub async fn coach(
+pub(crate) async fn coach(
     mut decision: Decision,
     state: tauri::State<'_, CoachState>,
 ) -> Result<Report, String> {

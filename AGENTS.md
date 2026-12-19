@@ -50,7 +50,7 @@ These are the target conventions. Existing deviations migrate in follow-up slice
 - Glossary terms are binding: `Match`/`Round`/`Fight`/`Combat` and `Unit` (catalog) vs. `Squad` (`BoardUnit`).
 - Library crates (`crates/*`) use typed `thiserror` enums at public boundaries. `Result<T, String>` stays at the Tauri/CLI boundary (`apps/*`).
 - No `.unwrap()` in production code; use `.expect("reason")` only for real invariants. Lint overrides use `#[expect(lint, reason = "...")]` instead of `#[allow(lint)]`.
-- Workspace lints enforce `wildcard_imports = "deny"`, `mod_module_files = "deny"`, `unwrap_used = "deny"` (`allow-unwrap-in-tests = true` in `clippy.toml`), and `#[expect]` reasons. `unreachable_pub` is measured at 43 sites and moves to Slice 2 with the flat-layout/package renames.
+- Workspace lints enforce `wildcard_imports = "deny"`, `mod_module_files = "deny"`, `unwrap_used = "deny"` (`allow-unwrap-in-tests = true` in `clippy.toml`), `unreachable_pub = "warn"` (enforced via `-D warnings`), and `#[expect]` reasons. Leptos `#[component]` items keep their restricted source visibility (`pub(super)`/`pub(crate)`) under a justified `#[expect(unreachable_pub, ...)]`, because the macro expands to `pub`.
 
 ## Project rules
 

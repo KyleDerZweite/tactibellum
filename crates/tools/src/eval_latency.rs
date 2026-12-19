@@ -172,7 +172,7 @@ fn measure_coach(
     Ok((samples, timeouts))
 }
 
-pub fn run(squads: &[usize], iters: usize, out: Option<&Path>) -> Result<()> {
+pub(crate) fn run(squads: &[usize], iters: usize, out: Option<&Path>) -> Result<()> {
     if squads.is_empty() {
         return Err("pass at least one board size with --squads".into());
     }

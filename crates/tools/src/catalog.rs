@@ -577,7 +577,7 @@ fn write(path: &Path, value: &Value) -> Result<()> {
     Ok(())
 }
 
-pub fn run(root: &Path, prior: &Path, output: &Path, reference: &Path) -> Result<()> {
+pub(crate) fn run(root: &Path, prior: &Path, output: &Path, reference: &Path) -> Result<()> {
     let version_pattern = regex::Regex::new(r"^[0-9]+(?:\.[0-9]+){4}$")?;
     let manifest = root.join("manifest.json");
     let version = if manifest.is_file() {

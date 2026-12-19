@@ -117,6 +117,10 @@ impl BoardControls {
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(super) is the intended visibility"
+)]
 pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) -> impl IntoView {
     let own = RwSignal::new(true);
     let level = RwSignal::new(1);
@@ -289,6 +293,10 @@ fn SquadList(controls: BoardControls, placed: bool) -> impl IntoView {
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(super) is the intended visibility"
+)]
 pub(super) fn LiveBoard(
     controls: BoardControls,
     session: Signal<LiveSession>,

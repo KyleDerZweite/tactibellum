@@ -286,6 +286,10 @@ fn to_neutral_unit_vm(
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(super) is the intended visibility"
+)]
 pub(super) fn MultiplayerReplayBoard(
     snapshot: StoredValue<MatchSnapshot>,
     player_names: PlayerNames,

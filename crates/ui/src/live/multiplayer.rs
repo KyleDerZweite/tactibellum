@@ -233,6 +233,10 @@ fn squad_label(squad: &LiveBoardSquad) -> String {
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(super) is the intended visibility"
+)]
 pub(super) fn MultiplayerLiveView(
     session: Signal<LiveSession>,
     player_names: PlayerNames,

@@ -367,7 +367,7 @@ fn write_objects(server: &Server, out: &Path) -> Result<usize> {
     Ok(written.len())
 }
 
-pub fn run(game: &Path, out: &Path, executable: Option<PathBuf>) -> Result<()> {
+pub(crate) fn run(game: &Path, out: &Path, executable: Option<PathBuf>) -> Result<()> {
     let executable = executable.map_or_else(binary, Ok)?;
     let workspace = tempfile::tempdir()?;
     let input = workspace.path().join("game");
