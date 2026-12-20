@@ -4,7 +4,7 @@ Start with [existing issues](https://github.com/KyleDerZweite/tactibellum/issues
 
 ## Before you start
 
-1. Read [docs/internals/01_architecture.md](docs/internals/01_architecture.md) to understand the workspace boundaries and roadmap phases. For combat, ML or recommendation changes, follow the [coaching milestones](docs/internals/02_coaching.md) and [evaluation procedure](docs/operations/00_development.md#engine-evaluation).
+1. Start at [docs/README.md](docs/README.md) and [docs/internals/01_architecture.md](docs/internals/01_architecture.md) to understand workspace boundaries and roadmap phases. For combat, ML or recommendation changes, follow the [coaching milestones](docs/internals/02_coaching.md) and [evaluation procedure](docs/operations/00_development.md#engine-evaluation).
 2. Follow the setup instructions in [docs/operations/00_development.md](docs/operations/00_development.md). Tactibellum is desktop-first (Tauri desktop + WASM web).
 3. Keep core logic (`crates/core/`) framework-free and `wasm32-unknown-unknown` compatible.
 4. Never commit raw personal replays. Anonymize fixtures with `cargo run -p tb-grbr --example anonymize -- <in> <out>`.
@@ -24,4 +24,4 @@ Run the full local check suite before opening a pull request:
 just check-all
 ```
 
-Release tags and manual CI runs verify the app. Private ML training and experiments live in `tactibellum-cloud`. The app checks cover `trunk build --release` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --workspace`.
+Release tags and manual CI runs verify the app. Backend services, ML training and the separate website live in private `tactibellum-cloud`. The app checks cover `trunk build --release` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --workspace`.
