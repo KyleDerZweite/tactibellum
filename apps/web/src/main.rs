@@ -605,23 +605,25 @@ fn App() -> impl IntoView {
             })
     });
     let last_match_equipped = Signal::derive(move || {
-        let from_live = runtime.live_session.with(|session| {
-            let Some(local) = session.players.iter().find(|player| player.is_local) else {
-                return BTreeMap::new();
-            };
-            local
-                .equipped_techs
-                .iter()
-                .map(|(uid, tids)| {
-                    (
-                        uid.to_string(),
-                        tids.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                    )
-                })
-                .collect::<BTreeMap<String, Vec<String>>>()
-        });
-        if !from_live.is_empty() {
-            return from_live;
+        if is_desktop {
+            let from_live = runtime.live_session.with(|session| {
+                let Some(local) = session.players.iter().find(|player| player.is_local) else {
+                    return BTreeMap::new();
+                };
+                local
+                    .equipped_techs
+                    .iter()
+                    .map(|(uid, tids)| {
+                        (
+                            uid.to_string(),
+                            tids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect::<BTreeMap<String, Vec<String>>>()
+            });
+            if !from_live.is_empty() {
+                return from_live;
+            }
         }
         // Fallback when no live Player.log loadout is active: infer recently used techs
         // per unit from the player's loaded replays (most recent first, up to 4 per unit).
@@ -682,13 +684,15 @@ fn App() -> impl IntoView {
         loadout.read_only(),
         replay_matchups,
     );
-    let live_calculator = CounterCalculator::new_live(
-        runtime.live_session.into(),
-        runtime.watching.into(),
-        loadout.read_only(),
-        replay_matchups,
-    );
-    let peak_hp = reactor_hp_peaks(runtime.live_session.into());
+    let live_calculator = is_desktop.then(|| {
+        CounterCalculator::new_live(
+            runtime.live_session.into(),
+            runtime.watching.into(),
+            loadout.read_only(),
+            replay_matchups,
+        )
+    });
+    let peak_hp = is_desktop.then(|| reactor_hp_peaks(runtime.live_session.into()));
     Effect::new(move |_| {
         loadout.with(|current| {
             save_hangar_loadout(current);
@@ -757,18 +761,20 @@ fn App() -> impl IntoView {
                                 active_view.set(ActiveView::Dashboard);
                             }
                         >"Dashboard"</button>
-                        <button
-                            type="button"
-                            class="nav-tab"
-                            aria-current=move || (active_view.get() == ActiveView::Live).then_some("page")
-                            on:click=move |_| {
-                                load_seq.update(|s| *s += 1);
-                                active_view.set(ActiveView::Live);
-                            }
-                        >
-                            <span>"Live"</span>
-                            {move || live_pulse.get().then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
-                        </button>
+                        {is_desktop.then(|| view! {
+                            <button
+                                type="button"
+                                class="nav-tab"
+                                aria-current=move || (active_view.get() == ActiveView::Live).then_some("page")
+                                on:click=move |_| {
+                                    load_seq.update(|s| *s += 1);
+                                    active_view.set(ActiveView::Live);
+                                }
+                            >
+                                <span>"Live"</span>
+                                {move || live_pulse.get().then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
+                            </button>
+                        })}
                         {[
                             (ActiveView::Counter, "Counter"),
                             (ActiveView::Analytics, "Analytics"),
@@ -1004,19 +1010,25 @@ fn App() -> impl IntoView {
                             </div>
                         </section>
                     }.into_any(),
-                    ActiveView::Live => view! {
-                        <LiveView
-                            session=runtime.live_session.into()
-                            player_names=player_names
-                            peak_hp=peak_hp
-                            watching=runtime.watching.into()
-                            is_desktop=is_desktop
-                            calculator=live_calculator
-                            on_detailed_fight=run_live_detailed_fight
-                            on_predict=run_live_predict
-                        />
+                    ActiveView::Live => {
+                        if let (Some(live_calculator), Some(peak_hp)) = (live_calculator, peak_hp) {
+                            view! {
+                                <LiveView
+                                    session=runtime.live_session.into()
+                                    player_names=player_names
+                                    peak_hp=peak_hp
+                                    watching=runtime.watching.into()
+                                    is_desktop=is_desktop
+                                    calculator=live_calculator
+                                    on_detailed_fight=run_live_detailed_fight
+                                    on_predict=run_live_predict
+                                />
+                            }
+                            .into_any()
+                        } else {
+                            ().into_any()
+                        }
                     }
-                    .into_any(),
                     ActiveView::Counter => view! {
                         <CounterView calculator=calculator />
                     }.into_any(),
