@@ -139,7 +139,7 @@ impl CounterCalculator {
                         .iter()
                         .find(|player| player.is_local)
                         .and_then(|player| player.round_supply.get(&session.round?))
-                        .and_then(|supply| supply.remaining.or(supply.opening));
+                        .and_then(|supply| supply.remaining);
                     Some((
                         session.round,
                         hp(true),
@@ -480,7 +480,10 @@ fn SelectedSquads(army: Signal<RwSignal<Army>>, squad: (UnitId, u8)) -> impl Int
 }
 
 #[component]
-pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
+pub(crate) fn TacticalOutput(
+    calculator: CounterCalculator,
+    #[prop(optional)] on_preview: Option<Callback<UnitId>>,
+) -> impl IntoView {
     let has_enemy = move || !calculator.enemy.with(Army::is_empty);
     let unknown_squads = Memo::new(move |_| {
         [calculator.enemy, calculator.own].into_iter().any(|army| {
@@ -499,12 +502,14 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
         })
     });
     view! {
-        <section class="live-card live-output" aria-label="Static catalog matchups">
+        <section class="live-card live-output" aria-label="Counter analysis">
             <div class="live-panel-heading">
-                <h2>"Catalog matchups"</h2>
+                <h2>"Counter analysis"</h2>
             </div>
             <p class="panel-muted">
-                "Static catalog matchups only. Use Mechcore Coach for live board recommendations."
+                {if on_preview.is_some() {
+                    "Ranked by coverage, threats and budget. Place a counter to simulate the changed board with Mechcore."
+                } else { "Ranked by coverage, threats and budget using the unit catalog." }}
             </p>
             {move || unknown_squads.get().then(|| view! {
                 <p class="panel-muted">"Unknown unit IDs are omitted from catalog matchups."</p>
@@ -520,14 +525,14 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
                             </ul>
                         })}
                         <div class="live-recommendations">
-                            <h3>"Static counters"</h3>
+                            <h3>"Counter options"</h3>
                             {result.counters.is_empty().then(|| {
                                 let hint = if has_enemy() { "No clear counter for this army." } else { "Add enemy squads to find counters." };
                                 view! { <p class="panel-muted">{hint}</p> }
                             })}
                             <ul>
                                 {result.counters.iter().take(5).enumerate().map(|(rank, counter)| view! {
-                                    <CounterCard rank=rank counter=counter.clone()
+                                    <CounterCard on_preview=on_preview rank=rank counter=counter.clone()
                                         enemy_ids=enemy_ids replays=calculator.replays />
                                 }).collect_view()}
                             </ul>
@@ -583,6 +588,7 @@ pub(crate) fn TacticalOutput(calculator: CounterCalculator) -> impl IntoView {
 
 #[component]
 fn CounterCard(
+    #[prop(optional_no_strip)] on_preview: Option<Callback<UnitId>>,
     rank: usize,
     counter: LiveCounter,
     enemy_ids: Memo<Vec<UnitId>>,
@@ -639,6 +645,11 @@ fn CounterCard(
         <li class="live-recommendation">
             <UnitPortrait id=id.to_string() />
             <div class="live-counter-body">
+                {on_preview.map(|preview| view! {
+                    <button class="live-control" type="button" on:click=move |_| preview.run(id)>
+                        "Place level 1 on board"
+                    </button>
+                })}
                 <div class="live-counter-title">
                     <strong>{format!("{} · {}", rank + 1, counter.unit_name.clone())}</strong>
                     <span class="mono live-counter-stat" title="Counter efficiency against this army, before coverage/budget adjustments">

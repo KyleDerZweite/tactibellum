@@ -26,7 +26,7 @@ use tb_domain::catalog::{CatalogEntry, unit_drop};
 use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData, RoundSnapshot};
 
-use crate::coach::{CoachCallbacks, CoachPanel, build_live_decision};
+use crate::coach::build_live_decision;
 use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
 use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::player_names::PlayerNames;
@@ -153,7 +153,6 @@ pub fn LiveView(
     watching: Signal<bool>,
     is_desktop: bool,
     calculator: CounterCalculator,
-    #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
     #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
     #[prop(optional_no_strip)] on_predict: Option<Callback<SurrogateRequest>>,
 ) -> impl IntoView {
@@ -163,7 +162,7 @@ pub fn LiveView(
     let controls = BoardControls::new(board, session);
     let unit_panel_open = RwSignal::new(false);
     let insights_panel_open = RwSignal::new(false);
-    let coach_revision = RwSignal::new(0u64);
+    let board_revision = RwSignal::new(0u64);
     let battle_id = Memo::new(move |_| session.with(|s| s.battle_id.clone()));
     let initial_battle = battle_id.get_untracked();
     let specialists = RwSignal::new((
@@ -176,33 +175,16 @@ pub fn LiveView(
         specialists.set((current_battle, current));
     });
 
-    // Invalidate coaching and the duel cross-check whenever editable armies, side, or live session change.
+    // Invalidate the duel cross-check whenever editable armies, side, or live session change.
     Effect::new(move |_| {
         specialists.with(|_| ());
         board.squads.with(|_| ());
         let _ = board.own_side.get();
         session.with(|_| ());
-        coach_revision.update(|rev| *rev += 1);
+        board_revision.update(|rev| *rev += 1);
     });
 
-    let default_coach_supply = Memo::new(move |_| {
-        session.with(|s| {
-            s.players
-                .iter()
-                .find(|player| player.is_local)
-                .and_then(|player| {
-                    player
-                        .round_supply
-                        .values()
-                        .next_back()
-                        .and_then(|sup| sup.remaining.or(sup.opening))
-                })
-                .map(|value| value.max(0) as u32)
-                .unwrap_or(200)
-        })
-    });
-
-    let build_coach_decision = Callback::new(move |(supply, slots): (u32, u8)| {
+    let build_duel_decision = Callback::new(move |(supply, slots): (u32, u8)| {
         let (own_squads, enemy_squads) = board.sides();
         let own_is_blue = board.own_side.get_untracked() == Side::South;
         session.with_untracked(|s| {
@@ -259,6 +241,8 @@ pub fn LiveView(
                                 <div class="live-left-rail">
                                     <UnitSelectionPanel controls=controls open=unit_panel_open />
                                     <LiveInsightsPanel
+                                        build_decision=build_duel_decision
+                                        revision=board_revision.read_only()
                                         board=board
                                         session=session
                                         player_names=player_names
@@ -279,24 +263,25 @@ pub fn LiveView(
                                 </div>
                                 <details class="live-card live-board-panel live-board-context" open>
                                     <summary><h2>"Counter and opponent context"</h2></summary>
-                                    {on_coach.map(|callbacks| view! {
-                                        <CoachPanel
-                                            callbacks=callbacks
-                                            build_decision=build_coach_decision
-                                            invalidate_key=coach_revision.read_only().into()
-                                            default_supply=default_coach_supply.into()
-                                            empty_hint="Add or observe units on the live board to run coaching."
-                                            projected_label="Projected live board · Estimates only"
-                                        />
-                                    })}
                                     {on_detailed_fight.map(|callback| view! {
                                         <LiveDuelCheck
                                             on_detailed_fight=callback
-                                            build_decision=build_coach_decision
-                                            invalidate_key=coach_revision.read_only().into()
+                                            build_decision=build_duel_decision
+                                            invalidate_key=board_revision.read_only().into()
+                                            round_key=Signal::derive(move || session.with(|s| (s.battle_id.clone(),s.round,board.own_side.get()==Side::South)))
                                         />
                                     })}
-                                    <TacticalOutput calculator=calculator />
+                                    <p class="panel-muted small">{move || {
+                                        let (own, enemy) = board.sides();
+                                        let estimated = own.iter().chain(&enemy).filter(|unit| unit.estimated).count();
+                                        let budget = session.with(|s| {
+                                            let player = s.players.iter().find(|p| p.is_local)?;
+                                            let supply = player.round_supply.get(&s.round?)?;
+                                            supply.remaining.map(|n| format!("{n} remaining")).or_else(|| supply.opening.map(|n| format!("{n} opening · remaining unknown")))
+                                        }).unwrap_or_else(|| "unknown".to_owned());
+                                        format!("Supply: {budget} · Estimated positions: {estimated} of {}", own.len()+enemy.len())
+                                    }}</p>
+                                    <TacticalOutput calculator=calculator on_preview=Callback::new(move |id| controls.preview_counter(id)) />
                                     <OpponentContext session=session player_names=player_names />
                                 </details>
                             </div>

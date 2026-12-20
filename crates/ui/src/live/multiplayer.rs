@@ -266,7 +266,7 @@ pub(super) fn MultiplayerLiveView(
                     </Show>
                 </div>
                 <p class="live-mp-note panel-muted">
-                    "Duel-only coaching and 1v1 counter predictions are hidden in multiplayer."
+                    "Mechcore duel checks and counter previews require a 1v1 board."
                 </p>
             </header>
 

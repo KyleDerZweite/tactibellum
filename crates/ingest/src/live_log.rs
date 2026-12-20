@@ -337,7 +337,7 @@ impl LiveLogParser {
     pub fn push_line(&mut self, line: &str, ratings: &mut MatchRatings) {
         let line = line.trim();
         if let Some(version) = line.strip_prefix("[C] game version : ") {
-            self.verified_draft_build = version == "2.1.0.3.2386";
+            self.verified_draft_build = matches!(version, "2.1.0.3.2386" | "2.2.0.0.2409");
             self.specialist_draft = None;
         }
         if let Some(draft) = &mut self.specialist_draft
@@ -861,6 +861,12 @@ impl LiveLogParser {
             let index = index as usize;
             player.specialist_id = specialists.get(index).cloned().flatten();
             player.starter_pack = packs.get(index).cloned().flatten();
+            if player.specialist_id.as_deref() == Some("20032") {
+                self.boards
+                    .entry(index as u32)
+                    .or_default()
+                    .enable_elite_specialist();
+            }
         }
         self.apply_specialist_hp_modifiers();
     }
@@ -1520,6 +1526,46 @@ mod tests {
     }
 
     #[test]
+    fn elite_specialist_in_2409_changes_purchases_but_not_starters() {
+        let mut parser = LiveLogParser::default();
+        let mut ratings = MatchRatings::new();
+        for line in [
+            "[C] game version : 2.2.0.0.2409",
+            "[C] receive server id : 281474976700000002",
+            MATCH_START,
+            OPENING_STAGE,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+        for (i, result) in [11, 16, 4, 15, 9, 11, 10, 9].into_iter().enumerate() {
+            let start = i % 4 + 1;
+            let end = if i < 4 { 16 } else { 12 };
+            push_draft_draw(
+                &mut parser,
+                &mut ratings,
+                &format!("range from {start} to {end} rst {result}"),
+                DRAFT_FRAME,
+            );
+        }
+        for line in [
+            r#"[C] send message : [39] - player message : GameRiver.PAD_ChooseAdvanceTeam for player : 1 - {"playerIndex":1,"data":{"SelectAdvanceteam":{}}}"#,
+            "[C] recv message [-7] - [PushPlayerStatus]",
+            r#"[{"playerOps":[{"data":[{"SelectAdvanceteam":{"index":2}}]}]}]"#,
+            ADVANCE_OVER,
+            ADVANCE_PREPARED,
+            ROUND_ONE,
+            r#"[C] send message : [47] - player message : GameRiver.PAD_BuyUnit for player : 1 - {"playerIndex":1,"data":{"BuyCard":{"cardId":2,"position":{"x":-30,"y":180}}}}"#,
+        ] {
+            parser.push_line(line, &mut ratings);
+        }
+        let session = parser.session();
+        assert_eq!(session.players[0].specialist_id.as_deref(), Some("10014"));
+        assert_eq!(session.players[1].specialist_id.as_deref(), Some("20032"));
+        assert_eq!(session.own_board.squads[0].level, 1);
+        assert_eq!(session.own_board.squads[5].level, 2);
+    }
+
+    #[test]
     fn rebuilds_the_local_board_from_sent_operations() {
         let mut parser = LiveLogParser::default();
         let mut ratings = MatchRatings::new();
@@ -2119,8 +2165,7 @@ mod real_logs {
                     squads += 1;
                     let rebuilt = own_before.squads.get(unit.index as usize);
                     let same = rebuilt.is_some_and(|squad| {
-                        squad.unit_id.is_none_or(|id| id == unit.unit_id)
-                            && squad.level == unit.level
+                        squad.unit_id == Some(unit.unit_id) && squad.level == unit.level
                     });
                     matched += usize::from(same);
                     all &= same;

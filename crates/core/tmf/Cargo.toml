@@ -7,23 +7,26 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+offline = ["dep:num_cpus", "dep:tar", "dep:flate2", "tb-grbr/tournament"]
+
 [dependencies]
 arrow-array.workspace = true
 arrow-schema.workspace = true
 blake3.workspace = true
-flate2.workspace = true
+flate2 = { workspace = true, optional = true }
 hex.workspace = true
-num_cpus.workspace = true
+num_cpus = { workspace = true, optional = true }
 parquet.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tar.workspace = true
+tar = { workspace = true, optional = true }
 tb-actions.workspace = true
 tb-analysis.workspace = true
 tb-combat.workspace = true
 tb-domain.workspace = true
-tb-grbr = { workspace = true, features = ["tournament"] }
+tb-grbr.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 zip.workspace = true

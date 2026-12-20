@@ -963,6 +963,7 @@ fn App() -> impl IntoView {
                     ActiveView::Match => match active_snapshot.get() {
                         Some(snap) => view! {
                             <ReplayWorkspace
+                                on_coach=coach_callbacks
                                 snapshot=snap
                                 matches=matches.into()
                                 active_match_key=active_key.read_only().into()
@@ -1011,7 +1012,6 @@ fn App() -> impl IntoView {
                             watching=runtime.watching.into()
                             is_desktop=is_desktop
                             calculator=live_calculator
-                            on_coach=coach_callbacks
                             on_detailed_fight=run_live_detailed_fight
                             on_predict=run_live_predict
                         />

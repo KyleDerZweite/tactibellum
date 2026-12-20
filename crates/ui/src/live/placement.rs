@@ -68,6 +68,11 @@ impl BoardControls {
         controls
     }
 
+    pub(super) fn preview_counter(self, id: u32) {
+        self.selected.set(None);
+        self.start(PlacementTarget::New(Squad::new(true, id, 1)), None);
+    }
+
     fn side(self, own: bool) -> Side {
         let side = self.board.own_side.get();
         if own { side } else { side.opposite() }

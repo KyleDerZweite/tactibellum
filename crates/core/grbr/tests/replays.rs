@@ -1284,21 +1284,14 @@ mod build2409 {
     #[test]
     fn every_supported_build_reconstructs_cleanly_and_settled() {
         let cases: [(u64, &str); 5] = [
-            (2340, RANKED),
-            (2367, RANKED),
+            (2340, "ranked-2340.grbr"),
+            (2367, "ranked-2367.grbr"),
             (2379, RANKED),
             (2386, "overconfidence-2386.grbr"),
             (2409, CLEAN),
         ];
         for (build, name) in cases {
-            let mut xml = fixture(name);
-            if matches!(build, 2340 | 2367) {
-                xml = xml.replacen(
-                    "<Version>2379</Version>",
-                    &format!("<Version>{build}</Version>"),
-                    1,
-                );
-            }
+            let xml = fixture(name);
             let replay = raw(&xml);
             assert_eq!(replay.build(), Some(build), "{name}");
             assert_eq!(validate(&replay), [], "{name}: {:?}", validate(&replay));

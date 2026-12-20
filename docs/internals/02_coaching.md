@@ -1,6 +1,10 @@
 # Coaching
 
-Desktop Live and Coach share a `Decision` and run the [detailed Mechcore engine](03_mechcore.md) off the UI thread (web has no fight engine): Live runs automatic projected 1v1 simulations with loading and retry, and Coach compares plays via native runs. The legacy fast simulator and surrogate model were removed; Live Insights shows a transparent army-value fallback with a `~50 %` accuracy hint until the neural surrogate v3 ships. No prediction records are emitted while on the fallback.
+Live tracks the observed match and supports counter analysis. Selecting a counter starts placement on the editable board. Save a baseline before placement to compare the change in reactor damage margin. The baseline resets when the battle, round or side changes. Confirming placement updates the projected 1v1 [Mechcore duel](03_mechcore.md). The result describes that board and its assumptions. Missing positions are estimated. Opening supply is displayed separately when remaining supply is unknown.
+
+Desktop Replay → Counters compares additional plays on the recorded deployment. Supply and slots are editable assumptions. The comparison can use the deployed opposing board, so it is a retrospective what-if analysis. The native request strips recorded outcomes, player keys and action history. Changing rounds invalidates and cancels previous work.
+
+Live Insights can display an ONNX round estimate for the projected board. Model accuracy describes a dataset. It provides no guarantee about one fight. Without a model, the panel compares army values. No whole-match probability is inferred from either signal.
 
 ## Phases 4–6 · Performance, legal actions and recommendations
 
@@ -8,7 +12,7 @@ Desktop Live and Coach share a `Decision` and run the [detailed Mechcore engine]
 2. **Generate.** Always include saving. Check unlock and purchase cost, slots, footprint, towers and round gates. Sample single actions and pairs. Resolve shop levels and prices per seat with the pinned economy, observed officers, equipment and Elite Recruitment. Honor confirmed XP and loadouts. Manual assumptions reset on board changes. Allow movement on arrival, with Deployment Module, Jump Drive or confirmed Redeploy. Check rotated footprints and interceptors. Sample devices, a ready skill or Field Recovery with the supplied refund and an optional replacement.
 3. **Shortlist.** Rank changed squads against the opposing mix. Use the [purchase models](../../lab/coach/README.md) to break close calls. Prefer distinct actions before alternate placements. Preserve saving regardless of rank.
 4. **Compare.** The desktop search tests up to six plays through 40 squads, four through 60 and two above 60, including Save. Compare the visible board and one inferred response where available. Use identical enemy scenarios for every ranked row. Drop incomplete comparisons. Refused fights never count as losses. Rank by mean reactor damage margin, then worst margin, wins and cost.
-5. **Deliver.** Cancel superseded work. Stop after five seconds and report completed comparisons, elapsed time and refusals. Cache up to 128 inputs in process. Win counts across scenarios are descriptive.
+5. **Deliver.** Cancel superseded work. Stop after 30 seconds and report completed comparisons, elapsed time and refusals. Cache up to 128 inputs in process. Win counts across scenarios are descriptive.
 
 ## Evaluation
 
@@ -19,7 +23,7 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
   cargo run --profile sim -p tb-tools -- eval-coach data/corpus/local.jsonl.gz --rounds 1,5,9 --benchmark
 ```
 
-Use the first available current-build 1v1 deployment for each requested round with 400 extra supply and two slots per seat. `--benchmark` compares a fresh cache with one worker, a fresh cache with up to four workers and an immediate repeat. Each diagnostic run has 120 seconds to complete. A refusal, timeout or different ranked result fails the comparison. The interactive search runs separately with 75 ms reserved for delivery inside the five-second budget.
+Use the first available current-build 1v1 deployment for each requested round with 400 extra supply and two slots per seat. `--benchmark` compares a fresh cache with one worker, a fresh cache with up to four workers and an immediate repeat. Each diagnostic run has 120 seconds to complete. A refusal, timeout or different ranked result fails the comparison. The interactive search runs separately with 75 ms reserved for delivery inside the replay search budget.
 
 In one local run, the same 12 fights on rounds 1, 5 and 9 took 5.76, 16.17 and 26.79 seconds serially, 1.53, 4.17 and 6.80 seconds with four workers, and 1–7 ms cached. The adaptive search finished all ten rounds of the sampled round-9 match with a median of 2.31 seconds and no refusals. These are capacity checks on one machine. They do not measure live win rate.
 

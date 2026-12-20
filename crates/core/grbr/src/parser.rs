@@ -111,22 +111,86 @@ impl VersionFormat {
     }
 }
 
-/// Read a replay file into its source IR.
+/// Normalize without keeping a second copy of the source tree.
 pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, ReplayError> {
-    let xml = envelope::xml_text(input)?;
-    if xml.is_empty() {
-        return Err(ReplayError::Empty);
+    ReplayDocument::parse(input)?.into_normalized(file_name)
+}
+
+/// Local-only source. Deliberately neither serializable nor part of the upload identity.
+pub struct ReplayDocument<'a> {
+    input: &'a [u8],
+    xml: &'a str,
+    root: Element,
+    version: String,
+    format: VersionFormat,
+}
+
+impl<'a> ReplayDocument<'a> {
+    pub fn parse(input: &'a [u8]) -> Result<Self, ReplayError> {
+        let xml = envelope::xml_text(input)?;
+        if xml.is_empty() {
+            return Err(ReplayError::Empty);
+        }
+        let root = parse_document(xml)?;
+        if root.name != "BattleRecord" {
+            return Err(ReplayError::NotBattleRecord);
+        }
+        // Read Version before interpreting players, checkpoints or actions.
+        let version = root.field("Version").map(str::to_owned);
+        let build = version
+            .as_deref()
+            .and_then(|v| index(v.rsplit('.').next()))
+            .ok_or(ReplayError::MissingVersion)?;
+        let format =
+            VersionFormat::from_build(build).ok_or(ReplayError::UnsupportedBuild(build))?;
+        Ok(Self {
+            input,
+            xml,
+            root,
+            version: version.unwrap_or_default(),
+            format,
+        })
     }
-    let root = parse_document(xml)?;
-    if root.name != "BattleRecord" {
-        return Err(ReplayError::NotBattleRecord);
+
+    pub fn bytes(&self) -> &'a [u8] {
+        self.input
     }
-    // Read Version before interpreting players, checkpoints or actions.
-    let version = root.field("Version").map(str::to_owned);
-    let build = version
-        .as_deref()
-        .and_then(|v| index(v.rsplit('.').next()))
-        .ok_or(ReplayError::MissingVersion)?;
-    let format = VersionFormat::from_build(build).ok_or(ReplayError::UnsupportedBuild(build))?;
-    format.parse_root(root, file_name, version.unwrap_or_default())
+    pub fn xml(&self) -> &'a str {
+        self.xml
+    }
+    pub fn root(&self) -> &Element {
+        &self.root
+    }
+    pub fn format(&self) -> VersionFormat {
+        self.format
+    }
+    pub fn seat(&self) -> Result<Option<u32>, std::num::ParseIntError> {
+        self.root
+            .child("Seat")
+            .map(|v| v.text.trim().parse())
+            .transpose()
+    }
+    pub fn create_time(&self) -> Option<&str> {
+        self.root.field("CreateTime")
+    }
+    pub fn players(&self) -> impl Iterator<Item = &Element> {
+        self.root
+            .children_named("playerRecords")
+            .flat_map(|p| p.children_named("PlayerRecord"))
+    }
+    pub fn normalize(&self, file_name: &str) -> Result<RawReplay, ReplayError> {
+        self.format
+            .parse_root(self.root.clone(), file_name, self.version.clone())
+    }
+    pub fn into_normalized(self, file_name: &str) -> Result<RawReplay, ReplayError> {
+        self.format.parse_root(self.root, file_name, self.version)
+    }
+}
+impl std::fmt::Debug for ReplayDocument<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReplayDocument")
+            .field("format", &self.format)
+            .field("size", &self.input.len())
+            .finish_non_exhaustive()
+    }
 }

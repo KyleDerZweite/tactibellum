@@ -54,6 +54,7 @@ pub enum RightDrawerMode {
 /// Drawer default open).
 #[component]
 pub fn ReplayWorkspace(
+    #[prop(optional_no_strip)] on_coach: Option<coach::CoachCallbacks>,
     snapshot: MatchSnapshot,
     matches: Signal<Vec<MatchSummaryVM>>,
     active_match_key: Signal<Option<String>>,
@@ -471,6 +472,9 @@ pub fn ReplayWorkspace(
                                 />
                             }.into_any(),
                             RightDrawerMode::Counters => view! {
+                                {on_coach.filter(|_| snapshot.with_value(|s| s.meta.mode == MatchMode::OneVsOne)).map(|callbacks| view! {
+                                    <coach::ReplayCoach callbacks=callbacks snapshot=snapshot round=round_index.read_only() player=own_player_idx />
+                                })}
                                 <TacticsPanel
                                     snapshot=snapshot
                                     player_names=player_names

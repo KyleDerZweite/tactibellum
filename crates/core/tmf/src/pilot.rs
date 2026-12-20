@@ -1,5 +1,6 @@
 //! Counterfactual boards have their own content IDs. Split on parent_match_id.
 use serde_json::{Value as V, json};
+#[cfg(feature = "offline")]
 use std::{
     fs,
     io::{self, BufRead},
@@ -7,11 +8,7 @@ use std::{
 };
 use tb_domain::PatchData;
 
-use crate::{
-    corpus, effects,
-    error::Result,
-    schema::{Tables, hash, meta, outcome},
-};
+use crate::{effects, error::Result, schema::Tables};
 
 fn array(v: &V) -> Result<&[V]> {
     Ok(v.as_array().ok_or("expected array")?)
@@ -159,6 +156,12 @@ pub(crate) fn recorded(id: &str, layout: &tb_combat::Deployment, t: &mut Tables)
     Ok(rows)
 }
 
+#[cfg(feature = "offline")]
+use crate::{
+    corpus,
+    schema::{hash, meta, outcome},
+};
+#[cfg(feature = "offline")]
 fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     if r["engine"] != tb_combat::REVISION || r["schema"] != 2 || r["index"] != labels["index"] {
         return Err("incompatible board or labels".into());
@@ -252,6 +255,7 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "offline")]
 pub fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
     let mut results = io::BufReader::new(fs::File::open(labels)?).lines();
     let mut staging = corpus::Staging::new(out, overwrite)?;
@@ -276,6 +280,7 @@ pub fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
     staging.finish()
 }
 
+#[cfg(feature = "offline")]
 #[test]
 fn preview_and_expanded_labels_join_by_side_and_index() -> Result<()> {
     let layout: tb_combat::Deployment =

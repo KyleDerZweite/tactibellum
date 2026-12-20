@@ -10,7 +10,7 @@ mod manifest;
 pub use contribute::{
     ContributePayload, ContributeRejection, ContributeRequest, ContributeResponse,
 };
-pub use hash::canonical_match_hash;
+pub use hash::{canonical_match_hash, contribution_id};
 pub use manifest::{
     BuildAssets, MANIFEST_VERSION, Manifest, ModelAsset, ModelAssets, StatsAsset, TMF_VERSION,
     Telemetry,
