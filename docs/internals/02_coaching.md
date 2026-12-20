@@ -4,7 +4,7 @@ Live tracks the observed match and supports counter analysis. Selecting a counte
 
 Desktop Replay → Counters compares additional plays on the recorded deployment. Supply and slots are editable assumptions. The comparison can use the deployed opposing board, so it is a retrospective what-if analysis. The native request strips recorded outcomes, player keys and action history. Changing rounds invalidates and cancels previous work.
 
-Live Insights can display an ONNX round estimate for the projected board. Model accuracy describes a dataset. It provides no guarantee about one fight. Without a model, the panel compares army values. No whole-match probability is inferred from either signal.
+Live Insights can display an ONNX round estimate from `tb-surrogate` (currently ABI v1) for the projected board. Model accuracy describes a dataset. It provides no guarantee about one fight. Without a compatible model, the panel compares army values. No whole-match probability is inferred from either signal. Updating `tb-surrogate` to `D=48` + `vocab.json` is an open follow-up paired with the `tactibellum-cloud` model contract.
 
 ## Phases 4–6 · Performance, legal actions and recommendations
 
@@ -16,7 +16,7 @@ Live Insights can display an ONNX round estimate for the projected board. Model 
 
 ## Evaluation
 
-The training and evaluation pipeline for Mechcore surrogate/encoder models, policies, cross-validation, rollout gates, transitions and self-play experiments lives in the private `tactibellum-cloud` repository. This public repo keeps only the checked-in runtime purchase models under `models/`.
+ML training, surrogate/encoder models, policies, cross-validation, rollout gates, transitions and self-play experiments live in the private `tactibellum-cloud` repository (see [boundaries](05_boundaries.md)). This public repo keeps only the checked-in runtime models under `models/`.
 
 ```sh
 systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \

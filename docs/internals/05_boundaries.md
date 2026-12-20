@@ -2,14 +2,16 @@
 
 ## Current release
 
-Desktop owns local discovery, SQLite, live inputs and Mechcore simulation/coaching. The shared Leptos client also runs in a browser with its own local replay library and no fight engine. One selection feeds all replay views. Keep a single interactive client while the two surfaces share the same workflows.
+This public repository (`tactibellum`) owns the desktop app (`apps/desktop`), the public WASM web client (`apps/web`), framework-free core/combat/coach crates (`crates/`), and checked-in runtime `models/`. The private `tactibellum-cloud` repository owns the backend API/telemetry service, ML training and experiments (`ml/`), and the separate website/public site.
+
+Desktop owns local discovery, SQLite, live inputs and Mechcore simulation/coaching. The shared Leptos client also runs in `apps/web` as a browser client with its own local replay library and no fight engine. One selection feeds all replay views. Keep a single interactive client while the two surfaces share the same workflows.
 
 Each Cargo manifest describes its package. Place a rule in the lowest crate that owns its inputs. Keep one implementation for both seats and all callers. Split a crate when it has a distinct contract, dependency boundary or release target. Keep the monorepo while changes need atomic updates. A separately operated service with different access controls or release cadence can move later.
 
 1. Desktop and CLI select an evaluator, shop and cache. Scope caches to one backend, build and configuration.
 2. Actions construct legal candidate boards. Inference orders the shortlist. Search compares complete pairs and returns a report. Production search has no normal dependency on Mechcore.
 3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. Live offers contextual counters and projected duels. Replay owns play search.
-4. App builds consume checked-in artifacts under `models/`. Corrupt or incompatible purchase weights fall back to counter coverage. Offline ML training, surrogate/policy experiments and evaluation pipelines live in the private `tactibellum-cloud` repository (`ml/`); the public client repo does not train models. The client can run approved ONNX models locally.
+4. App builds consume checked-in artifacts under `models/`. Corrupt or incompatible purchase weights fall back to counter coverage. Offline ML training, surrogate/policy experiments and evaluation pipelines live in `tactibellum-cloud` (`ml/`); the client runs only approved ONNX models locally via `tb-surrogate`.
 
 ## Replay and reference formats
 
@@ -31,4 +33,4 @@ Use Parquet for repeated offline scans once measurements justify conversion. For
 
 - **Engine.** Contribute simulation fixes and throughput improvements [upstream](03_mechcore.md). Benchmark fights and full matches separately. Compare coverage, winner, damage and latency on the same fixtures before updating the pin. Reserve Testing Grounds for in-game checks.
 - **Offline experiments.** Private ML training, offline experiments, checkpoints and training dependencies live in `tactibellum-cloud` and stay outside release builds. Use local CPU workers for fight generation and run resumable training locally or in Colab on explicitly exported anonymous data. Freeze the split, feature schema, game build, seed and commit. Promote only after the [phase 7 and 8 gates](02_coaching.md) pass. Roll back by restoring the previous artifact and manifest together.
-- **Public site.** Deploy separately from the interactive web app. A spectator worker can play public self-play matches at human speed. Pin both policies and engine for a whole match, publish a sanitized event stream, and switch to a newly validated policy between matches at most daily. Keep the previous policy if evaluation fails. Share design tokens if useful. Never expose private replay storage, training credentials or worker controls to the site.
+- **Public website.** Lives in `tactibellum-cloud`, separate from the public `apps/web` WASM client. A spectator worker can play public self-play matches at human speed. Pin both policies and engine for a whole match, publish a sanitized event stream, and switch to a newly validated policy between matches at most daily. Keep the previous policy if evaluation fails. Share design tokens if useful. Never expose private replay storage, training credentials or worker controls to the site.

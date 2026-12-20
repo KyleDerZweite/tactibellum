@@ -109,7 +109,7 @@ These commands use a Linux user systemd session. Use an equivalent memory limit 
 | [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons and optional one-round self-play | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-latency` | One projected Mechcore duel and a full Coach search on synthetic 40 and 60 squad boards | Boards come from the bundled catalog, not a replay. Report cold, warm and timeout counts separately. |
 
-The legacy fast simulator, surrogate training, `eval-sim`, `eval-whatifs` and `eval-perf` commands were removed with `crates/combat/fast`. Live Insights runs on the transparent army-value fallback until neural surrogate v3 ships.
+The legacy fast simulator, surrogate training, `eval-sim`, `eval-whatifs` and `eval-perf` commands were removed with `crates/combat/fast`. Live Insights uses local ONNX inference via `tb-surrogate` (ABI v1) when a compatible model is loaded and falls back to the transparent army-value comparison otherwise.
 
 ### Evidence for engine changes
 
@@ -196,7 +196,7 @@ The replay viewer remains available when a detailed run fails. Keep the failing 
 
 ## Offline Mechcore surrogate experiments
 
-Training, evaluation, dataset packing and surrogate/policy experiments live in the private `tactibellum-cloud` repository (`ml/`). The public client repo keeps only the shared Rust tools (`generate_boards`, `expand_boards`, `label_proposals`) and the checked-in runtime models under `models/`. Run private ML jobs from `tactibellum-cloud` with bounded memory and keep checkpoints, anonymous corpora and results out of Git; the historical [Board V2 pilot results](../internals/board-v2.md) remain here for context.
+Backend services, ML training, dataset packing, surrogate/policy experiments and the separate website live in the private `tactibellum-cloud` repository (see [docs/README.md](../README.md) and [boundaries](../internals/05_boundaries.md)). The public client repo keeps only the shared Rust tools (`generate_boards`, `expand_boards`, `label_proposals`) and the checked-in runtime models under `models/`. Run private ML jobs from `tactibellum-cloud` with bounded memory and keep checkpoints, anonymous corpora and results out of Git; historical [Board V2 pilot results](../internals/board-v2.md) remain for context.
 
 ## Release boundaries
 

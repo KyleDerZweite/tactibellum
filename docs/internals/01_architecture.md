@@ -30,16 +30,18 @@ The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance dif
 ## Next slices
 
 1. Extend the GRBR inventory when new formats or unobserved mechanics appear.
-2. Evaluate model calibration in Cloud against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
-3. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
-4. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
-5. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
-6. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
+2. Update `tb-surrogate` from ABI v1 (`MIN_TOKEN_WIDTH = 39`, `SCALE_TOKEN_WIDTH = 58`, fallback `DEFAULT_VOCAB_UNK`) to `D=48` + `vocab.json` once the matching model contract is frozen in `tactibellum-cloud`.
+3. Track build 2409 support upstream in [qbisi/mechcore](03_mechcore.md) (pinned at `35ee93db`) before enabling 2409-native simulation or surrogate inference.
+4. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
+5. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
+6. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
+7. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
+8. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
 
 
 ## Workspace
 
-Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, the shared client owns interaction, and framework-free crates own game rules. Private ML/training and experiments live in `tactibellum-cloud`; release builds use only approved [models](../../models/).
+Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, `apps/web` is the public WASM web client, and framework-free crates own game rules. Backend APIs, ML training and the separate website live in `tactibellum-cloud` (see [boundaries](05_boundaries.md)). Release builds consume only approved [models](../../models/).
 
 ## Interface design
 

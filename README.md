@@ -46,7 +46,7 @@ After [setup](docs/operations/00_development.md), run `just dev-desktop` to laun
 
 ## Mechabellum AI research
 
-Private ML training, surrogate/encoder and policy experiments, cross-validation and self-play live in the private `tactibellum-cloud` repository and never ship in the desktop client. The app consumes only the checked-in runtime models under [`models/`](models/).
+Backend APIs, ML training, surrogate/policy/self-play experiments and the separate website live in private `tactibellum-cloud` (see [docs/README.md](docs/README.md)). This app consumes only the checked-in runtime models under [`models/`](models/).
 
 ## Replay benchmarks
 
