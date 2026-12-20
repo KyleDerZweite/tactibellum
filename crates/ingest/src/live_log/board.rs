@@ -351,7 +351,15 @@ impl BoardTracker {
             board.squads.push(LiveBoardSquad {
                 card_index: index as u32,
                 unit_id: Some(buy.card_id),
-                level: if self.elite_specialist { 2 } else { 1 },
+                // Skill 4 raises subsequent purchases until the round ends.
+                level: 1
+                    + u32::from(self.elite_specialist)
+                    + u32::from(
+                        board
+                            .build_skills
+                            .iter()
+                            .any(|pick| pick.round == round && pick.id == 4),
+                    ),
                 position: Some(buy.position),
                 direction: 0,
                 source: LiveSquadSource::Bought,
@@ -739,6 +747,22 @@ mod tests {
             squad.level,
             squad.position.map(|at| (at.x, at.y)),
         )
+    }
+
+    #[test]
+    fn elite_recruitment_applies_only_to_later_purchases_this_round() {
+        let mut tracker = BoardTracker::default();
+        let buy = r#"{"BuyCard":{"cardId":32,"position":{"x":5}}}"#;
+        let elite = r#"{"ActiveBuildSkill":{"skillid":4}}"#;
+        let undo = r#"{"RollBack":{}}"#;
+        apply(&mut tracker, 5, &[buy, undo, elite, buy]);
+        assert_eq!(squad(&tracker, 5).1, 2);
+        apply(&mut tracker, 5, &[undo, undo, buy, elite, buy]);
+        assert_eq!(squad(&tracker, 5).1, 1);
+        assert_eq!(squad(&tracker, 6).1, 2);
+        tracker.start_round();
+        apply(&mut tracker, 6, &[buy]);
+        assert_eq!(squad(&tracker, 7).1, 1);
     }
 
     #[test]

@@ -389,6 +389,31 @@ mod deployment {
     }
 
     #[test]
+    fn elite_recruitment_raises_the_level_of_subsequent_buys() {
+        let (_, baseline) = ranked_round_one(|_| {});
+        let (_, changed) = ranked_round_one(|actions| {
+            let buy = actions
+                .iter()
+                .position(|a| a.source_type == "PAD_BuyUnit")
+                .unwrap();
+            actions.insert(buy, action(r#"<MatchActionData xsi:type="PAD_ActiveEnergyTowerSkill"><SkillID>4</SkillID></MatchActionData>"#));
+        });
+        let before = &baseline.rounds[0].players["900101"].units;
+        let after = &changed.rounds[0].players["900101"].units;
+        assert!(before.iter().any(|u| u.status == UnitStatus::New));
+        for unit in before {
+            let other = after
+                .iter()
+                .find(|u| u.instance_id == unit.instance_id)
+                .unwrap();
+            assert_eq!(
+                other.level,
+                unit.level + u8::from(unit.status == UnitStatus::New)
+            );
+        }
+    }
+
+    #[test]
     fn recruits_at_level_two_with_the_elite_specialist() {
         let mut replay = raw(&fixture(RANKED));
         let officers = Element {

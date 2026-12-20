@@ -52,6 +52,15 @@ fn every_fixture_path_is_in_the_inventory() {
             );
         }
     }
+    let registry: BTreeSet<_> = include_str!("../src/fields.tsv")
+        .lines()
+        .map(|line| line.split_once('\t').unwrap().0)
+        .collect();
+    let covered: BTreeSet<_> = observed
+        .iter()
+        .map(|line| line.split_once('\t').unwrap().1)
+        .collect();
+    assert_eq!(covered, registry);
     assert_eq!(
         observed,
         include_str!("../../../../fixtures/grbr-fields.tsv")

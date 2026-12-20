@@ -22,6 +22,12 @@ The canonical corpus root is `~/.local/share/tactibellum/corpus`. Its layout is:
 - Contribution identity v2 hashes the build, length-prefixed battle ID, system seed and sorted player seeds. No player names, account IDs, file paths or serialized parser objects enter this identity. The desktop still consults the old ledger to avoid resending existing contributions. Missing required identity fields prevent upload.
 - Desktop opt-in telemetry (`apps/desktop/src/telemetry.rs`) is off by default (`telemetry_opt_in = false`); no cloud request is made without it. When enabled, it fetches and caches `GET /v1/manifest.json` in the app data directory, honors `uploads_enabled`, `min_build`, `tmf_version` and `max_batch_size`, and posts zstd-compressed anonymous TMF archives (no `raw_extensions`) to `POST /v1/contribute`. Uploaded canonical hashes and the contribution counter live in `telemetry-state.json`; failures stay silent and retry on the next start. Configure the base URL with `TACTIBELLUM_CLOUD_BASE_URL` or the `cloud_base_url` app key.
 
+## Contribution reader contract
+
+Each contribution contains one zstd frame wrapping a ZIP of Parquet files. Decode in that order with limits on both expanded sizes. The ZIP uses stored entries and may use ZIP64. Check the expected table names, reject duplicates and refuse private `raw_extensions.parquet`. Read `match_meta.parquet` first and verify format, schema, build and the hexadecimal `match_id` against the request's dedupe hash. The archive contains no JSON array of simulation inputs. Build evaluation inputs from the available typed rows and keep unsupported builds or incomplete layouts separate from failed simulations.
+
+The v2 identity cannot be reconstructed from anonymous rows alone. Do not equate historical keys with new keys without a trusted mapping. Recompute derived features and labels from source when the reconstruction changes, including purchases following Elite Recruitment. A redacted archive may lack the action details required for this repair.
+
 ## Tables
 
 - `match_meta`: one row per match with `parent_match_id`, `variant_id`, `source_build`, `event`, `format_version`, `schema_hash`, `source`, `game_build`, `catalog_hash`, `match_seed`, `mode`, `total_rounds`, `winner`, MMR, specialist IDs.
