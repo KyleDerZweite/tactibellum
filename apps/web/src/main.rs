@@ -745,9 +745,7 @@ fn App() -> impl IntoView {
                             active_view.set(ActiveView::Dashboard);
                         }
                     >
-                        <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
-                            <path d="M2 7 7 2h7l-4 4H8L6 8v2l-4 4z M20 15l-5 5H8l4-4h2l2-2v-2l4-4z M11 7l4 4-4 4-4-4z" />
-                        </svg>
+                        <img class="brand-mark" src="art/icon.png" width="22" height="22" alt="" />
                         <span class="brand-name">"TACTIBELLUM"</span>
                     </button>
 
@@ -879,6 +877,13 @@ fn App() -> impl IntoView {
                             title="Update ready. Restart to use it"
                             on:click=move |_| runtime.restart_app()
                         >"Restart"</button>
+                    })}
+                    {(!is_desktop).then(|| view! {
+                        <a
+                            class="utility-btn"
+                            href="https://tactibellum.de/"
+                            title="Back to tactibellum.de"
+                        >"tactibellum.de"</a>
                     })}
                     <button
                         type="button"
