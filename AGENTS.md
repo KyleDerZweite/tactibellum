@@ -7,11 +7,7 @@ Local-first Mechabellum replay analyzer and live match assistant in Rust (Tauri 
 Fresh session entry path: `AGENTS.md` → [docs/README.md](docs/README.md).
 `tactibellum` is the public repo (desktop app, `apps/web` public WASM web client, core/combat/coach crates, runtime `models/`). Backend APIs, ML training (`ml/`) and the separate website live in private `tactibellum-cloud` (see [docs/internals/05_boundaries.md](docs/internals/05_boundaries.md)).
 
-## Working model
-
-- **1 goal = 1 worktree branch = 1 PR.** Never push directly to `main`.
 - **No version-number zoo.** Update versions only for an explicit release commit, and avoid multiplying parallel v1/v2/v3 names when one canonical contract suffices.
-- **Feedback standard (max. 10–15 lines):** report (1) changes, (2) `just check-all` status, (3) open risks, and (4) PR link.
 
 ## Contributing & agent workflow
 
