@@ -10,11 +10,33 @@ Local analysis starts with GRBR. Web and desktop call `tb_grbr::parse_replay` to
 | --- | --- | ---: | ---: |
 | 2340 | Historical | 1 | 254 |
 | 2367 | Modern 2379 | 1 | 266 |
-| 2379 | Modern 2379 | 4 | 254 |
-| 2386 | Modern 2379 | 1 | 245 |
+| 2379 | Modern 2379 | 5 | 278 |
+| 2386 | Modern 2379 | 2 | 359 |
 | 2409 | Cumulative results and equipment indices | 3 | 297 |
 
-The [type registry](../../crates/core/grbr/src/fields.tsv) covers 417 distinct XML paths. The checked-in fixtures exercise 300. A bounded local audit of 153 files also exposed nested snapshot and command fields. A scalar type describes the wire value. Game semantics such as the meaning of an undocumented numeric flag still require evidence. The inventory covers the checked-in fixtures. A new mechanic may introduce more paths even within a known build.
+The twelve fixtures exercise all 417 paths in the [type registry](../../crates/core/grbr/src/fields.tsv). CI compares the union against the registry, checks the per-build inventory and rejects unknown or invalid values. A path can occur in several builds. Coverage describes the observed wire format. It cannot prove the meaning of every flag or exclude new paths in other matches.
+
+## How to interpret a purchase level
+
+A checkpoint records a squad at the start of a round. Apply deployment commands in order after resolving rollbacks. A regular purchase starts at level 1. Elite Specialist (20032) adds one level. Elite Recruitment (tower skill 4) adds one level to subsequent purchases for the rest of the round. Keep the resulting level across rounds and reset the shop bonus. Earlier squads and reinforcement drops retain their own levels.
+
+In a build 2409 duel, the player rolled back a purchase, activated skill 4 and bought unit 32 at squad index 18 in round 5. The live log calls these operations `ActiveBuildSkill` and `BuyCard`. GRBR calls them `PAD_ActiveEnergyTowerSkill` and `PAD_BuyUnit`. Replaying both sequences produced level 2 before combat and again in round 6. The six-round comparison matched 81 own squads, 81 enemy unit/level pairs and 81 enemy unit/position pairs. These are multiset comparisons within one match.
+
+The [pinned engine](03_mechcore.md) models the shop change in its transition logic. [ShotgunCrocodile](https://github.com/ShotgunCrocodile/mechabellum_replay_parser/blob/HEAD/src/mechabellum_replay_parser/__init__.py) also maps skill 4 to Elite Recruit. [jtk18](https://github.com/jtk18/mechabellum-rs/blob/HEAD/crates/mechabellum/src/replays/final_round.rs) distinguishes purchased upgrades from starting levels. Use a single-action regression test and recorded checkpoints to check behavior before inferring semantics from another parser.
+
+## Local field triage
+
+A local sample of 153 files covered builds 2379, 2386 and 2409. Of 417 paths, 234 had one observed value including empty containers, 23 varied only across files and 160 varied within at least one match. Twelve paths appeared only outside normal duels. Repeated fields can vary between squads in the same round. Treat these numbers as sampling evidence. Preserve raw values until a consumer needs a verified interpretation.
+
+Run the following from the repository root on trusted local files. The JSON Lines report contains private values. Keep it outside the repository. Each row gives the occurrence count, file count, number of files with internal variation, distinct count and ten most frequent values globally or by build and mode. Use `--all-values` for the full histogram.
+
+```sh
+umask 077
+cargo build -p tb-grbr --example anonymize
+python3 crates/core/grbr/examples/triage.py "$TB_REPLAY_DIR" --export "$HOME/grbr-candidates" > "$HOME/grbr-local.jsonl"
+```
+
+The optional export requires a new directory. It greedily picks the replay adding the most uncovered registered paths, anonymizes it and resets creation time. The 2386 snapshot added 105 paths and the 2379 survival match added 12. An empty directory means no available file adds coverage. Check candidates for identifying data before adding them. New paths need a registry entry first.
 
 Run the inventory from the repository root with the following command.
 

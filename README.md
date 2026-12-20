@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/internals/07_sweep.md">Coverage and limitations</a> ·
+  <a href="docs/internals/06_grbr.md">GRBR coverage</a> ·
   <a href="docs/internals/01_architecture.md">Architecture</a> ·
   <a href="docs/operations/00_development.md">Development</a> ·
   <a href="https://github.com/KyleDerZweite/tactibellum/releases/latest">Releases</a> ·

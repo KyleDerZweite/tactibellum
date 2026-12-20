@@ -486,6 +486,7 @@ pub fn reduce_round<R: Resolve>(
     let mut removed_units = Vec::new();
     let mut tower_upgrades = Vec::new();
     let mut releases: Vec<(usize, Option<u64>)> = Vec::new();
+    let mut elite_recruitment = false;
     let mut deployments_used = 0;
     let mut finished = false;
     let (undone, matched) = deployment_undos(&round.actions);
@@ -594,7 +595,12 @@ pub fn reduce_round<R: Resolve>(
                     continue;
                 }
                 r.next_index = r.next_index.max(id + 1);
-                let mut bought = unplaced(id.to_string(), uid, recruit_level, r.techs_of(uid));
+                let mut bought = unplaced(
+                    id.to_string(),
+                    uid,
+                    recruit_level + u8::from(elite_recruitment),
+                    r.techs_of(uid),
+                );
                 if let Some(at) = at {
                     place(&mut bought, at);
                 }
@@ -822,6 +828,9 @@ pub fn reduce_round<R: Resolve>(
                     continue;
                 };
                 let reference = r.resolve(kind, id, None);
+                if !blueprint && id == "4" {
+                    elite_recruitment = true;
+                }
                 tower_upgrades.push(reference.clone());
                 let cost = r.ctx.catalog.lookup(kind, id, None).cost;
                 push(
