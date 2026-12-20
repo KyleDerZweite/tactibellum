@@ -5735,7 +5735,7 @@ dependencies = [
 
 [[package]]
 name = "tb-actions"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "tb-analysis",
@@ -5745,7 +5745,7 @@ dependencies = [
 
 [[package]]
 name = "tb-analysis"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "base64 0.23.1",
  "miniz_oxide 0.9.1",
@@ -5759,7 +5759,7 @@ dependencies = [
 
 [[package]]
 name = "tb-board"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "tb-domain",
@@ -5768,7 +5768,7 @@ dependencies = [
 
 [[package]]
 name = "tb-combat"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "mechcore-document",
  "mechcore-engine",
@@ -5783,14 +5783,14 @@ dependencies = [
 
 [[package]]
 name = "tb-combat-api"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "tb-domain",
 ]
 
 [[package]]
 name = "tb-desktop"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hex",
  "reqwest",
@@ -5818,7 +5818,7 @@ dependencies = [
 
 [[package]]
 name = "tb-domain"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hex",
  "hmac",
@@ -5830,7 +5830,7 @@ dependencies = [
 
 [[package]]
 name = "tb-grbr"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "roxmltree",
  "serde",
@@ -5842,7 +5842,7 @@ dependencies = [
 
 [[package]]
 name = "tb-inference"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "hex",
  "serde",
@@ -5855,7 +5855,7 @@ dependencies = [
 
 [[package]]
 name = "tb-ingest"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "notify",
  "rusqlite",
@@ -5870,7 +5870,7 @@ dependencies = [
 
 [[package]]
 name = "tb-protocol"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "blake3",
  "serde",
@@ -5879,7 +5879,7 @@ dependencies = [
 
 [[package]]
 name = "tb-search"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -5893,7 +5893,7 @@ dependencies = [
 
 [[package]]
 name = "tb-surrogate"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "serde",
  "tb-analysis",
@@ -5904,7 +5904,7 @@ dependencies = [
 
 [[package]]
 name = "tb-tmf"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -5930,7 +5930,7 @@ dependencies = [
 
 [[package]]
 name = "tb-tools"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -5960,7 +5960,7 @@ dependencies = [
 
 [[package]]
 name = "tb-ui"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "leptos",
  "send_wrapper",
@@ -5978,7 +5978,7 @@ dependencies = [
 
 [[package]]
 name = "tb-web"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "console_error_panic_hook",
  "hex",
