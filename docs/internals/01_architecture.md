@@ -4,14 +4,14 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 
 ## Scope
 
-- **Web client:** unit reference, counter tools and replay analysis (no fight engine). Replays are read in the browser and never uploaded.
+- **Web client:** unit reference, counter tools and replay analysis (no fight engine). Replays stay on the device. Local snapshots contain player names and IDs. Opt-in contributions use the [TMF upload projection](tmf.md). Local corpus archives can contain the entire original file and must stay private.
 - **Desktop client:** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam, Proton, Flatpak and Windows registry path discovery, live match status, a live board, Mechcore combat simulation and coaching, and a local replay cache.
 
 ### Combat simulation and coaching
 
-The design goal is to compare legal plays on the current game build. Allow one to five seconds per live decision, including opponent scenarios, candidate search and delivery to the UI. Measure individual fights for capacity planning. A mechanic can justify extra time when it improves fidelity in controlled fights or improves decisions on held-out boards.
+Live tracks the match and lets the player test counters. Replay Coach compares alternative plays on recorded 1v1 deployments. Replay search has a 30-second budget and can be cancelled.
 
-Active app simulation is Mechcore-only on desktop (web has no fight engine). Desktop and CLI call [pinned mechcore libraries](03_mechcore.md) through `tb-combat`: **Live** automatically runs projected 1v1 simulations with loading and retry, and **Coach** compares 1v1 plays via native Mechcore runs. The legacy fast simulator and surrogate were removed. Live Insights shows a transparent army-value fallback with a `~50 %` accuracy hint until the neural surrogate v3 ships. What-if scenario editing is planned inside the Replay view. See the [coaching roadmap](02_coaching.md) and [round archive](../../data/corpus/README.md).
+Desktop runs the [pinned Mechcore engine](03_mechcore.md) through `tb-combat`. The browser has no fight engine. See [coaching](02_coaching.md) for the distinction between a simulated outcome and a model estimate.
 
 ## Roadmap
 
@@ -21,20 +21,20 @@ Active app simulation is Mechcore-only on desktop (web has no fight engine). Des
 | 2. Interface | Done for the current surfaces. `crates/ui` provides the design system, the tactical board, and the wiki, counter and replay views. The web client works on desktop and mobile. |
 | 3. Desktop | Done for Linux and Windows builds. Tauri client, SQLite storage with JSONL export and deduplication, Proton, Flatpak and Windows registry discovery, 2v2 and FFA grouping, manual **Rescan** and the labeling review queue. Windows hardware QA is open. |
 | 4. Release | Linux AppImage ships with signing and in-app updates. Windows NSIS builds in manual CI; hardware QA, signing and a public download are open. See the [Windows support plan](../operations/02_windows-release.md). |
-| 5. Coaching | In progress. Mechcore-only Live and Coach run on desktop. Calibrated round probabilities and opponent models are open. |
+| 5. Coaching | In progress. Desktop runs Mechcore counter previews in Live and play search in Replay. Calibrated round probabilities and opponent models are open. |
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
-The reader and catalog follow the current game build (2.1.0.2.2379 as of 2026-12-01). Builds 2367 and 2386 share the same format and IDs and are read with the 2379 catalog (verified on local replays). The reader also accepts historical build 2340 with a balance warning. The optional `tb-grbr` tournament feature parses the separate 2340 YAML format. The native CLI streams those records into [round JSONL](../operations/00_development.md#import-historical-tournaments). Other builds are rejected.
+The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance differs from the bundled catalog. Its tournament YAML importer is separate. See [GRBR field coverage](06_grbr.md) for evidence and limitations.
 
 ## Next slices
 
-1. Release 0.1.5 with the AppImage restart fix, multiplayer grouping and Mechcore-only simulation. Run the [AppImage smoke checklist](../operations/01_appimage-release.md) before tagging.
-2. Replace the transparent army-value fallback with a calibrated estimate that reports its evidence once neural surrogate v3 beats the recorded-round baseline on held-out 2386 duels. The [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr) keeps the historical failure case available for replay tests.
+1. Extend the GRBR inventory when new formats or unobserved mechanics appear.
+2. Evaluate model calibration in Cloud against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
 3. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
 4. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
 5. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
-6. Give each surface one glanceable answer: a round diff strip on Replay, a next-play card on Live, and a damage margin with an uncertainty band instead of a bare percentage.
+6. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
 
 
 ## Workspace
@@ -52,7 +52,7 @@ All 34 units of the current catalog ship a portrait under `apps/web/art/units`, 
 ## Replay pipeline
 
 1. `envelope` extracts the BattleRecord XML from plain files or the native binary wrapper. Files over 8 MiB, invalid UTF-8, DTDs and entity declarations are rejected.
-2. `raw` reads player round records, actions and match checkpoints without interpreting them.
+2. `ReplayDocument` retains the source. Normalization produces `RawReplay`, including version-specific equipment and fight results. The local analysis path never requires TMF.
 3. `reduce` rebuilds each player's board per round. `playerData` is the start-of-round checkpoint. Actions apply in source order through `PAD_FinishDeploy`, including undo, reinforcement drops and Field Recovery sales. Its output matched the former TypeScript reducer field for field on every fixture.
 4. `outcome` reads per-round fight results, reactor HP and damage, and the match result.
 5. `validate` lists consistency problems. Real replays have none. Problem details name players by position, never by name or ID.
@@ -73,7 +73,7 @@ Outcomes are the primary label source for datasets.
 
 ## Counter ranking and live simulation
 
-Counter ranking runs on web and desktop from matchup coverage, army composition and supply without an active fight engine or UI model fitting. On desktop, Live automatically runs projected 1v1 Mechcore simulations with loading and retry, and Coach ranks plays via native comparisons. Live Insights uses the transparent army-value fallback until neural surrogate v3 ships. See [current limitations and planned decisions](02_coaching.md).
+Counter ranking uses army composition, coverage, position, known techs, unlocks and remaining supply. Desktop users can place a suggested squad to run a projected duel. Full play search is available under Replay → Counters. Live Insights shows an optional round model estimate or army values alone.
 
 ## Live monitoring
 
@@ -83,7 +83,7 @@ Counter ranking starts from each candidate's efficiency against the enemy army. 
 
 On desktop, the Live tab is a three-column board. The left column is the unit selection panel. The center column holds the match status HUD (phase, round, ratings, reactor HP, specialist and starter pack) above the live board. The right column holds the counter results and opponent context: equipped techs, observed commander skill releases and per-round supply. The live board and Counter & Sim use your latest fight roster and the enemy's tracked purchases across the match. Both armies keep manual edits across live updates. Your fight roster confirms matching additions and removals, and you can remove manually added enemy squads in the editor. The Counter tab has a separate manual army editor. In multiplayer, Live and Replay group 2v2 players by team and show 4 human seats in FFA (adding the central AI seat only when observed); coaching remains 1v1 duel-only.
 
-The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts. Five paired 1v1 replays on that build showed that the state-1 stage response carries base reactor HP before selection. On build `2.1.0.3.2386`, Live fills in confirmed specialists from the 1v1 draft log at the start of round 1 deployment. You can set or override a specialist in the dropdown. The draft log also confirms each player's starter pack. Live computes exact starting reactor HP from the pre-selection base plus the specialist and starter-pack catalog modifiers, then subtracts reported fight damage. Later stage HP is displayed as reported.
+The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered three 1v1 matches and 26 rounds on game build `2.1.0.3.2386`. `ResponseEnterStage` included both players' tech loadouts. Five paired 1v1 replays on that build showed that the state-1 stage response carries base reactor HP before selection. On builds `2.1.0.3.2386` and `2.2.0.0.2409`, Live fills in confirmed specialists from the 1v1 draft log at the start of round 1 deployment. You can set or override a specialist in the dropdown. The draft log also confirms each player's starter pack. Live computes exact starting reactor HP from the pre-selection base plus the specialist and starter-pack catalog modifiers, then subtracts reported fight damage. Later stage HP is displayed as reported.
 
 The desktop client keeps MMR and queue type per battle and player from `Player.log` and `Player-prev.log` in `match-ratings.json`, so ranked and casual labels survive log rotation and restarts. Replays without a known queue appear only under the All queue filter and stay out of the ranked and casual win rates.
 

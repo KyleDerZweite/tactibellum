@@ -5,10 +5,11 @@
 <h1 align="center">Tactibellum</h1>
 
 <p align="center">
-  Mechabellum companion app for Linux and Windows · Replay analyzer and live coach
+  Mechabellum companion app for Linux and Windows · Replay coaching and live counter tracking
 </p>
 
 <p align="center">
+  <a href="docs/internals/07_sweep.md">Coverage and limitations</a> ·
   <a href="docs/internals/01_architecture.md">Architecture</a> ·
   <a href="docs/operations/00_development.md">Development</a> ·
   <a href="https://github.com/KyleDerZweite/tactibellum/releases/latest">Releases</a> ·
@@ -24,7 +25,7 @@ Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstruct
 | ![Analytics showing win rates, unit tiers and opening heatmaps](docs/assets/analytics.png) | ![Counter guide comparing unit compositions](docs/assets/counter.png) | ![Armory listing every unit with its portrait and cost](docs/assets/armory.png) |
 
 - **Replay & Live analysis:** Rebuilds every deployment round, recorded fight result, reactor HP, damage, units, and supply spent, with 2v2 team grouping, 4-player FFA seats (plus central AI only when observed), and desktop **Rescan** to re-index local replays. Counter and Live rank responses by matchups, army composition, and available supply.
-- **Live & Coach (desktop):** Powered by Mechcore on desktop only (web has no fight engine). **Live** runs automatic projected 1v1 simulations with loading and retry, and duel-only **Coach** ranks extra plays against saving supply via native comparisons. See [Coaching roadmap](docs/internals/02_coaching.md).
+- **Live counters and Replay Coach (desktop):** Powered by Mechcore on desktop only (web has no fight engine). **Live** runs automatic projected 1v1 simulations with loading and retry, and **Replay → Counters** ranks extra plays for a recorded duel against saving supply via native comparisons. See [Coaching roadmap](docs/internals/02_coaching.md).
 
 ## Why Tactibellum
 

@@ -229,6 +229,7 @@ enum Undo {
 
 #[derive(Debug, Default)]
 pub(super) struct BoardTracker {
+    elite_specialist: bool,
     board: LiveBoard,
     /// Undo steps for this round, oldest first, with whether RollBack can undo each step.
     round: Vec<(Undo, bool)>,
@@ -239,6 +240,10 @@ pub(super) struct BoardTracker {
 }
 
 impl BoardTracker {
+    pub(super) fn enable_elite_specialist(&mut self) {
+        self.elite_specialist = true;
+    }
+
     pub(super) fn board(&self) -> &LiveBoard {
         &self.board
     }
@@ -346,7 +351,7 @@ impl BoardTracker {
             board.squads.push(LiveBoardSquad {
                 card_index: index as u32,
                 unit_id: Some(buy.card_id),
-                level: 1,
+                level: if self.elite_specialist { 2 } else { 1 },
                 position: Some(buy.position),
                 direction: 0,
                 source: LiveSquadSource::Bought,

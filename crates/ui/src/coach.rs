@@ -1,4 +1,4 @@
-//! Desktop-only coaching panel for the Live view.
+//! Desktop-only coaching panel for replay analysis.
 //!
 //! Invokes the native desktop `coach` / `cancel_coach` commands through callbacks
 //! supplied by `apps/web`. Never displays win probabilities; shows estimated
@@ -210,6 +210,7 @@ pub fn build_live_decision(
     }
     d.supply = supply;
     d.inferred = true;
+    tb_actions::project_positions(&mut d, patch).ok()?;
     Some(d)
 }
 
@@ -441,7 +442,7 @@ pub fn CoachPanel(
             </details>
             <div class="coach-controls">
                 <label class="coach-field">
-                    <span>"Supply"</span>
+                    <span>"Extra supply"</span>
                     <input
                         class="live-control mono"
                         type="number"
@@ -499,7 +500,7 @@ pub fn CoachPanel(
             {move || match state.get() {
                 CoachState::Idle => view! {
                     <p class="panel-muted small">
-                        "Compare extra plays against saving. Check XP and equipped techs in game."
+                        "Compare extra plays against saving. Set the extra supply and slots to test on this recorded board."
                     </p>
                 }.into_any(),
                 CoachState::Running => view! {
@@ -600,10 +601,65 @@ fn render_row(top: bool, row: Recommendation) -> impl IntoView {
     }
 }
 
+#[component]
+pub(crate) fn ReplayCoach(
+    callbacks: CoachCallbacks,
+    snapshot: StoredValue<tb_domain::MatchSnapshot>,
+    round: ReadSignal<usize>,
+    player: Memo<usize>,
+) -> impl IntoView {
+    let key = Signal::derive(move || (round.get() as u64) << 32 | player.get() as u64);
+    let decision = move |supply, slots| {
+        snapshot.with_value(|s| {
+            let id = &s.meta.players.get(player.get_untracked())?.id;
+            let number = s.rounds.get(round.get_untracked())?.round_number;
+            Decision::from_replay_round(s, number, id, supply, slots).ok()
+        })
+    };
+    let default_supply = Signal::derive(move || {
+        key.get();
+        decision(None, None).map_or(0, |d| d.supply)
+    });
+    let build = Callback::new(move |(supply, slots)| decision(Some(supply), Some(slots)));
+    view! {
+        <CoachPanel callbacks=callbacks build_decision=build invalidate_key=key default_supply=default_supply
+            empty_hint="This round has no usable 1v1 decision. Check the board and supply."
+            projected_label="Recorded deployment · What-if estimates" />
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tb_domain::live::{LivePlayerInfo, LiveRoundPick};
+
+    #[test]
+    fn manual_counter_positions_are_projected_for_combat() {
+        let squad = |unit_id, y| LiveSquadInput {
+            unit_id,
+            level: 1,
+            position: Some((13., y)),
+            estimated: false,
+            item_id: None,
+        };
+        let decision = build_live_decision(
+            &[squad(20, -151.)],
+            &[squad(2, 151.)],
+            true,
+            &LiveSession::default(),
+            0,
+            0,
+        )
+        .unwrap();
+        assert!(decision.inferred);
+        assert!(
+            decision
+                .round
+                .players
+                .values()
+                .all(|side| side.units[0].position_known)
+        );
+    }
 
     #[test]
     fn live_prices_follow_the_selected_seat_and_current_round() {

@@ -51,7 +51,7 @@ pub(crate) async fn coach(
         let _guard = GATE
             .lock()
             .map_err(|_| "Coach unavailable. Restart the app.")?;
-        let budget = Duration::from_secs(5).saturating_sub(start.elapsed());
+        let budget = Duration::from_secs(30).saturating_sub(start.elapsed());
         if cancel.load(Ordering::Acquire) || budget.is_zero() {
             return Err("Search expired.".into());
         }

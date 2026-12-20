@@ -10,14 +10,38 @@ use tb_domain::PatchData;
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    corpus,
     error::{Error, Result},
     projection::UPLOAD_OMITTED_TABLES,
     schema::{TABLES, Tables, hash, meta, outcome},
+    writer,
 };
+
+pub(crate) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
+    if build == 2379 && tb_combat::game_build() == "2.1.0.3.2386" {
+        let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
+            "<Version>2379</Version>",
+            "<Version>2386</Version>",
+            1,
+        );
+        Ok(tb_combat::replay(xml.as_bytes())?)
+    } else {
+        Ok(tb_combat::replay(bytes)?)
+    }
+}
 
 /// Convert one replay into a complete set of TMF tables.
 pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
+    convert(bytes, tables, true)
+}
+
+/// Build an upload without materializing the original file or command bodies in TMF.
+pub fn upload_replay(bytes: &[u8], dedupe_hash: [u8; 32]) -> Result<(u64, crate::UploadTables)> {
+    let mut tables = Tables::default();
+    let build = convert(bytes, &mut tables, false)?;
+    Ok((build, crate::project_upload(&tables, dedupe_hash)?))
+}
+
+fn convert(bytes: &[u8], tables: &mut Tables, private: bool) -> Result<u64> {
     let raw = tb_grbr::parse_raw_replay(bytes, "private.grbr")?;
     let build = raw.build().ok_or("missing build")?;
     let snapshot = tb_grbr::reconstruct(&raw, Some(PatchData::bundled()));
@@ -45,8 +69,11 @@ pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
         }
     }
     tables[0].push(m);
-    tables[2]
-        .push(serde_json::json!({"match_id":id,"key":"grbr_original","value":hex::encode(bytes)}));
+    if private {
+        tables[2].push(
+            serde_json::json!({"match_id":id,"key":"grbr_original","value":hex::encode(bytes)}),
+        );
+    }
     for p in raw.players {
         for r in p.rounds {
             for (seq, a) in r.actions.iter().enumerate() {
@@ -56,7 +83,7 @@ pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
                 "side":p.index,
                 "seq_idx":seq,
                 "cmd_type":a.source_type,
-                "payload_json":hex::encode(serde_json::to_vec(a)?)
+                "payload_json":if private {Some(hex::encode(serde_json::to_vec(a)?))} else {None}
                 }));
             }
         }
@@ -77,7 +104,7 @@ pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
                 crate::decisions::append(tables, &id, &game, turn, None)?;
             }
         }
-        match crate::history::project(bytes, build) {
+        match project(bytes, build) {
             Ok(rounds) => {
                 for (round, layout) in rounds {
                     let rows = layout
@@ -120,6 +147,34 @@ pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
             Err(_) => eprintln!("No projection for replay"),
         }
     }
+    // Older and newer replay formats can supply geometry without compatible engine stats.
+    if !matches!(build, 2379 | 2386) && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
+        for round in &snapshot.rounds {
+            for (side, player) in snapshot.meta.players.iter().take(2).enumerate() {
+                let Some(state) = round.players.get(&player.id) else {
+                    continue;
+                };
+                for squad in &state.units {
+                    let uid = squad
+                        .instance_id
+                        .parse::<i32>()?
+                        .checked_mul(2)
+                        .and_then(|n| n.checked_add(side as i32))
+                        .ok_or("squad id overflow")?;
+                    tables[3].push(serde_json::json!({
+                        "match_id":id, "round":round.round_number, "phase":"pre_combat",
+                        "side":side,"squad_uid":uid,"unit_id":squad.unit_id.parse::<i32>()?,
+                        "level":squad.level,"position_known":squad.position_known,
+                        "x":squad.position_known.then_some(squad.x),"y":squad.position_known.then_some(squad.y),
+                        "orientation":squad.orientation.map(|angle|angle as i32),
+                        "rotated":squad.orientation.map(|angle|angle==90.0),
+                        "item_ids":squad.item_ids,"sell_supply":squad.sell_supply,
+                        "officer_id":state.specialist_id.as_deref().and_then(|id| id.parse::<i32>().ok()),
+                    }));
+                }
+            }
+        }
+    }
     for r in snapshot.rounds {
         if let Some(o) = r.outcome
             && let [blue, red] = o.players.as_slice()
@@ -128,7 +183,7 @@ pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
             tables[4].push(outcome(&id, r.round_number, "grbr_ground_truth", b - a));
         }
     }
-    corpus::annotate(tables, "local", build);
+    writer::annotate(tables, "local", build);
     Ok(build)
 }
 
@@ -170,14 +225,14 @@ pub fn pack(bytes: &[u8], path: &Path, overwrite: bool) -> Result<Tables> {
 /// Encode upload-safe tables as an in-memory TMF archive.
 ///
 /// Omitted tables (`raw_extensions`) are not written to the archive. The
-/// caller still owns zstd compression and anonymous projection.
-pub fn encode_upload_archive(tables: &Tables) -> Result<Vec<u8>> {
+/// caller still owns zstd compression.
+pub fn encode_upload_archive(tables: &crate::UploadTables) -> Result<Vec<u8>> {
     let tmp = tempfile::tempdir()?;
     for (index, (name, _)) in TABLES.iter().enumerate() {
         if UPLOAD_OMITTED_TABLES.contains(name) {
             continue;
         }
-        corpus::write_table_dir(tmp.path(), index, &tables[index], true)?;
+        writer::write_table_dir(tmp.path(), index, &tables[index], true)?;
     }
     let mut zip = ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, _) in TABLES {
@@ -267,6 +322,23 @@ mod tests {
                 .all(|c| c["tower_actions"].is_string() && c["global_spells"].is_array())
         );
         assert_eq!(restore(&path)?, bytes);
+        Ok(())
+    }
+
+    #[test]
+    fn upload_keeps_recorded_geometry_without_inventing_engine_stats() -> Result<()> {
+        for bytes in [
+            include_bytes!("../../../../fixtures/replays/ranked-2340.grbr").as_slice(),
+            include_bytes!("../../../../fixtures/replays/ranked-2367.grbr").as_slice(),
+            include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr").as_slice(),
+        ] {
+            let (_, rows) = upload_replay(bytes, [7; 32])?;
+            assert!(!rows[3].is_empty());
+            assert!(rows[3].iter().all(|row| row["eff_dps"].is_null()));
+            assert!(rows[1].iter().all(|row| row["payload_json"].is_null()));
+            assert!(rows[2].is_empty());
+            assert!(!encode_upload_archive(&rows)?.is_empty());
+        }
         Ok(())
     }
 

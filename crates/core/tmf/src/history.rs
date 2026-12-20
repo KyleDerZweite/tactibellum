@@ -14,19 +14,7 @@ use crate::{
     schema::{Tables, hash, meta, outcome},
 };
 
-pub(crate) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
-    if build == 2379 && tb_combat::game_build() == "2.1.0.3.2386" {
-        let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
-            "<Version>2379</Version>",
-            "<Version>2386</Version>",
-            1,
-        );
-        Ok(tb_combat::replay(xml.as_bytes())?)
-    } else {
-        Ok(tb_combat::replay(bytes)?)
-    }
-}
-
+use crate::pack::project;
 pub fn tournaments(dir: &Path, source: Option<&Path>, overwrite: bool) -> Result<()> {
     let mut archive = source
         .map(fs::File::open)

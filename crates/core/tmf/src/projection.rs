@@ -7,121 +7,255 @@ use crate::{error::Result, schema::Tables};
 /// Table names that upload writers must omit entirely.
 pub const UPLOAD_OMITTED_TABLES: [&str; 1] = ["raw_extensions"];
 
-const SENSITIVE_KEYS: [&str; 14] = [
-    "player_id",
-    "playerId",
-    "player_name",
-    "playerName",
-    "battle_id",
-    "battleId",
-    "file_name",
-    "fileName",
-    "steam_id",
-    "steamId",
-    "user_id",
-    "userId",
-    "host_id",
-    "hostId",
-];
+/// Only the projector can construct an archive input.
+#[derive(Debug)]
+pub struct UploadTables(pub(crate) Tables);
 
-fn sensitive(key: &str) -> bool {
-    SENSITIVE_KEYS.contains(&key)
+impl std::ops::Index<usize> for UploadTables {
+    type Output = [V];
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.0[index]
+    }
 }
 
-fn scrub(value: &mut V) {
-    match value {
-        V::Object(map) => {
-            map.retain(|key, _| !sensitive(key));
-            for item in map.values_mut() {
-                scrub(item);
-            }
+impl UploadTables {
+    pub fn iter(&self) -> std::slice::Iter<'_, Vec<V>> {
+        self.0.iter()
+    }
+}
+
+// Keep this independent of TABLES. Extending the archive schema grants no upload permission.
+fn approved_column(table: &str, name: &str) -> bool {
+    match table {
+        "match_meta" => matches!(
+            name,
+            "source"
+                | "game_build"
+                | "match_seed"
+                | "mode"
+                | "total_rounds"
+                | "winner"
+                | "blue_mmr"
+                | "red_mmr"
+                | "blue_specialist_id"
+                | "red_specialist_id"
+        ),
+        "raw_commands" => matches!(
+            name,
+            "round" | "seq_idx" | "side" | "cmd_type" | "source" | "game_build"
+        ),
+        "board_units" => matches!(
+            name,
+            "round"
+                | "phase"
+                | "squad_uid"
+                | "side"
+                | "unit_id"
+                | "level"
+                | "xp"
+                | "x"
+                | "y"
+                | "orientation"
+                | "rotated"
+                | "position_known"
+                | "tech_mask"
+                | "item_ids"
+                | "sell_supply"
+                | "officer_id"
+                | "special_flag_mask"
+                | "eff_total_hp"
+                | "eff_unit_hp"
+                | "model_count"
+                | "eff_dps"
+                | "eff_splash_radius"
+                | "eff_range"
+                | "eff_speed"
+                | "supply_value"
+                | "footprint_w"
+                | "footprint_h"
+                | "is_air"
+                | "can_hit_air"
+                | "can_hit_ground"
+                | "source"
+                | "game_build"
+        ),
+        "round_outcomes" => matches!(
+            name,
+            "round"
+                | "evaluator"
+                | "winner"
+                | "hp_delta"
+                | "blue_remaining_value"
+                | "red_remaining_value"
+                | "towers_destroyed_mask"
+                | "tick_count"
+                | "source"
+                | "game_build"
+        ),
+        "unit_outcomes" => matches!(
+            name,
+            "round"
+                | "evaluator"
+                | "squad_uid"
+                | "survived"
+                | "remaining_hp_ratio"
+                | "damage_dealt"
+                | "kills"
+                | "source"
+                | "game_build"
+        ),
+        "board_effects" => matches!(
+            name,
+            "round"
+                | "phase"
+                | "effect_uid"
+                | "side"
+                | "kind"
+                | "effect_source"
+                | "effect_id"
+                | "x"
+                | "y"
+                | "radius"
+                | "footprint_w"
+                | "footprint_h"
+                | "hp_or_energy"
+                | "source"
+                | "game_build"
+        ),
+        "board_context" => matches!(
+            name,
+            "round" | "phase" | "side" | "global_spells" | "source" | "game_build"
+        ),
+        "round_offers" => matches!(
+            name,
+            "round"
+                | "side"
+                | "offer_kind"
+                | "slot_idx"
+                | "offer_id"
+                | "specialist_id"
+                | "supply_cost"
+                | "chosen"
+                | "source"
+                | "game_build"
+        ),
+        "round_states" => matches!(
+            name,
+            "round"
+                | "perspective"
+                | "phase"
+                | "self_hp"
+                | "enemy_hp"
+                | "self_supply"
+                | "enemy_supply_est"
+                | "self_deployments_left"
+                | "self_tower_levels"
+                | "enemy_tower_levels"
+                | "self_unlocked_units_mask"
+                | "active_card_ids"
+                | "tower_debuff_mask"
+                | "inventory"
+                | "source"
+                | "game_build"
+        ),
+        "atomic_steps" => matches!(
+            name,
+            "round"
+                | "side"
+                | "step_idx"
+                | "action_type"
+                | "target_unit_or_tech_id"
+                | "target_squad_uid"
+                | "x"
+                | "y"
+                | "rotated"
+                | "anchor_id"
+                | "snap_distance_m"
+                | "source"
+                | "game_build"
+        ),
+        _ => false,
+    }
+}
+
+// Never forward arbitrary strings or serialized XML/JSON, even inside known columns.
+fn approved_text(key: &str, text: &str) -> bool {
+    match key {
+        "kind" => matches!(
+            text,
+            "construction" | "device" | "targeted_spell" | "standing_zone"
+        ),
+        "effect_source" => matches!(text, "mechcore" | "grbr"),
+        "source" => text == "local",
+        "mode" => matches!(text, "1v1" | "2v2" | "ffa" | "unknown"),
+        "phase" => matches!(text, "pre_combat" | "pre_decision"),
+        "evaluator" => text == "grbr_ground_truth",
+        "offer_kind" => matches!(text, "starting_pack" | "unit_drop" | "reinforcement_card"),
+        "action_type" => {
+            serde_json::from_value::<tb_actions::atomic::AtomicKind>(json!(text)).is_ok()
         }
-        V::Array(items) => {
-            for item in items {
-                scrub(item);
-            }
-        }
-        _ => {}
+        "cmd_type" => matches!(
+            text,
+            "PAD_ActiveBlueprint"
+                | "PAD_ActiveEnergyTowerSkill"
+                | "PAD_BuyUnit"
+                | "PAD_CancelReleaseCommanderSkill"
+                | "PAD_ChooseAdvanceTeam"
+                | "PAD_ChooseReinforceItem"
+                | "PAD_FinishDeploy"
+                | "PAD_MoveUnit"
+                | "PAD_ReleaseCommanderSkill"
+                | "PAD_ReleaseContraption"
+                | "PAD_StrengthenTower"
+                | "PAD_Undo"
+                | "PAD_UnlockUnit"
+                | "PAD_UpgradeTechnology"
+                | "PAD_UpgradeUnit"
+                | "PAD_UseEquipment"
+        ),
+        _ => false,
     }
 }
 
-fn scrub_json_text(value: &V) -> Result<Option<V>> {
-    let Some(text) = value.as_str() else {
-        return Ok(None);
-    };
-    let Ok(mut parsed) = serde_json::from_str::<V>(text) else {
-        return Ok(None);
-    };
-    let before = parsed.clone();
-    scrub(&mut parsed);
-    if parsed == before {
-        Ok(None)
-    } else {
-        Ok(Some(json!(serde_json::to_string(&parsed)?)))
-    }
-}
-
-fn scrub_raw_command(value: &V) -> Result<Option<V>> {
-    let Some(text) = value.as_str() else {
-        return Ok(None);
-    };
-    let Ok(bytes) = hex::decode(text) else {
-        return Ok(None);
-    };
-    let Ok(mut parsed) = serde_json::from_slice::<V>(&bytes) else {
-        return Ok(None);
-    };
-    let before = parsed.clone();
-    scrub(&mut parsed);
-    if parsed == before {
-        Ok(None)
-    } else {
-        Ok(Some(json!(hex::encode(serde_json::to_vec(&parsed)?))))
-    }
-}
-
-fn scrub_row(row: &mut V) -> Result<()> {
-    let Some(object) = row.as_object_mut() else {
-        return Ok(());
-    };
-    for key in [
-        "payload",
-        "self_state",
-        "visible_enemy_units",
-        "tech_loadout",
-    ] {
-        if let Some(replacement) = object.get(key).map(scrub_json_text).transpose()?.flatten() {
-            object.insert(key.to_owned(), replacement);
-        }
-    }
-    if let Some(value) = object.get("payload_json")
-        && let Some(replacement) = scrub_raw_command(value)?
-    {
-        object.insert("payload_json".to_owned(), replacement);
-    }
-    Ok(())
-}
-
-/// Build the upload-safe TMF tables for one match.
-///
-/// `raw_extensions` is always emptied, `match_id`/`parent_match_id` are replaced
-/// by the supplied canonical dedupe hash, and nested JSON payloads lose known
-/// player, battle, local-file and account identifiers. The original tables are
-/// left untouched.
-pub fn project_upload(tables: &Tables, dedupe_hash: [u8; 32]) -> Result<Tables> {
+/// Project typed gameplay columns. Rebuild metadata locally and omit all free-form payloads.
+pub fn project_upload(tables: &Tables, dedupe_hash: [u8; 32]) -> Result<UploadTables> {
     let canonical = hex::encode(dedupe_hash);
-    let mut out = tables.clone();
-    out[2].clear();
-    for (index, rows) in out.iter_mut().enumerate() {
-        for row in rows {
-            row["match_id"] = json!(canonical);
-            if index == 0 {
-                row["parent_match_id"] = V::Null;
+    let mut out = Tables::default();
+    for (index, (table, spec)) in crate::TABLES.iter().enumerate() {
+        if UPLOAD_OMITTED_TABLES.contains(table) {
+            continue;
+        }
+        for row in &tables[index] {
+            let mut projected = json!({"match_id": canonical});
+            for column in spec.split_whitespace() {
+                let (name, kind) = column.split_once(':').ok_or("invalid column")?;
+                if !approved_column(table, name) {
+                    continue;
+                }
+                let value = &row[name];
+                let approved = match kind {
+                    "s" => value.as_str().is_some_and(|s| approved_text(name, s)),
+                    "l" => value
+                        .as_array()
+                        .is_some_and(|items| items.iter().all(V::is_i64)),
+                    "t" => value.is_boolean(),
+                    "i" | "r" | "b" | "a" | "d" | "u" | "f" => value.is_number(),
+                    _ => false,
+                };
+                if approved {
+                    projected[name] = value.clone();
+                }
             }
-            scrub_row(row)?;
+            if index == 0 {
+                projected["parent_match_id"] = V::Null;
+                projected["format_version"] = json!(crate::schema::FORMAT_VERSION);
+                projected["schema_hash"] = json!(crate::schema_hash());
+                projected["catalog_hash"] = json!(crate::catalog_hash());
+            }
+            out[index].push(projected);
         }
     }
-    Ok(out)
+    Ok(UploadTables(out))
 }
 
 #[cfg(test)]
@@ -185,11 +319,41 @@ mod tests {
             "payload": payload.to_string(),
         }));
         let projected = project_upload(&tables, [1; 32])?;
-        let payload = projected[10][0]["payload"].as_str().expect("payload");
-        assert!(!payload.contains("player_id"));
-        assert!(!payload.contains("player_name"));
-        assert!(!payload.contains("Kyle"));
-        assert!(payload.contains("crawler"));
+        assert!(projected[10][0]["payload"].is_null());
+        assert_eq!(projected[10][0]["action_type"], "unlock_unit");
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_and_encoded_fields_never_reach_archive() -> Result<()> {
+        let mut tables = Tables::default();
+        let marker = "PRIVATE_CANARY_9876";
+        tables[1].push(
+            json!({"cmd_type":marker,"payload_json":hex::encode(marker),"future":marker,"round":1}),
+        );
+        tables[9]
+            .push(json!({"self_state":marker,"visible_enemy_units":marker,"tech_loadout":marker}));
+        let projected = project_upload(&tables, [3; 32])?;
+        assert_eq!(
+            projected[1][0],
+            json!({"match_id":hex::encode([3;32]),"round":1})
+        );
+        let bytes = crate::encode_upload_archive(&projected)?;
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+        for (index, name) in [(1, "raw_commands"), (9, "round_states")] {
+            let mut file = tempfile::tempfile()?;
+            std::io::copy(&mut archive.by_name(&format!("{name}.parquet"))?, &mut file)?;
+            let reader =
+                parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder::try_new(file)?
+                    .build()?;
+            for batch in reader {
+                let rows = crate::rows_from_batch(index, &batch?)?;
+                let decoded = serde_json::to_string(&rows)?;
+                assert!(!decoded.contains(marker));
+                assert!(!decoded.contains(&hex::encode(marker)));
+            }
+        }
+        assert!(projected[9][0]["self_state"].is_null());
         Ok(())
     }
 }

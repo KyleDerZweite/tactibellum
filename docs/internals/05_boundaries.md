@@ -8,12 +8,12 @@ Each Cargo manifest describes its package. Place a rule in the lowest crate that
 
 1. Desktop and CLI select an evaluator, shop and cache. Scope caches to one backend, build and configuration.
 2. Actions construct legal candidate boards. Inference orders the shortlist. Search compares complete pairs and returns a report. Production search has no normal dependency on Mechcore.
-3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. The legacy fast simulator and surrogate were removed; Live Insights runs on a transparent army-value fallback until a neural surrogate v3 ships.
-4. App builds consume checked-in artifacts under `models/`. CI verifies [purchase export](../../lab/coach/README.md#production-export) and removes the offline scripts before building. Corrupt or incompatible purchase weights fall back to counter coverage. Offline ML training, surrogate/policy experiments and evaluation pipelines live in the private `tactibellum-cloud` repository (`ml/`); the public client repo does not train models, and neural surrogate v3 is not wired into the app yet.
+3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. Live offers contextual counters and projected duels. Replay owns play search.
+4. App builds consume checked-in artifacts under `models/`. CI verifies [purchase export](../../lab/coach/README.md#production-export) and removes the offline scripts before building. Corrupt or incompatible purchase weights fall back to counter coverage. Offline ML training, surrogate/policy experiments and evaluation pipelines live in the private `tactibellum-cloud` repository (`ml/`); the public client repo does not train models. The client can run approved ONNX models locally.
 
 ## Replay and reference formats
 
-Keep original GRBR files private for reprocessing. Import GRBR and historical tournament YAML into the existing [round archive](../../data/corpus/README.md). Use MatchSnapshot v2 for app state, round archive v1 for independent fights and coach-episode/v1 for paired transitions. Preserve battle-level splits and distinguish observed, inferred and simulated fields.
+Use [GRBR](06_grbr.md) directly for all local replay analysis. Keep original files private for reprocessing. Import GRBR and historical tournament YAML into the existing [round archive](../../data/corpus/README.md). Use MatchSnapshot v2 for app state, round archive v1 for independent fights and coach-episode/v1 for paired transitions. Preserve battle-level splits and distinguish observed, inferred and simulated fields.
 
 Generate a bounded reference sample without running the game. Use a fresh output path.
 

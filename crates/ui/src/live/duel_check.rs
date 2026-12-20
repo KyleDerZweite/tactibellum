@@ -23,6 +23,10 @@ struct DuelCheckOutcome {
 }
 
 impl DuelCheckOutcome {
+    fn margin(&self) -> i64 {
+        i64::from(self.enemy_damage_taken) - i64::from(self.own_damage_taken)
+    }
+
     fn from_damage(
         blue_damage_taken: i32,
         red_damage_taken: i32,
@@ -228,9 +232,16 @@ pub(super) fn LiveDuelCheck(
     on_detailed_fight: Callback<DetailedFightRequest>,
     build_decision: Callback<(u32, u8), Option<Decision>>,
     invalidate_key: Signal<u64>,
+    round_key: Signal<(Option<String>, Option<u32>, bool)>,
 ) -> impl IntoView {
     let seq = RwSignal::new(0u64);
     let state = RwSignal::new(DuelCheckState::Idle);
+    let baseline = RwSignal::new(None::<DuelCheckOutcome>);
+    let scope = Memo::new(move |_| round_key.get());
+    Effect::new(move |_| {
+        scope.get();
+        baseline.set(None);
+    });
     let flight = StoredValue::new_local(DuelFlightState::default());
 
     on_cleanup(move || {
@@ -377,6 +388,12 @@ pub(super) fn LiveDuelCheck(
                 DuelCheckState::Done(outcome) => view! {
                     <div role="status" aria-live="polite">
                         <p><strong>{outcome.winner}</strong></p>
+                        {let margin = outcome.margin(); move || baseline.get().map(|saved| view! {
+                            <p class="mono">{format!("Margin vs saved board: {:+} HP",margin-saved.margin())}</p>
+                        })}
+                        <button class="live-control" type="button" on:click=move |_| {
+                            if let DuelCheckState::Done(result) = state.get_untracked() { baseline.set(Some(result)); }
+                        }>{move || if baseline.get().is_some() {"Replace baseline"} else {"Save as baseline"}}</button>
                         <p class="mono">
                             {format!(
                                 "Your reactor: {} damage · Enemy reactor: {} damage",
@@ -397,6 +414,17 @@ pub(super) fn LiveDuelCheck(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn margin_compares_reactor_damage_from_the_active_seat() {
+        let loss = DuelCheckOutcome::from_damage(300, 0, true, None);
+        let win = DuelCheckOutcome::from_damage(0, 200, true, None);
+        assert_eq!(win.margin() - loss.margin(), 500);
+        assert_eq!(
+            DuelCheckOutcome::from_damage(0, 200, false, None).margin(),
+            -200
+        );
+    }
 
     #[test]
     fn outcome_maps_own_and_enemy_damage_for_both_sides() {

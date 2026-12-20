@@ -10,7 +10,6 @@ use tb_protocol::{
     ContributePayload, ContributeRequest, ContributeResponse, MANIFEST_VERSION, Manifest,
     TMF_VERSION, canonical_match_hash,
 };
-use tb_tmf::Tables;
 
 use super::ledger::UploadLedger;
 use super::manifest;
@@ -26,8 +25,9 @@ pub(crate) enum SyncOutcome {
     Synced,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Candidate {
+    bytes: Vec<u8>,
+    legacy_hash: [u8; 32],
     build: u32,
     hash: [u8; 32],
 }
@@ -56,7 +56,7 @@ fn read_replay(path: &Path) -> Option<Vec<u8>> {
     fs::read(path).ok()
 }
 
-fn canonical_hash(raw: &tb_grbr::RawReplay) -> Option<[u8; 32]> {
+fn legacy_hash(raw: &tb_grbr::RawReplay) -> Option<[u8; 32]> {
     let mut perspectives: Vec<Vec<u8>> = raw
         .players
         .iter()
@@ -79,17 +79,31 @@ fn canonical_hash(raw: &tb_grbr::RawReplay) -> Option<[u8; 32]> {
 
 fn inspect_replay(path: &Path) -> Option<Candidate> {
     let bytes = read_replay(path)?;
-    let raw = tb_grbr::parse_raw_replay(&bytes, "").ok()?;
-    let build = u32::try_from(raw.build()?).ok()?;
-    let hash = canonical_hash(&raw)?;
-    Some(Candidate { build, hash })
+    let doc = tb_grbr::ReplayDocument::parse(&bytes).ok()?;
+    let build = u32::try_from(doc.format().build()).ok()?;
+    let info = doc.root().child("BattleInfo")?;
+    let seeds = doc
+        .players()
+        .map(|p| p.field("seed")?.parse().ok())
+        .collect::<Option<Vec<i64>>>()?;
+    let hash = tb_protocol::contribution_id(
+        build,
+        info.field("BattleID")?,
+        info.field("SystemSeed")?.parse().ok()?,
+        &seeds,
+    );
+    let legacy_hash = legacy_hash(&doc.into_normalized("").ok()?)?;
+    Some(Candidate {
+        build,
+        hash,
+        legacy_hash,
+        bytes,
+    })
 }
 
-fn encode_replay(path: &Path, hash: [u8; 32]) -> Option<ContributePayload> {
-    let bytes = read_replay(path)?;
-    let mut tables = Tables::default();
-    let build = u32::try_from(tb_tmf::replay(&bytes, &mut tables).ok()?).ok()?;
-    let projected = tb_tmf::project_upload(&tables, hash).ok()?;
+fn encode_replay(bytes: Vec<u8>, hash: [u8; 32]) -> Option<ContributePayload> {
+    let (build, projected) = tb_tmf::upload_replay(&bytes, hash).ok()?;
+    let build = u32::try_from(build).ok()?;
     let archive = tb_tmf::encode_upload_archive(&projected).ok()?;
     let zstd_payload = zstd::stream::encode_all(archive.as_slice(), ZSTD_LEVEL).ok()?;
     Some(ContributePayload {
@@ -192,16 +206,15 @@ pub(crate) async fn sync_if_enabled(
         };
         if candidate.build < min_build
             || ledger.is_uploaded(&candidate.hash)
+            || ledger.is_uploaded(&candidate.legacy_hash)
             || seen_this_run.contains(&candidate.hash)
         {
             continue;
         }
-        let encode_path = path;
+        let bytes = candidate.bytes;
         let hash = candidate.hash;
         let payload =
-            match tauri::async_runtime::spawn_blocking(move || encode_replay(&encode_path, hash))
-                .await
-            {
+            match tauri::async_runtime::spawn_blocking(move || encode_replay(bytes, hash)).await {
                 Ok(payload) => payload,
                 Err(_) => continue,
             };
@@ -326,11 +339,25 @@ mod tests {
     fn canonical_hash_is_perspective_invariant_for_replay_records() {
         let bytes = fs::read(fixture("ranked-2379.grbr")).unwrap();
         let raw = tb_grbr::parse_raw_replay(&bytes, "").unwrap();
-        let forward = canonical_hash(&raw).unwrap();
+        let forward = legacy_hash(&raw).unwrap();
         let mut reversed = raw.clone();
         reversed.players.reverse();
-        let reverse = canonical_hash(&reversed).unwrap();
+        let reverse = legacy_hash(&reversed).unwrap();
         assert_eq!(forward, reverse);
+    }
+
+    #[test]
+    fn contribution_ignores_source_extensions_and_player_names() {
+        let path = fixture("ranked-2379.grbr");
+        let before = inspect_replay(&path).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let edited = dir.path().join("edited.grbr");
+        let xml = fs::read_to_string(path)
+            .unwrap()
+            .replace("Player A", "Different")
+            .replace("</BattleRecord>", "<future>new</future></BattleRecord>");
+        fs::write(&edited, xml).unwrap();
+        assert_eq!(before.hash, inspect_replay(&edited).unwrap().hash);
     }
 
     #[test]

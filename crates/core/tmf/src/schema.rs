@@ -296,7 +296,7 @@ pub(crate) fn outcome(id: &str, round: u32, evaluator: &str, delta: i64) -> V {
 pub(crate) fn write_all(dir: &Path, tables: &Tables) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     for (index, rows) in tables.iter().enumerate() {
-        crate::corpus::write_table_dir(dir, index, rows, true)?;
+        crate::writer::write_table_dir(dir, index, rows, true)?;
     }
     Ok(())
 }
