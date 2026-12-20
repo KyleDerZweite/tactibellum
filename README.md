@@ -46,7 +46,7 @@ After [setup](docs/operations/00_development.md), run `just dev-desktop` to laun
 
 ## Mechabellum AI research
 
-Run `python3 -m lab --help` for the remaining public offline helpers (opponent/value evaluation and opening payoff matrices). [Lab](lab/) keeps the coaching artifact export that CI checks before building the desktop release. Private ML training, surrogate/encoder and policy experiments, cross-validation and self-play live in the private `tactibellum-cloud` repository and never ship in the desktop client.
+Private ML training, surrogate/encoder and policy experiments, cross-validation and self-play live in the private `tactibellum-cloud` repository and never ship in the desktop client. The app consumes only the checked-in runtime models under [`models/`](models/).
 
 ## Replay benchmarks
 

@@ -79,4 +79,4 @@ The Python dataset readers, surrogate/encoder-v3 models, policy training, cross-
 - Cross-validation and rollout gate: `ml/src/tb_ml/eval/{cv,rollout_gate}.py`
 - Self-play, transitions and experiments: `ml/src/tb_ml/{selfplay/arena,eval/transitions,experiments/*}.py`, notebooks under `ml/notebooks/`
 
-Run those scripts from `tactibellum-cloud`; their commands are `python3 -m tb_ml...` rather than `python3 -m lab...`. Private datasets, checkpoints and evaluation results stay out of both Git repositories.
+Run those scripts from `tactibellum-cloud` (`python3 -m tb_ml...`). Private datasets, checkpoints and evaluation results stay out of both Git repositories.

@@ -39,7 +39,7 @@ The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance dif
 
 ## Workspace
 
-Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, the shared client owns interaction, and framework-free crates own game rules. Public [Lab](../../lab/) keeps only offline coaching/opponent evaluation scripts. Private ML/training and experiments live in `tactibellum-cloud`; release builds use only approved [models](../../models/).
+Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, the shared client owns interaction, and framework-free crates own game rules. Private ML/training and experiments live in `tactibellum-cloud`; release builds use only approved [models](../../models/).
 
 ## Interface design
 

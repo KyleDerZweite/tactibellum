@@ -196,10 +196,10 @@ The replay viewer remains available when a detailed run fails. Keep the failing 
 
 ## Offline Mechcore surrogate experiments
 
-Training, evaluation, dataset packing and surrogate/policy experiments live in the private `tactibellum-cloud` repository (`ml/`). The public client repo keeps only the shared Rust tools (`generate_boards`, `expand_boards`, `label_proposals`), the coaching artifact export (`lab/coach/export.py`) and the public `just check-lab` checks. Run private ML jobs from `tactibellum-cloud` with bounded memory and keep checkpoints, anonymous corpora and results out of Git; the historical [Board V2 pilot results](../internals/board-v2.md) remain here for context.
+Training, evaluation, dataset packing and surrogate/policy experiments live in the private `tactibellum-cloud` repository (`ml/`). The public client repo keeps only the shared Rust tools (`generate_boards`, `expand_boards`, `label_proposals`) and the checked-in runtime models under `models/`. Run private ML jobs from `tactibellum-cloud` with bounded memory and keep checkpoints, anonymous corpora and results out of Git; the historical [Board V2 pilot results](../internals/board-v2.md) remain here for context.
 
 ## Release boundaries
 
-Run `python3 -m unittest lab/coach/test_export.py` to check the purchase model against the offline report. CI removes the offline scripts before compiling. Desktop and browser builds must consume only the committed runtime models. See [reference fixture generation](../internals/05_boundaries.md#replay-and-reference-formats) for bounded engine comparisons.
+Desktop and browser builds must consume only the committed runtime models. See [reference fixture generation](../internals/05_boundaries.md#replay-and-reference-formats) for bounded engine comparisons.
 
 Keep LICENSE, LICENSE-lucide and NOTICES.md in the built frontend. Preserve the art and font notices.

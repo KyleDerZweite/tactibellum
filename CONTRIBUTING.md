@@ -24,4 +24,4 @@ Run the full local check suite before opening a pull request:
 just check-all
 ```
 
-Release tags and manual CI runs verify the app. Run `just check-lab` for the remaining public coaching/evaluation scripts and issue routing checks. Private ML training and experiments live in `tactibellum-cloud`. The app checks cover `trunk build --release` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --workspace`.
+Release tags and manual CI runs verify the app. Private ML training and experiments live in `tactibellum-cloud`. The app checks cover `trunk build --release` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` `cargo clippy -- -D warnings`, and `cargo test --workspace`.
