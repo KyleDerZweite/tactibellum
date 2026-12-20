@@ -49,13 +49,3 @@ check-all: build-web
 # Print a local desktop diagnostic draft without opening a window
 triage: build-web
     cargo run --locked -p tb-desktop -- triage --agent
-
-# Offline research CLI for the remaining public helpers. Run from the repository root.
-lab *args:
-    python3 -m lab {{args}}
-
-# Check remaining public lab helpers and issue routing independently of the app.
-# Private ML/training pipelines and their tests live in tactibellum-cloud.
-check-lab:
-    python3 -m unittest discover -s lab -t .
-    node --test .github/scripts/triage.test.cjs
