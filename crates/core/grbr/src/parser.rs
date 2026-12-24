@@ -11,27 +11,29 @@ use crate::raw::{RawPlayer, RawReplay};
 use crate::xml::{Element, index, parse_document};
 
 mod common;
-mod v2340;
 mod v2379;
 mod v2409;
 
 /// Builds whose format the reader supports, oldest first.
-/// Build 2340 is historical. Builds 2367, 2379 and 2386 share the 2379 replay format.
-/// Build 2409 (game 2.2) uses the cumulative result and equipment-index format.
-pub const SUPPORTED_BUILDS: &[u64] = &[2340, 2367, 2379, 2386, 2409];
+/// Builds before [`CURRENT_BUILD`] are deprecated: they stay readable, but their fights are
+/// judged by current rules.
+pub const SUPPORTED_BUILDS: &[u64] = &[2340, 2367, 2379, 2386, CURRENT_BUILD];
+
+/// The build of the bundled catalog and simulator.
+pub const CURRENT_BUILD: u64 = 2409;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum BuildFamily {
-    Legacy2340,
+    /// Full result lists and item IDs in `EquipmentID`, builds 2340 to 2386.
     Modern2379,
+    /// Cumulative results and equipment indices, game 2.2.
     Build2409,
 }
 
 impl BuildFamily {
     pub fn from_build(build: u64) -> Option<Self> {
         match build {
-            2340 => Some(Self::Legacy2340),
-            2367 | 2379 | 2386 => Some(Self::Modern2379),
+            2340 | 2367 | 2379 | 2386 => Some(Self::Modern2379),
             2409 => Some(Self::Build2409),
             _ => None,
         }
@@ -64,8 +66,7 @@ impl VersionFormat {
         version: String,
     ) -> Result<RawReplay, ReplayError> {
         match self.family {
-            BuildFamily::Legacy2340 => v2340::parse(root, file_name, version, self),
-            BuildFamily::Modern2379 => v2379::parse(root, file_name, version, self),
+            BuildFamily::Modern2379 => common::parse(root, file_name, version, self),
             BuildFamily::Build2409 => v2409::parse(root, file_name, version, self),
         }
     }
@@ -73,7 +74,6 @@ impl VersionFormat {
     /// One result per fight, indexed from round 1, including match-end results where available.
     pub fn fight_results(self, raw: &RawReplay, player: &RawPlayer) -> Vec<Option<FightResult>> {
         match self.family {
-            BuildFamily::Legacy2340 => v2340::fight_results(player),
             BuildFamily::Modern2379 => v2379::fight_results(player),
             BuildFamily::Build2409 => v2409::fight_results(raw, player),
         }
@@ -82,7 +82,7 @@ impl VersionFormat {
     /// EquipmentData.index -> item ID map for one checkpoint (2409 only).
     pub fn equipment_map(self, checkpoint: Option<&Element>) -> BTreeMap<u64, i32> {
         match self.family {
-            BuildFamily::Legacy2340 | BuildFamily::Modern2379 => BTreeMap::new(),
+            BuildFamily::Modern2379 => BTreeMap::new(),
             BuildFamily::Build2409 => v2409::equipment_map(checkpoint),
         }
     }
@@ -90,7 +90,6 @@ impl VersionFormat {
     /// Fitted item IDs from a `NewUnitData` element.
     pub fn equipped_items(self, data: &Element, equipment: &BTreeMap<u64, i32>) -> Vec<i32> {
         match self.family {
-            BuildFamily::Legacy2340 => v2340::equipped_items(data),
             BuildFamily::Modern2379 => v2379::equipped_items(data),
             BuildFamily::Build2409 => v2409::equipped_items(data, equipment),
         }
@@ -104,7 +103,6 @@ impl VersionFormat {
         next: &BTreeMap<u64, i32>,
     ) -> Option<String> {
         match self.family {
-            BuildFamily::Legacy2340 => v2340::use_equipment_id(fields),
             BuildFamily::Modern2379 => v2379::use_equipment_id(fields),
             BuildFamily::Build2409 => v2409::use_equipment_id(fields, current, next),
         }

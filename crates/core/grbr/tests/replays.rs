@@ -161,23 +161,34 @@ fn edit_lists(raw: &mut RawReplay, player: usize, mut edit: impl FnMut(&mut Vec<
     });
 }
 
+/// Warnings besides the one every deprecated build carries.
+fn other_warnings(snapshot: &MatchSnapshot) -> Vec<&str> {
+    snapshot
+        .meta
+        .warnings
+        .iter()
+        .map(|warning| warning.message.as_str())
+        .filter(|message| !message.contains("is deprecated"))
+        .collect()
+}
+
 mod format {
     use super::*;
 
     const MINIMAL: &str = "<BattleRecord><Version>2379</Version><playerRecords><PlayerRecord><id>1</id></PlayerRecord></playerRecords></BattleRecord>";
 
     #[test]
-    fn historical_import_preserves_the_original_version() {
+    fn deprecated_build_keeps_its_version_and_warns() {
         let xml = MINIMAL.replace("2379", "2.0.0.5.2340");
         let replay =
             tb_grbr::parse_replay(xml.as_bytes(), "test", Some(PatchData::bundled())).unwrap();
-        assert!(replay.is_historical_2340());
+        assert_eq!(replay.meta.game_version.as_deref(), Some("2.0.0.5.2340"));
         assert!(
             replay
                 .meta
                 .warnings
                 .iter()
-                .any(|w| w.message.contains("2340"))
+                .any(|w| w.message.contains("Build 2340 is deprecated"))
         );
     }
 
@@ -333,7 +344,7 @@ mod deployment {
         };
         assert_eq!(spell_ids(1), ["1100001"]);
         assert_eq!(spell_ids(5), ["1100001", "1100001"]);
-        assert!(m.meta.warnings.is_empty(), "{:?}", m.meta.warnings);
+        assert_eq!(other_warnings(&m), [""; 0]);
         let brawl = rebuild(&raw(&fixture(BRAWL)));
         let state = &brawl.rounds[4].players["900102"];
         let released: Vec<_> = state
@@ -847,7 +858,7 @@ mod outcomes {
 
         let m = rebuild(&parsed);
         assert_eq!(m.meta.players.len(), 4);
-        assert!(m.meta.warnings.is_empty(), "{:?}", m.meta.warnings);
+        assert_eq!(other_warnings(&m), [""; 0]);
         assert_eq!(m.meta.result.winner_player_ids, ["910101", "910102"]);
         assert_eq!(m.meta.result.conceded_by, None);
         assert!(m.meta.result.settled);
@@ -1332,8 +1343,8 @@ fn parses_fight_report_devices_and_retained_skills() {
 
 mod build2409 {
     use super::*;
-    use tb_grbr::BuildFamily;
     use tb_grbr::SUPPORTED_BUILDS;
+    use tb_grbr::{BuildFamily, CURRENT_BUILD};
 
     const REVERSAL: &str = "2409/match-reversal-2409.grbr";
     const UNKNOWN_EQUIPMENT: &str = "2409/match-equipment-unknown-2409.grbr";
@@ -1347,8 +1358,7 @@ mod build2409 {
 
     #[test]
     fn build_families_and_supported_builds_are_strict() {
-        assert_eq!(BuildFamily::from_build(2340), Some(BuildFamily::Legacy2340));
-        for build in [2367, 2379, 2386] {
+        for build in [2340, 2367, 2379, 2386] {
             assert_eq!(
                 BuildFamily::from_build(build),
                 Some(BuildFamily::Modern2379)
@@ -1381,15 +1391,12 @@ mod build2409 {
             assert_eq!(validate(&replay), [], "{name}: {:?}", validate(&replay));
             let snapshot = rebuild(&replay);
             assert!(snapshot.meta.problems.is_empty(), "{name}");
-            let unexpected: Vec<_> = snapshot
-                .meta
-                .warnings
-                .iter()
-                .filter(|warning| {
-                    !(build == 2340 && warning.message.contains("Historical build 2340"))
-                })
-                .collect();
-            assert!(unexpected.is_empty(), "{build}: {unexpected:?}");
+            assert_eq!(other_warnings(&snapshot), [""; 0], "{build}");
+            assert_eq!(
+                snapshot.meta.warnings.is_empty(),
+                build == CURRENT_BUILD,
+                "{build}"
+            );
             assert!(snapshot.meta.result.settled, "{build}");
             assert!(!snapshot.rounds.is_empty(), "{build}");
             assert!(

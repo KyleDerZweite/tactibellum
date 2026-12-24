@@ -1,21 +1,9 @@
-//! Builds 2367, 2379 and 2386: full result lists and legacy EquipmentID fields.
+//! Builds 2340 to 2386: full result lists and legacy EquipmentID fields.
 
 use tb_domain::FightResult;
 
-use crate::error::ReplayError;
-use crate::parser::VersionFormat;
-use crate::parser::common;
-use crate::raw::{RawPlayer, RawReplay};
+use crate::raw::RawPlayer;
 use crate::xml::Element;
-
-pub(super) fn parse(
-    root: Element,
-    file_name: &str,
-    version: String,
-    format: VersionFormat,
-) -> Result<RawReplay, ReplayError> {
-    common::parse(root, file_name, version, format)
-}
 
 pub(super) fn fight_results(player: &RawPlayer) -> Vec<Option<FightResult>> {
     player

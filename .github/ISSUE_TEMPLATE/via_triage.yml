@@ -71,7 +71,7 @@ body:
     attributes:
       label: Version / Game build
       description: Exact Tactibellum version or commit SHA and Mechabellum build number.
-      placeholder: "e.g. main @ abc1234, Mechabellum build 2386"
+      placeholder: "e.g. main @ abc1234, Mechabellum build 2409"
 
   - type: input
     id: environment
