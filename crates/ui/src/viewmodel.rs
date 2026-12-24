@@ -19,7 +19,9 @@ mod unit_stats;
 
 pub use dashboard::{DashboardKpisVM, compute_dashboard_kpis};
 pub use loadout::HangarLoadout;
-pub use match_summary::{CoreUnitBadge, MatchOutcome, MatchSummaryVM, parse_players_from_filename};
+pub use match_summary::{
+    CoreUnitBadge, MatchOutcome, MatchSummaryVM, parse_players_from_filename, sort_newest_first,
+};
 pub use players::{format_matchup_title, infer_local_player_name, resolve_own_player_index};
 pub use unit_stats::UnitStatVM;
 

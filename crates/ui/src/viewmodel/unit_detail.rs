@@ -155,11 +155,12 @@ pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Op
         .map(|(id, tech)| {
             let mut parts = Vec::new();
             if let Some(m) = &tech.combat_modifier {
+                // Rates add to a base of 1.
                 if let Some(hp_r) = m.hp_rate {
-                    parts.push(format!("HP ×{hp_r:.2}"));
+                    parts.push(format!("HP {:+.0}%", hp_r * 100.0));
                 }
                 if let Some(dmg_r) = m.damage_rate {
-                    parts.push(format!("ATK ×{dmg_r:.2}"));
+                    parts.push(format!("ATK {:+.0}%", dmg_r * 100.0));
                 }
                 if let Some(armor) = m.armor_per_level {
                     parts.push(format!("+{armor} armor/lvl"));

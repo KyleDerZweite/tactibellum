@@ -133,7 +133,7 @@ pub(crate) fn catalog_effect_details(
     if let Some(width) = entry.line_width {
         lines.push(format!("Line width: {} m", fmt_stat(width)));
     }
-    if let Some(rounds) = entry.effect_duration {
+    if let Some(rounds) = entry.effect_duration.filter(|rounds| *rounds > 0) {
         lines.push(format!("Duration: {rounds} round(s)"));
     }
     if let Some(life) = entry.max_life {

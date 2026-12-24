@@ -14,7 +14,7 @@ use tb_domain::live::apply_match_ratings;
 use tb_ui::player_names::PlayerNames;
 use tb_ui::viewmodel::{
     HangarLoadout, MatchSummaryVM, infer_local_player_name, parse_players_from_filename,
-    resolve_own_player_index,
+    resolve_own_player_index, sort_newest_first,
 };
 
 use crate::desktop::DesktopRuntime;
@@ -300,6 +300,7 @@ impl ReplayStore {
                             }
                         }
                     }
+                    sort_newest_first(&mut out);
                     for summary in &mut out {
                         summary.player_name = player_names.display(&summary.player_name);
                         summary.opponent_name = player_names.display(&summary.opponent_name);

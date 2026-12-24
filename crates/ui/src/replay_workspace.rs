@@ -288,7 +288,7 @@ pub fn ReplayWorkspace(
                                                 >
                                                     <span class="switcher-opp">{format!("vs. {}", m.opponent_name)}</span>
                                                     <span class="switcher-meta mono">
-                                                        {format!("{} · {} · {}", m.played_label, rounds_txt, m.outcome.badge())}
+                                                        {format!("{} · {} · {}", m.played_label, rounds_txt, m.badge())}
                                                     </span>
                                                 </button>
                                             </li>

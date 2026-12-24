@@ -149,6 +149,7 @@
 
 .tech-detail-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
   font-size: 0.82rem;

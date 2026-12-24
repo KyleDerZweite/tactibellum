@@ -185,28 +185,28 @@
 }
 
 @media (min-width: 1100px) {
-  .match-workspace:not(.left-open) .tactical-board-layout {
+  .match-workspace:not(.left-open) .tactical-board-layout:where(:not(.board-mp-layout)) {
     display: grid;
     grid-template-columns: 250px minmax(0, 1fr);
     grid-template-rows: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
   }
 
-  .match-workspace:not(.left-open) .board-svg-wrap {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .board-svg-wrap {
     grid-area: 1 / 2 / span 2;
     justify-content: flex-start;
   }
 
-  .match-workspace:not(.left-open) .board-top-row {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .board-top-row {
     position: relative;
     grid-area: 1 / 1;
   }
 
-  .match-workspace:not(.left-open) .board-bottom-row {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .board-bottom-row {
     grid-area: 2 / 1;
   }
 
-  .match-workspace:not(.left-open) .board-player-bar {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .board-player-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -215,7 +215,7 @@
     gap: 0.45rem;
   }
 
-  .match-workspace:not(.left-open) .player-bar-identity {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .player-bar-identity {
     grid-column: 1 / -1;
     flex-direction: column;
     align-items: flex-start;
@@ -223,11 +223,11 @@
     overflow: hidden;
   }
 
-  .match-workspace:not(.left-open) .player-bar-name {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .player-bar-name {
     max-width: 100%;
   }
 
-  .match-workspace:not(.left-open) .board-roster {
+  .match-workspace:not(.left-open) :where(.tactical-board-layout:not(.board-mp-layout)) .board-roster {
     display: block;
     grid-column: 1 / -1;
     align-self: stretch;

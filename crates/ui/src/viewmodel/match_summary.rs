@@ -52,7 +52,7 @@ impl MatchOutcome {
             Self::Win => "WIN",
             Self::Loss => "LOSS",
             Self::Draw => "DRAW",
-            Self::Unknown => "SPECTATE",
+            Self::Unknown => "UNKNOWN",
         }
     }
 
@@ -123,7 +123,21 @@ fn format_relative_time(modified_unix: Option<u64>, now_unix: u64) -> (String, S
     (label, tooltip)
 }
 
+/// Order the match list by recording time. Matches without a time go last.
+pub fn sort_newest_first(matches: &mut [MatchSummaryVM]) {
+    matches.sort_by_key(|summary| std::cmp::Reverse(summary.played_unix));
+}
+
 impl MatchSummaryVM {
+    /// Outcome label. "SPECTATE" is reserved for matches without the local player.
+    pub(crate) fn badge(&self) -> &'static str {
+        if self.is_spectated && self.outcome == MatchOutcome::Unknown {
+            "SPECTATE"
+        } else {
+            self.outcome.badge()
+        }
+    }
+
     /// Build a lightweight summary from a desktop file entry before the replay is parsed.
     pub fn from_file_entry(
         path: String,
@@ -364,9 +378,32 @@ mod tests {
         let spectated =
             MatchSummaryVM::from_snapshot("k".into(), &snapshot, None, 0, "Not In This Match");
         assert_eq!(spectated.outcome, MatchOutcome::Unknown);
-        assert_eq!(spectated.outcome.badge(), "SPECTATE");
+        assert_eq!(spectated.badge(), "SPECTATE");
         assert!(spectated.is_spectated);
         assert_eq!(spectated.player_mmr, None);
         assert_eq!(spectated.is_ranked, None);
+
+        // An own match without a recorded winner is not a spectated one.
+        snapshot.meta.result.winner_player_ids.clear();
+        let undecided = MatchSummaryVM::from_snapshot("k".into(), &snapshot, None, 0, &first);
+        assert!(!undecided.is_spectated);
+        assert_ne!(undecided.badge(), "SPECTATE");
+    }
+
+    #[test]
+    fn match_list_puts_the_newest_match_first_and_undated_last() {
+        let entry = |key: &str, played| {
+            MatchSummaryVM::from_file_entry(key.into(), "[A]VS[B].grbr", played, 100, "A")
+        };
+        let mut list = [
+            entry("undated", None),
+            entry("old", Some(10)),
+            entry("new", Some(20)),
+        ];
+        sort_newest_first(&mut list);
+        assert_eq!(
+            list.each_ref().map(|m| m.key.as_str()),
+            ["new", "old", "undated"]
+        );
     }
 }

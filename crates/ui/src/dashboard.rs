@@ -432,7 +432,7 @@ pub fn DashboardView(
                                                 on:click=move |_| on_open_match.run(key.clone())
                                             >
                                                 <div class="match-col-matchup">
-                                                    <span class=badge_cls>{m.outcome.badge()}</span>
+                                                    <span class=badge_cls>{m.badge()}</span>
                                                     <div class="match-names">
                                                         <strong class="match-opponent">{format!("vs. {}", m.opponent_name)}</strong>
                                                         {m.opponent_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}

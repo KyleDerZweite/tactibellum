@@ -109,7 +109,7 @@ mod tests {
 
     #[test]
     fn filters_cover_queue_mode_and_spectated_outcomes() {
-        assert_eq!(MatchOutcome::Unknown.badge(), "SPECTATE");
+        assert_eq!(MatchOutcome::Unknown.badge(), "UNKNOWN");
         assert!(ModeFilter::OneVsOne.matches(MatchMode::OneVsOne));
         assert!(ModeFilter::TwoVsTwo.matches(MatchMode::TwoVsTwo));
         assert!(ModeFilter::FourPlayer.matches(MatchMode::Ffa));

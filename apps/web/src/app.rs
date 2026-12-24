@@ -67,7 +67,11 @@ pub(crate) fn App() -> impl IntoView {
         ..
     } = navigation;
     let analytics_visible = Signal::derive(move || active_view.get() == ActiveView::Analytics);
-    let right_drawer_open = RwSignal::new(true);
+    // Below the drawer breakpoint in replay.css the drawer covers the board, so start closed.
+    let drawer_overlays_board = web_sys::window()
+        .and_then(|window| window.match_media("(max-width: 900px)").ok().flatten())
+        .is_some_and(|query| query.matches());
+    let right_drawer_open = RwSignal::new(!drawer_overlays_board);
     let right_drawer_mode = RwSignal::new(RightDrawerMode::Activity);
     let settings_open = RwSignal::new(false);
     let settings_button = NodeRef::<leptos::html::Button>::new();
