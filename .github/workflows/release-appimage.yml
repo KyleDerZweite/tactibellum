@@ -1,8 +1,17 @@
 name: Release Linux AppImage
 
+# Nightly: builds main every day it changed, as a pre-release.
+# Stable: started by hand, rebuilds the commit of the latest nightly after an approval.
 on:
-  push:
-    tags: ['v*.*.*']
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        type: choice
+        options: [nightly, stable]
+        default: nightly
 
 permissions:
   contents: read
@@ -12,10 +21,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+      - id: plan
+        env:
+          CHANNEL: ${{ inputs.channel || 'nightly' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=.github/scripts/appimage_release.py
+          latest="$(git tag | python3 "$script" latest-nightly 2>/dev/null || true)"
+          if [[ "$CHANNEL" == stable ]]; then
+            [[ -n "$latest" ]] || { echo 'Publish a nightly first.' >&2; exit 1; }
+            commit="$(git rev-parse "$latest^{commit}")"
+            git merge-base --is-ancestor "$commit" HEAD
+            version="${latest#v}"
+            version="${version%%-*}"
+            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "v$version is already released. Publish a new nightly first." >&2
+              exit 1
+            fi
+          else
+            commit="$GITHUB_SHA"
+            if [[ "$GITHUB_EVENT_NAME" == schedule && -n "$latest" &&
+                  "$(git rev-parse "$latest^{commit}")" == "$commit" ]]; then
+              echo 'main has not changed since the latest nightly.'
+              exit 0
+            fi
+            workspace="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+            version="$(git tag | python3 "$script" next-nightly "$workspace" "$(date -u +%Y%m%d)" "$GITHUB_RUN_NUMBER")"
+          fi
+          printf '%s\n' "channel=$CHANNEL" "version=$version" "commit=$commit" | tee -a "$GITHUB_OUTPUT"
+
+  # The nightly already passed these checks on the commit a stable release rebuilds.
   verify:
+    needs: plan
+    if: needs.plan.outputs.channel == 'nightly'
     uses: ./.github/workflows/ci.yml
+
+  # The stable-release environment requires the maintainer's approval.
+  approve:
+    needs: plan
+    if: needs.plan.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    environment: stable-release
+    steps:
+      - run: echo 'Stable release approved.'
+
   release:
-    needs: verify
+    needs: [plan, verify, approve]
+    if: |
+      !cancelled() &&
+      (needs.plan.outputs.channel == 'nightly' && needs.verify.result == 'success' ||
+       needs.plan.outputs.channel == 'stable' && needs.approve.result == 'success')
     runs-on: ubuntu-22.04
     environment: appimage-release
     permissions:
@@ -24,30 +93,23 @@ jobs:
       TRUNK_VERSION: v0.22.2
       TAURI_CLI_VERSION: 2.13.0
       RELEASE_TARGET: x86_64-unknown-linux-gnu
-      STABLE_TAG: '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+      RELEASE_CHANNEL: ${{ needs.plan.outputs.channel }}
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
+      RELEASE_TAG: v${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
-      - name: Validate release tag and version
+      - name: Set the release version
         shell: bash
         run: |
-          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ $STABLE_TAG ]] || {
-            echo 'Expected a stable vX.Y.Z tag.' >&2
-            exit 1
-          }
-          git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
-            echo 'The release commit must be on main.' >&2
-            exit 1
-          }
           rustup show active-toolchain
+          python3 .github/scripts/appimage_release.py set-version "$RELEASE_VERSION" Cargo.toml
+          cargo update --workspace
           version="$(cargo metadata --locked --format-version 1 --no-deps | jq -er '.packages[] | select(.name == "tb-desktop") | .version')"
-          [[ "$GITHUB_REF_NAME" == "v$version" ]] || {
-            echo "Release tag must match the Cargo workspace version v$version." >&2
-            exit 1
-          }
-          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+          [[ "$version" == "$RELEASE_VERSION" ]]
       - name: Prepare release configuration
         env:
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
@@ -59,8 +121,9 @@ jobs:
             exit 1
           fi
           python3 .github/scripts/appimage_release.py config "$RELEASE_VERSION" \
+            "$RUNNER_TEMP/tauri-release.json" \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/latest.json" \
-            "$RUNNER_TEMP/tauri-release.json"
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nightly/latest.json"
       - name: Install Linux bundling dependencies
         run: |
           sudo apt-get update
@@ -112,7 +175,7 @@ jobs:
           "$RUNNER_TEMP/minisign-linux/x86_64/minisign" \
             -Vm "$image" -p "$RUNNER_TEMP/minisign.pub" -x "$RUNNER_TEMP/minisign.sig"
           python3 .github/scripts/appimage_release.py manifest "$RELEASE_VERSION" "$image" \
-            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$name" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$name" \
             "$RUNNER_TEMP/release-assets/latest.json"
       - name: Upload to a draft and verify before publishing
         env:
@@ -123,18 +186,13 @@ jobs:
         run: |
           name="Tactibellum_${RELEASE_VERSION}_amd64.AppImage"
           lookup_error="$RUNNER_TEMP/release-lookup.err"
-          if latest="$(gh release view --json tagName --jq .tagName 2>"$lookup_error")"; then
-            if [[ "$latest" =~ $STABLE_TAG &&
-                  "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)" != "$GITHUB_REF_NAME" ]]; then
-              echo "The latest release $latest is newer than $GITHUB_REF_NAME." >&2
-              exit 1
-            fi
-          elif [[ "$(<"$lookup_error")" != 'release not found' ]]; then
-            cat "$lookup_error" >&2
-            exit 1
+          if [[ "$RELEASE_CHANNEL" == nightly ]]; then
+            flags=(--prerelease --latest=false)
+          else
+            flags=(--latest)
           fi
-          if draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft,tagName,assets 2>"$lookup_error")"; then
-            jq -e --arg tag "$GITHUB_REF_NAME" --arg name "$name" \
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft,tagName,assets 2>"$lookup_error")"; then
+            jq -e --arg tag "$RELEASE_TAG" --arg name "$name" \
               '.isDraft and .tagName == $tag and
                all(.assets[]; .name == $name or .name == ($name + ".sig") or .name == "latest.json")' \
               <<< "$draft" || {
@@ -142,25 +200,39 @@ jobs:
                 exit 1
               }
           elif [[ "$(<"$lookup_error")" == 'release not found' ]]; then
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+            gh release create "$RELEASE_TAG" --draft --target "$RELEASE_COMMIT" "${flags[@]}" \
+              --title "$RELEASE_TAG" --generate-notes
           else
             cat "$lookup_error" >&2
             exit 1
           fi
-          gh release upload "$GITHUB_REF_NAME" "$name" "$name.sig" latest.json --clobber
-          gh release view "$GITHUB_REF_NAME" --json isDraft,tagName,assets | \
-            jq -e --arg tag "$GITHUB_REF_NAME" --arg name "$name" \
+          gh release upload "$RELEASE_TAG" "$name" "$name.sig" latest.json --clobber
+          gh release view "$RELEASE_TAG" --json isDraft,tagName,assets | \
+            jq -e --arg tag "$RELEASE_TAG" --arg name "$name" \
               '.isDraft and .tagName == $tag and
                ([.assets[].name] | sort) == ([$name, ($name + ".sig"), "latest.json"] | sort)'
-          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/uploaded-assets"
+          gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/uploaded-assets"
           for asset in "$name" "$name.sig" latest.json; do
             cmp "$asset" "$RUNNER_TEMP/uploaded-assets/$asset"
           done
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release edit "$RELEASE_TAG" --draft=false "${flags[@]}"
+      # Both channels advance the nightly feed, so nightly users also receive stable releases.
+      - name: Advance the nightly feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          gh release view nightly --json tagName >/dev/null 2>&1 ||
+            gh release create nightly --prerelease --latest=false --target "$RELEASE_COMMIT" \
+              --title 'Nightly update feed' \
+              --notes 'Update feed for the nightly channel. Download the app from a versioned release instead.'
+          gh release upload nightly "$RUNNER_TEMP/release-assets/latest.json" --clobber
 
-  # Publish the self-hosted web client for the same tag once the desktop release is out.
+  # Publish the self-hosted web client for the same version once the desktop release is out.
   web-image:
-    needs: release
+    needs: [plan, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -168,23 +240,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - name: Build and push the web image
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.plan.outputs.channel }}
+          RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
           # Public origin of the hosted guide. The image ships the app only when it is unset.
           GUIDE_BASE_URL: ${{ vars.GUIDE_BASE_URL }}
         shell: bash
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version="${GITHUB_REF_NAME#v}"
+          version="$RELEASE_VERSION"
+          python3 .github/scripts/appimage_release.py set-version "$version" Cargo.toml
+          cargo update --workspace
+          tags=("$version" nightly)
+          if [[ "$CHANNEL" == stable ]]; then tags+=(latest); fi
           docker build \
             --build-arg "GUIDE_BASE_URL=$GUIDE_BASE_URL" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.revision=$RELEASE_COMMIT" \
             --label "org.opencontainers.image.version=$version" \
             --label "org.opencontainers.image.licenses=MIT" \
-            --tag "$image:$version" --tag "$image:latest" .
+            "${tags[@]/#/--tag=$image:}" .
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$version"
-          docker push "$image:latest"
+          for tag in "${tags[@]}"; do docker push "$image:$tag"; done

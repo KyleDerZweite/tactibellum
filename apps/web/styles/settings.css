@@ -50,6 +50,20 @@
   margin: 0;
 }
 
+.setting-channel {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setting-channel legend {
+  padding: 0 0 0.35rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
 .setting-field {
   display: flex;
   flex-direction: column;

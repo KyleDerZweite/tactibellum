@@ -9,7 +9,7 @@ use tb_domain::PatchData;
 use tb_ui::telemetry_settings::TelemetrySettings;
 use tb_ui::{Icon, IconKind};
 
-use crate::desktop::{DesktopRuntime, UpdateState};
+use crate::desktop::{DesktopRuntime, UpdateChannel, UpdateState};
 use crate::storage::{STREAMER_MODE_KEY, local_storage};
 
 #[derive(Clone, Copy)]
@@ -35,6 +35,49 @@ impl Preferences {
                     == Some("true"),
             ),
         }
+    }
+}
+
+#[component]
+fn ChannelSetting(runtime: DesktopRuntime) -> impl IntoView {
+    let channel = Memo::new(move |_| {
+        runtime
+            .update_status
+            .with(|status| status.as_ref().map(|status| status.channel))
+    });
+    let busy = move || {
+        runtime.update_status.with(|status| {
+            !status
+                .as_ref()
+                .is_some_and(|status| status.state.can_retry())
+        })
+    };
+    let option = move |value: UpdateChannel, label: &'static str, hint: &'static str| {
+        view! {
+            <label class="setting-check">
+                <input
+                    type="radio"
+                    name="update-channel"
+                    prop:checked=move || channel.get() == Some(value)
+                    prop:disabled=busy
+                    on:change=move |_| runtime.set_update_channel(value)
+                />
+                <span>{label}" "<span class="panel-muted small">{hint}</span></span>
+            </label>
+        }
+    };
+    view! {
+        <fieldset class="setting-channel">
+            <legend>"Update channel"</legend>
+            {option(UpdateChannel::Stable, "Stable", "Tested releases.")}
+            {option(UpdateChannel::Nightly, "Nightly", "Newest changes first. Can break.")}
+            {move || (channel.get() == Some(UpdateChannel::Stable)
+                && runtime.update_status.with(|status| {
+                    status.as_ref().is_some_and(|status| status.version.contains("-nightly."))
+                })).then(|| view! {
+                    <p class="panel-muted small">"You keep this nightly until a newer stable release is out."</p>
+                })}
+        </fieldset>
     }
 }
 
@@ -117,6 +160,9 @@ pub(crate) fn SettingsModal(
                                 <p class="setting-field" role="status">
                                     {move || runtime.update_status.with(|status| status.as_ref().map(|status| status.state.message()))}
                                 </p>
+                                {move || runtime.update_status.with(|status| {
+                                    status.as_ref().is_some_and(|status| !matches!(status.state, UpdateState::Unavailable))
+                                }).then(|| view! { <ChannelSetting runtime=runtime /> })}
                                 {move || runtime.update_status.with(|status| {
                                     status.as_ref().is_some_and(|status| matches!(status.state, UpdateState::Ready(_)))
                                 }).then(|| view! {

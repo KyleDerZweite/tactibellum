@@ -2,8 +2,12 @@
 
 use std::sync::Mutex;
 
-use serde::Serialize;
-use tauri::{AppHandle, State};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+
+use crate::commands::AppStoreState;
+
+const CHANNEL_KEY: &str = "update_channel";
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const STATUS_EVENT: &str = "desktop://update-status";
@@ -29,9 +33,45 @@ enum Status {
     Reopen(&'static str),
 }
 
+impl Status {
+    /// No check, download or finished update is pending.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn can_check(&self) -> bool {
+        matches!(self, Self::Idle | Self::UpToDate | Self::Failed(_))
+    }
+
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    fn can_check(&self) -> bool {
+        false
+    }
+}
+
+/// The feed an installed app follows. Stable releases reach both channels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Channel {
+    #[default]
+    Stable,
+    Nightly,
+}
+
+impl Channel {
+    /// The saved choice, or the channel the running version was released on.
+    fn resolve(saved: Option<&str>, version: &str) -> Self {
+        saved
+            .and_then(|raw| serde_json::from_str(raw).ok())
+            .unwrap_or(if version.contains("-nightly.") {
+                Self::Nightly
+            } else {
+                Self::Stable
+            })
+    }
+}
+
 #[derive(Debug, Serialize, Clone)]
 pub(crate) struct UpdateStatus {
     version: String,
+    channel: Channel,
     #[serde(flatten)]
     status: Status,
 }
@@ -39,6 +79,7 @@ pub(crate) struct UpdateStatus {
 #[derive(Debug, Default)]
 pub(crate) struct UpdateState {
     status: Mutex<Status>,
+    channel: Mutex<Channel>,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     image: std::sync::OnceLock<linux::AppImage>,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -48,6 +89,11 @@ pub(crate) struct UpdateState {
 fn snapshot(app: &AppHandle, status: &Status) -> UpdateStatus {
     UpdateStatus {
         version: app.package_info().version.to_string(),
+        channel: *app
+            .state::<UpdateState>()
+            .channel
+            .lock()
+            .expect("update channel lock"),
         status: status.clone(),
     }
 }
@@ -65,6 +111,32 @@ pub(crate) fn retry_update(app: AppHandle) {
     let _ = app;
 }
 
+/// Saves the channel and checks its feed right away.
+#[tauri::command]
+pub(crate) fn set_update_channel(
+    channel: Channel,
+    app: AppHandle,
+    state: State<'_, UpdateState>,
+) -> Result<UpdateStatus, String> {
+    {
+        // Held until the channel changed, so no check can start on the old feed in between.
+        let status = state.status.lock().expect("update status lock");
+        if !status.can_check() {
+            return Err("Wait for the current update to finish, then switch the channel.".into());
+        }
+        let raw = serde_json::to_string(&channel).map_err(|error| error.to_string())?;
+        app.state::<AppStoreState>().with_store(|store| {
+            store
+                .set_kv(CHANNEL_KEY, &raw)
+                .map_err(|error| error.sanitized_message())
+        })?;
+        *state.channel.lock().expect("update channel lock") = channel;
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    linux::check(&app);
+    Ok(update_status(app.clone(), state))
+}
+
 /// Relaunches the replaced AppImage once an update is installed.
 #[tauri::command]
 pub(crate) fn restart_app(app: AppHandle, state: State<'_, UpdateState>) {
@@ -75,6 +147,19 @@ pub(crate) fn restart_app(app: AppHandle, state: State<'_, UpdateState>) {
 }
 
 pub(crate) fn setup(app: &AppHandle) {
+    let saved = app
+        .state::<AppStoreState>()
+        .with_store(|store| {
+            store
+                .get_kv(CHANNEL_KEY)
+                .map_err(|error| error.sanitized_message())
+        })
+        .unwrap_or_default();
+    let version = app.package_info().version.to_string();
+    *app.state::<UpdateState>()
+        .channel
+        .lock()
+        .expect("update channel lock") = Channel::resolve(saved.as_deref(), &version);
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     linux::setup(app);
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
@@ -89,15 +174,13 @@ mod linux {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use tauri::Emitter;
     use tauri::utils::{config::BundleType, platform::bundle_type};
+    use tauri::{Emitter, Url};
     use tauri_plugin_updater::{Config, UpdaterExt};
     use tempfile::NamedTempFile;
     use xattr::FileExt as XattrFileExt;
 
-    use tauri::Manager;
-
-    use super::{AppHandle, STATUS_EVENT, Status, UpdateState, snapshot};
+    use super::{AppHandle, Channel, Manager, STATUS_EVENT, Status, UpdateState, snapshot};
 
     const TARGET: &str = "linux-x86_64";
     const INSTALLED_VERSION: &str = "user.tactibellum.version";
@@ -213,10 +296,7 @@ mod linux {
         }
         {
             let mut current = state.status.lock().expect("update status lock");
-            if !matches!(
-                *current,
-                Status::Idle | Status::UpToDate | Status::Failed(_)
-            ) {
+            if !current.can_check() {
                 return;
             }
             *current = Status::Checking;
@@ -229,11 +309,34 @@ mod linux {
         });
     }
 
+    /// The release config lists the stable feed first and the nightly feed second.
+    fn endpoint(app: &AppHandle, channel: Channel) -> Result<Url, tauri_plugin_updater::Error> {
+        let config = app
+            .config()
+            .plugins
+            .0
+            .get("updater")
+            .and_then(|config| serde_json::from_value::<Config>(config.clone()).ok());
+        config
+            .and_then(|config| feed(config.endpoints, channel))
+            .ok_or(tauri_plugin_updater::Error::EmptyEndpoints)
+    }
+
+    fn feed(mut endpoints: Vec<Url>, channel: Channel) -> Option<Url> {
+        let index = match channel {
+            Channel::Stable => 0,
+            Channel::Nightly => 1.min(endpoints.len().checked_sub(1)?),
+        };
+        (index < endpoints.len()).then(|| endpoints.swap_remove(index))
+    }
+
     async fn check_and_install(app: &AppHandle) -> Status {
         let state = app.state::<UpdateState>();
         let image = state.image.get().expect("updater started with an AppImage");
+        let channel = *state.channel.lock().expect("update channel lock");
         let result = async {
             app.updater_builder()
+                .endpoints(vec![endpoint(app, channel)?])?
                 .target(TARGET)
                 .timeout(Duration::from_secs(120))
                 .configure_client(|client| client.https_only(true))
@@ -476,6 +579,17 @@ mod linux {
         }
 
         #[test]
+        fn each_channel_reads_its_own_feed() {
+            let urls = ["https://a.invalid/stable", "https://a.invalid/nightly"]
+                .map(|url| url.parse::<Url>().unwrap());
+            for (channel, expected) in [(Channel::Stable, 0), (Channel::Nightly, 1)] {
+                assert_eq!(feed(urls.to_vec(), channel).as_ref(), Some(&urls[expected]));
+                assert_eq!(feed(urls[..1].to_vec(), channel).as_ref(), Some(&urls[0]));
+                assert_eq!(feed(Vec::new(), channel), None);
+            }
+        }
+
+        #[test]
         fn restart_guard_allows_only_one_launch_from_ready() {
             let state = UpdateState::default();
             assert!(!state.begin_restart());
@@ -484,5 +598,26 @@ mod linux {
             assert!(state.begin_restart());
             assert!(!state.begin_restart());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_channel_wins_over_the_running_version() {
+        let nightly = "0.1.6-nightly.20261224.1";
+        assert_eq!(Channel::resolve(None, "0.1.6"), Channel::Stable);
+        assert_eq!(Channel::resolve(None, nightly), Channel::Nightly);
+        assert_eq!(
+            Channel::resolve(Some("\"stable\""), nightly),
+            Channel::Stable
+        );
+        assert_eq!(
+            Channel::resolve(Some("\"nightly\""), "0.1.6"),
+            Channel::Nightly
+        );
+        assert_eq!(Channel::resolve(Some("garbage"), "0.1.6"), Channel::Stable);
     }
 }

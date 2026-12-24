@@ -33,7 +33,7 @@ Tactibellum answers one question: what to buy or place next against this army. I
 
 ## Download
 
-- **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
+- **Linux (`x86_64` AppImage):** Download the latest signed AppImage from [GitHub Releases](https://github.com/KyleDerZweite/tactibellum/releases/latest), run `chmod +x Tactibellum_*_amd64.AppImage`, and launch it from a writable folder. Updates verify and apply automatically. [Nightly builds](https://github.com/KyleDerZweite/tactibellum/releases) are published as pre-releases. Switch the channel under Settings → App updates. See [Linux AppImage releases](docs/operations/01_appimage-release.md).
 - **Windows:** Builds in CI, not released yet. See the [Windows support plan](docs/operations/02_windows-release.md) and [issue #17](https://github.com/KyleDerZweite/tactibellum/issues/17).
 
 ## Contributing
