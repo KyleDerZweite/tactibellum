@@ -760,9 +760,7 @@
           "statModifiers": {
             "range": 10
           },
-          "addedRoles": [
-            "anti-air"
-          ]
+          "addedRoles": []
         },
         "10209": {
           "name": "Range Enhancement",
@@ -1784,7 +1782,9 @@
           "name": "Anti-Air Missile",
           "cost": 100,
           "statModifiers": {},
-          "addedRoles": []
+          "addedRoles": [
+            "anti-air"
+          ]
         }
       },
       "combat": {
@@ -2487,7 +2487,9 @@
             "range": -15,
             "speed": 3
           },
-          "addedRoles": []
+          "addedRoles": [
+            "anti-air"
+          ]
         },
         "10230": {
           "name": "Range Enhancement",

@@ -185,7 +185,7 @@ pub fn UnitsPanel(
                                                         </div>
                                                     })}
                                                     <span class="tech-detail-summary">{t.summary}</span>
-                                                    {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">"Best when"</span>{b}</p> })}
+                                                    {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">"Pick"</span>{b}</p> })}
                                                     {(!t.counters.is_empty()).then(|| view! {
                                                         <p class="tech-note">
                                                             <span class="tech-note-label is-best">"Answers"</span>

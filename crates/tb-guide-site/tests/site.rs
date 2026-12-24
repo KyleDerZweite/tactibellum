@@ -144,22 +144,18 @@ fn pages_have_unique_metadata_and_state_their_build() {
 }
 
 #[test]
-fn techs_without_guidance_get_facts_and_no_verdict() {
+fn every_tech_has_a_pick_entry() {
     let report = GuideReport::bundled();
     let site = build(&report).unwrap();
     for unit in &report.units {
         let html = text(&site, &format!("guide/{}/index.html", unit.slug));
         for tech in &unit.techs {
             assert!(html.contains(&tech.tech.name), "{}", tech.id);
-            assert_eq!(
+            assert!(
                 html.contains(&format!("id=\"tech-{}\"", tech.id)),
-                tech.has_guidance(),
                 "{}",
                 tech.id
             );
-        }
-        if !unit.techs.iter().any(|tech| tech.has_guidance()) {
-            assert!(html.contains("makes no recommendation"), "{}", unit.slug);
         }
     }
 }

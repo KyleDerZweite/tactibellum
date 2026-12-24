@@ -233,7 +233,7 @@ impl PatchData {
     }
 }
 
-/// Per-unit combat reference: attack cadence and upgrade XP of one build.
+/// Per-unit combat reference of one build: attack cadence, upgrade XP and tech effects.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnitReference {
     pub members: u32,
@@ -249,6 +249,13 @@ pub struct UnitReference {
     pub upgrade_xp: Vec<u32>,
     #[serde(rename = "upgradeCost")]
     pub upgrade_cost: f64,
+    /// Hits at full damage per attack. Absent for beams.
+    #[serde(default)]
+    pub shots: Option<u32>,
+    /// Stat changes by tech ID, then by stat such as `hpRate` or `range`. A list with more than
+    /// one value holds the total at each unit rank, starting at rank 1.
+    #[serde(default, rename = "techEffects")]
+    pub tech_effects: BTreeMap<String, BTreeMap<String, Vec<f64>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

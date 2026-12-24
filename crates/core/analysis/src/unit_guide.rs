@@ -1,8 +1,7 @@
 //! Tech guide: one report per unit that joins catalog facts, pick notes, counter rules and the
 //! curated counter matrix.
 //!
-//! The report adds no advice of its own. A tech without a note or rule carries only its catalog
-//! facts.
+//! The report adds no advice of its own.
 
 use std::collections::BTreeMap;
 
@@ -40,7 +39,7 @@ impl GuideSources<'static> {
 #[derive(Debug, Clone)]
 pub struct GuideReport<'a> {
     pub catalog_build: &'a str,
-    /// Build the counter matrix was curated against.
+    /// Build the counter matrix was last checked against.
     pub matrix_build: &'a str,
     pub units: Vec<UnitGuideReport<'a>>,
 }
@@ -66,18 +65,13 @@ pub struct GuideMatchup<'a, T> {
 pub struct TechGuide<'a> {
     pub id: &'a str,
     pub tech: &'a PatchTech,
+    /// Stat changes in plain text, see [`tech_effects`].
+    pub effects: Vec<String>,
     pub note: Option<&'a TechNote>,
     /// Counter rules that name this tech.
     pub rules: Vec<ModAnswerNote>,
     /// Air units the owner can only target with this tech.
     pub opens_targets: Vec<GuideUnitRef<'a>>,
-}
-
-impl TechGuide<'_> {
-    /// Whether the project has a pick note or a counter rule for this tech.
-    pub fn has_guidance(&self) -> bool {
-        self.note.is_some() || !self.rules.is_empty()
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -89,7 +83,7 @@ pub struct UnitGuideReport<'a> {
     pub placement: Option<&'a str>,
     /// Community wiki article.
     pub article: Option<&'a str>,
-    /// Techs with guidance first, then by name.
+    /// Sorted by name.
     pub techs: Vec<TechGuide<'a>>,
     /// Counter rules that apply to the unit without a specific tech.
     pub unit_rules: Vec<ModAnswerNote>,
@@ -167,6 +161,7 @@ fn unit_report<'a>(
             TechGuide {
                 id: tech_id,
                 tech,
+                effects: tech_effects(armory.reference, tech_id, tech),
                 note: sources.notes.note(id, tech_id),
                 rules: tech_rules
                     .iter()
@@ -184,9 +179,9 @@ fn unit_report<'a>(
         })
         .collect();
     techs.sort_by(|a, b| {
-        b.has_guidance()
-            .cmp(&a.has_guidance())
-            .then_with(|| a.tech.name.cmp(&b.tech.name))
+        a.tech
+            .name
+            .cmp(&b.tech.name)
             .then_with(|| id_order(a.id).cmp(&id_order(b.id)))
     });
 
@@ -269,39 +264,51 @@ fn slug(name: &str) -> String {
         .join("-")
 }
 
-/// The catalog's stat changes for one tech in plain text, e.g. `+40 m range`. Empty when the
-/// catalog records none.
-pub fn tech_effects(tech: &PatchTech) -> Vec<String> {
-    let mut effects = Vec::new();
-    if let Some(modifier) = &tech.combat_modifier {
-        // Rates add to a base of 1, as in `combat::breakpoint`.
-        for (rate, label) in [(modifier.hp_rate, "HP"), (modifier.damage_rate, "damage")] {
-            if let Some(rate) = rate {
-                effects.push(format!("{:+.0}% {label}", rate * 100.0));
-            }
-        }
-        if let Some(armor) = modifier.armor_per_level {
-            effects.push(format!("+{armor} armor per level"));
-        }
-    }
-    for (stat, value) in &tech.stat_modifiers {
-        effects.push(match stat.as_str() {
-            "range" => format!("{value:+} m range"),
-            "speed" => format!("{value:+} m/s speed"),
-            _ => format!("{value:+} {stat}"),
-        });
-    }
-    for role in &tech.added_roles {
-        effects.push(format!("adds {role} role"));
-    }
-    effects
+/// Stats of [`UnitReference::tech_effects`] in display order. Rates add to a base of 1 and are
+/// shown in percent.
+const EFFECT_STATS: [(&str, f64, &str); 9] = [
+    ("hpRate", 100.0, "% HP"),
+    ("damageRate", 100.0, "% damage"),
+    ("intervalRate", 100.0, "% attack interval"),
+    ("intervalSeconds", 1.0, " s attack interval"),
+    ("projectiles", 1.0, " projectiles"),
+    ("range", 1.0, " m range"),
+    ("splashRadius", 1.0, " m splash radius"),
+    ("speed", 1.0, " m/s speed"),
+    ("armor", 1.0, " armor"),
+];
+
+/// The stat changes of one tech in plain text, e.g. `+40 m range`. Empty when the game data
+/// holds no number for it.
+pub fn tech_effects(
+    reference: Option<&UnitReference>,
+    tech_id: &str,
+    tech: &PatchTech,
+) -> Vec<String> {
+    let stats = reference.and_then(|reference| reference.tech_effects.get(tech_id));
+    let change = |value: f64| (value * 100.0).round() / 100.0;
+    EFFECT_STATS
+        .iter()
+        .filter_map(|(stat, scale, label)| {
+            let ranks = stats?.get(*stat)?;
+            let first = change(ranks.first()? * scale);
+            Some(match ranks.len() {
+                1 => format!("{first:+}{label}"),
+                _ => format!("{first:+}{label} per level"),
+            })
+        })
+        .chain(
+            tech.added_roles
+                .iter()
+                .map(|role| format!("adds {role} role")),
+        )
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
-    use tb_domain::catalog::CombatModifier;
 
     fn unit<'r>(report: &'r GuideReport<'static>, slug: &str) -> &'r UnitGuideReport<'static> {
         report
@@ -379,46 +386,59 @@ mod tests {
     }
 
     #[test]
-    fn techs_with_guidance_come_first() {
-        let report = GuideReport::bundled();
-        for unit in &report.units {
-            assert!(
-                unit.techs
-                    .is_sorted_by(|a, b| a.has_guidance() >= b.has_guidance()),
-                "{}",
-                unit.slug
-            );
+    fn effects_cover_every_recorded_stat() {
+        let labels = EFFECT_STATS.map(|(stat, ..)| stat);
+        for unit in UnitReferenceData::bundled().units.values() {
+            for (tech_id, stats) in &unit.tech_effects {
+                for (stat, ranks) in stats {
+                    assert!(labels.contains(&stat.as_str()), "{tech_id} {stat}");
+                    // The text shows only the first rank, so later ranks must be multiples.
+                    for (rank, value) in ranks.iter().enumerate() {
+                        let linear = ranks[0] * (rank + 1) as f64;
+                        assert!((value - linear).abs() < 1e-6, "{tech_id} {stat}");
+                    }
+                }
+            }
         }
-        assert!(report.techs().any(|(_, tech)| !tech.has_guidance()));
     }
 
     #[test]
-    fn effects_describe_additive_rates_and_flat_changes() {
-        let mut tech = PatchTech {
+    fn effects_describe_rates_ranks_and_flat_changes() {
+        let mut reference = UnitReferenceData::bundled().units["1"].clone();
+        let stat = |name: &str, ranks: &[f64]| (name.to_owned(), ranks.to_vec());
+        reference.tech_effects = [(
+            "7".to_owned(),
+            [
+                stat("hpRate", &[0.35]),
+                stat("damageRate", &[3.0]),
+                stat("intervalSeconds", &[-0.3]),
+                stat("armor", &[60.0, 120.0]),
+                stat("range", &[-20.0]),
+            ]
+            .into(),
+        )]
+        .into();
+        let tech = PatchTech {
             name: "Test".to_owned(),
             cost: None,
             combat_modifier: None,
             stat_modifiers: BTreeMap::new(),
-            added_roles: vec![],
+            added_roles: vec!["anti-air".to_owned()],
         };
-        assert!(tech_effects(&tech).is_empty());
-        tech.combat_modifier = Some(CombatModifier {
-            hp_rate: Some(0.349_999_999_86),
-            armor_per_level: Some(60),
-            damage_rate: Some(3.0),
-        });
-        tech.stat_modifiers = [("range".to_owned(), -20.0), ("speed".to_owned(), 5.0)].into();
-        tech.added_roles = vec!["anti-air".to_owned()];
         assert_eq!(
-            tech_effects(&tech),
+            tech_effects(Some(&reference), "7", &tech),
             [
                 "+35% HP",
                 "+300% damage",
-                "+60 armor per level",
+                "-0.3 s attack interval",
                 "-20 m range",
-                "+5 m/s speed",
+                "+60 armor per level",
                 "adds anti-air role",
             ]
+        );
+        assert_eq!(
+            tech_effects(Some(&reference), "8", &tech),
+            ["adds anti-air role"]
         );
     }
 }
