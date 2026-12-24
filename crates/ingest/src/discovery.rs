@@ -450,8 +450,8 @@ mod tests {
         let data = make_data(&library);
         let vdf = format!(
             "\"libraryfolders\" {{ \"0\" {{ \"path\" \"{}\" }} \"1\" {{ \"path\" \"{}\" }} }}",
-            flatpak.display(),
-            library.display()
+            flatpak.display().to_string().replace('\\', "\\\\"),
+            library.display().to_string().replace('\\', "\\\\")
         );
         fs::write(flatpak.join("steamapps/libraryfolders.vdf"), vdf).unwrap();
         fs::write(data.join("Player.log"), "hello\n").unwrap();

@@ -1,0 +1,3 @@
+# Check files out exactly as committed. Embedded models are verified by SHA-256 and fixtures are
+# compared byte for byte, so CRLF conversion on Windows breaks both.
+* -text
