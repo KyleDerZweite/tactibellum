@@ -788,7 +788,8 @@ fn select_buy_candidates_with_budget<'a>(
         .units
         .values()
         .filter_map(|unit| {
-            if unit.has_role("titan") && d.round.round_number < TITAN_ROUND {
+            if unit.is_ffa_only() || (unit.has_role("titan") && d.round.round_number < TITAN_ROUND)
+            {
                 return None;
             }
             let cost = if let Some(price) = d.availability.shop.get(&unit.id) {

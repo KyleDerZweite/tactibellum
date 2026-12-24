@@ -19,7 +19,6 @@ use std::collections::BTreeMap;
     expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
 )]
 use leptos::prelude::*;
-use serde::{Deserialize, Serialize};
 use tb_analysis::live_calc::is_air_counter_tech;
 use tb_board::Side;
 use tb_domain::catalog::{CatalogEntry, unit_drop};
@@ -39,25 +38,6 @@ pub struct DetailedFightRequest {
     pub red_id: String,
     pub map_id: Option<i32>,
     pub on_complete: Callback<Result<([i32; 2], bool), String>>,
-}
-
-/// Native desktop ONNX surrogate prediction payload (Blue perspective).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SurrogatePrediction {
-    pub model_id: String,
-    #[serde(default)]
-    pub reported_accuracy: Option<f64>,
-    pub blue_round_win_prob: f64,
-    pub expected_hp_delta: f64,
-    pub inference_ms: f64,
-}
-
-/// Request to evaluate the current live board with the cached desktop surrogate model.
-#[derive(Debug, Clone)]
-pub struct SurrogateRequest {
-    pub decision: tb_actions::Decision,
-    pub build: Option<u32>,
-    pub on_complete: Callback<Result<Option<SurrogatePrediction>, String>>,
 }
 
 fn specialists_storage_key(battle_id: &str) -> String {
@@ -154,7 +134,6 @@ pub fn LiveView(
     is_desktop: bool,
     calculator: CounterCalculator,
     #[prop(optional_no_strip)] on_detailed_fight: Option<Callback<DetailedFightRequest>>,
-    #[prop(optional_no_strip)] on_predict: Option<Callback<SurrogateRequest>>,
 ) -> impl IntoView {
     let board = calculator
         .live_board
@@ -247,7 +226,6 @@ pub fn LiveView(
                                         session=session
                                         player_names=player_names
                                         open=insights_panel_open
-                                        on_predict=on_predict
                                     />
                                 </div>
                                 <div class="live-board-center">

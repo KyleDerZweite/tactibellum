@@ -5,14 +5,54 @@ import base64
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
-def stable_version(value):
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", value):
-        raise argparse.ArgumentTypeError("expected a stable X.Y.Z version")
+NUMBER = r"(?:0|[1-9][0-9]*)"
+STABLE = re.compile(rf"({NUMBER})\.({NUMBER})\.({NUMBER})")
+NIGHTLY = re.compile(rf"({NUMBER})\.({NUMBER})\.({NUMBER})-nightly\.([0-9]{{8}})\.([1-9][0-9]*)")
+
+
+def release_version(value):
+    if not (STABLE.fullmatch(value) or NIGHTLY.fullmatch(value)):
+        raise argparse.ArgumentTypeError("expected X.Y.Z or X.Y.Z-nightly.YYYYMMDD.RUN")
     return value
+
+
+def next_nightly(workspace, tags, date, run):
+    """Preview the workspace version, or the patch after the newest stable release."""
+    released = [tuple(map(int, m.groups())) for tag in tags if (m := STABLE.fullmatch(tag[1:]))]
+    base = tuple(map(int, STABLE.fullmatch(workspace).groups()))
+    if released and base <= max(released):
+        major, minor, patch = max(released)
+        base = (major, minor, patch + 1)
+    return release_version(f"{'.'.join(map(str, base))}-nightly.{date}.{run}")
+
+
+def latest_nightly(tags):
+    found = [(tuple(map(int, m.groups())), tag) for tag in tags if (m := NIGHTLY.fullmatch(tag[1:]))]
+    if not found:
+        raise ValueError("there is no nightly release")
+    return max(found)[1]
+
+
+def print_next_nightly(args):
+    print(next_nightly(args.workspace, sys.stdin.read().split(), args.date, args.run_number))
+
+
+def print_latest_nightly(_args):
+    print(latest_nightly(sys.stdin.read().split()))
+
+
+def set_version(args):
+    """Write the release version into the workspace, so every crate reports it."""
+    text, count = re.subn(r'(?m)^version = "[^"]+"$', f'version = "{args.version}"',
+                          args.manifest.read_text(encoding="utf-8"), count=1)
+    if count != 1:
+        raise ValueError("no workspace version found")
+    args.manifest.write_text(text, encoding="utf-8")
 
 
 def https_url(value):
@@ -39,7 +79,7 @@ def release_config(args):
         "bundle": {"targets": ["appimage"], "createUpdaterArtifacts": True},
         "plugins": {"updater": {
             "pubkey": public_key,
-            "endpoints": [args.endpoint],
+            "endpoints": args.endpoints,
             "requireSignedVersion": True,
         }},
     })
@@ -72,16 +112,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     config = subparsers.add_parser("config", help="write a signed Tauri build override")
-    config.add_argument("version", type=stable_version)
-    config.add_argument("endpoint", type=https_url)
+    config.add_argument("version", type=release_version)
     config.add_argument("output", type=Path)
+    config.add_argument("endpoints", type=https_url, nargs="+", help="stable feed, then nightly feed")
     config.set_defaults(run=release_config)
     manifest = subparsers.add_parser("manifest", help="write latest.json for a signed AppImage")
-    manifest.add_argument("version", type=stable_version)
+    manifest.add_argument("version", type=release_version)
     manifest.add_argument("appimage", type=Path)
     manifest.add_argument("url", type=https_url)
     manifest.add_argument("output", type=Path)
     manifest.set_defaults(run=update_manifest)
+    nightly = subparsers.add_parser("next-nightly", help="print the next nightly version; tags on stdin")
+    nightly.add_argument("workspace")
+    nightly.add_argument("date")
+    nightly.add_argument("run_number")
+    nightly.set_defaults(run=print_next_nightly)
+    latest = subparsers.add_parser("latest-nightly", help="print the newest nightly tag; tags on stdin")
+    latest.set_defaults(run=print_latest_nightly)
+    version = subparsers.add_parser("set-version", help="write the version into Cargo.toml")
+    version.add_argument("version", type=release_version)
+    version.add_argument("manifest", type=Path)
+    version.set_defaults(run=set_version)
     args = parser.parse_args()
     try:
         args.run(args)

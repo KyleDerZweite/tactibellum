@@ -565,7 +565,9 @@ pub fn rank_counters(
 
     let mut counters: Vec<LiveCounter> = roster
         .iter()
-        .filter(|unit| unit.unit.cost > 0.0 && !suppressed.contains(&unit.unit.id))
+        .filter(|unit| {
+            unit.unit.cost > 0.0 && !unit.unit.is_ffa_only() && !suppressed.contains(&unit.unit.id)
+        })
         .filter_map(|candidate| {
             let mut best: Option<BestTarget<'_>> = None;
             let (mut weighted, mut gap_weighted, mut punished) = (0.0, 0.0, 0.0);
@@ -1093,9 +1095,9 @@ mod tests {
         };
         let open = rank(&enemy, &CounterContext::default());
         let tight = rank(&enemy, &budget(Some(400.0), None));
-        let knell = find(&tight, DEATH_KNELL);
-        assert!(knell.over_budget);
-        assert!((knell.score - find(&open, DEATH_KNELL).score * OVER_BUDGET_FACTOR).abs() < 1e-9);
+        let mountain = find(&tight, MOUNTAIN);
+        assert!(mountain.over_budget);
+        assert!((mountain.score - find(&open, MOUNTAIN).score * OVER_BUDGET_FACTOR).abs() < 1e-9);
         // Steel Ball needs no unlock and fits; Melting Point plus its unlock does not.
         assert!(!find(&tight, STEEL_BALL).over_budget);
         assert!(find(&tight, 4).over_budget);
@@ -1108,10 +1110,19 @@ mod tests {
             },
         );
         assert!(!find(&unlocked, 4).over_budget);
-        assert!(position(&tight, STEEL_BALL) < position(&tight, DEATH_KNELL));
+        assert!(position(&tight, STEEL_BALL) < position(&tight, MOUNTAIN));
         // Without supply, titans count as over budget in early rounds only.
         assert!(find(&rank(&enemy, &budget(None, Some(2))), MOUNTAIN).over_budget);
         assert!(!find(&rank(&enemy, &budget(None, Some(6))), MOUNTAIN).over_budget);
+    }
+
+    #[test]
+    fn free_for_all_units_are_never_a_duel_answer() {
+        for unit in PatchData::bundled().units.keys() {
+            let enemy = [(unit.parse().unwrap(), 1, 1)];
+            let counters = rank(&enemy, &CounterContext::default());
+            assert!(counters.iter().all(|c| c.unit_id != DEATH_KNELL), "{unit}");
+        }
     }
 
     #[test]

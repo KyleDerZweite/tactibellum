@@ -30,7 +30,7 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 | **Decision / Play / Recommendation** | **Decision** = `tb-actions::Decision` input state; **Play** = one legal candidate board; **Recommendation** = a ranked result (`tb-search::Recommendation` or `CounterRecommendation`). |
 | **Side** | Board geometry uses `Side::{South, North}`; `blue`/`red` appears only at serialization and evaluator boundaries. |
 | **Army value** | Live Insights compares catalog values when no model estimate is available. |
-| **Surrogate** | Optional ONNX model estimating the outcome of one projected duel on a compatible build. |
+| **Surrogate** | Private research model in `tactibellum-cloud` that estimates the outcome of one fight. The client does not run it. |
 | **Calibration** | Agreement between probabilities and observed frequencies. Among comparable rounds assigned 70%, about seven in ten should be wins. |
 | **Brier score** | Mean squared difference between a probability and a binary outcome. Lower is better. A constant 50% prediction scores 0.25. |
 | **What-if delta** | Live compares the simulated damage margin against a saved board in HP. Positive values favor the active seat. |

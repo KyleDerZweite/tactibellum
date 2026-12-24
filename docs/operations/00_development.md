@@ -138,7 +138,7 @@ These commands use a Linux user systemd session. Use an equivalent memory limit 
 | [`eval-coach`](../internals/02_coaching.md#evaluation) | Search latency, paired comparisons and optional one-round self-play | Additional supply is hypothetical. Report refusals and timeouts with timing. |
 | `eval-latency` | One projected Mechcore duel and a full Coach search on synthetic 40 and 60 squad boards | Boards come from the bundled catalog, not a replay. Report cold, warm and timeout counts separately. |
 
-The legacy fast simulator, surrogate training, `eval-sim`, `eval-whatifs` and `eval-perf` commands were removed with `crates/combat/fast`. Live Insights uses local ONNX inference via `tb-surrogate` (ABI v1) when a compatible model is loaded and falls back to the transparent army-value comparison otherwise.
+The legacy fast simulator, surrogate training, `eval-sim`, `eval-whatifs` and `eval-perf` commands were removed with `crates/combat/fast`.
 
 ### Evidence for engine changes
 

@@ -185,6 +185,11 @@ impl PatchUnit {
     pub fn has_role(&self, role: &str) -> bool {
         self.roles.iter().any(|r| r == role)
     }
+
+    /// Death Knell can only be bought in the four-player free-for-all.
+    pub fn is_ffa_only(&self) -> bool {
+        self.id == "2001"
+    }
 }
 
 /// The whole patch catalog of one game build.

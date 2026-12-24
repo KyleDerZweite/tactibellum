@@ -84,8 +84,16 @@ struct ReplayChanged {
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct UpdateStatus {
     pub version: String,
+    pub channel: UpdateChannel,
     #[serde(flatten)]
     pub state: UpdateState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum UpdateChannel {
+    Stable,
+    Nightly,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -228,6 +236,24 @@ impl DesktopRuntime {
         });
     }
 
+    pub(crate) fn set_update_channel(self, channel: UpdateChannel) {
+        #[derive(Serialize)]
+        struct ChannelArgs {
+            channel: UpdateChannel,
+        }
+        spawn_local(async move {
+            if let Err(message) =
+                invoke::<UpdateStatus, _>("set_update_channel", &ChannelArgs { channel }).await
+            {
+                self.update_status.update(|status| {
+                    if let Some(status) = status {
+                        status.state = UpdateState::Failed(message);
+                    }
+                });
+            }
+        });
+    }
+
     pub(crate) fn retry_update(self) {
         spawn_local(async move {
             if invoke::<(), _>("retry_update", &NoArgs {}).await.is_err() {
@@ -356,18 +382,6 @@ impl DesktopRuntime {
 
     pub(crate) async fn cancel_coach() -> Result<(), String> {
         invoke::<(), _>("cancel_coach", &NoArgs {}).await
-    }
-
-    pub(crate) async fn predict_live_round(
-        decision: &tb_actions::Decision,
-        build: Option<u32>,
-    ) -> Result<Option<tb_ui::live::SurrogatePrediction>, String> {
-        #[derive(Serialize)]
-        struct PredictArgs<'a> {
-            decision: &'a tb_actions::Decision,
-            build: Option<u32>,
-        }
-        invoke("predict_live_round", &PredictArgs { decision, build }).await
     }
 
     pub(crate) async fn kv_get(key: &str) -> Result<Option<String>, String> {

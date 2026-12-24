@@ -22,7 +22,6 @@ tb-combat = { path = "crates/combat/mechcore" }
 tb-domain = { path = "crates/core/domain" }
 tb-grbr = { path = "crates/core/grbr" }
 tb-protocol = { path = "crates/core/protocol" }
-tb-surrogate = { path = "crates/core/surrogate" }
 tb-tmf = { path = "crates/core/tmf" }
 tb-board = { path = "crates/core/board" }
 tb-analysis = { path = "crates/core/analysis" }

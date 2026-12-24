@@ -16,7 +16,7 @@ use tb_ui::analytics::AnalyticsView;
 use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
-use tb_ui::live::{DetailedFightRequest, LiveView, SurrogateRequest, reactor_hp_peaks};
+use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{HangarLoadout, compute_dashboard_kpis, format_matchup_title};
@@ -186,14 +186,6 @@ pub(crate) fn App() -> impl IntoView {
                     req.map_id,
                 )
                 .await;
-                let _ = req.on_complete.try_run(result);
-            });
-        })
-    });
-    let run_live_predict = is_desktop.then(|| {
-        Callback::new(move |req: SurrogateRequest| {
-            spawn_local(async move {
-                let result = DesktopRuntime::predict_live_round(&req.decision, req.build).await;
                 let _ = req.on_complete.try_run(result);
             });
         })
@@ -505,7 +497,6 @@ pub(crate) fn App() -> impl IntoView {
                                     is_desktop=is_desktop
                                     calculator=live_calculator
                                     on_detailed_fight=run_live_detailed_fight
-                                    on_predict=run_live_predict
                                 />
                             }
                             .into_any()

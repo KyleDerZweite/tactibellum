@@ -1,6 +1,17 @@
 # Linux AppImage releases
 
-The [release workflow](../../.github/workflows/release-appimage.yml) builds a signed x86_64 AppImage on Ubuntu 22.04. A release contains the AppImage, its `.sig` file and `latest.json`. The feed comes from the latest GitHub release. The manifest links to the AppImage for its specific tag.
+The [release workflow](../../.github/workflows/release-appimage.yml) builds a signed x86_64 AppImage on Ubuntu 22.04. A release contains the AppImage, its `.sig` file and `latest.json`.
+
+## Channels
+
+| Channel | Version | Built from | GitHub release | Feed |
+| --- | --- | --- | --- | --- |
+| Nightly | `0.1.6-nightly.20261224.7` | `main`, once a day if it changed, or by hand | Pre-release | `releases/download/nightly/latest.json` |
+| Stable | `0.1.6` | The commit of the latest nightly, after approval | Latest release | `releases/latest/download/latest.json` |
+
+A stable release only ships code that a nightly already shipped. It also advances the nightly feed, so nightly users receive it too. The `nightly` pre-release holds the feed and no app.
+
+Users choose the channel under **Settings → App updates**. Without a choice, the app follows the channel it was downloaded from. The updater never downgrades: after switching from nightly to stable, the nightly stays until a newer stable release is out.
 
 ## Run and update
 
@@ -17,7 +28,10 @@ The updater requests the HTTPS manifest and AppImage. Replay data, Steam paths a
 
 ## Configure GitHub Actions
 
-Create a protected `appimage-release` environment in the public GitHub repository. Allow only release tags in the environment's deployment rules and restrict who can create or change those tags with a repository ruleset. Add a required release reviewer where supported.
+Two environments in the public repository control releases:
+
+- `appimage-release` holds the signing key. Allow only `main` in its deployment rules.
+- `stable-release` has the maintainer as required reviewer. A stable run waits there for approval.
 
 Generate a production key pair with `cargo tauri signer generate --write-keys /path/outside/repo/signing-key` and store the private key and password securely. Set these values on the environment:
 
@@ -29,9 +43,18 @@ Generate a production key pair with `cargo tauri signer generate --write-keys /p
 
 Keep the original production key. Installed AppImages trust that key for future updates.
 
-To release, update the version in the workspace `Cargo.toml` and refresh `Cargo.lock`. Merge the release commit to `main`, tag that commit with the matching stable `vX.Y.Z`, and push the tag. The workflow verifies the tag, version and signature before creating the draft. It downloads the draft assets and compares them with the verified files before publishing. A rerun refreshes assets on the matching draft. Published releases, drafts with unexpected assets and tags older than the latest stable release stop the workflow.
+Start a release with one of these commands:
 
-After the AppImage is published, the `web-image` job pushes the self-hosted web client to `ghcr.io/<owner>/<repository>` with the version and `latest` tags. Set the repository variable `GUIDE_BASE_URL` to the public origin to include the [tech guide](00_development.md#tech-guide). Without it the image contains the app only. GitHub creates the package as private on the first push. Change its visibility once in the package settings.
+```sh
+gh workflow run release-appimage.yml --ref main -f channel=nightly
+gh workflow run release-appimage.yml --ref main -f channel=stable
+```
+
+The workflow picks the version. A nightly previews the workspace version, or the next patch once that version is released. To release a new minor version, raise the workspace version in `Cargo.toml` first. Stable drops the nightly suffix. The build writes the version into `Cargo.toml` on the runner only.
+
+The workflow verifies the signature, uploads the files to a draft, downloads them again and compares them before publishing. A published release is never overwritten.
+
+After the AppImage is published, the `web-image` job pushes the self-hosted web client to `ghcr.io/<owner>/<repository>` with the version and `nightly` tags. Stable releases also move `latest`. Set the repository variable `GUIDE_BASE_URL` to the public origin to include the [tech guide](00_development.md#tech-guide). Without it the image contains the app only. GitHub creates the package as private on the first push. Change its visibility once in the package settings.
 
 ## Test two signed versions locally
 
@@ -47,8 +70,10 @@ export TAURI_SIGNING_PRIVATE_KEY="$staging_dir/signer.key"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=''
 
 for version in 0.1.0 0.1.1; do
+  python3 .github/scripts/appimage_release.py set-version "$version" Cargo.toml
+  cargo update --workspace
   python3 .github/scripts/appimage_release.py config "$version" \
-    "$STAGING_URL/latest.json" "$staging_dir/tauri-$version.json"
+    "$staging_dir/tauri-$version.json" "$STAGING_URL/latest.json"
   (cd apps/desktop && cargo tauri build --ci --config "$staging_dir/tauri-$version.json" \
     --bundles appimage -- --locked)
   cp "target/release/bundle/appimage/Tactibellum_${version}_amd64.AppImage"* "$staging_dir/feed/"
@@ -60,7 +85,7 @@ python3 .github/scripts/appimage_release.py manifest 0.1.1 "$staging_dir/feed/$n
   "$STAGING_URL/$new_image" "$staging_dir/feed/latest.json"
 ```
 
-Serve the files in `$staging_dir/feed` at `STAGING_URL`. Copy `Tactibellum_0.1.0_amd64.AppImage` to `$staging_dir/install/Tactibellum.AppImage`, make that copy executable and open it.
+Restore `Cargo.toml` and `Cargo.lock` afterwards. Serve the files in `$staging_dir/feed` at `STAGING_URL`. Copy `Tactibellum_0.1.0_amd64.AppImage` to `$staging_dir/install/Tactibellum.AppImage`, make that copy executable and open it.
 
 Smoke checklist:
 

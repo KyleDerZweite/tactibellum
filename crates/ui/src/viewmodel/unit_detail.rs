@@ -194,6 +194,9 @@ pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Op
     if unit.is_air && !roles.iter().any(|r| r == "air") {
         roles.push("air".to_owned());
     }
+    if unit.is_ffa_only() {
+        roles.push("FFA only".to_owned());
+    }
 
     Some(UnitDetailVM {
         unit_id: unit.id.clone(),
