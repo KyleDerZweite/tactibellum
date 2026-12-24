@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_UNIT_LEVEL: u8 = 9;
 
 static BUNDLED_PATCH: &str = include_str!("../../../../data/patches/latest.json");
-static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2.1.0.2.2379.json");
+static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2.2.0.0.2409.json");
 
 /// A plain catalog entry: name plus base supply cost when verified.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -370,6 +370,63 @@ pub fn unit_drop(id: &str, round_number: u32) -> Option<(u32, u8, &str)> {
     (round == round_number && count > 0 && level > 0).then_some((count, level, &id[5..]))
 }
 
+/// Elite officers: officer ID, covered unit (`None` covers every unit) and purchase level.
+const ELITE_OFFICERS: [(&str, Option<&str>, u8); 14] = [
+    ("20032", None, 2),
+    ("30204", Some("2"), 2),
+    ("30503", Some("5"), 2),
+    ("30604", Some("6"), 2),
+    ("30703", Some("7"), 2),
+    ("30804", Some("8"), 2),
+    ("30901", Some("9"), 2),
+    ("31002", Some("10"), 5),
+    ("31205", Some("12"), 2),
+    ("31305", Some("13"), 2),
+    ("31403", Some("14"), 2),
+    ("31505", Some("15"), 2),
+    ("31604", Some("16"), 2),
+    ("32402", Some("24"), 2),
+];
+
+/// Level at which `unit_id` leaves the shop for a side holding `officers`.
+/// Several matching officers do not stack: the highest level applies.
+pub fn recruit_level(officers: &[String], unit_id: &str) -> u8 {
+    ELITE_OFFICERS
+        .iter()
+        .filter(|(id, unit, _)| {
+            unit.is_none_or(|unit| unit == unit_id) && officers.iter().any(|held| held == id)
+        })
+        .map(|&(_, _, level)| level)
+        .max()
+        .unwrap_or(1)
+}
+
+/// Basic Equipment Specialist. It hands out one random basic item as each round opens.
+pub const RANDOM_EQUIPMENT_OFFICER: &str = "10015";
+
+/// Item and number of copies an officer card hands out when it is taken.
+pub fn officer_equipment(id: &str) -> Option<(i32, usize)> {
+    match id {
+        "10524" => Some((13_030_521, 3)),
+        "10525" => Some((13_030_522, 3)),
+        "10526" => Some((13_030_523, 3)),
+        _ => None,
+    }
+}
+
+/// Unit ID and level of the squad an opening specialist delivers as `round` opens.
+pub fn officer_squad(id: &str, round: u32) -> Option<(&'static str, u8)> {
+    let (delivery, unit, level) = match id {
+        "20029" => (2, "2", 3),
+        "20033" => (4, "5", 2),
+        "20036" => (3, "21", 1),
+        "20038" => (3, "20", 1),
+        "20039" => (4, "22", 1),
+        _ => return None,
+    };
+    (delivery == round).then_some((unit, level))
+}
+
 fn variant_base_id(id: &str) -> Option<String> {
     let n: u32 = id.strip_prefix("50")?.parse().ok()?;
     (id.len() == 4 && (1..=32).contains(&n)).then(|| n.to_string())
@@ -498,10 +555,20 @@ mod tests {
     #[test]
     fn bundled_catalog_loads() {
         let patch = PatchData::bundled();
-        assert_eq!(patch.version, "2.1.0.2.2379");
+        assert_eq!(patch.version, "2.2.0.0.2409");
         assert_eq!(patch.units.len(), 34);
         assert_eq!(patch.unit("1").map(|u| u.name.as_str()), Some("Fortress"));
         assert_eq!(UnitReferenceData::bundled().units.len(), 34);
+    }
+
+    #[test]
+    fn elite_officers_raise_only_their_units() {
+        let held = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+        assert_eq!(recruit_level(&held(&["10002"]), "7"), 1);
+        assert_eq!(recruit_level(&held(&["30703"]), "7"), 2);
+        assert_eq!(recruit_level(&held(&["30703"]), "10"), 1);
+        assert_eq!(recruit_level(&held(&["31002", "20032"]), "10"), 5);
+        assert_eq!(recruit_level(&held(&["31002", "20032"]), "7"), 2);
     }
 
     #[test]

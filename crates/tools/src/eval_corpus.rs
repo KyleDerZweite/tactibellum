@@ -97,7 +97,6 @@ fn compute(row: Input) -> Prediction {
         projection: match row.projection.as_deref() {
             Some("replay") => "replay",
             Some("snapshot") => "snapshot",
-            Some("cross_build") => "cross_build",
             None if row.build == "2.0.0.5.2340" => "tournament_upgrade",
             _ => "unknown",
         },
@@ -275,7 +274,7 @@ mod tests {
     #[test]
     fn reference_separates_game_and_engine_labels() {
         let layout =
-            serde_json::from_str(include_str!("../../../fixtures/fight-2386.json")).unwrap();
+            serde_json::from_str(include_str!("../../../fixtures/fight-2409.json")).unwrap();
         let row = Input {
             schema: 1,
             battle: "private".into(),
@@ -291,7 +290,7 @@ mod tests {
         };
         let saved = row.layout.clone();
         let fixture = reference(saved, &compute(row));
-        assert_eq!(fixture["reference_damage"], serde_json::json!([300, 0]));
+        assert_eq!(fixture["reference_damage"], serde_json::json!([338, 0]));
         assert_eq!(fixture["observed_damage"], serde_json::json!([0, 10]));
         assert_eq!(fixture["projection"], "snapshot");
         assert!(!fixture.to_string().contains("private"));

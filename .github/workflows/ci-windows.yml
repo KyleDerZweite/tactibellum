@@ -41,7 +41,8 @@ jobs:
         working-directory: apps/web
         run: trunk build --release
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # Report every platform difference in one run.
+      - run: cargo test --workspace --no-fail-fast
 
   installer:
     if: inputs.bundle
@@ -72,7 +73,7 @@ jobs:
       - name: Build the NSIS installer
         working-directory: apps/desktop
         run: tauri build --ci --bundles nsis
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tactibellum-windows
           path: target/release/bundle/nsis/*.exe

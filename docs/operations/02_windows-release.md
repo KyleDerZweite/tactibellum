@@ -64,6 +64,7 @@ A Tauri NSIS updater would need a Windows entry in `latest.json`, a certificate 
 `.github/workflows/ci-windows.yml` runs only through `workflow_dispatch`. It is not attached to `v*.*.*` tags and does not block a Linux patch release.
 
 - `check` always runs: Trunk build, workspace Clippy with `-D warnings`, workspace tests.
+- `.gitattributes` turns off line-ending conversion. Fixtures and models are hashed or compared byte for byte, and a CRLF checkout breaks them.
 - `installer` runs when the dispatch input `bundle` is true: builds `tauri build --ci --bundles nsis` and uploads the `.exe` artifact.
 
 Add a release job only after a Windows build passes hardware QA and the signing decision.

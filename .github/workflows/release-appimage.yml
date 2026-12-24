@@ -157,3 +157,34 @@ jobs:
             cmp "$asset" "$RUNNER_TEMP/uploaded-assets/$asset"
           done
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+
+  # Publish the self-hosted web client for the same tag once the desktop release is out.
+  web-image:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push the web image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Public origin of the hosted guide. The image ships the app only when it is unset.
+          GUIDE_BASE_URL: ${{ vars.GUIDE_BASE_URL }}
+        shell: bash
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${GITHUB_REF_NAME#v}"
+          docker build \
+            --build-arg "GUIDE_BASE_URL=$GUIDE_BASE_URL" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            --tag "$image:$version" --tag "$image:latest" .
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$version"
+          docker push "$image:latest"

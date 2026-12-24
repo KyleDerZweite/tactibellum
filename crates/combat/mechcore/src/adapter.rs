@@ -1,5 +1,5 @@
 //! Adapters between Tactibellum's [`tb_domain::RoundSnapshot`] and pinned
-//! `mechcore-document` 2386 [`mechcore_document::Layout`] documents.
+//! `mechcore-document` [`mechcore_document::Layout`] documents.
 //!
 //! # Coordinate conventions
 //!
@@ -29,10 +29,12 @@
 //! - **Unit experience (`exp`)**: `tb_domain::BoardUnit` does not record XP bars;
 //!   `UnitPlacement::exp` is left `None` (0 XP within the unit's level).
 //! - **Travelling & round-opening records**: only new flankers are inferred to be travelling.
-//!   `record_position`, and `record_rotated` are not tracked in `BoardUnit` and
-//!   are left `None`.
+//!   `record_position` and `record_rotated` are not tracked in `BoardUnit` and
+//!   are left `None`, so a squad moved between the flanks fights as if it had not travelled.
 //! - **Recovered delivered squads**: `Side::recovered` is always empty.
-//! - Standing effects from prior rounds are not separately represented.
+//! - **Structures from prior rounds**: constructions, tower levels, standing
+//!   shields and standing oil come from the round's checkpoint. Snapshots
+//!   without a checkpoint carry only this round's actions.
 //! - **Non-fight-visible tower skills**: Energy tower skills outside
 //!   `FIGHT_VISIBLE_ENERGY_TOWER_SKILLS` (such as supply/discount skills) are
 //!   omitted because `Layout` only models fight-visible effects.
@@ -66,7 +68,7 @@ use tb_domain::{
 };
 
 /// Adapts a reconstructed [`tb_domain::RoundSnapshot`] into a pinned
-/// `mechcore-document` 2386 [`Layout`] for detailed 1v1 combat simulation.
+/// `mechcore-document` [`Layout`] for detailed 1v1 combat simulation.
 ///
 /// `blue` and `red` are the player IDs in `round.players` to bind to the blue
 /// (south, `y < 0`) and red (north, `y > 0`) sides respectively.
@@ -211,7 +213,14 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
     officers.sort_unstable();
 
     // Tower upgrades: strengthen levels, fight-visible energy tower skills, blueprints.
+    // The checkpoint holds the levels of earlier rounds, the actions add this round's.
     let mut native_tower_levels = [0i32; TOWER_COUNT];
+    for (level, &standing) in native_tower_levels
+        .iter_mut()
+        .zip(&player.checkpoint.tower_strengthen_levels)
+    {
+        *level = standing.clamp(0, MAX_TOWER_STRENGTHEN_LEVEL);
+    }
     let mut energy_tower_skills: BTreeSet<i32> = BTreeSet::new();
     for upgrade in &player.tower_upgrades {
         if let Some(rest) = upgrade.id.strip_prefix("strengthen:") {
@@ -385,8 +394,33 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         }
     }
 
-    // Active spells -> battle skills.
+    for construction in player.standing_constructions() {
+        let (type_name, _) = mechcore_document::construction_type_from_id(construction.id)
+            .ok_or_else(|| {
+                format!(
+                    "side {side_name}: unknown construction ID {}",
+                    construction.id
+                )
+            })?;
+        constructions.push(StaticPlacement {
+            type_name,
+            index: construction.index,
+            position: world_to_local(construction.position.x, construction.position.y, is_red)?,
+        });
+    }
+
+    // Objects left by earlier rounds, then this round's releases -> battle skills.
     let mut battle_skills: Vec<BattleSkillEntry> = Vec::with_capacity(player.active_spells.len());
+    for zone in &player.checkpoint.standing_zones {
+        let positions = zone
+            .positions
+            .iter()
+            .map(|pos| world_to_local(pos.x, pos.y, is_red))
+            .collect::<Result<Vec<_>, _>>()?;
+        let entry = crate::standing::standing(zone, positions, is_red)
+            .map_err(|error| format!("side {side_name}: {error}"))?;
+        battle_skills.extend(entry.map(BattleSkillEntry::Standing));
+    }
     for spell in &player.active_spells {
         let skill_id = parse_i32_id(&spell.id, "battle skill")?;
         // Intensive Training fills the experience bar during deployment.
@@ -678,6 +712,95 @@ mod tests {
         assert!(side.energy_tower_skills.is_empty());
         p.tower_upgrades.push(upgrade("4", "Attack Enhancement"));
         assert_eq!(side_from_player(&p, true).unwrap().blueprints, vec![5, 401]);
+    }
+
+    /// `tb-domain` cannot depend on the engine, so its officer tables are copies.
+    #[test]
+    fn officer_tables_match_the_engine_economy() {
+        use tb_domain::catalog::{RANDOM_EQUIPMENT_OFFICER, officer_equipment, recruit_level};
+        let catalog = CompiledCatalog::embedded().unwrap();
+        for id in 1..100_000 {
+            let Some(officer) = catalog.economy.officer(id) else {
+                continue;
+            };
+            let key = id.to_string();
+            for unit in catalog.units.values().filter(|unit| unit.deployable) {
+                let covered = officer.units.is_empty() || officer.units.contains(&unit.id);
+                let level = if covered {
+                    officer.shop_unit_level.max(1)
+                } else {
+                    1
+                };
+                assert_eq!(
+                    i32::from(recruit_level(
+                        std::slice::from_ref(&key),
+                        &unit.id.to_string()
+                    )),
+                    level,
+                    "officer {id}, unit {}",
+                    unit.id
+                );
+            }
+            assert_eq!(
+                officer.random_equipment,
+                key == RANDOM_EQUIPMENT_OFFICER,
+                "officer {id}"
+            );
+            if !officer.random_equipment {
+                let granted =
+                    officer_equipment(&key).map_or_else(Vec::new, |(item, n)| vec![item; n]);
+                assert_eq!(officer.equipment, granted, "officer {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn tower_levels_add_this_round_to_the_checkpoint() {
+        let mut p = empty_player("red");
+        // Native order on red is Research Center, then Energy Tower.
+        p.checkpoint.tower_strengthen_levels = vec![1, 0];
+        p.tower_upgrades.push(ActionRef {
+            id: "strengthen:0".into(),
+            name: "Strengthen tower 1".into(),
+            is_unknown: false,
+            position: None,
+            additional_positions: vec![],
+        });
+        let levels =
+            |p: &PlayerRoundState| side_from_player(p, true).unwrap().tower_strengthen_levels;
+        assert_eq!(levels(&p), [0, 2]);
+        p.tower_upgrades.clear();
+        assert_eq!(levels(&p), [0, 1]);
+    }
+
+    #[test]
+    fn field_recovery_removes_a_wall_from_the_fight() {
+        let mut p = empty_player("red");
+        p.checkpoint.constructions = vec![tb_domain::Construction {
+            index: 3,
+            id: 1,
+            position: DomainPosition { x: -140.0, y: 55.0 },
+            durability: vec![-1; 5],
+        }];
+        let walls = side_from_player(&p, true).unwrap().constructions;
+        assert_eq!(walls.len(), 1);
+        assert_eq!(walls[0].type_name, "defensive_wall");
+        assert_eq!(walls[0].index, 3);
+        assert_eq!(walls[0].position, LayoutPosition { x: 140, y: -55 });
+
+        p.actions.push(tb_domain::RoundAction {
+            kind: tb_domain::ActionKind::Sell,
+            source_type: "PAD_ReleaseCommanderSkill".into(),
+            instance_id: Some("construction:3".into()),
+            unit_id: None,
+            reference: None,
+            position: None,
+            cost: None,
+            undone: false,
+        });
+        assert!(side_from_player(&p, true).unwrap().constructions.is_empty());
+        p.actions[0].undone = true;
+        assert_eq!(side_from_player(&p, true).unwrap().constructions.len(), 1);
     }
 
     #[test]

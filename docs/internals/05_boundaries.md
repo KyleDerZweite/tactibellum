@@ -4,7 +4,7 @@
 
 This public repository (`tactibellum`) owns the desktop app (`apps/desktop`), the public WASM web client (`apps/web`), framework-free core/combat/coach crates (`crates/`), and checked-in runtime `models/`. The private `tactibellum-cloud` repository owns the backend API/telemetry service, ML training and experiments (`ml/`), and the separate website/public site.
 
-Desktop owns local discovery, SQLite, live inputs and Mechcore simulation/coaching. The shared Leptos client also runs in `apps/web` as a browser client with its own local replay library and no fight engine. One selection feeds all replay views. Keep a single interactive client while the two surfaces share the same workflows.
+Desktop owns local discovery, SQLite, live inputs and Mechcore simulation/coaching. The shared Leptos client also runs in `apps/web` as a browser client with its own local replay library and no fight engine. The static [tech guide](01_architecture.md#tech-guide) is generated here and served next to that client. It contains catalog data and project notes, never replay data. One selection feeds all replay views. Keep a single interactive client while the two surfaces share the same workflows.
 
 Each Cargo manifest describes its package. Place a rule in the lowest crate that owns its inputs. Keep one implementation for both seats and all callers. Split a crate when it has a distinct contract, dependency boundary or release target. Keep the monorepo while changes need atomic updates. A separately operated service with different access controls or release cadence can move later.
 
@@ -17,7 +17,7 @@ Each Cargo manifest describes its package. Place a rule in the lowest crate that
 
 Use [GRBR](06_grbr.md) directly for all local replay analysis. Keep original files private for reprocessing. Import GRBR and historical tournament YAML into the existing [round archive](../../data/corpus/README.md). Use MatchSnapshot v2 for app state, round archive v1 for independent fights and coach-episode/v1 for paired transitions. Preserve battle-level splits and distinguish observed, inferred and simulated fields.
 
-Generate a bounded reference sample without running the game. Use a fresh output path.
+Generate a bounded reference sample without running the game. Use a fresh output path. The published archive needs the [2386 engine revision](../operations/00_development.md#score-the-published-round-archives).
 
 ```sh
 systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \

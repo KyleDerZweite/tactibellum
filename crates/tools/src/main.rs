@@ -23,7 +23,7 @@ struct Cli {
 enum Command {
     /// Read Lab openings from stdin and write one simultaneous payoff matrix per line.
     PayoffMatrices,
-    /// Benchmark projected 2386 decisions with a fixed hypothetical budget.
+    /// Benchmark projected decisions of the simulator's build with a fixed hypothetical budget.
     EvalCoach {
         input: PathBuf,
         #[arg(long, default_value_t = 12)]

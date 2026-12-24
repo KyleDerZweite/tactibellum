@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use tb_domain::catalog::unit_drop;
+use tb_domain::catalog::{ReinforcementSource, officer_squad, recruit_level, unit_drop};
 use tb_domain::{
     ActionKind, ActionRef, BoardUnit, Catalog, CatalogKind, PlayerRoundState, Position,
     RoundAction, UnitStatus,
@@ -16,7 +16,6 @@ use crate::raw::{RawAction, RawRound};
 use crate::xml::{Element, index, orientation, position};
 
 const FIELD_RECOVERY: &str = "900001";
-const ELITE_SPECIALIST: &str = "20032";
 
 /// Commander skill a blueprint grants.
 fn blueprint_skill(id: &str) -> Option<&'static str> {
@@ -202,10 +201,9 @@ impl<R: Resolve> Reducer<'_, '_, R> {
         self.techs.get(unit_id).cloned().unwrap_or_default()
     }
 
+    /// Puts a granted skill into the first free slot. Taking the same card twice grants a
+    /// second copy.
     fn add_skill(&mut self, id: &str) {
-        if self.skills.values().any(|s| s == id) {
-            return;
-        }
         let slot = (0..)
             .find(|slot| !self.skills.contains_key(slot))
             .unwrap_or_default();
@@ -323,18 +321,13 @@ pub fn reduce_round<R: Resolve>(
         ctx.resolver.resolve(CatalogKind::Unit, id, None);
     }
 
-    let active_officer_ids = match field("officers") {
+    let mut active_officer_ids = match field("officers") {
         None => previous
             .map(|p| p.active_officer_ids.clone())
             .unwrap_or_default(),
         Some(officers) => ids(Some(officers), "int"),
     };
     let specialist_id = active_officer_ids.first().cloned();
-    let recruit_level: u8 = if active_officer_ids.iter().any(|id| id == ELITE_SPECIALIST) {
-        2
-    } else {
-        1
-    };
     for id in &active_officer_ids {
         ctx.resolver.resolve(CatalogKind::Specialist, id, None);
     }
@@ -351,6 +344,7 @@ pub fn reduce_round<R: Resolve>(
                 .collect()
         })
         .unwrap_or_default();
+    let next_officers = ids(next_checkpoint.and_then(|c| c.child("officers")), "int");
     let next_skills: BTreeMap<u64, String> = next_checkpoint
         .and_then(|c| c.child("commanderSkills"))
         .into_iter()
@@ -456,6 +450,19 @@ pub fn reduce_round<R: Resolve>(
                     },
                 });
                 r.next_index = r.next_index.max(instance + 1);
+            }
+            // No command records these deliveries, but they take the round's first index.
+            for (unit_id, level) in active_officer_ids
+                .iter()
+                .filter_map(|id| officer_squad(id, round.round_number))
+            {
+                let instance_id = r.next_index.to_string();
+                r.next_index += 1;
+                r.resolve(CatalogKind::Unit, unit_id, None);
+                let techs = r.techs_of(unit_id);
+                r.units
+                    .set(unplaced(instance_id.clone(), unit_id, level, techs));
+                r.new_placements.push(instance_id);
             }
         }
     }
@@ -598,7 +605,7 @@ pub fn reduce_round<R: Resolve>(
                 let mut bought = unplaced(
                     id.to_string(),
                     uid,
-                    recruit_level + u8::from(elite_recruitment),
+                    recruit_level(&active_officer_ids, uid) + u8::from(elite_recruitment),
                     r.techs_of(uid),
                 );
                 if let Some(at) = at {
@@ -841,7 +848,9 @@ pub fn reduce_round<R: Resolve>(
                         ..bare(ActionKind::Tower)
                     },
                 );
-                if let Some(skill) = blueprint.then(|| blueprint_skill(id)).flatten() {
+                if let Some(skill) = blueprint.then(|| blueprint_skill(id)).flatten()
+                    && !r.skills.values().any(|held| held == skill)
+                {
                     r.add_skill(skill);
                 }
             }
@@ -879,6 +888,15 @@ pub fn reduce_round<R: Resolve>(
                 } else {
                     let reference = r.resolve(CatalogKind::Reinforcement, id, None);
                     let unknown = reference.is_unknown;
+                    // An officer card carries its officer's ID and acts immediately. The
+                    // next checkpoint identifies officers the catalog does not know.
+                    let held = |ids: &[String]| ids.iter().filter(|held| *held == id).count();
+                    let is_officer = r.ctx.catalog.reinforcement_source(id)
+                        == Some(ReinforcementSource::Specialist)
+                        || held(&next_officers) > held(&active_officer_ids);
+                    if is_officer {
+                        active_officer_ids.push(id.to_owned());
+                    }
                     push(
                         &mut actions,
                         RoundAction {
@@ -898,7 +916,9 @@ pub fn reduce_round<R: Resolve>(
                         {
                             r.add_skill(id)
                         }
-                        _ if unknown => r.warn(format!("Unsupported reinforcement #{id}.")),
+                        _ if unknown && !is_officer => {
+                            r.warn(format!("Unsupported reinforcement #{id}."))
+                        }
                         _ => {}
                     }
                 }

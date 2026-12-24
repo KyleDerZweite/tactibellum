@@ -31,17 +31,38 @@ The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance dif
 
 1. Extend the GRBR inventory when new formats or unobserved mechanics appear.
 2. Update `tb-surrogate` from ABI v1 (`MIN_TOKEN_WIDTH = 39`, `SCALE_TOKEN_WIDTH = 58`, fallback `DEFAULT_VOCAB_UNK`) to `D=48` + `vocab.json` once the matching model contract is frozen in `tactibellum-cloud`.
-3. Track build 2409 support upstream in [qbisi/mechcore](03_mechcore.md) (pinned at `35ee93db`) before enabling 2409-native simulation or surrogate inference.
+3. Enable surrogate and purchase-prior support for build 2409 once `tactibellum-cloud` ships models trained on it. [Mechcore](03_mechcore.md) already simulates 2409 rules, and the bundled models were trained on 2386.
 4. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
 5. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
 6. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
-7. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
+7. Publish the [static tech guide](#tech-guide). The generator and the self-hosted image are done. The public deployment and pick notes for the remaining techs are open.
 8. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
 
 
 ## Workspace
 
 Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, `apps/web` is the public WASM web client, and framework-free crates own game rules. Backend APIs, ML training and the separate website live in `tactibellum-cloud` (see [boundaries](05_boundaries.md)). Release builds consume only approved [models](../../models/).
+
+## Interface layout
+
+`crates/ui` holds the surfaces and pure view models. `apps/web` composes them, owns browser storage and talks to Tauri. Lint and naming rules are in [AGENTS.md](../../AGENTS.md).
+
+| Path | Holds |
+| --- | --- |
+| `crates/ui/src/<surface>.rs` | One surface each: `dashboard`, `replay_workspace` (with `activity`, `tactics` and `board`), `live`, `counter`, `analytics`, `units` (armory) and `coach` |
+| `crates/ui/src/viewmodel/` | Formatting and aggregation without Leptos, split by feature, tests next to the code |
+| `crates/ui/src/components/` | Primitives used by several surfaces, such as `SegmentedFilter`, `EmptyState`, `UnitPortrait` and `ThemeSelect` |
+| `apps/web/src/app.rs` | Wires stores and callbacks to the surfaces |
+| `apps/web/src/replay_store.rs`, `navigation.rs`, `settings.rs`, `topbar.rs` | Loaded replays, the open surface, preferences and the page frame |
+| `apps/web/styles/` | One stylesheet per surface plus `tokens`, `base`, `components` and `shell` |
+
+`apps/web/index.html` links the stylesheets, and the link order is the cascade order: tokens, base, components, shell, then the surfaces. Each file names its owner module in the first line. `live` and `live-multiplayer` build on `counter` and `board`, so they come later.
+
+Where something new belongs:
+
+- **Surface:** a module in `crates/ui/src`, its view model in `viewmodel/`, an `ActiveView` variant in `navigation.rs`, a match arm in `app.rs`, a tab in `topbar.rs`, and a stylesheet linked after `components.css`.
+- **Style:** the stylesheet of the surface that renders the markup, including its breakpoints. Colors, spacing and type come from `tokens.css`.
+- **Shared component:** `components/` once three call sites render the same markup, with its rules in `components.css`. Until then, keep it in the surface's module.
 
 ## Interface design
 
@@ -101,9 +122,17 @@ The logs contained no complete opponent starting board. The game saved the `.grb
 
 Coordinates are replay metres with the origin at the board centre, x to the east and y to the north. The four towers are point-symmetric. Swapping players is therefore a 180° rotation, which keeps every tower kind in place. Mirroring east and west swaps each side's Energy Tower and Research Center, so mirrored samples are flagged with `map_faithful() == false` and can be excluded from training.
 
+## Tech guide
+
+`GuideReport` in `tb-analysis` joins the bundled catalog, pick notes, placement tips, counter rules and the counter matrix into one report per unit. It adds no advice: a tech without a note or rule carries only its catalog facts. `crates/tb-guide-site` renders the report as static HTML under `/guide/` for search engines and readers without JavaScript. It is a separate crate because `tb-tools` depends on Mechcore. See [Tech guide](../operations/00_development.md#tech-guide) for the commands.
+
+Every page names the build in `PatchData::version`. The stylesheet takes its design tokens from `apps/web/styles/tokens.css`.
+
+The Armory still derives its own recommendations in `crates/ui`. Moving it to `GuideReport` is a later slice.
+
 ## Catalog updates
 
-`tb-tools export` runs AssetRipper on a minimal copy of the installed game (about 1 GB of the 16 GB install) under a memory limit and writes its data objects as JSON. `tb-tools catalog` turns that export into `data/patches/latest.json` and the unit reference. Game values come from the export; unit roles and tech-added roles are project heuristics carried over by ID, and new IDs are reported for review.
+`tb-tools export` runs AssetRipper on a minimal copy of the installed game (about 1 GB of the 16 GB install) under a memory limit and writes its data objects as JSON. `tb-tools catalog` turns that export into `data/patches/latest.json` and the unit reference. Game values come from the export; unit roles and tech-added roles are project heuristics carried over by ID, and new IDs are reported for review. Rebuild the tech guide after a catalog update.
 
 ## Privacy
 

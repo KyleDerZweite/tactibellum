@@ -8,8 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-mechcore-document = { git = "https://github.com/qbisi/mechcore", rev = "35ee93db11d068c7c55a787aa31d1f759fb8de80", features = ["convert"] }
-mechcore-engine = { git = "https://github.com/qbisi/mechcore", rev = "35ee93db11d068c7c55a787aa31d1f759fb8de80", default-features = false }
+mechcore-document = { git = "https://github.com/qbisi/mechcore", rev = "6856f6bd98e4649cb3f8210d33de6f3c5a46e129", features = ["convert"] }
+mechcore-engine = { git = "https://github.com/qbisi/mechcore", rev = "6856f6bd98e4649cb3f8210d33de6f3c5a46e129", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 tb-actions.workspace = true

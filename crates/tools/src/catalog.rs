@@ -478,6 +478,9 @@ fn entries(root: &Path, config: &Value, names: &Names<'_>) -> Result<Value> {
             {
                 value["combatModifier"] = Value::Object(combat);
             }
+            if kind == "CommanderSkillData" {
+                spell_effect(row, &mut value);
+            }
             target.insert(id.to_string(), value);
         }
     }
@@ -488,20 +491,7 @@ fn entries(root: &Path, config: &Value, names: &Names<'_>) -> Result<Value> {
     for id in [10001, 20001, 30001] {
         let row = find(&device_rows, id, "ContraptionGroupData")?;
         let mut value = entry(row, names, "ContraptionData", Some(number(&row["supply"])));
-        for (field, key) in [
-            ("damage", "damage"),
-            ("splashRadius", "splashRadius"),
-            ("triggerRange", "triggerRange"),
-            ("effectRadius", "radius"),
-            ("rangeMin", "rangeMin"),
-            ("rangeMax", "rangeMax"),
-            ("energy", "energy"),
-            ("maxLife", "maxLife"),
-        ] {
-            if row.get(key).is_some() {
-                value[field] = json!(number(&row[key]));
-            }
-        }
+        device_effect(row, &mut value);
         devices.insert(id.to_string(), value);
     }
     let tower_rows = rows(list(&config["energyTowerSkillDatas"]));
@@ -522,6 +512,51 @@ fn entries(root: &Path, config: &Value, names: &Names<'_>) -> Result<Value> {
         "spells": spells, "specialists": specialists, "starterPacks": starter_packs, "items": items,
         "devices": devices, "towers": towers, "blueprints": blueprints,
     }))
+}
+
+/// Copy damage, area and duration from a commander skill row. `effectRangeType` 1 marks a drawn
+/// line, where `subEffectRange` is the width. Other skills act inside one `effectRange` circle.
+fn spell_effect(row: &Value, value: &mut Value) {
+    let line = number(&row["effectRangeType"]) == 1.0;
+    let range = number(&row["effectRange"]);
+    let damage = number(&row["subEffectDamage"]);
+    if line {
+        value["lineWidth"] = json!(number(&row["subEffectRange"]));
+    }
+    if damage > 0.0 {
+        value["damage"] = json!(damage);
+        value["hits"] = json!(number(&row["subEffectCount"]).max(1.0));
+        value[if line { "effectRadius" } else { "splashRadius" }] = json!(range);
+    } else if line {
+        value["effectDuration"] = json!(number(&row["effectDuration"]));
+    }
+    let energy = number(&row["energy"]);
+    if energy > 0.0 {
+        value["energy"] = json!(energy);
+        value["effectRadius"] = json!(range);
+    }
+}
+
+/// Copy the effect fields of the three buildable devices: shield, mine and interceptor.
+fn device_effect(row: &Value, value: &mut Value) {
+    let fields: &[(&str, &str)] = if row.get("radiusRangeMax").is_some() {
+        &[
+            ("rangeMin", "radiusRangeMin"),
+            ("rangeMax", "radiusRangeMax"),
+            ("maxLife", "maxLife"),
+        ]
+    } else if row.get("energy").is_some() {
+        &[("effectRadius", "range"), ("energy", "energy")]
+    } else {
+        &[
+            ("damage", "damage"),
+            ("splashRadius", "damageRange"),
+            ("triggerRange", "range"),
+        ]
+    };
+    for (field, key) in fields {
+        value[*field] = json!(number(&row[*key]));
+    }
 }
 
 // Preserve integral costs and dimensions as JSON integers and compare them
@@ -651,4 +686,64 @@ pub(crate) fn run(root: &Path, prior: &Path, output: &Path, reference: &Path) ->
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spell_effects_follow_the_drawn_shape() {
+        let effect = |row: Value| {
+            let mut value = json!({});
+            spell_effect(&row, &mut value);
+            normalize_numbers(&mut value);
+            value
+        };
+        assert_eq!(
+            effect(json!({"effectRange": 40, "subEffectDamage": 3000, "subEffectCount": 0})),
+            json!({"damage": 3000, "hits": 1, "splashRadius": 40})
+        );
+        assert_eq!(
+            effect(
+                json!({"effectRangeType": 1, "effectRange": 180, "subEffectRange": 20,
+                "subEffectDamage": 2400, "subEffectCount": 60})
+            ),
+            json!({"damage": 2400, "hits": 60, "effectRadius": 180, "lineWidth": 20})
+        );
+        assert_eq!(
+            effect(
+                json!({"effectRangeType": 1, "effectRange": 105, "subEffectRange": 30,
+                "effectDuration": 2})
+            ),
+            json!({"lineWidth": 30, "effectDuration": 2})
+        );
+        assert_eq!(
+            effect(json!({"effectRange": 70, "energy": 50000})),
+            json!({"energy": 50000, "effectRadius": 70})
+        );
+        assert_eq!(effect(json!({"effectRange": 90})), json!({}));
+    }
+
+    #[test]
+    fn device_effects_use_the_exported_field_names() {
+        let effect = |row: Value| {
+            let mut value = json!({});
+            device_effect(&row, &mut value);
+            normalize_numbers(&mut value);
+            value
+        };
+        assert_eq!(
+            effect(json!({"range": 70, "energy": 40000})),
+            json!({"effectRadius": 70, "energy": 40000})
+        );
+        assert_eq!(
+            effect(json!({"range": 120, "damageRange": 40, "damage": 5000, "maxLife": 327900})),
+            json!({"damage": 5000, "splashRadius": 40, "triggerRange": 120})
+        );
+        assert_eq!(
+            effect(json!({"radiusRangeMin": 25, "radiusRangeMax": 150, "maxLife": 4000})),
+            json!({"rangeMin": 25, "rangeMax": 150, "maxLife": 4000})
+        );
+    }
 }

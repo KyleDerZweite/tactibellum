@@ -1,4 +1,4 @@
-//! Preserve historical observations separately from their 2386 projections.
+//! Preserve historical observations separately from their simulator projections.
 use serde_json::{Value as V, json};
 use std::{
     fs,
@@ -14,7 +14,6 @@ use crate::{
     schema::{Tables, hash, meta, outcome},
 };
 
-use crate::pack::project;
 pub fn tournaments(dir: &Path, source: Option<&Path>, overwrite: bool) -> Result<()> {
     let mut archive = source
         .map(fs::File::open)
@@ -155,14 +154,14 @@ pub fn measure(fidelity: bool) -> Result<()> {
     for line in io::stdin().lock().lines() {
         let bytes = fs::read(line?)?;
         let raw = tb_grbr::parse_raw_replay(&bytes, "private.grbr")?;
-        let Some(build @ (2379 | 2386)) = raw.build() else {
+        let Some(build) = raw.build() else {
             continue;
         };
-        if raw.players.len() != 2 {
+        if build != tb_combat::simulator_build() || raw.players.len() != 2 {
             continue;
         }
         let id = hash(&bytes);
-        let Ok(rounds) = project(&bytes, build) else {
+        let Ok(rounds) = tb_combat::replay(&bytes) else {
             continue;
         };
         for (round, layout) in rounds {

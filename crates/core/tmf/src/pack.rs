@@ -16,19 +16,6 @@ use crate::{
     writer,
 };
 
-pub(crate) fn project(bytes: &[u8], build: u64) -> Result<tb_combat::Deployments> {
-    if build == 2379 && tb_combat::game_build() == "2.1.0.3.2386" {
-        let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
-            "<Version>2379</Version>",
-            "<Version>2386</Version>",
-            1,
-        );
-        Ok(tb_combat::replay(xml.as_bytes())?)
-    } else {
-        Ok(tb_combat::replay(bytes)?)
-    }
-}
-
 /// Convert one replay into a complete set of TMF tables.
 pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
     convert(bytes, tables, true)
@@ -88,13 +75,9 @@ fn convert(bytes: &[u8], tables: &mut Tables, private: bool) -> Result<u64> {
             }
         }
     }
-    if matches!(build, 2379 | 2386) && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
-        let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
-            "<Version>2379</Version>",
-            "<Version>2386</Version>",
-            1,
-        );
-        let game = tb_combat::planning::recorded(xml.as_bytes());
+    let native = build == tb_combat::simulator_build();
+    if native && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
+        let game = tb_combat::planning::recorded(bytes);
         if let Err(e) = &game {
             eprintln!("Unprojected decisions {e}");
         }
@@ -104,7 +87,7 @@ fn convert(bytes: &[u8], tables: &mut Tables, private: bool) -> Result<u64> {
                 crate::decisions::append(tables, &id, &game, turn, None)?;
             }
         }
-        match project(bytes, build) {
+        match tb_combat::replay(bytes) {
             Ok(rounds) => {
                 for (round, layout) in rounds {
                     let rows = layout
@@ -147,8 +130,8 @@ fn convert(bytes: &[u8], tables: &mut Tables, private: bool) -> Result<u64> {
             Err(_) => eprintln!("No projection for replay"),
         }
     }
-    // Older and newer replay formats can supply geometry without compatible engine stats.
-    if !matches!(build, 2379 | 2386) && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
+    // Other builds supply geometry, but the engine would stamp its own rules on their stats.
+    if !native && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
         for round in &snapshot.rounds {
             for (side, player) in snapshot.meta.players.iter().take(2).enumerate() {
                 let Some(state) = round.players.get(&player.id) else {
@@ -308,7 +291,7 @@ mod tests {
     fn original_envelope_survives_parquet_and_zip() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("test.tmf");
-        let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
+        let bytes = include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr");
         let tables = pack(bytes, &path, false)?;
         assert!(!tables[3].is_empty());
         assert!(tables[3].iter().all(|u| u["item_ids"].is_array()));
@@ -330,7 +313,8 @@ mod tests {
         for bytes in [
             include_bytes!("../../../../fixtures/replays/ranked-2340.grbr").as_slice(),
             include_bytes!("../../../../fixtures/replays/ranked-2367.grbr").as_slice(),
-            include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr").as_slice(),
+            include_bytes!("../../../../fixtures/replays/ranked-2379.grbr").as_slice(),
+            include_bytes!("../../../../fixtures/replays/overconfidence-2386.grbr").as_slice(),
         ] {
             let (_, rows) = upload_replay(bytes, [7; 32])?;
             assert!(!rows[3].is_empty());

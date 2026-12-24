@@ -1,6 +1,6 @@
 //! Clean AppImage relaunch and process-lifetime single-instance locking.
 
-#[cfg(any(unix, test))]
+#[cfg(unix)]
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 const LOCK_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
-#[cfg(any(unix, test))]
+#[cfg(unix)]
 const STRIPPED_ENV_VARS: &[&str] = &["APPIMAGE", "APPDIR", "ARGV0", "OWD", "APPRUN_RUNTIME"];
 
 /// Error returned when acquiring the single-instance runtime lock fails.
@@ -82,7 +82,7 @@ fn default_lock_path() -> PathBuf {
 }
 
 /// Filter AppImage runtime variables and `APPDIR` path entries without mutating the current process.
-#[cfg(any(unix, test))]
+#[cfg(unix)]
 pub(crate) fn sanitize_env<I>(vars: I, app_dir: Option<&Path>) -> Vec<(OsString, OsString)>
 where
     I: IntoIterator<Item = (OsString, OsString)>,
@@ -203,10 +203,12 @@ pub(crate) fn spawn_relaunch(path: &Path, app_dir: Option<&Path>) -> io::Result<
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::collections::BTreeMap;
 
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn sanitize_env_strips_appimage_vars_and_appdir_entries() {
         let app_dir = Path::new("/tmp/.mount_Tactib123");

@@ -213,13 +213,8 @@ pub(crate) fn append(
 
 #[test]
 fn decision_inputs_ignore_future_commands_and_hidden_resources() -> Result<()> {
-    let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
-    let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
-        "<Version>2379</Version>",
-        "<Version>2386</Version>",
-        1,
-    );
-    let game = planning::recorded(xml.as_bytes())?;
+    let bytes = include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr");
+    let game = planning::recorded(bytes)?;
     let first = &game.turns[0];
     let mut baseline = Tables::default();
     append(&mut baseline, "fixture", &game, first, None)?;
@@ -242,13 +237,8 @@ fn decision_inputs_ignore_future_commands_and_hidden_resources() -> Result<()> {
 
 #[test]
 fn serialized_steps_replay_to_the_same_afterstate() -> Result<()> {
-    let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
-    let xml = tb_grbr::envelope::xml_text(bytes)?.replacen(
-        "<Version>2379</Version>",
-        "<Version>2386</Version>",
-        1,
-    );
-    let game = planning::recorded(xml.as_bytes())?;
+    let bytes = include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr");
+    let game = planning::recorded(bytes)?;
     for turn in &game.turns {
         let mut t = Tables::default();
         append(&mut t, "fixture", &game, turn, None)?;

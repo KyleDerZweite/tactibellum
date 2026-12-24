@@ -31,6 +31,8 @@ Keep the original production key. Installed AppImages trust that key for future 
 
 To release, update the version in the workspace `Cargo.toml` and refresh `Cargo.lock`. Merge the release commit to `main`, tag that commit with the matching stable `vX.Y.Z`, and push the tag. The workflow verifies the tag, version and signature before creating the draft. It downloads the draft assets and compares them with the verified files before publishing. A rerun refreshes assets on the matching draft. Published releases, drafts with unexpected assets and tags older than the latest stable release stop the workflow.
 
+After the AppImage is published, the `web-image` job pushes the self-hosted web client to `ghcr.io/<owner>/<repository>` with the version and `latest` tags. Set the repository variable `GUIDE_BASE_URL` to the public origin to include the [tech guide](00_development.md#tech-guide). Without it the image contains the app only. GitHub creates the package as private on the first push. Change its visibility once in the package settings.
+
 ## Test two signed versions locally
 
 Use the Rust toolchain pinned in the repository, Trunk 0.22.2, Tauri CLI 2.13.0 and the Linux development libraries. Set `STAGING_URL` to the base URL of a directory served over HTTPS that the test machine trusts. Build with a disposable signing key and a configuration in a temporary directory.

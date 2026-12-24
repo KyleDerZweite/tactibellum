@@ -560,7 +560,10 @@ mod tests {
         let paths = watch_paths("/games/data".to_owned(), None);
         let dto = DiscoveredInstallDto::from(&paths);
         assert_eq!(dto.data_dir, "/games/data");
-        assert_eq!(dto.player_log, "/games/data/Player.log");
+        assert_eq!(
+            Path::new(&dto.player_log),
+            Path::new("/games/data").join("Player.log")
+        );
         assert!(!dto.player_log_exists);
         assert_eq!(dto.replays_dir, None);
         assert_eq!(dto.replay_scan_root, "/games/data");

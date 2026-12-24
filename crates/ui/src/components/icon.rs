@@ -19,6 +19,10 @@ pub enum IconKind {
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; the crate root re-exports this item"
+)]
 pub fn Icon(kind: IconKind) -> impl IntoView {
     let path = match kind {
         IconKind::Settings => {
