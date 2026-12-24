@@ -2,12 +2,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use tb_domain::FightResult;
+use tb_domain::catalog::{RANDOM_EQUIPMENT_OFFICER, officer_equipment};
+use tb_domain::{FightResult, PatchData};
 
 use crate::error::ReplayError;
 use crate::parser::VersionFormat;
 use crate::parser::common;
-use crate::raw::{RawPlayer, RawReplay};
+use crate::raw::{RawPlayer, RawReplay, RawRound};
 use crate::xml::{Element, index};
 
 pub(super) fn parse(
@@ -95,6 +96,50 @@ pub(super) fn equipment_map(checkpoint: Option<&Element>) -> BTreeMap<u64, i32> 
         map.insert(slot, id);
     }
     map
+}
+
+/// Items handed out during `round`, keyed by the index the game allocates.
+///
+/// A replay's last round has no following checkpoint to look them up in. Indices continue at
+/// the checkpoint's `equipmentIndex`: first the officers' round-opening items, then the
+/// reinforcement card. The random item of Basic Equipment Specialist takes an index, but only
+/// the player's random stream determines its ID, so that index stays unresolved.
+fn granted_equipment(round: &RawRound) -> BTreeMap<u64, i32> {
+    let mut granted = BTreeMap::new();
+    let Some(checkpoint) = round.checkpoint.as_ref() else {
+        return granted;
+    };
+    let Some(mut next) = index(checkpoint.field("equipmentIndex")) else {
+        return granted;
+    };
+    next += checkpoint
+        .child("officers")
+        .into_iter()
+        .flat_map(|officers| officers.values("int"))
+        .filter(|id| *id == RANDOM_EQUIPMENT_OFFICER)
+        .count() as u64;
+    for action in &round.actions {
+        if crate::reduce::action_type(&action.source_type) != "PAD_ChooseReinforceItem" {
+            continue;
+        }
+        let Some(card) = action.fields.field("ID") else {
+            continue;
+        };
+        let grant = officer_equipment(card).or_else(|| {
+            PatchData::bundled()
+                .items
+                .contains_key(card)
+                .then(|| card.parse().ok())?
+                .map(|item| (item, 1))
+        });
+        if let Some((item, copies)) = grant {
+            for _ in 0..copies {
+                granted.insert(next, item);
+                next += 1;
+            }
+        }
+    }
+    granted
 }
 
 pub(super) fn equipped_items(data: &Element, equipment: &BTreeMap<u64, i32>) -> Vec<i32> {
@@ -218,6 +263,11 @@ fn normalize_players_equipment(raw: &mut RawReplay) {
                 && let Some(units) = checkpoint.child_mut("units")
             {
                 rewrite_unit_equipment(units, &current);
+            }
+            // Recorded maps win. Grants only fill indices no checkpoint lists.
+            let mut current = current;
+            for (slot, id) in granted_equipment(round) {
+                current.entry(slot).or_insert(id);
             }
             for action in &mut round.actions {
                 if crate::reduce::action_type(&action.source_type) != "PAD_UseEquipment" {

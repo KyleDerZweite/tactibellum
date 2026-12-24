@@ -1,7 +1,8 @@
 {
   "kind": "layout",
-  "map_id": 1031,
-  "seed": 574875703,
+  "game_build": "2.2.0.0.2409",
+  "map_id": 1021,
+  "seed": 1231421256,
   "round": 1,
   "blue": {
     "officers": [
@@ -9,58 +10,69 @@
     ],
     "units": [
       {
-        "name": "void_eye",
+        "name": "arclight",
         "index": 0,
         "position": {
-          "x": 80,
+          "x": 120,
           "y": -170
         },
         "source": "joined"
       },
       {
-        "name": "void_eye",
+        "name": "arclight",
         "index": 1,
         "position": {
-          "x": -40,
+          "x": -120,
           "y": -170
         },
+        "level": 2,
         "source": "joined"
       },
       {
-        "name": "void_eye",
+        "name": "arclight",
         "index": 2,
         "position": {
-          "x": 20,
+          "x": 0,
           "y": -170
         },
         "source": "joined"
       },
       {
-        "name": "mustang",
+        "name": "sabertooth",
         "index": 3,
         "position": {
-          "x": 45,
-          "y": -300
+          "x": -115,
+          "y": -145
         },
-        "exp": "1200/1200",
         "source": "joined"
       },
       {
-        "name": "mustang",
+        "name": "sabertooth",
         "index": 4,
         "position": {
-          "x": 95,
-          "y": -300
+          "x": 115,
+          "y": -145
         },
         "source": "joined"
       },
       {
-        "name": "mustang",
+        "name": "crawler",
         "index": 5,
         "position": {
-          "x": -5,
-          "y": -300
+          "x": 120,
+          "y": -225
         },
+        "rotated": true,
+        "source": "joined"
+      },
+      {
+        "name": "crawler",
+        "index": 6,
+        "position": {
+          "x": -120,
+          "y": -225
+        },
+        "rotated": true,
         "source": "joined"
       }
     ],
@@ -77,72 +89,74 @@
   },
   "red": {
     "officers": [
-      "missile_specialist"
+      "elite_specialist"
     ],
     "units": [
       {
-        "name": "marksman",
+        "name": "void_eye",
         "index": 0,
         "position": {
-          "x": -90,
-          "y": -170
+          "x": 10,
+          "y": -160
         },
         "source": "joined"
       },
       {
-        "name": "marksman",
+        "name": "void_eye",
         "index": 1,
         "position": {
-          "x": 90,
-          "y": -170
+          "x": -50,
+          "y": -160
         },
         "source": "joined"
       },
       {
-        "name": "marksman",
+        "name": "void_eye",
         "index": 2,
         "position": {
-          "x": -190,
-          "y": -170
+          "x": 70,
+          "y": -160
         },
         "source": "joined"
       },
       {
-        "name": "tarantula",
+        "name": "sledgehammer",
         "index": 3,
         "position": {
-          "x": 115,
-          "y": -145
+          "x": 100,
+          "y": -115
         },
+        "rotated": true,
         "source": "joined"
       },
       {
-        "name": "tarantula",
+        "name": "sledgehammer",
         "index": 4,
         "position": {
-          "x": -115,
-          "y": -145
+          "x": -90,
+          "y": -125
         },
+        "rotated": true,
         "source": "joined"
       },
       {
-        "name": "crawler",
+        "name": "hound",
         "index": 5,
         "position": {
-          "x": -140,
-          "y": -205
+          "x": 70,
+          "y": -180
         },
-        "rotated": true,
+        "level": 2,
         "source": "joined"
       },
       {
-        "name": "crawler",
+        "name": "hound",
         "index": 6,
         "position": {
-          "x": 140,
-          "y": -205
+          "x": -60,
+          "y": -190
         },
-        "rotated": true,
+        "level": 2,
         "source": "joined"
       }
     ],
@@ -151,7 +165,7 @@
         "name": "defensive_wall",
         "index": 0,
         "position": {
-          "x": -140,
+          "x": 140,
           "y": -55
         }
       }

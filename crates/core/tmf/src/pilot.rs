@@ -173,7 +173,7 @@ fn append(t: &mut Tables, r: &V, labels: &V) -> Result<()> {
     let core = json!({"layout":r["layout"],"battle":r["battle"],"index":r["index"],"plays":r["plays"],"source_build":r["source_build"],"event":r["event"]});
     let id = hash(&serde_json::to_vec(&core)?);
     let evaluator = format!("mechcore_{}", tb_combat::REVISION);
-    let mut m = meta(&id, 2386, "counterfactual");
+    let mut m = meta(&id, tb_combat::simulator_build(), "counterfactual");
     m["parent_match_id"] = json!(hash(
         r["battle"].as_str().ok_or("missing battle")?.as_bytes()
     ));
@@ -265,7 +265,7 @@ pub fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
         let label: V = serde_json::from_str(&results.next().ok_or("short label stream")??)?;
         append(&mut t, &row, &label).map_err(|e| format!("variant {}: {e}", row["index"]))?;
         if t[0].len() == 1000 {
-            corpus::annotate(&mut t, "counterfactual", 2386);
+            corpus::annotate(&mut t, "counterfactual", tb_combat::simulator_build());
             staging.add(&t)?;
             t = Tables::default();
         }
@@ -274,7 +274,7 @@ pub fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
         return Err("extra labels".into());
     }
     if !t[0].is_empty() {
-        corpus::annotate(&mut t, "counterfactual", 2386);
+        corpus::annotate(&mut t, "counterfactual", tb_combat::simulator_build());
         staging.add(&t)?;
     }
     staging.finish()
@@ -284,15 +284,15 @@ pub fn export(labels: &Path, out: &Path, overwrite: bool) -> Result<()> {
 #[test]
 fn preview_and_expanded_labels_join_by_side_and_index() -> Result<()> {
     let layout: tb_combat::Deployment =
-        serde_json::from_str(include_str!("../../../../fixtures/fight-2386.json"))?;
+        serde_json::from_str(include_str!("../../../../fixtures/fight-2409.json"))?;
     let mut labels = tb_combat::research_labels(&layout)?;
     labels["index"] = json!(0);
-    let r = json!({"engine":tb_combat::REVISION,"schema":2,"index":0,"battle":"fixture","damage":[300,0],"layout":layout});
+    let r = json!({"engine":tb_combat::REVISION,"schema":2,"index":0,"battle":"fixture","damage":[338,0],"layout":layout});
     let mut t = Tables::default();
     append(&mut t, &r, &labels)?;
     assert!(!t[3].is_empty());
     assert_eq!(t[3].len(), t[5].len());
-    assert_eq!(t[4][0]["hp_delta"], -300);
+    assert_eq!(t[4][0]["hp_delta"], -338);
     for (unit, end) in t[3].iter().zip(&t[5]) {
         assert_eq!(unit["squad_uid"], end["squad_uid"]);
         assert!(number(&unit["eff_total_hp"])? > 0.);

@@ -97,20 +97,21 @@ enum Split {
 pub(crate) fn matrices() -> Result<()> {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
+    let build = tb_combat::simulator_build().to_string();
     for line in std::io::stdin().lock().lines() {
         let Opening {
             episode,
             split,
             row,
         } = serde_json::from_str(&line?)?;
-        if row.build != "2386" || row.mode.as_deref() != Some("1v1") {
-            return Err("expected a 2386 duel".into());
+        if row.build != build || row.mode.as_deref() != Some("1v1") {
+            return Err(format!("expected a {build} duel").into());
         }
         let d = scenario(row.snapshot, row.layout, row.map_id);
         let round = d.round.round_number;
         let mut game = duel(d, PatchData::bundled())?;
         game["schema"] = "payoff/v1".into();
-        game["build"] = "2386".into();
+        game["build"] = build.as_str().into();
         game["battle"] = episode.to_string().into();
         game["split"] = serde_json::to_value(split)?;
         game["round"] = round.into();
@@ -129,6 +130,7 @@ pub(crate) fn run(
     rounds: &[u32],
 ) -> Result<()> {
     let patch = PatchData::bundled();
+    let build = tb_combat::simulator_build().to_string();
     let mut pending = rounds
         .iter()
         .copied()
@@ -140,7 +142,7 @@ pub(crate) fn run(
     let (mut improved, mut expired, mut failed, mut refused, mut paired) = (0, 0, 0, 0, 0);
     for line in BufReader::new(MultiGzDecoder::new(File::open(input)?)).lines() {
         let row: Row = serde_json::from_str(&line?)?;
-        if row.build != "2386" || row.mode.as_deref() != Some("1v1") {
+        if row.build != build || row.mode.as_deref() != Some("1v1") {
             continue;
         }
         let round = row.snapshot;
@@ -194,7 +196,7 @@ pub(crate) fn run(
         return Err(format!("missing requested rounds {pending:?}").into());
     }
     if times.is_empty() {
-        return Err("no eligible build 2386 rounds".into());
+        return Err(format!("no eligible build {build} rounds").into());
     }
     times.sort_unstable();
     if !times.is_empty() {

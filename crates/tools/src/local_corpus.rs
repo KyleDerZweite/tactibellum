@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tb_domain::privacy::{IdScope, Salt};
 use tb_domain::{
-    MatchMode, MatchSnapshot, PatchData, PlayerRoundOutcome, PlayerRoundState, RoundOutcome,
-    RoundSnapshot,
+    DeploymentCheckpoint, MatchMode, MatchSnapshot, PatchData, PlayerRoundOutcome,
+    PlayerRoundState, RoundOutcome, RoundSnapshot,
 };
 
 use super::Result;
@@ -101,7 +101,13 @@ fn build_player_id_map(snapshot: &MatchSnapshot) -> BTreeMap<String, String> {
 
 fn anonymize_player_state(state: &PlayerRoundState, side_id: String) -> PlayerRoundState {
     PlayerRoundState {
-        checkpoint: Default::default(),
+        // What earlier rounds left standing takes part in the fight and identifies nobody.
+        checkpoint: DeploymentCheckpoint {
+            constructions: state.standing_constructions().cloned().collect(),
+            tower_strengthen_levels: state.checkpoint.tower_strengthen_levels.clone(),
+            standing_zones: state.checkpoint.standing_zones.clone(),
+            ..Default::default()
+        },
         player_id: side_id,
         specialist_id: state.specialist_id.clone(),
         active_officer_ids: state.active_officer_ids.clone(),
@@ -203,24 +209,9 @@ pub(super) fn run(dir: &Path, out: &Path, salt_file: &Path) -> Result<()> {
 
         totals.parsed += 1;
         let id_map = build_player_id_map(&match_snapshot);
-        // 2379 shares the replay schema. Project a temporary copy under 2386
-        // rules for cross-build analysis only. Keep the recorded version and
-        // outcomes on every row and never modify the original replay.
-        let compatible = match_snapshot.meta.game_version.as_deref() == Some("2379")
-            && tb_combat::game_build() == "2.1.0.3.2386";
-        let translated = if compatible {
-            Some(tb_grbr::envelope::xml_text(&bytes)?.replacen(
-                "<Version>2379</Version>",
-                "<Version>2386</Version>",
-                1,
-            ))
-        } else {
-            None
-        };
-        let source = translated
-            .as_ref()
-            .map_or(bytes.as_slice(), |v| v.as_bytes());
-        let mut layouts = tb_combat::replay(source).unwrap_or_default();
+        // Only the simulator's own build can be read natively. Older replays fall back to
+        // their reconstructed boards and keep the recorded build on every row.
+        let mut layouts = tb_combat::replay(&bytes).unwrap_or_default();
         let mut seed = None;
         for round in &match_snapshot.rounds {
             let snapshot = anonymize_round(round, &id_map);
@@ -235,10 +226,7 @@ pub(super) fn run(dir: &Path, out: &Path, salt_file: &Path) -> Result<()> {
                 ("concession", None)
             } else {
                 match layouts.remove(&round.round_number) {
-                    Some(Ok(layout)) => (
-                        if compatible { "cross_build" } else { "replay" },
-                        Some(layout),
-                    ),
+                    Some(Ok(layout)) => ("replay", Some(layout)),
                     Some(Err(reason)) if reason == tb_combat::INCOMPLETE => ("incomplete", None),
                     Some(Err(reason)) if reason == "concession" => ("concession", None),
                     _ => {
@@ -397,6 +385,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn export_keeps_what_earlier_rounds_left_standing() {
+        let dir = tempfile::tempdir().unwrap();
+        let salt_file = dir.path().join("salt");
+        fs::write(&salt_file, [7u8; 32]).unwrap();
+        let out = dir.path().join("corpus.jsonl.gz");
+        run(&fixtures_dir().join("2409"), &out, &salt_file).unwrap();
+        let (mut walls, mut towers, mut zones) = (0, 0, 0);
+        for line in read_gzip_text(&out).lines() {
+            let record: RoundRecord = serde_json::from_str(line).unwrap();
+            assert_eq!(record.projection, "replay");
+            for checkpoint in record.snapshot.players.values().map(|p| &p.checkpoint) {
+                walls += checkpoint.constructions.len();
+                towers += usize::from(checkpoint.tower_strengthen_levels.iter().any(|l| *l > 0));
+                zones += checkpoint.standing_zones.len();
+                // Seeds would link the export to the original match.
+                assert!(checkpoint.system_seed.is_none());
+            }
+        }
+        assert!(walls > 0 && towers > 0 && zones > 0);
     }
 
     #[test]

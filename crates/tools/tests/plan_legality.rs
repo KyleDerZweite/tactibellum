@@ -5,13 +5,8 @@ use tb_combat::planning::{self, Action, Plan, Position, SkillTarget};
 
 #[test]
 fn fixture_actions_are_legal_and_apply_cleanly() {
-    let bytes = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
-    let xml = tb_grbr::envelope::xml_text(bytes).unwrap().replacen(
-        "<Version>2379</Version>",
-        "<Version>2386</Version>",
-        1,
-    );
-    let game = planning::recorded(xml.as_bytes()).expect("fixture replay");
+    let bytes = include_bytes!("../../../fixtures/replays/2409/match-clean-2409.grbr");
+    let game = planning::recorded(bytes).expect("fixture replay");
     let mut checked = 0usize;
     let mut special_moves = 0usize;
     for turn in &game.turns {

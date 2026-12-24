@@ -1420,7 +1420,8 @@ mod build2409 {
                 .all(|unknown| !(unknown.kind == CatalogKind::Item
                     && (1..=15).contains(&unknown.id.parse::<i32>().unwrap_or(0))))
         );
-        // The final-round EIDX has no next checkpoint, so it stays a typed unknown item.
+        // Basic Equipment Specialist drew this final-round item from the player's random
+        // stream. No checkpoint follows, so it stays a typed unknown item.
         assert!(
             snapshot
                 .meta
@@ -1442,28 +1443,58 @@ mod build2409 {
     }
 
     #[test]
-    fn unknown_final_round_equipment_is_a_typed_fallback() {
-        let (_, snapshot) = rebuild_named(UNKNOWN_EQUIPMENT);
-        let unknown_items: std::collections::BTreeSet<_> = snapshot
-            .meta
-            .unknown_ids
-            .iter()
-            .filter(|unknown| unknown.kind == CatalogKind::Item)
-            .map(|unknown| unknown.id.as_str())
-            .collect();
-        assert_eq!(unknown_items.len(), 3);
-        assert!(unknown_items.contains("eidx:0"));
-        assert!(unknown_items.contains("eidx:1"));
-        assert!(unknown_items.contains("eidx:2"));
-        let references: Vec<_> = snapshot
-            .rounds
-            .iter()
-            .flat_map(|round| round.players.values())
-            .flat_map(|state| state.actions.iter())
-            .filter(|action| action.kind == ActionKind::Item)
-            .filter_map(|action| action.reference.as_ref())
-            .collect();
-        assert!(references.iter().all(|reference| reference.is_unknown));
+    fn final_round_equipment_resolves_through_the_card_that_granted_it() {
+        let (replay, snapshot) = rebuild_named(UNKNOWN_EQUIPMENT);
+        assert!(
+            snapshot
+                .meta
+                .unknown_ids
+                .iter()
+                .all(|unknown| unknown.kind != CatalogKind::Item)
+        );
+        let last = snapshot.rounds.last().unwrap();
+        assert_eq!(last.round_number, 10);
+        let equipped = |seat: usize| -> Vec<String> {
+            last.players[&replay.players[seat].id]
+                .actions
+                .iter()
+                .filter(|action| action.kind == ActionKind::Item)
+                .filter_map(|action| action.reference.as_ref())
+                .map(|reference| reference.id.clone())
+                .collect()
+        };
+        // One seat took card 10524, which hands out three copies of one item. The other
+        // seat took an item card directly.
+        assert_eq!(equipped(0), ["13030521"; 3]);
+        assert_eq!(equipped(1), ["13030007"]);
+    }
+
+    #[test]
+    fn officers_act_in_the_round_they_are_taken() {
+        let (replay, snapshot) = rebuild_named(UNKNOWN_EQUIPMENT);
+        let state = |round| &snapshot.round(round).unwrap().players[&replay.players[0].id];
+        assert!(!state(4).active_officer_ids.iter().any(|id| id == "30703"));
+        assert!(state(5).active_officer_ids.iter().any(|id| id == "30703"));
+        let bought = |unit: &str| -> Vec<u8> {
+            state(5)
+                .units
+                .iter()
+                .filter(|u| u.status == UnitStatus::New && u.unit_id == unit)
+                .map(|u| u.level)
+                .collect()
+        };
+        // Elite Mustang covers the Mustangs bought afterwards, not the Crawlers.
+        assert_eq!(bought("7"), [2, 2]);
+        assert!(bought("10").iter().all(|level| *level == 1));
+        // The next checkpoint lists the officer itself. It must not count twice.
+        let copies = |round| {
+            state(round)
+                .active_officer_ids
+                .iter()
+                .filter(|id| *id == "30703")
+                .count()
+        };
+        assert_eq!((copies(5), copies(6)), (1, 1));
     }
 
     #[test]
