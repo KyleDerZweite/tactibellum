@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_UNIT_LEVEL: u8 = 9;
 
 static BUNDLED_PATCH: &str = include_str!("../../../../data/patches/latest.json");
-static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2.1.0.2.2379.json");
+static BUNDLED_REFERENCE: &str = include_str!("../../../../data/unit-reference/2.2.0.0.2409.json");
 
 /// A plain catalog entry: name plus base supply cost when verified.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn bundled_catalog_loads() {
         let patch = PatchData::bundled();
-        assert_eq!(patch.version, "2.1.0.2.2379");
+        assert_eq!(patch.version, "2.2.0.0.2409");
         assert_eq!(patch.units.len(), 34);
         assert_eq!(patch.unit("1").map(|u| u.name.as_str()), Some("Fortress"));
         assert_eq!(UnitReferenceData::bundled().units.len(), 34);

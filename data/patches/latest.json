@@ -1,7 +1,7 @@
 {
-  "version": "2.1.0.2.2379",
+  "version": "2.2.0.0.2409",
   "notes": [
-    "The catalog covers 34 units for build 2.1.0.2.2379.",
+    "The catalog covers 34 units for build 2.2.0.0.2409.",
     "Unit prices are base supply before discounts. Tier groups units for analysis. Overlord belongs to tier 400.",
     "Footprints approximate formation occupancy in metres. Height is board depth.",
     "Range, speed, domain and targeting describe the unmodified unit and its main attack. Other weapons and technologies can change range and targeting.",
@@ -1001,7 +1001,7 @@
         },
         "812": {
           "name": "Incendiary Bomb",
-          "cost": 300,
+          "cost": 250,
           "statModifiers": {
             "range": -15
           },
@@ -1982,7 +1982,7 @@
         },
         "924": {
           "name": "Field Maintenance",
-          "cost": 150,
+          "cost": 200,
           "statModifiers": {},
           "addedRoles": [],
           "combatModifier": {
@@ -2552,7 +2552,7 @@
       "techs": {
         "631": {
           "name": "Grid Integration",
-          "cost": 300,
+          "cost": 250,
           "statModifiers": {},
           "addedRoles": []
         },
@@ -2684,7 +2684,7 @@
         "hp": 16500,
         "levelRule": "linear-1-to-9",
         "attack": {
-          "damage": 1743,
+          "damage": 1813,
           "intervalSeconds": 1
         }
       }
@@ -2704,7 +2704,10 @@
       "isAir": false,
       "canTargetAir": true,
       "canTargetGround": true,
-      "roles": ["titan", "single-target"],
+      "roles": [
+        "titan",
+        "single-target"
+      ],
       "techs": {
         "32001": {
           "name": "Energy Absorption",
@@ -2891,10 +2894,10 @@
     "300006": {
       "name": "Ion Blast",
       "cost": 200,
+      "lineWidth": 20,
       "damage": 2400,
       "hits": 60,
-      "effectRadius": 180,
-      "lineWidth": 20
+      "effectRadius": 180
     },
     "300007": {
       "name": "Orbital Javelin",
@@ -2918,7 +2921,9 @@
     },
     "500002": {
       "name": "Acid Blast",
-      "cost": 100
+      "cost": 100,
+      "lineWidth": 40,
+      "effectDuration": 1
     },
     "600002": {
       "name": "Smoke Bomb",
@@ -2928,9 +2933,9 @@
     },
     "800001": {
       "name": "Shield Airdrop",
-      "cost": 50,
-      "effectRadius": 70,
-      "energy": 50000
+      "cost": 100,
+      "energy": 50000,
+      "effectRadius": 70
     },
     "900001": {
       "name": "Field Recovery",
@@ -2978,303 +2983,15 @@
     },
     "1500001": {
       "name": "Mobile Beacon",
-      "cost": null
+      "cost": null,
+      "lineWidth": 40,
+      "effectDuration": 0
     },
     "1500002": {
       "name": "Mobile Beacon",
-      "cost": 0
-    }
-  },
-  "starterPacks": {
-    "9871": {
-      "reactorHpModifier": -200,
-      "units": [
-        2,
-        2,
-        2,
-        13,
-        13
-      ]
-    },
-    "9873": {
-      "reactorHpModifier": 500,
-      "units": [
-        10,
-        10,
-        10,
-        7,
-        7
-      ]
-    },
-    "9874": {
-      "reactorHpModifier": 700,
-      "units": [
-        9,
-        9,
-        9,
-        8,
-        8
-      ]
-    },
-    "9875": {
-      "reactorHpModifier": 200,
-      "units": [
-        10,
-        10,
-        10,
-        8,
-        8
-      ]
-    },
-    "9877": {
-      "reactorHpModifier": 100,
-      "units": [
-        9,
-        9,
-        9,
-        13,
-        13
-      ]
-    },
-    "9879": {
-      "reactorHpModifier": -300,
-      "units": [
-        10,
-        10,
-        10,
-        13,
-        13
-      ]
-    },
-    "9883": {
-      "reactorHpModifier": 300,
-      "units": [
-        15,
-        15,
-        15,
-        8,
-        8
-      ]
-    },
-    "9885": {
-      "reactorHpModifier": -200,
-      "units": [
-        15,
-        15,
-        15,
-        13,
-        13
-      ]
-    },
-    "9889": {
-      "reactorHpModifier": 300,
-      "units": [
-        2,
-        2,
-        2,
-        24,
-        24
-      ]
-    },
-    "9890": {
-      "reactorHpModifier": 100,
-      "units": [
-        9,
-        9,
-        9,
-        24,
-        24
-      ]
-    },
-    "9891": {
-      "reactorHpModifier": -300,
-      "units": [
-        10,
-        10,
-        10,
-        24,
-        24
-      ]
-    },
-    "9892": {
-      "reactorHpModifier": -400,
-      "units": [
-        10,
-        10,
-        10,
-        21,
-        21
-      ]
-    },
-    "9893": {
-      "reactorHpModifier": 200,
-      "units": [
-        9,
-        9,
-        9,
-        21,
-        21
-      ]
-    },
-    "9894": {
-      "reactorHpModifier": -300,
-      "units": [
-        15,
-        15,
-        15,
-        21,
-        21
-      ]
-    },
-    "9895": {
-      "reactorHpModifier": 100,
-      "units": [
-        28,
-        28,
-        28,
-        13,
-        13
-      ]
-    },
-    "9896": {
-      "reactorHpModifier": 400,
-      "units": [
-        28,
-        28,
-        28,
-        7,
-        7
-      ]
-    },
-    "9897": {
-      "reactorHpModifier": 100,
-      "units": [
-        28,
-        28,
-        28,
-        8,
-        8
-      ]
-    },
-    "9899": {
-      "reactorHpModifier": 300,
-      "units": [
-        30,
-        30,
-        30,
-        13,
-        13
-      ]
-    },
-    "9900": {
-      "reactorHpModifier": 500,
-      "units": [
-        30,
-        30,
-        30,
-        7,
-        7
-      ]
-    },
-    "9901": {
-      "reactorHpModifier": -100,
-      "units": [
-        30,
-        30,
-        30,
-        24,
-        24
-      ]
-    },
-    "9902": {
-      "reactorHpModifier": -300,
-      "units": [
-        28,
-        28,
-        28,
-        21,
-        21
-      ]
-    },
-    "9903": {
-      "reactorHpModifier": 100,
-      "units": [
-        9,
-        9,
-        9,
-        20,
-        20
-      ]
-    },
-    "9904": {
-      "reactorHpModifier": -100,
-      "units": [
-        10,
-        10,
-        10,
-        20,
-        20
-      ]
-    },
-    "9905": {
-      "reactorHpModifier": 100,
-      "units": [
-        2,
-        2,
-        2,
-        20,
-        20
-      ]
-    },
-    "9906": {
-      "reactorHpModifier": -100,
-      "units": [
-        30,
-        30,
-        30,
-        20,
-        20
-      ]
-    },
-    "9907": {
-      "reactorHpModifier": 500,
-      "units": [
-        31,
-        31,
-        31,
-        13,
-        13
-      ]
-    },
-    "9908": {
-      "reactorHpModifier": 400,
-      "units": [
-        31,
-        31,
-        31,
-        7,
-        7
-      ]
-    },
-    "9909": {
-      "reactorHpModifier": 500,
-      "units": [
-        31,
-        31,
-        31,
-        24,
-        24
-      ]
-    },
-    "9910": {
-      "reactorHpModifier": 100,
-      "units": [
-        31,
-        31,
-        31,
-        20,
-        20
-      ]
+      "cost": 0,
+      "lineWidth": 40,
+      "effectDuration": 0
     }
   },
   "specialists": {
@@ -3311,7 +3028,7 @@
     "10011": {
       "name": "Missile Specialist",
       "cost": null,
-      "reactorHpModifier": 100
+      "reactorHpModifier": 200
     },
     "10014": {
       "name": "Training Specialist",
@@ -3337,7 +3054,11 @@
     },
     "10540": {
       "name": "Equipment Expansion",
-      "cost": 100
+      "cost": 0
+    },
+    "10541": {
+      "name": "Mining Outpost",
+      "cost": 50
     },
     "20001": {
       "name": "Advanced Defensive Tactics",
@@ -3399,7 +3120,7 @@
     "20033": {
       "name": "Rhino Specialist",
       "cost": null,
-      "reactorHpModifier": -300
+      "reactorHpModifier": -400
     },
     "20034": {
       "name": "Cost Control Specialist",
@@ -3751,14 +3472,306 @@
       "cost": null
     }
   },
+  "starterPacks": {
+    "9871": {
+      "reactorHpModifier": -200,
+      "units": [
+        2,
+        2,
+        2,
+        13,
+        13
+      ]
+    },
+    "9873": {
+      "reactorHpModifier": 500,
+      "units": [
+        10,
+        10,
+        10,
+        7,
+        7
+      ]
+    },
+    "9874": {
+      "reactorHpModifier": 700,
+      "units": [
+        9,
+        9,
+        9,
+        8,
+        8
+      ]
+    },
+    "9875": {
+      "reactorHpModifier": 200,
+      "units": [
+        10,
+        10,
+        10,
+        8,
+        8
+      ]
+    },
+    "9877": {
+      "reactorHpModifier": 100,
+      "units": [
+        9,
+        9,
+        9,
+        13,
+        13
+      ]
+    },
+    "9879": {
+      "reactorHpModifier": -300,
+      "units": [
+        10,
+        10,
+        10,
+        13,
+        13
+      ]
+    },
+    "9883": {
+      "reactorHpModifier": 300,
+      "units": [
+        15,
+        15,
+        15,
+        8,
+        8
+      ]
+    },
+    "9885": {
+      "reactorHpModifier": -200,
+      "units": [
+        15,
+        15,
+        15,
+        13,
+        13
+      ]
+    },
+    "9889": {
+      "reactorHpModifier": 300,
+      "units": [
+        2,
+        2,
+        2,
+        24,
+        24
+      ]
+    },
+    "9890": {
+      "reactorHpModifier": 100,
+      "units": [
+        9,
+        9,
+        9,
+        24,
+        24
+      ]
+    },
+    "9891": {
+      "reactorHpModifier": -300,
+      "units": [
+        10,
+        10,
+        10,
+        24,
+        24
+      ]
+    },
+    "9892": {
+      "reactorHpModifier": -400,
+      "units": [
+        10,
+        10,
+        10,
+        21,
+        21
+      ]
+    },
+    "9893": {
+      "reactorHpModifier": 200,
+      "units": [
+        9,
+        9,
+        9,
+        21,
+        21
+      ]
+    },
+    "9894": {
+      "reactorHpModifier": -300,
+      "units": [
+        15,
+        15,
+        15,
+        21,
+        21
+      ]
+    },
+    "9895": {
+      "reactorHpModifier": 100,
+      "units": [
+        28,
+        28,
+        28,
+        13,
+        13
+      ]
+    },
+    "9896": {
+      "reactorHpModifier": 400,
+      "units": [
+        28,
+        28,
+        28,
+        7,
+        7
+      ]
+    },
+    "9897": {
+      "reactorHpModifier": 100,
+      "units": [
+        28,
+        28,
+        28,
+        8,
+        8
+      ]
+    },
+    "9899": {
+      "reactorHpModifier": 300,
+      "units": [
+        30,
+        30,
+        30,
+        13,
+        13
+      ]
+    },
+    "9900": {
+      "reactorHpModifier": 500,
+      "units": [
+        30,
+        30,
+        30,
+        7,
+        7
+      ]
+    },
+    "9901": {
+      "reactorHpModifier": -100,
+      "units": [
+        30,
+        30,
+        30,
+        24,
+        24
+      ]
+    },
+    "9902": {
+      "reactorHpModifier": -300,
+      "units": [
+        28,
+        28,
+        28,
+        21,
+        21
+      ]
+    },
+    "9903": {
+      "reactorHpModifier": 100,
+      "units": [
+        9,
+        9,
+        9,
+        20,
+        20
+      ]
+    },
+    "9904": {
+      "reactorHpModifier": -100,
+      "units": [
+        10,
+        10,
+        10,
+        20,
+        20
+      ]
+    },
+    "9905": {
+      "reactorHpModifier": 100,
+      "units": [
+        2,
+        2,
+        2,
+        20,
+        20
+      ]
+    },
+    "9906": {
+      "reactorHpModifier": -100,
+      "units": [
+        30,
+        30,
+        30,
+        20,
+        20
+      ]
+    },
+    "9907": {
+      "reactorHpModifier": 500,
+      "units": [
+        31,
+        31,
+        31,
+        13,
+        13
+      ]
+    },
+    "9908": {
+      "reactorHpModifier": 400,
+      "units": [
+        31,
+        31,
+        31,
+        7,
+        7
+      ]
+    },
+    "9909": {
+      "reactorHpModifier": 500,
+      "units": [
+        31,
+        31,
+        31,
+        24,
+        24
+      ]
+    },
+    "9910": {
+      "reactorHpModifier": 100,
+      "units": [
+        31,
+        31,
+        31,
+        20,
+        20
+      ]
+    }
+  },
   "items": {
     "131603": {
       "name": "Regeneration Barrier",
-      "cost": 450
+      "cost": 350
     },
     "131801": {
       "name": "Anti-Air Radar",
-      "cost": 300
+      "cost": 200
     },
     "1305003": {
       "name": "Photon Coating",
@@ -3873,6 +3886,22 @@
       "combatModifier": {
         "hpRate": 1,
         "damageRate": 0.5
+      }
+    },
+    "13030039": {
+      "name": "Vanguard Module",
+      "cost": 0,
+      "combatModifier": {
+        "hpRate": 0.3499999998603016,
+        "damageRate": 0.3499999998603016
+      }
+    },
+    "13030042": {
+      "name": "Dominator Module",
+      "cost": 100,
+      "combatModifier": {
+        "hpRate": 1,
+        "damageRate": 1
       }
     },
     "13030521": {
