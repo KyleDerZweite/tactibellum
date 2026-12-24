@@ -122,7 +122,7 @@ pub(crate) fn set_update_channel(
         // Held until the channel changed, so no check can start on the old feed in between.
         let status = state.status.lock().expect("update status lock");
         if !status.can_check() {
-            return Err("Wait for the current update to finish, then switch the channel.".into());
+            return Err("Wait for the current update to finish before switching channels.".into());
         }
         let raw = serde_json::to_string(&channel).map_err(|error| error.to_string())?;
         app.state::<AppStoreState>().with_store(|store| {

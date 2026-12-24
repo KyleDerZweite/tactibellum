@@ -188,7 +188,7 @@ pub(super) fn LiveInsightsPanel(
                                 "{} {left:.0} vs {} {right:.0}",
                                 snap.left_name, snap.right_name
                             ),
-                            None => "No army value: the catalog knows none of these units.".to_owned(),
+                            None => "No army value: none of these units are in the catalog.".to_owned(),
                         };
                         view! {
                             <div class="live-insights-content">

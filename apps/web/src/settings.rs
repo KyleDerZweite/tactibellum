@@ -75,7 +75,7 @@ fn ChannelSetting(runtime: DesktopRuntime) -> impl IntoView {
                 && runtime.update_status.with(|status| {
                     status.as_ref().is_some_and(|status| status.version.contains("-nightly."))
                 })).then(|| view! {
-                    <p class="panel-muted small">"You keep this nightly until a newer stable release is out."</p>
+                    <p class="panel-muted small">"You stay on this nightly build until a newer stable release is available."</p>
                 })}
         </fieldset>
     }
