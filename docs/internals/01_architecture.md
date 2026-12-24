@@ -35,7 +35,7 @@ The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance dif
 4. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
 5. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
 6. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
-7. Publish the armory tech guide as static pages so search traffic reaches the reference without the fight engine.
+7. Publish the [static tech guide](#tech-guide). The generator and the self-hosted image are done. The public deployment and pick notes for the remaining techs are open.
 8. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
 
 
@@ -101,9 +101,17 @@ The logs contained no complete opponent starting board. The game saved the `.grb
 
 Coordinates are replay metres with the origin at the board centre, x to the east and y to the north. The four towers are point-symmetric. Swapping players is therefore a 180° rotation, which keeps every tower kind in place. Mirroring east and west swaps each side's Energy Tower and Research Center, so mirrored samples are flagged with `map_faithful() == false` and can be excluded from training.
 
+## Tech guide
+
+`GuideReport` in `tb-analysis` joins the bundled catalog, pick notes, placement tips, counter rules and the counter matrix into one report per unit. It adds no advice: a tech without a note or rule carries only its catalog facts. `crates/tb-guide-site` renders the report as static HTML under `/guide/` for search engines and readers without JavaScript. It is a separate crate because `tb-tools` depends on Mechcore. See [Tech guide](../operations/00_development.md#tech-guide) for the commands.
+
+Every page names the build in `PatchData::version`. The stylesheet takes its design tokens from `apps/web/style.css`.
+
+The Armory still derives its own recommendations in `crates/ui`. Moving it to `GuideReport` is a later slice.
+
 ## Catalog updates
 
-`tb-tools export` runs AssetRipper on a minimal copy of the installed game (about 1 GB of the 16 GB install) under a memory limit and writes its data objects as JSON. `tb-tools catalog` turns that export into `data/patches/latest.json` and the unit reference. Game values come from the export; unit roles and tech-added roles are project heuristics carried over by ID, and new IDs are reported for review.
+`tb-tools export` runs AssetRipper on a minimal copy of the installed game (about 1 GB of the 16 GB install) under a memory limit and writes its data objects as JSON. `tb-tools catalog` turns that export into `data/patches/latest.json` and the unit reference. Game values come from the export; unit roles and tech-added roles are project heuristics carried over by ID, and new IDs are reported for review. Rebuild the tech guide after a catalog update.
 
 ## Privacy
 

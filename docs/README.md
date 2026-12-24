@@ -4,7 +4,7 @@ Entry point for repository documentation. Start here after reading [AGENTS.md](.
 
 ## Repository boundary
 
-- **`tactibellum` (this public repo):** desktop app (`apps/desktop`), public WASM web client (`apps/web`), framework-free core/combat/coach crates (`crates/`), and checked-in runtime models (`models/`).
+- **`tactibellum` (this public repo):** desktop app (`apps/desktop`), public WASM web client (`apps/web`), framework-free core/combat/coach crates (`crates/`), the static tech guide generator (`crates/tb-guide-site`), and checked-in runtime models (`models/`).
 - **`tactibellum-cloud` (private repo):** backend API and telemetry ingestion, ML training/surrogate/policy pipelines (`ml/`), self-play experiments, checkpoints, and the separate website/public site.
 
 ## Internals
@@ -21,7 +21,7 @@ Entry point for repository documentation. Start here after reading [AGENTS.md](.
 
 ## Operations
 
-- [Development](operations/00_development.md) — local setup, `just check-all`, fixtures, evaluation, and tournament import.
+- [Development](operations/00_development.md) — local setup, `just check-all`, self-hosting, the static tech guide, fixtures, evaluation, and tournament import.
 - [Linux AppImage releases](operations/01_appimage-release.md) — signed release workflow and local updater test feed.
 - [Windows support](operations/02_windows-release.md) — Windows port status, CI workflow, and hardware QA checklist.
 

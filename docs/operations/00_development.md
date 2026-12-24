@@ -75,6 +75,35 @@ docker build -t tactibellum .
 docker run --rm -p 8080:80 tactibellum
 ```
 
+Pass the public origin to add the [tech guide](#tech-guide) under `/guide/`. Without it the image contains the app only.
+
+```sh
+docker build --build-arg GUIDE_BASE_URL=https://example.org -t tactibellum .
+```
+
+## Tech guide
+
+`tb-guide-site` writes one static HTML page per unit, an index, `guide/sitemap.xml` and `robots.txt`. The pages need no JavaScript.
+
+```sh
+just build-guide https://example.org
+# or: cargo run --locked -p tb-guide-site -- --base-url https://example.org --out target/guide-site
+```
+
+- `--base-url` is required. Canonical links, Open Graph tags and the sitemap use it. It is the URL the output directory is served from.
+- The generator replaces `guide/` and `robots.txt` in the output directory and keeps other files. It refuses to replace a `guide/` folder it did not write.
+- Links between pages are relative. "Open the app" points to the directory above `guide/`.
+- Search engines read `robots.txt` only at the root of a host. If you serve the site below a path, submit the sitemap yourself.
+- `tb-desktop` embeds `apps/web/dist`. Write the guide elsewhere for local previews. The Docker build writes it there because that image contains only the web client.
+
+Serve a local preview, then open <http://localhost:8000/guide/>:
+
+```sh
+python3 -m http.server --bind 127.0.0.1 --directory target/guide-site
+```
+
+Page content comes from `GuideReport` in `tb-analysis`. To add advice, edit [tech-notes.json](../../data/wiki/tech-notes.json) or the [counter matrix](../../data/counters/matrix.json), not the generator. The build stamp comes from the bundled catalog.
+
 ## Replays and fixtures
 
 The reader supports historical build `2340` and game builds `2367`, `2379` (`2.1.0.2.2379`), `2386` (same format, `2379` catalog) and [`2409`](../internals/06_grbr.md) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations.
