@@ -21,7 +21,6 @@ use tb_ui::analytics::AnalyticsView;
 use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
-use tb_ui::icons::{Icon, IconKind};
 use tb_ui::live::{DetailedFightRequest, LiveView, SurrogateRequest, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
 use tb_ui::telemetry_settings::TelemetrySettings;
@@ -30,7 +29,7 @@ use tb_ui::viewmodel::{
     DashboardKpisVM, HangarLoadout, MatchSummaryVM, compute_dashboard_kpis,
     infer_local_player_name, parse_players_from_filename, resolve_own_player_index,
 };
-use tb_ui::{ReplayWorkspace, RightDrawerMode};
+use tb_ui::{Icon, IconKind, ReplayWorkspace, RightDrawerMode};
 
 const STORAGE_ERROR: &str =
     "Browser replay storage unavailable. Imported replays still work in this session.";

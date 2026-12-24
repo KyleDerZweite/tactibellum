@@ -27,8 +27,8 @@ use tb_domain::live::{LiveBoard, LivePhase, LivePlayerInfo, LiveSession};
 use tb_domain::{MatchMode, PatchData, RoundSnapshot};
 
 use crate::coach::build_live_decision;
+use crate::components::{DropdownOption, ThemeSelect};
 use crate::counter::{CounterCalculator, TacticalOutput, UnitPortrait};
-use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::player_names::PlayerNames;
 
 /// Request to run the native desktop detailed combat simulator on a round's board.

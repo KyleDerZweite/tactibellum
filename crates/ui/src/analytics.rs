@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
 use tb_domain::{MatchSnapshot, PatchData};
 
-use crate::dropdown::{DropdownOption, ThemeSelect};
+use crate::components::{DropdownOption, ThemeSelect};
 use crate::viewmodel::{
     MatchSummaryVM, TIER_MIN_DECIDED, Tier, compute_opening_heatmap, compute_specialist_stats,
     compute_unit_stats, compute_unit_tiers, is_chaff, opening_placement_units,

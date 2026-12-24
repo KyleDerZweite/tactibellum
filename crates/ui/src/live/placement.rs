@@ -13,8 +13,8 @@ use tb_domain::PatchData;
 use tb_domain::live::{LivePosition, LiveSession, LiveSquadSource};
 
 use crate::board::{BoardSurface, UnitSelection, project_point, project_rect};
+use crate::components::{DropdownOption, ThemeSelect};
 use crate::counter::{Category, CounterCalculator, UnitPortrait, picker_units};
-use crate::dropdown::{DropdownOption, ThemeSelect};
 use crate::viewmodel::{BoardUnitVM, TechBadgeVM, catalog_effect_details, tech_short_code};
 
 use super::board_state::{LiveBoardState, Squad, SquadId};

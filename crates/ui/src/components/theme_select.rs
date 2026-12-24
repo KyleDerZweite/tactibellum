@@ -10,13 +10,13 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DropdownOption {
+pub(crate) struct DropdownOption {
     pub value: String,
     pub label: String,
 }
 
 impl DropdownOption {
-    pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
+    pub(crate) fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             value: value.into(),
             label: label.into(),
@@ -25,7 +25,11 @@ impl DropdownOption {
 }
 
 #[component]
-pub fn ThemeSelect(
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
+)]
+pub(crate) fn ThemeSelect(
     #[prop(into)] value: Signal<String>,
     #[prop(into)] options: Signal<Vec<DropdownOption>>,
     on_change: Callback<String>,

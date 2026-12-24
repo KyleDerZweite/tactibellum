@@ -18,7 +18,7 @@ use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
 use tb_domain::live::{LivePhase, LiveSession};
 
-use crate::dropdown::{DropdownOption, ThemeSelect};
+use crate::components::{DropdownOption, ThemeSelect};
 use crate::live::LiveBoardState;
 use crate::viewmodel::HangarLoadout;
 

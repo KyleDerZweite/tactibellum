@@ -15,7 +15,7 @@ use tb_domain::{
     UnitStatus,
 };
 
-use crate::icons::{Icon, IconKind};
+use crate::components::{Icon, IconKind};
 use crate::player_names::PlayerNames;
 use crate::viewmodel::{
     BoardMarkerVM, BoardUnitVM, TechBadgeVM, UnitKindKey, normalized_team, tech_short_code,

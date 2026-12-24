@@ -12,7 +12,11 @@ use crate::player_names::PlayerNames;
 use crate::viewmodel::{HangarLoadout, build_tactics_vm};
 
 #[component]
-pub fn TacticsPanel(
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
+)]
+pub(crate) fn TacticsPanel(
     snapshot: StoredValue<MatchSnapshot>,
     player_names: PlayerNames,
     round_index: ReadSignal<usize>,

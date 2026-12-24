@@ -19,7 +19,7 @@ use tb_domain::PatchData;
 use tb_domain::live::LiveSession;
 use tb_search::{Recommendation, Report};
 
-use crate::dropdown::{DropdownOption, ThemeSelect};
+use crate::components::{DropdownOption, ThemeSelect};
 
 /// Request to run the native desktop coach on a sanitized decision snapshot.
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ enum CoachState {
 
 /// Strip recorded round outcomes and replace player identities with fixed
 /// `"blue"` / `"red"` keys before crossing the Tauri IPC boundary.
-pub fn sanitize_decision(mut decision: Decision) -> Decision {
+pub(crate) fn sanitize_decision(mut decision: Decision) -> Decision {
     decision.round.outcome = None;
     let orig_blue = decision.blue;
     let orig_red = decision.red;
@@ -72,7 +72,7 @@ pub fn sanitize_decision(mut decision: Decision) -> Decision {
 }
 
 /// Build a sanitized [`Decision`] from the Live view's current editable armies.
-pub fn build_live_decision(
+pub(crate) fn build_live_decision(
     own_squads: &[LiveSquadInput],
     enemy_squads: &[LiveSquadInput],
     own_is_blue: bool,
@@ -215,7 +215,7 @@ pub fn build_live_decision(
 }
 
 #[component]
-pub fn CoachPanel(
+pub(crate) fn CoachPanel(
     callbacks: CoachCallbacks,
     build_decision: Callback<(u32, u8), Option<Decision>>,
     invalidate_key: Signal<u64>,

@@ -22,14 +22,14 @@ use tb_board::{
 use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
 use wasm_bindgen::JsCast;
 
-use crate::icons::{Icon, IconKind};
+use crate::components::{Icon, IconKind};
 use crate::player_names::PlayerNames;
 use crate::viewmodel::{
     BoardMarkerKind, BoardMarkerShape, BoardMarkerVM, BoardUnitVM, UnitKindKey,
     build_board_markers, build_board_units, default_flip_for_own_south,
 };
 
-pub type UnitSelection = (String, String, String, Vec<String>);
+pub(crate) type UnitSelection = (String, String, String, Vec<String>);
 
 const TOP: f64 = BOUNDS.y + BOUNDS.height;
 const FALLBACK_MAX_COMMANDER_HP: f64 = 5500.0;
@@ -377,7 +377,11 @@ fn roster_rows(
 }
 
 #[component]
-pub fn TacticalBoard(
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
+)]
+pub(crate) fn TacticalBoard(
     snapshot: StoredValue<MatchSnapshot>,
     player_names: PlayerNames,
     round: ReadSignal<usize>,
@@ -651,6 +655,10 @@ pub fn TacticalBoard(
 }
 
 #[component]
+#[expect(
+    unreachable_pub,
+    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
+)]
 pub(crate) fn BoardSurface(
     units: Signal<Vec<BoardUnitVM>>,
     flipped: Signal<bool>,
