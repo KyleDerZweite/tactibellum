@@ -54,7 +54,7 @@ The workflow picks the version. A nightly previews the workspace version, or the
 
 The workflow verifies the signature, uploads the files to a draft, downloads them again and compares them before publishing. A published release is never overwritten.
 
-After the AppImage is published, the `web-image` job pushes the self-hosted web client to `ghcr.io/<owner>/<repository>` with the version and `nightly` tags. Stable releases also move `latest`. Set the repository variable `GUIDE_BASE_URL` to the public origin to include the [tech guide](00_development.md#tech-guide). Without it the image contains the app only. GitHub creates the package as private on the first push. Change its visibility once in the package settings.
+After the AppImage is published, the `web-image` job pushes the self-hosted web client to `ghcr.io/<owner>/<repository>` with the version and `nightly` tags. Stable releases also move `latest`. GitHub creates the package as private on the first push. Change its visibility once in the package settings.
 
 ## Test two signed versions locally
 
