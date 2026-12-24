@@ -442,6 +442,65 @@ mod deployment {
     }
 
     #[test]
+    fn specialist_squads_take_the_first_index_of_their_round() {
+        let bought = |m: &MatchSnapshot| -> Vec<(u32, String)> {
+            m.round(2).unwrap().players["900101"]
+                .units
+                .iter()
+                .filter(|u| u.status == UnitStatus::New)
+                .map(|u| (u.instance_id.parse().unwrap(), u.unit_id.clone()))
+                .collect()
+        };
+        let mut replay = raw(&fixture(RANKED));
+        // The recorded upgrades address the original indices.
+        for round in &mut replay.players[0].rounds {
+            round.actions.retain(|a| a.source_type != "PAD_UpgradeUnit");
+        }
+        let baseline = bought(&rebuild(&replay));
+        assert!(!baseline.is_empty());
+        each_checkpoint(&mut replay, 0, |round, checkpoint| {
+            if round == 2 {
+                checkpoint.set_child(Element {
+                    name: "officers".into(),
+                    children: vec![Element::leaf("int", "20029")],
+                    ..Default::default()
+                });
+            }
+        });
+        let m = rebuild(&replay);
+        // Marksman Specialist delivers a level 3 Marksman as round 2 opens.
+        let first = baseline[0].0;
+        let state = &m.round(2).unwrap().players["900101"];
+        let squad = state
+            .units
+            .iter()
+            .find(|u| u.instance_id == first.to_string())
+            .unwrap();
+        assert_eq!((squad.unit_id.as_str(), squad.level), ("2", 3));
+        // Purchases follow it.
+        let shifted: Vec<_> = baseline.into_iter().map(|(i, id)| (i + 1, id)).collect();
+        assert_eq!(bought(&m)[1..], shifted);
+    }
+
+    #[test]
+    fn a_repeated_skill_card_grants_a_second_copy() {
+        let (_, m) = ranked_round_one(|actions| {
+            let card = r#"<MatchActionData xsi:type="PAD_ChooseReinforceItem"><ID>1200003</ID></MatchActionData>"#;
+            let release = |slot: u32| {
+                action(&format!(
+                    r#"<MatchActionData xsi:type="PAD_ReleaseCommanderSkill"><ID>0</ID><SkillIndex>{slot}</SkillIndex><Positions><MapVector><x>12</x><y>17</y></MapVector></Positions></MatchActionData>"#
+                ))
+            };
+            before_finish(
+                actions,
+                vec![action(card), action(card), release(0), release(1)],
+            );
+        });
+        let spells = &m.rounds[0].players["900101"].active_spells;
+        assert_eq!(spells.iter().filter(|s| s.id == "1200003").count(), 2);
+    }
+
+    #[test]
     fn reconstructs_encoded_unit_drops_with_either_prefix() {
         for id in ["1012210", "3012210"] {
             let (_, m) = ranked_round_one(|actions| {

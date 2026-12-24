@@ -414,6 +414,19 @@ pub fn officer_equipment(id: &str) -> Option<(i32, usize)> {
     }
 }
 
+/// Unit ID and level of the squad an opening specialist delivers as `round` opens.
+pub fn officer_squad(id: &str, round: u32) -> Option<(&'static str, u8)> {
+    let (delivery, unit, level) = match id {
+        "20029" => (2, "2", 3),
+        "20033" => (4, "5", 2),
+        "20036" => (3, "21", 1),
+        "20038" => (3, "20", 1),
+        "20039" => (4, "22", 1),
+        _ => return None,
+    };
+    (delivery == round).then_some((unit, level))
+}
+
 fn variant_base_id(id: &str) -> Option<String> {
     let n: u32 = id.strip_prefix("50")?.parse().ok()?;
     (id.len() == 4 && (1..=32).contains(&n)).then(|| n.to_string())

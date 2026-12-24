@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use tb_domain::catalog::{ReinforcementSource, recruit_level, unit_drop};
+use tb_domain::catalog::{ReinforcementSource, officer_squad, recruit_level, unit_drop};
 use tb_domain::{
     ActionKind, ActionRef, BoardUnit, Catalog, CatalogKind, PlayerRoundState, Position,
     RoundAction, UnitStatus,
@@ -201,10 +201,9 @@ impl<R: Resolve> Reducer<'_, '_, R> {
         self.techs.get(unit_id).cloned().unwrap_or_default()
     }
 
+    /// Puts a granted skill into the first free slot. Taking the same card twice grants a
+    /// second copy.
     fn add_skill(&mut self, id: &str) {
-        if self.skills.values().any(|s| s == id) {
-            return;
-        }
         let slot = (0..)
             .find(|slot| !self.skills.contains_key(slot))
             .unwrap_or_default();
@@ -451,6 +450,19 @@ pub fn reduce_round<R: Resolve>(
                     },
                 });
                 r.next_index = r.next_index.max(instance + 1);
+            }
+            // No command records these deliveries, but they take the round's first index.
+            for (unit_id, level) in active_officer_ids
+                .iter()
+                .filter_map(|id| officer_squad(id, round.round_number))
+            {
+                let instance_id = r.next_index.to_string();
+                r.next_index += 1;
+                r.resolve(CatalogKind::Unit, unit_id, None);
+                let techs = r.techs_of(unit_id);
+                r.units
+                    .set(unplaced(instance_id.clone(), unit_id, level, techs));
+                r.new_placements.push(instance_id);
             }
         }
     }
@@ -836,7 +848,9 @@ pub fn reduce_round<R: Resolve>(
                         ..bare(ActionKind::Tower)
                     },
                 );
-                if let Some(skill) = blueprint.then(|| blueprint_skill(id)).flatten() {
+                if let Some(skill) = blueprint.then(|| blueprint_skill(id)).flatten()
+                    && !r.skills.values().any(|held| held == skill)
+                {
                     r.add_skill(skill);
                 }
             }
