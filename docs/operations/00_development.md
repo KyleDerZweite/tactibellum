@@ -106,7 +106,7 @@ Page content comes from `GuideReport` in `tb-analysis`. To add advice, edit [tec
 
 ## Replays and fixtures
 
-The reader supports historical build `2340` and game builds `2367`, `2379` (`2.1.0.2.2379`), `2386` (same format, `2379` catalog) and [`2409`](../internals/06_grbr.md) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations.
+The reader supports historical build `2340` and game builds `2367`, `2379` (`2.1.0.2.2379`), `2386` (same format) and [`2409`](../internals/06_grbr.md) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations. Names and costs come from the bundled `2.2.0.0.2409` catalog for every build.
 
 Fixtures in [fixtures/replays](../../fixtures/replays) are anonymized with the `anonymize` example, which strips the binary wrapper and replaces player IDs, player names, match ID, and start time. Keep personal replays outside the repository (or under ignored `data/local-replays/`).
 
