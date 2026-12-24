@@ -15,7 +15,7 @@ pub struct UnitStatVM {
     pub decided: usize,
 }
 
-pub fn is_chaff(unit_id: &str) -> bool {
+pub(crate) fn is_chaff(unit_id: &str) -> bool {
     matches!(unit_id, "10" | "9")
 }
 
@@ -44,7 +44,7 @@ pub(super) fn pick_rate_pct(picks: usize, matches: usize) -> u32 {
     (picks * 100).checked_div(matches).unwrap_or_default() as u32
 }
 
-pub fn compute_unit_stats(matches: &[MatchSummaryVM]) -> Vec<UnitStatVM> {
+pub(crate) fn compute_unit_stats(matches: &[MatchSummaryVM]) -> Vec<UnitStatVM> {
     let mut unit_picks: BTreeMap<&str, (&str, PickCounts)> = BTreeMap::new();
     let mut parsed_replays = 0;
     for m in matches.iter().filter(|m| m.rounds_count.is_some()) {
@@ -75,7 +75,7 @@ pub fn compute_unit_stats(matches: &[MatchSummaryVM]) -> Vec<UnitStatVM> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Tier {
+pub(crate) enum Tier {
     S,
     A,
     B,
@@ -83,9 +83,9 @@ pub enum Tier {
 }
 
 impl Tier {
-    pub const ALL: [Tier; 4] = [Tier::S, Tier::A, Tier::B, Tier::C];
+    pub(crate) const ALL: [Tier; 4] = [Tier::S, Tier::A, Tier::B, Tier::C];
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Tier::S => "S",
             Tier::A => "A",
@@ -96,10 +96,10 @@ impl Tier {
 }
 
 /// Units need at least this many decided matches to be ranked.
-pub const TIER_MIN_DECIDED: usize = 2;
+pub(crate) const TIER_MIN_DECIDED: usize = 2;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct TierEntryVM {
+pub(crate) struct TierEntryVM {
     pub unit_id: String,
     pub name: String,
     pub tier: Tier,
@@ -110,7 +110,7 @@ pub struct TierEntryVM {
 /// `(wins + 2) / (decided + 4)` plus a small pick-rate bonus, so one lucky win
 /// cannot reach S. Units below [`TIER_MIN_DECIDED`] are left out.
 /// Returns entries sorted by tier, then score descending, then name.
-pub fn compute_unit_tiers(stats: &[UnitStatVM]) -> Vec<TierEntryVM> {
+pub(crate) fn compute_unit_tiers(stats: &[UnitStatVM]) -> Vec<TierEntryVM> {
     let mut tiers: Vec<_> = stats
         .iter()
         .filter(|unit| unit.decided >= TIER_MIN_DECIDED)
@@ -141,13 +141,13 @@ pub fn compute_unit_tiers(stats: &[UnitStatVM]) -> Vec<TierEntryVM> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecialistStatVM {
+pub(crate) struct SpecialistStatVM {
     pub name: String,
     pub picks: usize,
     pub win_rate_pct: Option<u32>,
 }
 
-pub fn compute_specialist_stats(matches: &[MatchSummaryVM]) -> Vec<SpecialistStatVM> {
+pub(crate) fn compute_specialist_stats(matches: &[MatchSummaryVM]) -> Vec<SpecialistStatVM> {
     let mut picks: BTreeMap<&str, PickCounts> = BTreeMap::new();
     for m in matches {
         if let Some(name) = &m.player_specialist {

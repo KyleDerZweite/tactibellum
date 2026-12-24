@@ -6,14 +6,16 @@ use super::match_summary::MatchOutcome;
 
 /// Dashboard queue filter. Matches without a known queue show only under `All`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QueueFilter {
+pub(crate) enum QueueFilter {
     All,
     Ranked,
     Casual,
 }
 
 impl QueueFilter {
-    pub fn matches(self, is_ranked: Option<bool>) -> bool {
+    pub(crate) const ALL: [Self; 3] = [Self::All, Self::Ranked, Self::Casual];
+
+    pub(crate) fn matches(self, is_ranked: Option<bool>) -> bool {
         match self {
             Self::All => true,
             Self::Ranked => is_ranked == Some(true),
@@ -21,7 +23,7 @@ impl QueueFilter {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::All => "All Queues",
             Self::Ranked => "Ranked",
@@ -32,7 +34,7 @@ impl QueueFilter {
 
 /// Match-mode filter shared by Dashboard and the replay switcher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModeFilter {
+pub(crate) enum ModeFilter {
     All,
     OneVsOne,
     TwoVsTwo,
@@ -40,9 +42,9 @@ pub enum ModeFilter {
 }
 
 impl ModeFilter {
-    pub const ALL: [Self; 4] = [Self::All, Self::OneVsOne, Self::TwoVsTwo, Self::FourPlayer];
+    pub(crate) const ALL: [Self; 4] = [Self::All, Self::OneVsOne, Self::TwoVsTwo, Self::FourPlayer];
 
-    pub fn matches(self, mode: MatchMode) -> bool {
+    pub(crate) fn matches(self, mode: MatchMode) -> bool {
         match self {
             Self::All => true,
             Self::OneVsOne => mode == MatchMode::OneVsOne,
@@ -51,7 +53,7 @@ impl ModeFilter {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::All => "All Modes",
             Self::OneVsOne => "1v1",
@@ -63,7 +65,7 @@ impl ModeFilter {
 
 /// Match outcome filter shared by Dashboard and the replay switcher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutcomeFilter {
+pub(crate) enum OutcomeFilter {
     All,
     Wins,
     Losses,
@@ -71,9 +73,9 @@ pub enum OutcomeFilter {
 }
 
 impl OutcomeFilter {
-    pub const ALL: [Self; 4] = [Self::All, Self::Wins, Self::Losses, Self::Spectated];
+    pub(crate) const ALL: [Self; 4] = [Self::All, Self::Wins, Self::Losses, Self::Spectated];
 
-    pub fn matches(self, outcome: MatchOutcome, is_spectated: bool) -> bool {
+    pub(crate) fn matches(self, outcome: MatchOutcome, is_spectated: bool) -> bool {
         match self {
             Self::All => true,
             Self::Wins => outcome == MatchOutcome::Win,
@@ -82,7 +84,7 @@ impl OutcomeFilter {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::All => "All Outcomes",
             Self::Wins => "Win",

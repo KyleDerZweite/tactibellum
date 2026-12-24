@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tb_domain::{Catalog, CatalogKind, MatchSnapshot, PatchData};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoardMarkerKind {
+pub(crate) enum BoardMarkerKind {
     Device,
     Construction,
     Zone,
@@ -13,7 +13,7 @@ pub enum BoardMarkerKind {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum BoardMarkerShape {
+pub(crate) enum BoardMarkerShape {
     Circle { radius: Option<f64> },
     Rect { width: f64, height: f64 },
     Line { width: f64 },
@@ -21,7 +21,7 @@ pub enum BoardMarkerShape {
 
 /// A non-unit battlefield object drawn above the tactical board.
 #[derive(Debug, Clone, PartialEq)]
-pub struct BoardMarkerVM {
+pub(crate) struct BoardMarkerVM {
     pub key: String,
     pub player_id: String,
     pub is_own: bool,
@@ -72,7 +72,7 @@ fn one_shot_labels(damage: f64, targets: &[(String, u8)]) -> Vec<String> {
 }
 
 /// Human-readable effect lines shared by replay markers and live overlays.
-pub fn catalog_effect_details(
+pub(crate) fn catalog_effect_details(
     entry: &tb_domain::catalog::CatalogEntry,
     targets: &[(String, u8)],
 ) -> Vec<String> {
@@ -165,7 +165,7 @@ fn device_meta(id: &str, fallback: &str) -> (&'static str, String, Option<f64>) 
 }
 
 /// Visual objects for one round: buildings, devices, retained skill zones and spell targets.
-pub fn build_board_markers(
+pub(crate) fn build_board_markers(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,

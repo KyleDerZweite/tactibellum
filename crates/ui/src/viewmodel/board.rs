@@ -5,7 +5,7 @@ use tb_domain::{BoardUnit, Catalog, CatalogKind, MatchSnapshot, PatchData, UnitS
 
 /// One resolved tech badge for a board unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TechBadgeVM {
+pub(crate) struct TechBadgeVM {
     pub tech_id: String,
     pub name: String,
     pub short_code: String,
@@ -13,7 +13,7 @@ pub struct TechBadgeVM {
 
 /// One unit positioned on the tactical board with proportional footprint.
 #[derive(Debug, Clone, PartialEq)]
-pub struct BoardUnitVM {
+pub(crate) struct BoardUnitVM {
     pub player_id: String,
     pub instance_id: String,
     pub unit_id: String,
@@ -37,7 +37,7 @@ pub struct BoardUnitVM {
 }
 
 /// Produce a short 2–3 character tech code for compact board badges.
-pub fn tech_short_code(name: &str) -> String {
+pub(crate) fn tech_short_code(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     if words.len() >= 2 {
         words
@@ -52,7 +52,7 @@ pub fn tech_short_code(name: &str) -> String {
 }
 
 /// Build proportional `BoardUnitVM`s for one round.
-pub fn build_board_units(
+pub(crate) fn build_board_units(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,
@@ -167,7 +167,7 @@ fn to_board_unit_vm(
 }
 
 /// Determine whether the board should be flipped by default so the own player is at South.
-pub fn default_flip_for_own_south(snapshot: &MatchSnapshot, own_player_idx: usize) -> bool {
+pub(crate) fn default_flip_for_own_south(snapshot: &MatchSnapshot, own_player_idx: usize) -> bool {
     snapshot
         .meta
         .players

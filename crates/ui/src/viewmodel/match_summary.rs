@@ -100,7 +100,7 @@ pub fn parse_players_from_filename(file_name: &str) -> (String, String) {
 }
 
 /// Format a unix timestamp as a relative label (`Just now`, `2h ago`, `3d ago`, etc.).
-pub fn format_relative_time(modified_unix: Option<u64>, now_unix: u64) -> (String, String) {
+fn format_relative_time(modified_unix: Option<u64>, now_unix: u64) -> (String, String) {
     let Some(ts) = modified_unix else {
         return ("Recent".to_owned(), "Local replay".to_owned());
     };

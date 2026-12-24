@@ -7,15 +7,15 @@ use tb_domain::{Catalog, CatalogKind, MatchSnapshot, RoundSnapshot};
 
 /// Heatmap grid over the whole board, seen from the South side.
 /// The grid covers the full board because South flank zones lie in the North half.
-pub const HEATMAP_COLS: u32 = 12;
+const HEATMAP_COLS: u32 = 12;
 
-pub const HEATMAP_ROWS: u32 = 12;
+const HEATMAP_ROWS: u32 = 12;
 
 /// Last round counted as an opening round.
-pub const OPENING_LAST_ROUND: u32 = 3;
+const OPENING_LAST_ROUND: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct HeatmapCellVM {
+pub(crate) struct HeatmapCellVM {
     pub col: u32,
     /// Row 0 is the top edge (North end) of the board.
     pub row: u32,
@@ -25,7 +25,7 @@ pub struct HeatmapCellVM {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct PlacementHeatmapVM {
+pub(crate) struct PlacementHeatmapVM {
     pub cols: u32,
     pub rows: u32,
     pub max_count: u32,
@@ -35,7 +35,7 @@ pub struct PlacementHeatmapVM {
 }
 
 /// Units placed by any player in the opening rounds of loaded 1v1 matches, sorted by name.
-pub fn opening_placement_units<'a>(
+pub(crate) fn opening_placement_units<'a>(
     snapshots: impl IntoIterator<Item = &'a MatchSnapshot>,
 ) -> Vec<(String, String)> {
     let catalog = Catalog::bundled();
@@ -62,7 +62,7 @@ pub fn opening_placement_units<'a>(
 ///
 /// North players are mirrored onto the South side. Each unit instance counts once,
 /// at its first known position.
-pub fn compute_opening_heatmap<'a>(
+pub(crate) fn compute_opening_heatmap<'a>(
     snapshots: impl IntoIterator<Item = &'a MatchSnapshot>,
     unit_id: Option<&str>,
     winners_only: bool,

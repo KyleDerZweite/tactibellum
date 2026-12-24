@@ -17,38 +17,27 @@ mod tactics;
 mod unit_detail;
 mod unit_stats;
 
-pub use board::{
+pub use dashboard::{DashboardKpisVM, compute_dashboard_kpis};
+pub use loadout::HangarLoadout;
+pub use match_summary::{CoreUnitBadge, MatchOutcome, MatchSummaryVM, parse_players_from_filename};
+pub use players::{format_matchup_title, infer_local_player_name, resolve_own_player_index};
+pub use unit_stats::UnitStatVM;
+
+pub(crate) use board::{
     BoardUnitVM, TechBadgeVM, build_board_units, default_flip_for_own_south, tech_short_code,
 };
-pub use board_markers::{
+pub(crate) use board_markers::{
     BoardMarkerKind, BoardMarkerShape, BoardMarkerVM, build_board_markers, catalog_effect_details,
 };
-pub use dashboard::{DashboardKpisVM, compute_dashboard_kpis};
-pub use filters::{ModeFilter, OutcomeFilter, QueueFilter};
-pub use loadout::{HangarLoadout, MAX_EQUIPPED_TECHS, is_tech_allowed, toggle_loadout_tech};
-pub use match_context::{FindingVM, MatchContextVM, build_match_context};
-pub use match_summary::{
-    CoreUnitBadge, MatchOutcome, MatchSummaryVM, format_relative_time, parse_players_from_filename,
-};
-pub use placement_heatmap::{
-    HEATMAP_COLS, HEATMAP_ROWS, HeatmapCellVM, OPENING_LAST_ROUND, PlacementHeatmapVM,
-    compute_opening_heatmap, opening_placement_units,
-};
-pub use players::{
-    format_matchup_title, format_opponent_label, infer_local_player_name, opposing_players,
-    resolve_own_player_index,
-};
-pub use rounds::{
-    PlayerActivityVM, RoundChangeVM, RoundVM, UnitKindKey, build_round_changes, build_round_vms,
-};
-pub use tactics::{CounterCardVM, TacticsVM, ThreatChipVM, build_tactics_vm};
-pub use unit_detail::{
-    UnitDetailVM, UnitModVM, UnitRoleFilter, UnitTechDetailVM, build_unit_detail,
-    compute_unit_tech_history,
-};
-pub use unit_stats::{
-    SpecialistStatVM, TIER_MIN_DECIDED, Tier, TierEntryVM, UnitStatVM, compute_specialist_stats,
-    compute_unit_stats, compute_unit_tiers, is_chaff,
-};
-
+pub(crate) use filters::{ModeFilter, OutcomeFilter, QueueFilter};
+pub(crate) use loadout::{MAX_EQUIPPED_TECHS, toggle_loadout_tech};
+pub(crate) use match_context::build_match_context;
+pub(crate) use placement_heatmap::{compute_opening_heatmap, opening_placement_units};
 pub(crate) use players::normalized_team;
+pub(crate) use rounds::{UnitKindKey, build_round_changes, build_round_vms};
+pub(crate) use tactics::build_tactics_vm;
+pub(crate) use unit_detail::{UnitRoleFilter, build_unit_detail, compute_unit_tech_history};
+pub(crate) use unit_stats::{
+    TIER_MIN_DECIDED, Tier, compute_specialist_stats, compute_unit_stats, compute_unit_tiers,
+    is_chaff,
+};

@@ -75,7 +75,10 @@ pub(crate) fn normalized_team(player: &PlayerMeta) -> Option<&str> {
 /// In 2v2, only players with a confirmed opposing team are returned; when team
 /// metadata is missing or incomplete, no player is guessed as an opponent.
 /// In FFA, every other player is an opponent.
-pub fn opposing_players(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<&PlayerMeta> {
+pub(crate) fn opposing_players(
+    snapshot: &MatchSnapshot,
+    own_player_idx: usize,
+) -> Vec<&PlayerMeta> {
     let Some(own) = snapshot.meta.players.get(own_player_idx) else {
         return Vec::new();
     };
@@ -219,29 +222,6 @@ pub fn format_matchup_title(
         .join(" vs ")
 }
 
-/// Format an opponent display label for `own_player_idx`, applying `display_name`
-/// to each opposing player individually before joining so anonymization aliases
-/// each player independently without leaking raw names or team groupings.
-pub fn format_opponent_label(
-    snapshot: &MatchSnapshot,
-    own_player_idx: usize,
-    display_name: impl Fn(&str) -> String,
-) -> String {
-    let opponents = opposing_players(snapshot, own_player_idx);
-    match opponents.as_slice() {
-        [] => match snapshot.meta.mode {
-            MatchMode::TwoVsTwo | MatchMode::Ffa => "Opponents".to_owned(),
-            MatchMode::OneVsOne | MatchMode::Unknown => "Opponent".to_owned(),
-        },
-        [single] => display_name(&single.name),
-        many => many
-            .iter()
-            .map(|player| display_name(&player.name))
-            .collect::<Vec<_>>()
-            .join(", "),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,10 +329,6 @@ mod tests {
         assert_eq!(summary.opponent_name, "EnemyOne");
         assert_ne!(summary.opponent_name, "Ally");
 
-        // Anonymization is applied per opposing player before joining.
-        let label = format_opponent_label(&snap_2v2, 0, |name| format!("anon:{name}"));
-        assert_eq!(label, "anon:EnemyOne, anon:EnemyTwo");
-
         // 2v2 with missing team metadata: never guess an ally as opponent.
         let snap_2v2_unconfirmed = make_snap(
             MatchMode::TwoVsTwo,
@@ -364,10 +340,6 @@ mod tests {
             ],
         );
         assert!(opposing_players(&snap_2v2_unconfirmed, 0).is_empty());
-        assert_eq!(
-            format_opponent_label(&snap_2v2_unconfirmed, 0, |name| format!("anon:{name}")),
-            "Opponents"
-        );
         let unconfirmed_summary =
             MatchSummaryVM::from_snapshot("k".to_owned(), &snap_2v2_unconfirmed, None, 0, "Self");
         assert_eq!(unconfirmed_summary.opponent_name, "Opponent");
@@ -387,9 +359,5 @@ mod tests {
             .map(|p| p.name.as_str())
             .collect();
         assert_eq!(ffa_opps, vec!["Rival1", "Rival2", "Rival3"]);
-        assert_eq!(
-            format_opponent_label(&snap_ffa, 0, |name| format!("anon:{name}")),
-            "anon:Rival1, anon:Rival2, anon:Rival3"
-        );
     }
 }

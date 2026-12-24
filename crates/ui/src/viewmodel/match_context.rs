@@ -7,7 +7,7 @@ use tb_domain::{CatalogKind, MatchMode, MatchSnapshot, PatchData};
 
 /// Match context summary for the collapsible accordion in Tactics.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchContextVM {
+pub(crate) struct MatchContextVM {
     pub mode: String,
     pub map_label: String,
     pub catalog_version: String,
@@ -18,7 +18,7 @@ pub struct MatchContextVM {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FindingVM {
+pub(crate) struct FindingVM {
     pub round_number: u32,
     pub player_name: String,
     pub summary: String,
@@ -26,7 +26,7 @@ pub struct FindingVM {
 }
 
 /// Build the match context shown with round activity.
-pub fn build_match_context(
+pub(crate) fn build_match_context(
     snapshot: &MatchSnapshot,
     round_index: usize,
     display_name: impl Fn(&str) -> String,

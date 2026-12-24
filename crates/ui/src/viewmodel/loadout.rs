@@ -8,11 +8,15 @@ use tb_domain::PatchData;
 pub type HangarLoadout = BTreeMap<String, Vec<String>>;
 
 /// Number of techs a unit can carry into a match.
-pub const MAX_EQUIPPED_TECHS: usize = 4;
+pub(crate) const MAX_EQUIPPED_TECHS: usize = 4;
 
 /// Toggle `tech_id` on `unit_id`. Returns `true` if the loadout changed.
 /// Adding is ignored once the unit already has [`MAX_EQUIPPED_TECHS`] techs.
-pub fn toggle_loadout_tech(loadout: &mut HangarLoadout, unit_id: &str, tech_id: &str) -> bool {
+pub(crate) fn toggle_loadout_tech(
+    loadout: &mut HangarLoadout,
+    unit_id: &str,
+    tech_id: &str,
+) -> bool {
     let techs = loadout.entry(unit_id.to_owned()).or_default();
     let changed = if let Some(pos) = techs.iter().position(|t| t == tech_id) {
         techs.remove(pos);
@@ -31,7 +35,7 @@ pub fn toggle_loadout_tech(loadout: &mut HangarLoadout, unit_id: &str, tech_id: 
 
 /// Whether the tech named `tech_name` may be recommended for `unit_id`.
 /// Units without a configured loadout allow every tech.
-pub fn is_tech_allowed(
+pub(crate) fn is_tech_allowed(
     loadout: &HangarLoadout,
     unit_id: &str,
     tech_name: &str,

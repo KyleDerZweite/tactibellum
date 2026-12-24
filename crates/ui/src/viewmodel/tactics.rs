@@ -11,7 +11,7 @@ use super::players::opposing_players;
 
 /// Counter recommendations and warnings for the replay drawer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TacticsVM {
+pub(crate) struct TacticsVM {
     pub opponent_name: String,
     pub threats: Vec<ThreatChipVM>,
     pub counters: Vec<CounterCardVM>,
@@ -20,14 +20,14 @@ pub struct TacticsVM {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ThreatChipVM {
+pub(crate) struct ThreatChipVM {
     pub label: String,
     pub summary: String,
     pub severity: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CounterCardVM {
+pub(crate) struct CounterCardVM {
     pub unit_id: String,
     pub unit_name: String,
     pub suggested_tech: Option<String>,
@@ -37,7 +37,7 @@ pub struct CounterCardVM {
 
 /// Build the 3-stage deduplicated `TacticsVM` for one round.
 /// `inspect_own_weaknesses == false` (default) counters the opponent; `true` inspects own weaknesses.
-pub fn build_tactics_vm(
+pub(crate) fn build_tactics_vm(
     snapshot: &MatchSnapshot,
     round: &RoundSnapshot,
     own_player_idx: usize,

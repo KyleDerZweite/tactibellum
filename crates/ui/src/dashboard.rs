@@ -305,18 +305,14 @@ pub fn DashboardView(
                             on:input=move |ev| query.set(event_target_value(&ev))
                         />
                         <div class="filter-chips" role="group" aria-label="Filter by queue">
-                            {[
-                                (QueueFilter::All, "All Queues"),
-                                (QueueFilter::Ranked, "Ranked"),
-                                (QueueFilter::Casual, "Casual"),
-                            ].into_iter().map(|(f, label)| {
+                            {QueueFilter::ALL.into_iter().map(|f| {
                                 view! {
                                     <button
                                         type="button"
                                         class="filter-chip"
                                         aria-pressed=move || (queue_filter.get() == f).to_string()
                                         on:click=move |_| queue_filter.set(f)
-                                    >{label}</button>
+                                    >{f.label()}</button>
                                 }
                             }).collect_view()}
                         </div>

@@ -13,7 +13,7 @@ use super::players::resolve_own_player_index;
 
 /// Unit Library role filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnitRoleFilter {
+pub(crate) enum UnitRoleFilter {
     All,
     Chaff,
     Frontline,
@@ -24,7 +24,7 @@ pub enum UnitRoleFilter {
 }
 
 impl UnitRoleFilter {
-    pub const ALL: [UnitRoleFilter; 7] = [
+    pub(crate) const ALL: [UnitRoleFilter; 7] = [
         Self::All,
         Self::Chaff,
         Self::Frontline,
@@ -34,7 +34,7 @@ impl UnitRoleFilter {
         Self::LongRange,
     ];
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::All => "All",
             Self::Chaff => "Chaff",
@@ -46,7 +46,7 @@ impl UnitRoleFilter {
         }
     }
 
-    pub fn matches(self, unit: &PatchUnit) -> bool {
+    pub(crate) fn matches(self, unit: &PatchUnit) -> bool {
         match self {
             Self::All => true,
             Self::Chaff => unit.has_role("chaff"),
@@ -65,7 +65,7 @@ impl UnitRoleFilter {
 
 /// Detailed unit profile for the Unit Inspector.
 #[derive(Debug, Clone, PartialEq)]
-pub struct UnitDetailVM {
+pub(crate) struct UnitDetailVM {
     pub unit_id: String,
     pub name: String,
     pub cost: u32,
@@ -88,7 +88,7 @@ pub struct UnitDetailVM {
 
 /// One recommended modification in the Armory's Unit Modifications section.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnitModVM {
+pub(crate) struct UnitModVM {
     pub tech_id: Option<String>,
     pub tech_name: String,
     pub cost: Option<u32>,
@@ -100,7 +100,7 @@ pub struct UnitModVM {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnitTechDetailVM {
+pub(crate) struct UnitTechDetailVM {
     pub id: String,
     pub name: String,
     pub cost: Option<u32>,
@@ -114,7 +114,7 @@ pub struct UnitTechDetailVM {
 }
 
 /// Build a complete `UnitDetailVM` for the Unit Inspector, optionally highlighting active techs.
-pub fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<UnitDetailVM> {
+pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<UnitDetailVM> {
     let patch = PatchData::bundled();
     let unit = patch.unit(unit_id)?;
     let refs = UnitReferenceData::bundled();
@@ -314,7 +314,7 @@ fn default_tech_guidance(tech_name: &str, added_roles: &[String]) -> Option<Stri
 }
 
 /// Per-tech match history `(wins, decided_matches)` for `unit_id` across the player's loaded replays.
-pub fn compute_unit_tech_history<'a>(
+pub(crate) fn compute_unit_tech_history<'a>(
     snapshots: impl IntoIterator<Item = &'a MatchSnapshot>,
     preferred_player: &str,
     unit_id: &str,

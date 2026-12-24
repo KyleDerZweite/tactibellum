@@ -8,7 +8,7 @@ use super::match_summary::MatchOutcome;
 
 /// Formatted round pill for the Round Timeline.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoundVM {
+pub(crate) struct RoundVM {
     pub index: usize,
     pub round_number: u32,
     pub outcome: MatchOutcome,
@@ -19,15 +19,15 @@ pub struct RoundVM {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlayerActivityVM {
+pub(crate) struct PlayerActivityVM {
     pub heading: String,
     pub entries: Vec<RoundChangeVM>,
 }
 
-pub type UnitKindKey = (String, String);
+pub(crate) type UnitKindKey = (String, String);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoundChangeVM {
+pub(crate) struct RoundChangeVM {
     pub kind: &'static str,
     pub badge: &'static str,
     pub label: String,
@@ -35,7 +35,7 @@ pub struct RoundChangeVM {
 }
 
 /// Summarize recorded deployment activity for each player in the selected round.
-pub fn build_round_changes(
+pub(crate) fn build_round_changes(
     snapshot: &MatchSnapshot,
     round_index: usize,
     own_player_idx: usize,
@@ -164,7 +164,7 @@ pub fn build_round_changes(
 
 /// Build clean `RoundVM` entries for the Round Timeline, eliminating `Win +0 HP`
 /// and ensuring the final round always carries a consistent outcome badge.
-pub fn build_round_vms(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<RoundVM> {
+pub(crate) fn build_round_vms(snapshot: &MatchSnapshot, own_player_idx: usize) -> Vec<RoundVM> {
     let own_id = snapshot
         .meta
         .players
