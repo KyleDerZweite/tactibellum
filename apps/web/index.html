@@ -6,7 +6,21 @@
     <title>Tactibellum Replay Analyzer</title>
     <link rel="icon" type="image/png" href="art/icon.png" />
     <link data-trunk rel="rust" data-wasm-opt="z" />
-    <link data-trunk rel="css" href="style.css" />
+    <!-- Link order is cascade order. See docs/internals/01_architecture.md#interface-layout -->
+    <link data-trunk rel="css" href="styles/tokens.css" />
+    <link data-trunk rel="css" href="styles/base.css" />
+    <link data-trunk rel="css" href="styles/components.css" />
+    <link data-trunk rel="css" href="styles/shell.css" />
+    <link data-trunk rel="css" href="styles/dashboard.css" />
+    <link data-trunk rel="css" href="styles/replay.css" />
+    <link data-trunk rel="css" href="styles/board.css" />
+    <link data-trunk rel="css" href="styles/armory.css" />
+    <link data-trunk rel="css" href="styles/counter.css" />
+    <link data-trunk rel="css" href="styles/settings.css" />
+    <link data-trunk rel="css" href="styles/analytics.css" />
+    <link data-trunk rel="css" href="styles/live.css" />
+    <link data-trunk rel="css" href="styles/live-multiplayer.css" />
+    <link data-trunk rel="css" href="styles/coach.css" />
     <link data-trunk rel="copy-file" href="../../LICENSE" />
     <link data-trunk rel="copy-file" href="../../NOTICES.md" />
     <link data-trunk rel="copy-file" href="../../crates/ui/LICENSE-lucide" />

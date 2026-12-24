@@ -43,6 +43,27 @@ The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance dif
 
 Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `cargo tree -p tb-desktop --edges normal` for runtime dependencies. The desktop shell owns native integration, `apps/web` is the public WASM web client, and framework-free crates own game rules. Backend APIs, ML training and the separate website live in `tactibellum-cloud` (see [boundaries](05_boundaries.md)). Release builds consume only approved [models](../../models/).
 
+## Interface layout
+
+`crates/ui` holds the surfaces and pure view models. `apps/web` composes them, owns browser storage and talks to Tauri. Lint and naming rules are in [AGENTS.md](../../AGENTS.md).
+
+| Path | Holds |
+| --- | --- |
+| `crates/ui/src/<surface>.rs` | One surface each: `dashboard`, `replay_workspace` (with `activity`, `tactics` and `board`), `live`, `counter`, `analytics`, `units` (armory) and `coach` |
+| `crates/ui/src/viewmodel/` | Formatting and aggregation without Leptos, split by feature, tests next to the code |
+| `crates/ui/src/components/` | Primitives used by several surfaces, such as `SegmentedFilter`, `EmptyState`, `UnitPortrait` and `ThemeSelect` |
+| `apps/web/src/app.rs` | Wires stores and callbacks to the surfaces |
+| `apps/web/src/replay_store.rs`, `navigation.rs`, `settings.rs`, `topbar.rs` | Loaded replays, the open surface, preferences and the page frame |
+| `apps/web/styles/` | One stylesheet per surface plus `tokens`, `base`, `components` and `shell` |
+
+`apps/web/index.html` links the stylesheets, and the link order is the cascade order: tokens, base, components, shell, then the surfaces. Each file names its owner module in the first line. `live` and `live-multiplayer` build on `counter` and `board`, so they come later.
+
+Where something new belongs:
+
+- **Surface:** a module in `crates/ui/src`, its view model in `viewmodel/`, an `ActiveView` variant in `navigation.rs`, a match arm in `app.rs`, a tab in `topbar.rs`, and a stylesheet linked after `components.css`.
+- **Style:** the stylesheet of the surface that renders the markup, including its breakpoints. Colors, spacing and type come from `tokens.css`.
+- **Shared component:** `components/` once three call sites render the same markup, with its rules in `components.css`. Until then, keep it in the surface's module.
+
 ## Interface design
 
 The web replay viewer uses a dieselpunk visual style. Warm steel panels, copper edges and diagonal cuts frame the controls and data. The entry view uses a large illustration. Analysis surfaces use quiet backgrounds with distinct colors and text labels for fight outcomes.

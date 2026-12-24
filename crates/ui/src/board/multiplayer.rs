@@ -15,7 +15,7 @@ use tb_domain::{
     UnitStatus,
 };
 
-use crate::icons::{Icon, IconKind};
+use crate::components::{Icon, IconKind, MarkerCard};
 use crate::player_names::PlayerNames;
 use crate::viewmodel::{
     BoardMarkerVM, BoardUnitVM, TechBadgeVM, UnitKindKey, normalized_team, tech_short_code,
@@ -542,30 +542,13 @@ pub(super) fn MultiplayerReplayBoard(
             </div>
 
             {move || selected_marker_vm.get().map(|marker| view! {
-                <aside class="board-marker-card is-inline" role="dialog" aria-label=marker.name.clone()>
-                    <header class="board-marker-card-head">
-                        <div>
-                            <span class="board-marker-card-kind">
-                                {match marker.kind {
-                                    super::BoardMarkerKind::Device => "Device",
-                                    super::BoardMarkerKind::Construction => "Building",
-                                    super::BoardMarkerKind::Zone => "Active area",
-                                    super::BoardMarkerKind::Spell => "Spell target",
-                                }}
-                            </span>
-                            <strong>{marker.name.clone()}</strong>
-                        </div>
-                        <button
-                            type="button"
-                            class="board-marker-card-close"
-                            aria-label="Close marker details"
-                            on:click=move |_| selected_marker.set(None)
-                        >"×"</button>
-                    </header>
-                    <ul class="board-marker-card-lines">
-                        {marker.details.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
-                    </ul>
-                </aside>
+                <MarkerCard
+                    kind=marker.kind.label()
+                    name=marker.name
+                    details=marker.details
+                    inline=true
+                    on_close=Callback::new(move |()| selected_marker.set(None))
+                />
             })}
 
             {move || {

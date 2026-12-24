@@ -9,8 +9,10 @@
 )]
 use leptos::prelude::*;
 
+use crate::components::{EmptyState, PortraitSize, SegmentedFilter, UnitPortrait};
 use crate::viewmodel::{
-    DashboardKpisVM, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter, QueueFilter,
+    CoreUnitBadge, DashboardKpisVM, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter,
+    QueueFilter,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -88,6 +90,28 @@ pub fn DashboardView(
                 .collect::<Vec<_>>()
         })
     });
+
+    let replay_sources = move || {
+        view! {
+            {on_rescan.map(|rescan| view! {
+                <button
+                    type="button"
+                    class="btn-primary"
+                    on:click=move |_| rescan.run(())
+                >"Rescan"</button>
+            })}
+            <button
+                type="button"
+                class="btn-secondary"
+                on:click=move |_| on_import_file.run(())
+            >"Import Replay File"</button>
+            <button
+                type="button"
+                class="btn-secondary"
+                on:click=move |_| on_load_demo.run(())
+            >"Load Demo Replay"</button>
+        }
+    };
 
     view! {
         <div class="dashboard-scroll">
@@ -231,12 +255,7 @@ pub fn DashboardView(
                                                         class="kpi-unit-btn"
                                                         on:click=move |_| on_inspect_unit.run(id.clone())
                                                     >
-                                                        <span class="unit-portrait unit-thumb">
-                                                            <img
-                                                                src=format!("art/units/{}.webp", u.unit_id)
-                                                                alt=""
-                                                            />
-                                                        </span>
+                                                        <UnitPortrait id=u.unit_id />
                                                         <span class="kpi-unit-name">{u.name}</span>
                                                         <span class="kpi-unit-meta mono">{format!("{}% · {wr}", u.pick_rate_pct)}</span>
                                                     </button>
@@ -304,46 +323,21 @@ pub fn DashboardView(
                             prop:value=move || query.get()
                             on:input=move |ev| query.set(event_target_value(&ev))
                         />
-                        <div class="filter-chips" role="group" aria-label="Filter by queue">
-                            {[
-                                (QueueFilter::All, "All Queues"),
-                                (QueueFilter::Ranked, "Ranked"),
-                                (QueueFilter::Casual, "Casual"),
-                            ].into_iter().map(|(f, label)| {
-                                view! {
-                                    <button
-                                        type="button"
-                                        class="filter-chip"
-                                        aria-pressed=move || (queue_filter.get() == f).to_string()
-                                        on:click=move |_| queue_filter.set(f)
-                                    >{label}</button>
-                                }
-                            }).collect_view()}
-                        </div>
-                        <div class="filter-chips" role="group" aria-label="Filter by mode">
-                            {ModeFilter::ALL.into_iter().map(|f| {
-                                view! {
-                                    <button
-                                        type="button"
-                                        class="filter-chip"
-                                        aria-pressed=move || (mode_filter.get() == f).to_string()
-                                        on:click=move |_| mode_filter.set(f)
-                                    >{f.label()}</button>
-                                }
-                            }).collect_view()}
-                        </div>
-                        <div class="filter-chips" role="group" aria-label="Filter by outcome">
-                            {OutcomeFilter::ALL.into_iter().map(|f| {
-                                view! {
-                                    <button
-                                        type="button"
-                                        class="filter-chip"
-                                        aria-pressed=move || (outcome_filter.get() == f).to_string()
-                                        on:click=move |_| outcome_filter.set(f)
-                                    >{f.label()}</button>
-                                }
-                            }).collect_view()}
-                        </div>
+                        <SegmentedFilter
+                            label="Filter by queue"
+                            options=QueueFilter::ALL.map(|f| (f, f.label()))
+                            selected=queue_filter
+                        />
+                        <SegmentedFilter
+                            label="Filter by mode"
+                            options=ModeFilter::ALL.map(|f| (f, f.label()))
+                            selected=mode_filter
+                        />
+                        <SegmentedFilter
+                            label="Filter by outcome"
+                            options=OutcomeFilter::ALL.map(|f| (f, f.label()))
+                            selected=outcome_filter
+                        />
                     </div>
 
                     {move || {
@@ -353,8 +347,7 @@ pub fn DashboardView(
                             let state = library_state.get();
                             return match resolve_empty_view(has_any, &state, on_rescan.is_some()) {
                                 EmptyViewKind::FilteredOut => view! {
-                                    <div class="empty-state">
-                                        <p class="empty-title">"No matches match the current filter."</p>
+                                    <EmptyState title="No matches match the current filter.">
                                         <button
                                             type="button"
                                             class="btn-secondary"
@@ -365,87 +358,44 @@ pub fn DashboardView(
                                                 mode_filter.set(ModeFilter::All);
                                             }
                                         >"Reset Filters"</button>
-                                    </div>
+                                    </EmptyState>
                                 }.into_any(),
                                 EmptyViewKind::Loading => view! {
-                                    <div class="empty-state" role="status" aria-live="polite">
-                                        <h2 class="empty-title">"Scanning Replays…"</h2>
-                                        <p class="empty-copy">
-                                            "Looking for your Mechabellum install and local replay files."
-                                        </p>
-                                    </div>
+                                    <EmptyState
+                                        role="status"
+                                        title="Scanning Replays…"
+                                        copy="Looking for your Mechabellum install and local replay files."
+                                    />
                                 }.into_any(),
                                 EmptyViewKind::Error(message) => view! {
-                                    <div class="empty-state" role="alert">
-                                        <h2 class="empty-title">"Could Not Load Replays"</h2>
-                                        <p class="empty-copy">{message}</p>
-                                        <div class="empty-actions">
-                                            {on_rescan.map(|rescan| view! {
-                                                <button
-                                                    type="button"
-                                                    class="btn-primary"
-                                                    on:click=move |_| rescan.run(())
-                                                >"Rescan"</button>
-                                            })}
-                                            <button
-                                                type="button"
-                                                class="btn-secondary"
-                                                on:click=move |_| on_import_file.run(())
-                                            >"Import Replay File"</button>
-                                            <button
-                                                type="button"
-                                                class="btn-secondary"
-                                                on:click=move |_| on_load_demo.run(())
-                                            >"Load Demo Replay"</button>
-                                        </div>
-                                    </div>
+                                    <EmptyState role="alert" title="Could Not Load Replays" copy=message>
+                                        {replay_sources()}
+                                    </EmptyState>
                                 }.into_any(),
                                 EmptyViewKind::EmptyDesktop => view! {
-                                    <div class="empty-state">
-                                        <h2 class="empty-title">"No Replays Found"</h2>
-                                        <p class="empty-copy">
-                                            "No local Mechabellum replays were found yet. Rescan after playing a match, import a replay file, or load the bundled demo."
-                                        </p>
-                                        <div class="empty-actions">
-                                            {on_rescan.map(|rescan| view! {
-                                                <button
-                                                    type="button"
-                                                    class="btn-primary"
-                                                    on:click=move |_| rescan.run(())
-                                                >"Rescan"</button>
-                                            })}
-                                            <button
-                                                type="button"
-                                                class="btn-secondary"
-                                                on:click=move |_| on_import_file.run(())
-                                            >"Import Replay File"</button>
-                                            <button
-                                                type="button"
-                                                class="btn-secondary"
-                                                on:click=move |_| on_load_demo.run(())
-                                            >"Load Demo Replay"</button>
-                                        </div>
-                                    </div>
+                                    <EmptyState
+                                        title="No Replays Found"
+                                        copy="No local Mechabellum replays were found yet. Rescan after playing a match, import a replay file, or load the bundled demo."
+                                    >
+                                        {replay_sources()}
+                                    </EmptyState>
                                 }.into_any(),
                                 EmptyViewKind::EmptyWeb => view! {
-                                    <div class="empty-state">
-                                        <h2 class="empty-title">"No Replays Loaded"</h2>
-                                        <p class="empty-copy">
-                                            "Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters."
-                                        </p>
-                                        <div class="empty-actions">
-                                            <button
-                                                type="button"
-                                                class="btn-primary"
-                                                on:click=move |_| on_load_demo.run(())
-                                            >"Load Demo Replay"</button>
-                                            <button
-                                                type="button"
-                                                class="btn-secondary"
-                                                on:click=move |_| on_import_file.run(())
-                                            >"Import Replay File"</button>
-                                        </div>
-                                    </div>
+                                    <EmptyState
+                                        title="No Replays Loaded"
+                                        copy="Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters."
+                                    >
+                                        <button
+                                            type="button"
+                                            class="btn-primary"
+                                            on:click=move |_| on_load_demo.run(())
+                                        >"Load Demo Replay"</button>
+                                        <button
+                                            type="button"
+                                            class="btn-secondary"
+                                            on:click=move |_| on_import_file.run(())
+                                        >"Import Replay File"</button>
+                                    </EmptyState>
                                 }.into_any(),
                             };
                         }
@@ -502,29 +452,9 @@ pub fn DashboardView(
                                                 <div class="match-col-comps">
                                                     {(!m.player_core_units.is_empty()).then(|| view! {
                                                         <div class="comp-row">
-                                                            {m.player_core_units.into_iter().map(|u| {
-                                                                let title = format!("{} (L{})", u.name, u.max_level);
-                                                                view! {
-                                                                    <span class="comp-chip" title=title>
-                                                                        <span class="unit-portrait">
-                                                                            <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
-                                                                        </span>
-                                                                        <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
-                                                                    </span>
-                                                                }
-                                                            }).collect_view()}
+                                                            {m.player_core_units.into_iter().map(comp_chip).collect_view()}
                                                             <span class="comp-vs">"vs"</span>
-                                                            {m.opponent_core_units.into_iter().map(|u| {
-                                                                let title = format!("{} (L{})", u.name, u.max_level);
-                                                                view! {
-                                                                    <span class="comp-chip" title=title>
-                                                                        <span class="unit-portrait">
-                                                                            <img src=format!("art/units/{}.webp", u.unit_id) alt=u.name />
-                                                                        </span>
-                                                                        <span class="comp-lvl mono">{format!("L{}", u.max_level)}</span>
-                                                                    </span>
-                                                                }
-                                                            }).collect_view()}
+                                                            {m.opponent_core_units.into_iter().map(comp_chip).collect_view()}
                                                         </div>
                                                     })}
                                                 </div>
@@ -542,6 +472,16 @@ pub fn DashboardView(
                 </section>
             </div>
         </div>
+    }
+}
+
+fn comp_chip(unit: CoreUnitBadge) -> impl IntoView {
+    let title = format!("{} (L{})", unit.name, unit.max_level);
+    view! {
+        <span class="comp-chip" title=title>
+            <UnitPortrait id=unit.unit_id size=PortraitSize::Parent alt=unit.name />
+            <span class="comp-lvl mono">{format!("L{}", unit.max_level)}</span>
+        </span>
     }
 }
 
