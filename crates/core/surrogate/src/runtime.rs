@@ -1,15 +1,15 @@
 //! Native `tract-onnx` execution engine for ABI v1 surrogate models.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use tb_domain::{PatchData, RoundSnapshot};
 use tract_onnx::prelude::{
-    Datum, Framework, InferenceFact, InferenceModel, InferenceModelExt, SimplePlan, TDim, Tensor,
+    Datum, Framework, InferenceFact, InferenceModelExt, IntoRunnable, RunnableModel, TDim, Tensor,
     TypedFact, TypedModel, TypedOp, tvec,
 };
 use tract_onnx::tract_hir::infer::Factoid;
-use tract_onnx::tract_hir::ops::cast::cast;
 
 use crate::SurrogateError;
 use crate::encoder::{
@@ -17,7 +17,7 @@ use crate::encoder::{
     SurrogatePrediction, encode_round,
 };
 
-type RunnableModel = SimplePlan<TypedFact, Box<dyn TypedOp>, TypedModel>;
+type SurrogatePlan = Arc<RunnableModel<TypedFact, Box<dyn TypedOp>>>;
 
 /// Expected tensor dimensions read from the loaded ONNX graph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub struct SurrogateModel {
     info: SurrogateModelInfo,
     shape: ModelShape,
     vocab_size: usize,
-    plan: RunnableModel,
+    plan: SurrogatePlan,
 }
 
 impl std::fmt::Debug for SurrogateModel {
@@ -97,9 +97,6 @@ impl SurrogateModel {
             )
             .map_err(|e| SurrogateError::Runtime(e.to_string()))?;
 
-        fix_topk_k_inputs(&mut model).map_err(|e| SurrogateError::Runtime(format!("{e:?}")))?;
-        fix_pad_constant_value(&mut model)
-            .map_err(|e| SurrogateError::Runtime(format!("{e:?}")))?;
         let typed = model
             .into_typed()
             .map_err(|e| SurrogateError::Runtime(format!("{e:?}")))?;
@@ -165,14 +162,16 @@ impl SurrogateModel {
             )));
         }
         let win_logit = outputs[0]
-            .to_array_view::<f32>()
+            .try_as_plain_ram()
+            .and_then(|t| t.to_array_view::<f32>())
             .map_err(|e| SurrogateError::Runtime(e.to_string()))?
             .iter()
             .next()
             .copied()
             .ok_or_else(|| SurrogateError::Runtime("empty win_logit output".to_owned()))?;
         let hp_delta = outputs[1]
-            .to_array_view::<f32>()
+            .try_as_plain_ram()
+            .and_then(|t| t.to_array_view::<f32>())
             .map_err(|e| SurrogateError::Runtime(e.to_string()))?
             .iter()
             .next()
@@ -215,128 +214,6 @@ impl SurrogateModel {
             inference_ms: elapsed_ms,
         })
     }
-}
-
-/// PyTorch exports `argsort()` as `TopK(x, Gather(Shape(x), -1))`, where `tract-onnx`
-/// represents `Shape` outputs as `TDim` while `TopK` requires an `i64` scalar tensor for `k`.
-fn fix_topk_k_inputs(model: &mut InferenceModel) -> Result<(), String> {
-    let topk_nodes: Vec<(usize, tract_onnx::prelude::OutletId)> = model
-        .nodes()
-        .iter()
-        .filter(|node| node.op.name() == "Topk" && node.inputs.len() >= 2)
-        .map(|node| (node.id, node.inputs[1]))
-        .collect();
-    for (node_id, k_outlet) in topk_nodes {
-        let cast_id = model
-            .add_node(
-                format!("{}/k_cast_i64", model.node(node_id).name),
-                cast(i64::datum_type()),
-                tvec!(InferenceFact::default()),
-            )
-            .map_err(|e| e.to_string())?;
-        let cast_out = tract_onnx::prelude::OutletId::new(cast_id, 0);
-        model.node_mut(k_outlet.node).outputs[k_outlet.slot]
-            .successors
-            .retain(|s| !(s.node == node_id && s.slot == 1));
-        model.node_mut(node_id).inputs[1] = cast_out;
-        model
-            .add_edge(k_outlet, tract_onnx::prelude::InletId::new(cast_id, 0))
-            .map_err(|e| e.to_string())?;
-        model
-            .add_edge(cast_out, tract_onnx::prelude::InletId::new(node_id, 1))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-/// ONNX opset 17 `Pad` treats its 3rd input (`constant_value`) as optional (empty string),
-/// defaulting to zero/false, while `tract-onnx` 0.21.10 expects all 3 inputs to be wired.
-fn fix_pad_constant_value(model: &mut InferenceModel) -> Result<(), String> {
-    let pad_nodes: Vec<(usize, tract_onnx::prelude::OutletId)> = model
-        .nodes()
-        .iter()
-        .filter(|node| node.op.name() == "Pad" && node.inputs.len() == 2)
-        .map(|node| (node.id, node.inputs[0]))
-        .collect();
-    for (node_id, data_outlet) in pad_nodes {
-        let is_bool = model.node(data_outlet.node).op.name() == "Not"
-            || model.node(data_outlet.node).name.contains("Not");
-        if is_bool {
-            // `tract-core`'s Pad evaluator only handles numeric dtypes, so bounce bool through u8.
-            let in_cast_id = model
-                .add_node(
-                    format!("{}/pad_bool_to_u8", model.node(node_id).name),
-                    cast(u8::datum_type()),
-                    tvec!(InferenceFact::default()),
-                )
-                .map_err(|e| e.to_string())?;
-            let in_cast_out = tract_onnx::prelude::OutletId::new(in_cast_id, 0);
-            model.node_mut(data_outlet.node).outputs[data_outlet.slot]
-                .successors
-                .retain(|s| !(s.node == node_id && s.slot == 0));
-            model.node_mut(node_id).inputs[0] = in_cast_out;
-            model
-                .add_edge(
-                    data_outlet,
-                    tract_onnx::prelude::InletId::new(in_cast_id, 0),
-                )
-                .map_err(|e| e.to_string())?;
-            model
-                .add_edge(in_cast_out, tract_onnx::prelude::InletId::new(node_id, 0))
-                .map_err(|e| e.to_string())?;
-
-            let out_cast_id = model
-                .add_node(
-                    format!("{}/pad_u8_to_bool", model.node(node_id).name),
-                    cast(bool::datum_type()),
-                    tvec!(InferenceFact::default()),
-                )
-                .map_err(|e| e.to_string())?;
-            let pad_out = tract_onnx::prelude::OutletId::new(node_id, 0);
-            let out_cast_out = tract_onnx::prelude::OutletId::new(out_cast_id, 0);
-            let successors = std::mem::take(&mut model.node_mut(node_id).outputs[0].successors);
-            for succ in successors {
-                model.node_mut(succ.node).inputs[succ.slot] = out_cast_out;
-                model
-                    .add_edge(out_cast_out, succ)
-                    .map_err(|e| e.to_string())?;
-            }
-            model
-                .add_edge(pad_out, tract_onnx::prelude::InletId::new(out_cast_id, 0))
-                .map_err(|e| e.to_string())?;
-
-            let const_id = model
-                .add_node(
-                    format!("{}/pad_zero", model.node(node_id).name),
-                    tract_onnx::tract_hir::ops::konst::Const::new(tract_onnx::prelude::rctensor0(
-                        0_u8,
-                    )),
-                    tvec!(InferenceFact::default()),
-                )
-                .map_err(|e| e.to_string())?;
-            let const_out = tract_onnx::prelude::OutletId::new(const_id, 0);
-            model.node_mut(node_id).inputs.push(const_out);
-            model
-                .add_edge(const_out, tract_onnx::prelude::InletId::new(node_id, 2))
-                .map_err(|e| e.to_string())?;
-        } else {
-            let const_id = model
-                .add_node(
-                    format!("{}/pad_zero", model.node(node_id).name),
-                    tract_onnx::tract_hir::ops::konst::Const::new(tract_onnx::prelude::rctensor0(
-                        0.0_f32,
-                    )),
-                    tvec!(InferenceFact::default()),
-                )
-                .map_err(|e| e.to_string())?;
-            let const_out = tract_onnx::prelude::OutletId::new(const_id, 0);
-            model.node_mut(node_id).inputs.push(const_out);
-            model
-                .add_edge(const_out, tract_onnx::prelude::InletId::new(node_id, 2))
-                .map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
 }
 
 fn detect_vocab_size(model: &TypedModel) -> Option<usize> {
