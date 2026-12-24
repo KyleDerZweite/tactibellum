@@ -1,3 +1,5 @@
+/* Reset, page backdrop, typography helpers and the frosted panel surface. */
+
 *,
 *::before,
 *::after {
@@ -99,3 +101,11 @@ h1.section-heading {
   color: var(--text-primary);
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

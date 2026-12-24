@@ -1,17 +1,4 @@
-.kpi-chaff {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-}
-
-.kpi-chaff summary {
-  cursor: pointer;
-}
-
-.kpi-chaff ul {
-  margin-top: 0.5rem;
-}
+/* Analytics tab (crates/ui/src/analytics.rs). */
 
 .analytics-container {
   display: grid;
@@ -108,21 +95,6 @@
 .win-probability-curve svg {
   flex: 0 1 120px;
   min-width: 48px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --control-transition: 0s;
-  }
-
-  .left-drawer,
-  .right-drawer {
-    transition: none;
-  }
-
-  .live-dot {
-    animation: none;
-  }
 }
 
 .tier-list {
@@ -253,3 +225,6 @@ button.tier-chip:focus-visible {
   dominant-baseline: central;
 }
 
+.analytics-unit-filter {
+  min-width: 10rem;
+}

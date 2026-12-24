@@ -1,7 +1,8 @@
+/* Live boards for 2v2 and four-player matches (crates/ui/src/live/multiplayer.rs). */
+
 /* ==========================================================================
    Multiplayer Live View (2v2 & 4-Player FFA)
    ========================================================================== */
-
 .live-mp-stage {
   display: grid;
   gap: 0.9rem;
@@ -359,4 +360,3 @@
     grid-template-columns: 1fr;
   }
 }
-

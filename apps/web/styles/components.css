@@ -1,0 +1,283 @@
+/* Shared primitives. Their markup lives in crates/ui/src/components/. */
+
+/* ── Buttons ───────────────────────────────────────────────────────── */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 1.1rem;
+  background: var(--accent-brass);
+  color: var(--text-on-accent);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  clip-path: var(--chamfer-sm);
+}
+
+.btn-primary:focus-visible {
+  outline-offset: -3px;
+  outline-color: var(--text-on-accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent-brass-hover);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.52rem 1rem;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.82rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.btn-secondary:hover {
+  background: var(--bg-surface);
+}
+
+.unit-portrait {
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.unit-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.24);
+}
+
+.unit-thumb {
+  width: 22px;
+  height: 22px;
+  background: var(--bg-base);
+}
+
+/* Theme-styled select used instead of native <select> */
+.theme-select {
+  position: relative;
+  min-width: 0;
+}
+
+/* A ThemeSelect already draws its own trigger box; neutralize legacy button
+   classes on the wrapper so dropdowns never render an outer and inner box. */
+.theme-select.live-control {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.theme-select.live-control:hover,
+.theme-select.live-control[aria-pressed="true"] {
+  border-color: transparent;
+}
+
+.theme-select-trigger {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  box-shadow: var(--metal-bevel);
+  cursor: pointer;
+}
+
+.theme-select-trigger:hover,
+.theme-select-trigger[aria-expanded="true"] {
+  border-color: var(--border-accent);
+  background: var(--bg-elevated);
+}
+
+.theme-select-trigger:focus-visible,
+.theme-select-option:focus-visible {
+  outline: 2px solid var(--accent-brass);
+  outline-offset: 1px;
+}
+
+.theme-select-trigger:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.theme-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-select-caret {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.theme-select-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  min-width: 100%;
+  max-height: 18rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  background: rgba(20, 22, 27, 0.97);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.theme-select-option {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-select-option:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.theme-select-option.is-selected {
+  background: rgba(212, 155, 84, 0.16);
+  color: var(--accent-brass-hover);
+}
+
+.history-search,
+.unit-filter-select,
+.switcher-search,
+.unit-search,
+.setting-field input {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.7rem;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.unit-filter-select {
+  color-scheme: dark;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--bg-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238E99A8' d='M2.5 4.5L6 8l3.5-3.5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  padding-right: 2rem;
+  cursor: pointer;
+}
+
+.unit-filter-select option {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.history-search {
+  flex: 1 1 220px;
+}
+
+.filter-chip {
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.filter-chip:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.filter-chip[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  color: var(--accent-brass);
+  border-color: var(--border-accent);
+}
+
+/* Empty State */
+.empty-state {
+  margin: 2rem auto;
+  max-width: 480px;
+  padding: 2rem 1.5rem;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--metal-bevel);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.empty-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.empty-copy {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 0.3rem;
+}
+
+.player-mmr {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}

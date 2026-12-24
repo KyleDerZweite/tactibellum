@@ -1,3 +1,5 @@
+/* Design tokens: colors, spacing, radii and type stacks. Change the look here first. */
+
 @font-face {
   font-family: "Barlow Condensed";
   font-style: normal;
@@ -49,3 +51,8 @@
   --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --control-transition: 0s;
+  }
+}

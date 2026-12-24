@@ -1,3 +1,5 @@
+/* Tactical board, also used by Live (crates/ui/src/board.rs). */
+
 /* Center Canvas & True-Grid Tactical Board */
 .center-canvas {
   flex: 1 1 auto;
@@ -522,7 +524,6 @@
   color: #ffd166;
 }
 
-
 /* Marker detail card (click a device, building, zone or spell target) */
 .board-marker-card {
   position: absolute;
@@ -597,3 +598,27 @@
   color: var(--accent-brass);
 }
 
+.player-bar-identity .player-mmr {
+  white-space: nowrap;
+}
+
+/* Each replay seat needs its own sized SVG container inside the scrollable stage. */
+.board-mp-layout {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.board-mp-layout > * {
+  flex-shrink: 0;
+}
+
+.board-mp-seat .board-svg-wrap {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 720 / 620;
+}
+
+.board-mp-seat .board-player-bar {
+  flex-wrap: wrap;
+  height: auto;
+}

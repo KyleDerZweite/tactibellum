@@ -1,3 +1,5 @@
+/* Counter calculator, plus the cards and controls Live shares with it (crates/ui/src/counter.rs). */
+
 /* Live battle and counter calculator */
 .live-stage {
   flex: 1 1 auto;
@@ -41,11 +43,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(17rem, 0.48fr);
 }
 
-.live-player-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  margin-top: 0.65rem;
-}
-
 .live-card h2,
 .live-card h3,
 .live-card p {
@@ -68,18 +65,8 @@
   gap: 0.4rem 0.65rem;
 }
 
-.live-hud .live-panel-heading {
-  align-items: center;
-}
-
 .live-session-status {
   color: var(--text-muted);
-}
-
-.live-player {
-  background: var(--bg-elevated);
-  border-radius: var(--radius-sm);
-  padding: 0.55rem 0.75rem;
 }
 
 .live-card meter {
@@ -97,46 +84,6 @@
 .live-card meter::-webkit-meter-optimum-value,
 .live-card meter::-webkit-meter-suboptimum-value {
   background: var(--accent-brass);
-}
-
-.live-player meter::-webkit-meter-optimum-value {
-  background: var(--accent-oxide);
-}
-
-.live-player-own meter::-webkit-meter-optimum-value {
-  background: var(--status-ok);
-}
-
-.live-loadouts {
-  margin-top: 0.65rem;
-}
-
-.live-loadouts summary {
-  width: fit-content;
-  cursor: pointer;
-  padding-block: 0.3rem;
-}
-
-.live-loadout-player dl {
-  margin: 0.4rem 0 0;
-  max-height: 15rem;
-  overflow-y: auto;
-  padding-right: 0.25rem;
-}
-
-.live-loadout-player dt {
-  font-weight: 600;
-}
-
-.live-loadout-player dd {
-  margin: 0 0 0.4rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.live-loadout-player dd span {
-  display: inline-block;
-  margin-right: 0.55rem;
 }
 
 .live-tech-key {
@@ -356,26 +303,6 @@
   font-size: 0.85rem;
 }
 
-.live-specialist-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 0.45rem;
-  font-size: 0.8rem;
-}
-
-.live-specialist-select {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 14rem;
-}
-
-.live-specialist-select .theme-select-trigger {
-  background: var(--bg-elevated);
-  font: inherit;
-}
-
 .live-round-buys {
   margin-top: 0.65rem;
   padding-top: 0.5rem;
@@ -575,15 +502,6 @@
   outline: 1px solid color-mix(in srgb, var(--accent-oxide) 45%, transparent);
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 @media (max-width: 48rem) {
   .live-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -597,14 +515,3 @@
     grid-row: 2;
   }
 }
-
-.player-mmr {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-
-.player-bar-identity .player-mmr {
-  white-space: nowrap;
-}
-
