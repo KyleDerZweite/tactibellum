@@ -248,8 +248,6 @@ jobs:
           CHANNEL: ${{ needs.plan.outputs.channel }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
           RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
-          # Public origin of the hosted guide. The image ships the app only when it is unset.
-          GUIDE_BASE_URL: ${{ vars.GUIDE_BASE_URL }}
         shell: bash
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -259,7 +257,6 @@ jobs:
           tags=("$version" nightly)
           if [[ "$CHANNEL" == stable ]]; then tags+=(latest); fi
           docker build \
-            --build-arg "GUIDE_BASE_URL=$GUIDE_BASE_URL" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$RELEASE_COMMIT" \
             --label "org.opencontainers.image.version=$version" \

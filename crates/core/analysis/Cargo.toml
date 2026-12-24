@@ -1,6 +1,6 @@
 [package]
 name = "tb-analysis"
-description = "Round metrics, rule findings, counter analysis and the tech guide report"
+description = "Round metrics, rule findings and counter analysis"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

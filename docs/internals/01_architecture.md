@@ -119,13 +119,9 @@ The logs contained no complete opponent starting board. The game saved the `.grb
 
 Coordinates are replay metres with the origin at the board centre, x to the east and y to the north. The four towers are point-symmetric. Swapping players is therefore a 180° rotation, which keeps every tower kind in place. Mirroring east and west swaps each side's Energy Tower and Research Center, so mirrored samples are flagged with `map_faithful() == false` and can be excluded from training.
 
-## Tech guide
+## Tech notes and effects
 
-`GuideReport` in `tb-analysis` joins the bundled catalog, pick notes, placement tips, counter rules and the counter matrix into one report per unit. It adds no advice of its own. Every catalog tech needs a pick note, and a test in `tb-domain` enforces that. Stat changes come from `techEffects` in the [unit reference](../../data/unit-reference/2.2.0.0.2409.json), which `tb-tools` extracts from the game files. `crates/tb-guide-site` renders the report as static HTML under `/guide/` for search engines and readers without JavaScript. It is a separate crate because `tb-tools` depends on Mechcore. See [Tech guide](../operations/00_development.md#tech-guide) for the commands.
-
-Every page names the build in `PatchData::version`. The stylesheet takes its design tokens from `apps/web/styles/tokens.css`.
-
-The Armory still derives its own recommendations in `crates/ui`. Moving it to `GuideReport` is a later slice.
+Every catalog tech needs a pick note in [tech-notes.json](../../data/wiki/tech-notes.json), and a test in `tb-domain` enforces that. Stat changes come from `techEffects` in the [unit reference](../../data/unit-reference/2.2.0.0.2409.json), which `tb-tools` extracts from the game files. The Armory shows both. The public guides live on the website, see [Boundaries](05_boundaries.md).
 
 ## Catalog updates
 

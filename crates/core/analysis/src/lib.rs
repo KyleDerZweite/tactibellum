@@ -4,7 +4,7 @@
 //! - [`counter_matrix`]: curated, build-versioned counters, placements and units to avoid.
 //! - [`counters`]: matchups between two units from the curated matrix and base stats.
 //! - [`tech_counters`]: tag an opponent's tech threats and rank tech-aware answers.
-//! - [`GuideReport`]: catalog facts, pick notes and curated matchups per unit for the tech guide.
+//! - [`tech_effects()`]: stat changes of a tech in plain text.
 
 pub mod armory;
 pub mod counter_matrix;
@@ -15,7 +15,7 @@ pub mod report;
 pub mod rounds;
 pub mod rules;
 pub mod tech_counters;
-mod unit_guide;
+mod tech_effects;
 
 use std::collections::BTreeMap;
 
@@ -32,9 +32,7 @@ pub use tech_counters::{
     CounterAction, CounterRecommendation, ModAnswerNote, TechCounterReport, TechThreatTag,
     analyze_matchup_tech, analyze_opponent_tech, mod_answer_notes,
 };
-pub use unit_guide::{
-    GuideMatchup, GuideReport, GuideSources, GuideUnitRef, TechGuide, UnitGuideReport, tech_effects,
-};
+pub use tech_effects::tech_effects;
 
 pub const REPORT_SCHEMA_VERSION: &str = "1.0.0";
 

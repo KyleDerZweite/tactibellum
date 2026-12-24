@@ -2903,28 +2903,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "maud"
-version = "0.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1129c3b3978ae78a5973e5d3c44ac8d5cbbfd97b5a4c837b68308ce2eeab0e6e"
-dependencies = [
- "itoa",
- "maud_macros",
-]
-
-[[package]]
-name = "maud_macros"
-version = "0.28.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d48f330f2c75758717d4027033ad8f233da16c60a4c487f6aa48e87c3202f63a"
-dependencies = [
- "proc-macro2",
- "proc-macro2-diagnostics",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "mechcore-document"
 version = "0.1.0"
 source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
@@ -5394,19 +5372,6 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "tb-domain",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "tb-guide-site"
-version = "0.1.5"
-dependencies = [
- "clap",
- "maud",
- "serde_json",
- "tb-analysis",
- "tb-domain",
- "tempfile",
  "thiserror 2.0.21",
 ]
 
