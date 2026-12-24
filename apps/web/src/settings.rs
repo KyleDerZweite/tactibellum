@@ -45,22 +45,41 @@ fn ChannelSetting(runtime: DesktopRuntime) -> impl IntoView {
             .update_status
             .with(|status| status.as_ref().map(|status| status.channel))
     });
-    let busy = move || {
+    let busy = Memo::new(move |_| {
         runtime.update_status.with(|status| {
             !status
                 .as_ref()
                 .is_some_and(|status| status.state.can_retry())
         })
-    };
+    });
+    let inputs = [(); 2].map(|()| NodeRef::<leptos::html::Input>::new());
+    let input = move |value| inputs[usize::from(value == UpdateChannel::Nightly)];
+    // Switching disables both options until the check ends, which drops the keyboard focus.
+    let switched = StoredValue::new(false);
+    Effect::new(move |_| {
+        if !busy.get() && switched.get_value() {
+            switched.set_value(false);
+            request_animation_frame(move || {
+                let selected = channel.get_untracked().map(input);
+                if let Some(selected) = selected.and_then(|input| input.get_untracked()) {
+                    let _ = selected.focus();
+                }
+            });
+        }
+    });
     let option = move |value: UpdateChannel, label: &'static str, hint: &'static str| {
         view! {
             <label class="setting-check">
                 <input
                     type="radio"
                     name="update-channel"
+                    node_ref=input(value)
                     prop:checked=move || channel.get() == Some(value)
                     prop:disabled=busy
-                    on:change=move |_| runtime.set_update_channel(value)
+                    on:change=move |_| {
+                        switched.set_value(true);
+                        runtime.set_update_channel(value);
+                    }
                 />
                 <span>{label}" "<span class="panel-muted small">{hint}</span></span>
             </label>
@@ -112,6 +131,13 @@ pub(crate) fn SettingsModal(
             }
         });
     };
+    // On the window, because a control that disappears leaves the focus outside the dialog.
+    let escape = window_event_listener(leptos::ev::keydown, move |ev| {
+        if ev.key() == "Escape" && open.get_untracked() {
+            close_settings();
+        }
+    });
+    on_cleanup(move || escape.remove());
     Effect::new(move |_| {
         if open.get() {
             if is_desktop {
@@ -134,11 +160,6 @@ pub(crate) fn SettingsModal(
                     aria-modal="true"
                     aria-labelledby="settings-title"
                     on:click=move |ev| ev.stop_propagation()
-                    on:keydown=move |ev| {
-                        if ev.key() == "Escape" {
-                            close_settings();
-                        }
-                    }
                 >
                     <header class="modal-header">
                         <h2 id="settings-title" class="section-heading">"Settings"</h2>

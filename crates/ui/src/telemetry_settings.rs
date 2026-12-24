@@ -20,14 +20,14 @@ pub fn TelemetrySettings(
                     prop:checked=move || enabled.get()
                     on:change=move |ev| on_toggle.run(event_target_checked(&ev))
                 />
-                <span>"Anonymisierte Matches zur Meta- & Modell-Verbesserung beitragen"</span>
+                <span>"Share anonymized matches to improve meta stats and models"</span>
             </label>
             <p class="setting-hint">
-                "Sendet nur vollständig anonymisierte Match-Daten ohne Spielernamen."
+                "Sends anonymized match data only, without player names."
             </p>
             {move || enabled.get().then(|| view! {
                 <p class="setting-field" role="status">
-                    {format!("Beigetragene Matches: {}", contributed_matches.get())}
+                    {format!("Matches shared: {}", contributed_matches.get())}
                 </p>
             })}
         </div>

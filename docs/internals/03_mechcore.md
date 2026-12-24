@@ -21,6 +21,6 @@ Three gaps remain in the board projection. A squad moved from one flank to the o
 
 The engine still refuses a few tournament layouts. Keep refusals in coverage counts and recheck them when the engine changes.
 
-Surrogate inference stays off for build 2409. Its models are trained per build and the manifest lists none for 2409 (see `apps/desktop/src/telemetry/models.rs`). The [purchase model](02_coaching.md#purchase-model) and simulation have no such gap.
+The desktop app has no surrogate model. Combat estimates come from Mechcore, and the [purchase model](02_coaching.md#purchase-model) ranks purchases.
 
 The [bundled catalog](../../data/patches/latest.json) describes the same build. Move both together, because a price shown from another build can differ from the one the engine charges.
