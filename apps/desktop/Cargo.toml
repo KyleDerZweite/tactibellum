@@ -15,7 +15,6 @@ hex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 tauri = { version = "2", features = [] }
 tb-actions.workspace = true
 tb-analysis.workspace = true
@@ -25,7 +24,6 @@ tb-grbr.workspace = true
 tb-ingest.workspace = true
 tb-protocol.workspace = true
 tb-search.workspace = true
-tb-surrogate.workspace = true
 tb-tmf.workspace = true
 zstd.workspace = true
 

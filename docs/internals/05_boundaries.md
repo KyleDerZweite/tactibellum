@@ -11,7 +11,7 @@ Each Cargo manifest describes its package. Place a rule in the lowest crate that
 1. Desktop and CLI select an evaluator, shop and cache. Scope caches to one backend, build and configuration.
 2. Actions construct legal candidate boards. Inference orders the shortlist. Search compares complete pairs and returns a report. Production search has no normal dependency on Mechcore.
 3. Only the native adapter sees engine types. An opaque deployment preserves fields that a board snapshot cannot represent. Live offers contextual counters and projected duels. Replay owns play search.
-4. App builds consume checked-in artifacts under `models/`. Corrupt or incompatible purchase weights fall back to counter coverage. Offline ML training, surrogate/policy experiments and evaluation pipelines live in `tactibellum-cloud` (`ml/`); the client runs only approved ONNX models locally via `tb-surrogate`.
+4. App builds consume checked-in artifacts under `models/`. Corrupt or incompatible purchase weights fall back to counter coverage. Offline ML training, surrogate/policy experiments and evaluation pipelines live in `tactibellum-cloud` (`ml/`). The client runs no surrogate model: Mechcore settles fights exactly on desktop.
 
 ## Replay and reference formats
 

@@ -30,13 +30,10 @@ The current build is 2409. The reader also opens 2340, 2367, 2379 and 2386, whic
 ## Next slices
 
 1. Extend the GRBR inventory when new formats or unobserved mechanics appear.
-2. Update `tb-surrogate` from ABI v1 (`MIN_TOKEN_WIDTH = 39`, `SCALE_TOKEN_WIDTH = 58`, fallback `DEFAULT_VOCAB_UNK`) to `D=48` + `vocab.json` once the matching model contract is frozen in `tactibellum-cloud`.
-3. Enable the surrogate for build 2409 once `tactibellum-cloud` ships a model trained on it and slice 2 is done.
-4. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
-5. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
-6. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
-7. Publish the [static tech guide](#tech-guide). The generator and the self-hosted image are done. The public deployment is open.
-8. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
+2. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
+3. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
+4. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
+5. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
 
 
 ## Workspace

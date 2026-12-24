@@ -4,7 +4,7 @@ Live tracks the observed match and supports counter analysis. Selecting a counte
 
 Desktop Replay → Counters compares additional plays on the recorded deployment. Supply and slots are editable assumptions. The comparison can use the deployed opposing board, so it is a retrospective what-if analysis. The native request strips recorded outcomes, player keys and action history. Changing rounds invalidates and cancels previous work.
 
-Live Insights can display an ONNX round estimate from `tb-surrogate` (currently ABI v1) for the projected board. Model accuracy describes a dataset. It provides no guarantee about one fight. Without a compatible model, the panel compares army values. No whole-match probability is inferred from either signal. Updating `tb-surrogate` to `D=48` + `vocab.json` is an open follow-up paired with the `tactibellum-cloud` model contract.
+Live Insights compares army values, squads, techs and reactor HP. It gives no win probability. Use the projected Mechcore duel for that board.
 
 ## Phases 4–6 · Performance, legal actions and recommendations
 

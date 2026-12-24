@@ -6,7 +6,6 @@
 mod config;
 mod ledger;
 mod manifest;
-mod models;
 #[cfg(test)]
 mod test_support;
 mod worker;
@@ -19,8 +18,6 @@ use tauri::{AppHandle, Manager};
 
 use crate::commands::AppStoreState;
 use ledger::UploadLedger;
-
-pub(crate) use models::SurrogateState;
 
 pub(crate) const OPT_IN_KEY: &str = "telemetry_opt_in";
 
@@ -92,31 +89,7 @@ pub(crate) fn notify_replays(app: &AppHandle, scan_root: &Path) {
         .scan_root
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(scan_root.to_path_buf());
-    let root = scan_root.to_path_buf();
-    let detect_app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let build = detect_latest_replay_build(&root);
-        detect_app
-            .state::<SurrogateState>()
-            .set_detected_build(build);
-    });
     trigger_sync(app.clone());
-}
-
-fn detect_latest_replay_build(scan_root: &Path) -> Option<u32> {
-    let mut entries = tb_ingest::scan_replays(scan_root).ok()?;
-    entries.sort_by_key(|a| std::cmp::Reverse(a.modified_unix));
-    for entry in entries.into_iter().take(3) {
-        let Ok(bytes) = std::fs::read(&entry.path) else {
-            continue;
-        };
-        if let Ok(raw) = tb_grbr::parse_raw_replay(&bytes, "")
-            && let Some(build) = raw.build().and_then(|b| u32::try_from(b).ok())
-        {
-            return Some(build);
-        }
-    }
-    None
 }
 
 pub(crate) fn trigger_sync(app: AppHandle) {
@@ -156,37 +129,6 @@ async fn run_sync(app: AppHandle) {
         return;
     };
     let _ = worker::sync_if_enabled(&client, &base_url, &data_root, &scan_root, true).await;
-}
-
-#[tauri::command]
-pub(crate) async fn predict_live_round(
-    decision: tb_actions::Decision,
-    build: Option<u32>,
-    app: AppHandle,
-) -> Result<Option<tb_surrogate::SurrogatePrediction>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(data_root) = tb_ingest::platform::data_root() else {
-            return Ok(None);
-        };
-        let state = app.state::<SurrogateState>();
-        let Some(active_build) = build.or_else(|| state.detected_build()) else {
-            return Ok(None);
-        };
-        let Some(model) = state.load_for_build(&data_root, active_build) else {
-            return Ok(None);
-        };
-        model
-            .predict_round(
-                &decision.round,
-                &decision.blue,
-                &decision.red,
-                tb_domain::PatchData::bundled(),
-            )
-            .map(Some)
-            .map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|_| "Surrogate inference worker failed.".to_owned())?
 }
 
 #[tauri::command]
