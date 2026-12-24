@@ -3039,7 +3039,7 @@ dependencies = [
 [[package]]
 name = "mechcore-document"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=35ee93db11d068c7c55a787aa31d1f759fb8de80#35ee93db11d068c7c55a787aa31d1f759fb8de80"
+source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
 dependencies = [
  "quick-xml",
  "serde",
@@ -3050,9 +3050,8 @@ dependencies = [
 [[package]]
 name = "mechcore-engine"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=35ee93db11d068c7c55a787aa31d1f759fb8de80#35ee93db11d068c7c55a787aa31d1f759fb8de80"
+source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
 dependencies = [
- "blake3",
  "mechcore-document",
  "mechcore-mcfr",
  "mechcore-simulation",
@@ -3064,7 +3063,7 @@ dependencies = [
 [[package]]
 name = "mechcore-mcfr"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=35ee93db11d068c7c55a787aa31d1f759fb8de80#35ee93db11d068c7c55a787aa31d1f759fb8de80"
+source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
 dependencies = [
  "blake3",
  "mechcore-document",
@@ -3075,7 +3074,7 @@ dependencies = [
 [[package]]
 name = "mechcore-simulation"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=35ee93db11d068c7c55a787aa31d1f759fb8de80#35ee93db11d068c7c55a787aa31d1f759fb8de80"
+source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
 dependencies = [
  "blake3",
  "mechcore-document",

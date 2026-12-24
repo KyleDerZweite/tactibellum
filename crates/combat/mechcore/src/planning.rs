@@ -1187,13 +1187,8 @@ mod tests {
     use super::*;
 
     fn fixture() -> Decisions {
-        let bytes = include_bytes!("../../../../fixtures/replays/ranked-2379.grbr");
-        let xml = tb_grbr::envelope::xml_text(bytes).unwrap().replacen(
-            "<Version>2379</Version>",
-            "<Version>2386</Version>",
-            1,
-        );
-        recorded(xml.as_bytes()).expect("fixture replay")
+        let bytes = include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr");
+        recorded(bytes).expect("fixture replay")
     }
 
     #[test]

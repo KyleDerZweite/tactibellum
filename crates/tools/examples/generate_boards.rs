@@ -1,6 +1,6 @@
 //! Overnight local Mechcore board-label generator.
 //!
-//! Reads an anonymized build-2386 1v1 replay corpus (`.jsonl.gz` or `.jsonl`),
+//! Reads an anonymized build-2409 1v1 replay corpus (`.jsonl.gz` or `.jsonl`),
 //! samples diverse legal paired deployment actions for both seats via
 //! `tb_actions` (including `"Save"`), evaluates each resulting board with
 //! `tb_combat::from_snapshot` + `tb_combat::fight` using the recorded seed or a
@@ -26,7 +26,7 @@ use tb_actions::{Decision, Play};
 use tb_domain::{PatchData, RoundSnapshot, UnitStatus};
 use tb_tmf::extract_features;
 
-const TARGET_BUILD: &str = "2386";
+const TARGET_BUILD: &str = "2409";
 const TOURNAMENT_BUILD: &str = "2.0.0.5.2340";
 const SCHEMA_VERSION: u8 = 2;
 const DEFAULT_SUPPLY: u32 = 400;
@@ -35,13 +35,13 @@ const DEFAULT_SLOTS: u8 = 2;
 #[derive(Debug, Parser)]
 #[command(
     name = "generate_boards",
-    about = "Generate Mechcore-labelled 2386 boards as resumable JSONL"
+    about = "Generate Mechcore-labelled 2409 boards as resumable JSONL"
 )]
 struct Cli {
     /// Emit unlabelled variants for active selection into a fresh output file.
     #[arg(long)]
     propose: bool,
-    /// Path to anonymized 2386 corpus (.jsonl.gz or .jsonl).
+    /// Path to anonymized 2409 corpus (.jsonl.gz or .jsonl).
     #[arg(long)]
     input: PathBuf,
 
@@ -179,7 +179,7 @@ fn parse_map_id(value: Option<&serde_json::Value>) -> Option<i32> {
     }
 }
 
-/// Builds a generator-ready board from a tournament row's projected 2386 layout.
+/// Builds a generator-ready board from a tournament row's projected layout.
 ///
 /// The layout is already the post-deployment board (matching the local corpus
 /// snapshot semantics). Player keys are normalized to `"0"`/`"1"`, unlocked
@@ -1098,7 +1098,7 @@ mod tests {
     }
 
     fn test_layout() -> tb_combat::Deployment {
-        serde_json::from_str(include_str!("../../../fixtures/fight-2386.json")).unwrap()
+        serde_json::from_str(include_str!("../../../fixtures/fight-2409.json")).unwrap()
     }
 
     #[test]
@@ -1321,13 +1321,13 @@ mod tests {
         let decoded: BoardRecord = serde_json::from_value(v.clone()).unwrap();
         assert_eq!(
             tb_combat::fight(decoded.layout, &AtomicBool::new(false)).unwrap(),
-            [300, 0]
+            [338, 0]
         );
         assert_eq!(v["schema"], 2);
         assert_eq!(v["index"], 7);
         assert_eq!(v["battle"], "anon-abcd");
         assert_eq!(v["round"], 4);
-        assert_eq!(v["build"], "2386");
+        assert_eq!(v["build"], tb_combat::simulator_build().to_string());
         assert_eq!(v["damage"], serde_json::json!([0, 450]));
         assert_eq!(v["winner"], 1);
     }

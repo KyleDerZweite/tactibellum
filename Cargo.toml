@@ -83,3 +83,7 @@ codegen-units = 16
 # Optimize the combat hot loop separately to keep interactive fights responsive.
 [profile.release.package.mechcore-simulation]
 opt-level = 3
+
+# Tests settle recorded fights, which takes minutes without optimization.
+[profile.dev.package.mechcore-simulation]
+opt-level = 3

@@ -1,4 +1,4 @@
-//! Parallel round-isolated Mechcore 2386 outcome labels for an existing corpus.
+//! Parallel round-isolated Mechcore outcome labels for an existing corpus.
 use crate::{corpus, error::Result, schema::TABLES};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use serde_json::Value as Json;
@@ -13,9 +13,13 @@ use std::{
 
 const SOURCE_DEFAULT: &str = "tournament";
 const BUILD_DEFAULT: &str = "2340";
-const EVALUATOR_DEFAULT: &str = "mechcore_2386";
 const FAILURES_FILE: &str = "failures.jsonl";
 type BoardResult = (String, std::result::Result<(V, Vec<V>), String>);
+
+/// Labels name the simulator's rules, so another engine build writes its own partition.
+fn default_evaluator() -> String {
+    format!("mechcore_{}", tb_combat::simulator_build())
+}
 
 struct Options {
     root: PathBuf,
@@ -59,7 +63,7 @@ fn parse_args(args: &[String]) -> Result<Options> {
         root: default_root()?,
         source: SOURCE_DEFAULT.to_owned(),
         build: BUILD_DEFAULT.to_owned(),
-        evaluator: EVALUATOR_DEFAULT.to_owned(),
+        evaluator: default_evaluator(),
         rounds: None,
         limit: None,
         threads: default_threads,
@@ -430,14 +434,14 @@ pub fn run(args: &[String]) -> Result<()> {
 }
 
 #[test]
-fn relabel_writes_2386_outcomes_and_resumes() -> Result<()> {
+fn relabel_writes_simulator_outcomes_and_resumes() -> Result<()> {
     use serde_json::json;
     let root = tempfile::tempdir()?;
     let build_dir = root.path().join("source=tournament/build=2340");
     let matches = build_dir.join("matches");
     std::fs::create_dir_all(&matches)?;
     let layout_value: Json =
-        serde_json::from_str(include_str!("../../../../fixtures/fight-2386.json"))?;
+        serde_json::from_str(include_str!("../../../../fixtures/fight-2409.json"))?;
     let line = json!({"layout": layout_value});
     let encoded = hex::encode(serde_json::to_vec(&line)?);
     let match_id = "00".repeat(32);
@@ -456,17 +460,17 @@ fn relabel_writes_2386_outcomes_and_resumes() -> Result<()> {
         root: root.path().to_path_buf(),
         source: SOURCE_DEFAULT.to_owned(),
         build: BUILD_DEFAULT.to_owned(),
-        evaluator: EVALUATOR_DEFAULT.to_owned(),
+        evaluator: default_evaluator(),
         rounds: Some(BTreeSet::from([1])),
         limit: None,
         threads: 2,
         overwrite: false,
     };
     relabel(&options)?;
-    let out = build_dir.join("round=01/outcomes/evaluator=mechcore_2386");
+    let out = build_dir.join("round=01/outcomes/evaluator=mechcore_2409");
     let outcomes = corpus::read_table_rows(&out, "round_outcomes")?;
     assert_eq!(outcomes.len(), 1);
-    assert_eq!(outcomes[0]["hp_delta"], -300);
+    assert_eq!(outcomes[0]["hp_delta"], -338);
     assert_eq!(outcomes[0]["winner"], 1);
     let units = corpus::read_table_rows(&out, "unit_outcomes")?;
     assert!(!units.is_empty());
@@ -486,7 +490,7 @@ fn relabel_records_failed_boards_and_resumes() -> Result<()> {
     let matches = build_dir.join("matches");
     std::fs::create_dir_all(&matches)?;
     let layout_value: Json =
-        serde_json::from_str(include_str!("../../../../fixtures/fight-2386.json"))?;
+        serde_json::from_str(include_str!("../../../../fixtures/fight-2409.json"))?;
     let good = hex::encode(serde_json::to_vec(&json!({"layout": layout_value}))?);
     let bad = hex::encode(serde_json::to_vec(&json!({"layout": {"kind": "layout"}}))?);
     let rows = vec![
@@ -514,14 +518,14 @@ fn relabel_records_failed_boards_and_resumes() -> Result<()> {
         root: root.path().to_path_buf(),
         source: SOURCE_DEFAULT.to_owned(),
         build: BUILD_DEFAULT.to_owned(),
-        evaluator: EVALUATOR_DEFAULT.to_owned(),
+        evaluator: default_evaluator(),
         rounds: Some(BTreeSet::from([1])),
         limit: None,
         threads: 2,
         overwrite: false,
     };
     relabel(&options)?;
-    let out = build_dir.join("round=01/outcomes/evaluator=mechcore_2386");
+    let out = build_dir.join("round=01/outcomes/evaluator=mechcore_2409");
     assert_eq!(corpus::read_table_rows(&out, "round_outcomes")?.len(), 1);
     let failures = fs::read_to_string(out.join(FAILURES_FILE))?;
     assert_eq!(failures.lines().count(), 1);

@@ -258,6 +258,21 @@ pub struct PlayerRoundState {
     pub actions: Vec<RoundAction>,
 }
 
+impl PlayerRoundState {
+    /// Map structures present in this round's fight: the checkpoint's list without
+    /// the ones Field Recovery sold during deployment.
+    pub fn standing_constructions(&self) -> impl Iterator<Item = &Construction> {
+        self.checkpoint.constructions.iter().filter(|construction| {
+            let sold = format!("construction:{}", construction.index);
+            !self.actions.iter().any(|action| {
+                !action.undone
+                    && action.kind == ActionKind::Sell
+                    && action.instance_id.as_deref() == Some(sold.as_str())
+            })
+        })
+    }
+}
+
 /// A player's result in one fight, as the replay writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

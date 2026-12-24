@@ -930,13 +930,9 @@ fn fits(
             .devices
             .iter()
             .any(|d| d.position.is_some_and(|at| blocked(&d.id, at)))
-            || state.checkpoint.constructions.iter().any(|c| {
-                !state.actions.iter().any(|a| {
-                    !a.undone
-                        && a.kind == tb_domain::ActionKind::Sell
-                        && a.instance_id.as_deref() == Some(&format!("construction:{}", c.index))
-                }) && blocked(&c.id.to_string(), c.position)
-            })
+            || state
+                .standing_constructions()
+                .any(|c| blocked(&c.id.to_string(), c.position))
         {
             return false;
         }
