@@ -32,7 +32,6 @@
 }
 
 .live-layout,
-.live-controls,
 .live-player-grid {
   display: grid;
   gap: 0.75rem;
@@ -63,10 +62,6 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0.4rem 0.65rem;
-}
-
-.live-session-status {
-  color: var(--text-muted);
 }
 
 .live-card meter {
@@ -124,7 +119,6 @@
 
 .counter-army-switch,
 .counter-filters,
-.live-observed-units,
 .live-tech-notes {
   display: flex;
   flex-wrap: wrap;
@@ -136,10 +130,6 @@
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
-}
-
-.counter-picker .counter-source {
-  margin-bottom: 0.65rem;
 }
 
 .counter-total {
@@ -159,7 +149,6 @@
 
 .counter-selected-units,
 .counter-unit-grid,
-.live-observed-units,
 .live-tech-notes,
 .live-recommendations ul {
   padding: 0;
@@ -185,8 +174,7 @@
   white-space: nowrap;
 }
 
-.counter-squad,
-.live-observed-units li {
+.counter-squad {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -292,36 +280,6 @@
   font-weight: 700;
 }
 
-.live-observed {
-  border-top: 1px solid var(--border-subtle);
-  margin-top: 0.75rem;
-  padding-top: 0.65rem;
-}
-
-.live-observed h4 {
-  margin: 0 0 0.35rem;
-  font-size: 0.85rem;
-}
-
-.live-round-buys {
-  margin-top: 0.65rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.live-round-buys-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.live-round-buy-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.live-estimate,
 .live-tech-notes,
 .live-recommendations {
   border-top: 1px solid var(--border-subtle);
@@ -333,11 +291,6 @@
 .live-tech-notes,
 .live-tech-status {
   font-size: 0.85rem;
-}
-
-.live-probability {
-  color: var(--status-ok);
-  font-size: 1.3rem;
 }
 
 .live-tech-notes li {
@@ -419,17 +372,6 @@
   opacity: 0.72;
 }
 
-.live-badge-delta {
-  color: var(--status-ok);
-  border-color: color-mix(in srgb, var(--status-ok) 35%, transparent);
-  font-family: var(--font-mono);
-}
-
-.live-badge-delta.is-negative {
-  color: var(--accent-oxide);
-  border-color: color-mix(in srgb, var(--accent-oxide) 35%, transparent);
-}
-
 .live-counter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -505,13 +447,5 @@
 @media (max-width: 48rem) {
   .live-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .live-controls {
-    display: contents;
-  }
-
-  .live-controls + .live-output {
-    grid-row: 2;
   }
 }

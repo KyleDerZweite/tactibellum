@@ -140,25 +140,6 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.mod-rec-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.mod-rec-row {
-  padding: 0.45rem 0.6rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  border: 1px solid color-mix(in srgb, var(--accent-brass) 35%, transparent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent-brass) 5%, transparent);
-}
-
 .mod-rec-tags {
   display: flex;
   flex-wrap: wrap;

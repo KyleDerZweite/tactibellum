@@ -625,17 +625,13 @@
     --timeline-height: 4.5rem;
   }
 
-  .match-workspace:has(.win-probability-curve) {
-    --win-curve-height: calc(32px + 0.5rem);
-  }
-
   .round-timeline {
     height: var(--timeline-height);
   }
 
   .match-workspace.left-open .left-drawer,
   .match-workspace.right-open .right-drawer {
-    bottom: calc(var(--timeline-height, 0px) + var(--win-curve-height, 0px));
+    bottom: var(--timeline-height, 0px);
   }
 
   .match-workspace.right-open .right-drawer {

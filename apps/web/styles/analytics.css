@@ -11,8 +11,7 @@
     align-items: start;
   }
 
-  .analytics-container > h1,
-  .analytics-model {
+  .analytics-container > h1 {
     grid-column: 1 / -1;
   }
 }
@@ -81,20 +80,6 @@
 .analytics-card .wl-bar {
   width: clamp(2rem, 12vw, 8rem);
   margin: 0.25rem 0 0 auto;
-}
-
-.win-probability-curve {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  padding: 0.25rem 0.75rem;
-  font-size: 0.8rem;
-}
-
-.win-probability-curve svg {
-  flex: 0 1 120px;
-  min-width: 48px;
 }
 
 .tier-list {

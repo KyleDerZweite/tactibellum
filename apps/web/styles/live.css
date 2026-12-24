@@ -33,16 +33,6 @@
   background: var(--status-ok);
 }
 
-.live-loadouts {
-  margin-top: 0.65rem;
-}
-
-.live-loadouts summary {
-  width: fit-content;
-  cursor: pointer;
-  padding-block: 0.3rem;
-}
-
 .live-loadout-player dl {
   margin: 0.4rem 0 0;
   max-height: 15rem;
@@ -413,18 +403,6 @@
 
 .live-board .board-unit.is-estimated:not(.is-selected) {
   opacity: 0.7;
-}
-
-.live-enemy-marker {
-  color: var(--accent-oxide);
-  pointer-events: none;
-}
-
-.live-enemy-marker circle {
-  fill: currentColor;
-  fill-opacity: 0.25;
-  stroke: currentColor;
-  stroke-width: 2;
 }
 
 .live-board-marker {
