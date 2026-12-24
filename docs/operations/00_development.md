@@ -163,6 +163,8 @@ Native 2340 BattleRecord files follow the ordinary replay path. They retain thei
 
 ## Score the published round archives
 
+The published archives hold layouts for build 2386, and the evaluator refuses layouts of another simulator build. Score them from a checkout of `v0.1.5`, the last release on engine `35ee93db`. The current pin scores [your own exports](#export-your-own-local-corpus).
+
 Build the native CLI with the throughput profile. Cargo fetches the pinned mechcore revision on the first build. Run one bounded evaluation at a time. Each command creates a new predictions file and writes aggregate JSON to stdout.
 
 ```sh
@@ -192,7 +194,7 @@ Set `REPLAY_DIR` to a directory of native replay files. The exporter reads direc
 
 ### Recovering from a simulator regression
 
-The replay viewer remains available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml`, refresh the lockfile and rebuild. Run the fixed 2386 fight test and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
+The replay viewer remains available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml`, refresh the lockfile and rebuild. Run `cargo test -p tb-combat`, which settles recorded 2409 fights, and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
 
 ## Offline Mechcore surrogate experiments
 

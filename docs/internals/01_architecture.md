@@ -31,7 +31,7 @@ The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance dif
 
 1. Extend the GRBR inventory when new formats or unobserved mechanics appear.
 2. Update `tb-surrogate` from ABI v1 (`MIN_TOKEN_WIDTH = 39`, `SCALE_TOKEN_WIDTH = 58`, fallback `DEFAULT_VOCAB_UNK`) to `D=48` + `vocab.json` once the matching model contract is frozen in `tactibellum-cloud`.
-3. Track build 2409 support upstream in [qbisi/mechcore](03_mechcore.md) (pinned at `35ee93db`) before enabling 2409-native simulation or surrogate inference.
+3. Move the bundled catalog from build 2379 to 2409, matching the [pinned engine](03_mechcore.md), and train a surrogate for 2409 before enabling its inference.
 4. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
 5. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
 6. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
