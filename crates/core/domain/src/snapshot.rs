@@ -481,10 +481,10 @@ pub struct BattleInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MatchMeta {
     pub file_name: String,
-    /// Replay `Version`, e.g. `2379`.
+    /// Replay `Version`, e.g. `2409`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_version: Option<String>,
-    /// Catalog build used to resolve IDs, e.g. `2.1.0.2.2379`.
+    /// Catalog build used to resolve IDs, e.g. `2.2.0.0.2409`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_version: Option<String>,
     /// The game's match ID. Exports replace it with a salted pseudonym.
@@ -515,15 +515,6 @@ pub struct MatchSnapshot {
 }
 
 impl MatchSnapshot {
-    /// Historical tournament replays use different balance data from the bundled catalog.
-    pub fn is_historical_2340(&self) -> bool {
-        self.meta
-            .game_version
-            .as_deref()
-            .and_then(|v| v.rsplit('.').next())
-            == Some("2340")
-    }
-
     pub fn round(&self, round_number: u32) -> Option<&RoundSnapshot> {
         self.rounds.iter().find(|r| r.round_number == round_number)
     }

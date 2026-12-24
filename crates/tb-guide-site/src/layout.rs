@@ -113,17 +113,18 @@ pub(crate) fn data_notes(report: &GuideReport<'_>) -> Html {
                 }
                 li {
                     "Pick notes, placement tips and roles are written by the Tactibellum project. "
-                    "Counter rules are the heuristics the app uses to suggest techs. None of them "
-                    "are win rates."
+                    "So are the counter rules the app uses to suggest techs. None of them are win "
+                    "rates."
                 }
                 li {
                     "Counter scores run from 1 (situational) to 5 (hard counter). They were set by "
-                    "hand for build " (report.matrix_build) " and assume units without techs. Two units can answer each other, "
-                    "depending on position and timing."
+                    "hand, last checked for build " (report.matrix_build) ", and "
+                    "assume units without techs. Two units can answer each other, depending on "
+                    "position and timing."
                 }
                 li {
-                    "“None recorded” means the catalog holds no number for the effect. The tech "
-                    "can still change how the unit fights."
+                    "“No stat change” means the tech works through something other than a stat, "
+                    "such as a new ability. The pick note says what it is good for."
                 }
             }
         }

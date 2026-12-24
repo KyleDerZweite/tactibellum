@@ -34,8 +34,8 @@ use crate::storage::{
 use crate::topbar::Topbar;
 use crate::{library, tauri_bridge};
 
-const DEMO_NAME: &str = "ranked-2379.grbr";
-const DEMO_BYTES: &[u8] = include_bytes!("../../../fixtures/replays/ranked-2379.grbr");
+const DEMO_NAME: &str = "match-clean-2409.grbr";
+const DEMO_BYTES: &[u8] = include_bytes!("../../../fixtures/replays/2409/match-clean-2409.grbr");
 
 #[component]
 #[expect(

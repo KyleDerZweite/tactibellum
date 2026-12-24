@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tb_analysis::armory::{ArmoryUnit, roster};
 use tb_analysis::counter_matrix::CounterMatrix;
 use tb_analysis::counters::armory_matchups;
-use tb_analysis::mod_answer_notes;
+use tb_analysis::{mod_answer_notes, tech_effects};
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{MatchSnapshot, PatchData, PatchUnit, TechNotesData};
 
@@ -153,40 +153,18 @@ pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Op
         .techs
         .iter()
         .map(|(id, tech)| {
-            let mut parts = Vec::new();
-            if let Some(m) = &tech.combat_modifier {
-                // Rates add to a base of 1.
-                if let Some(hp_r) = m.hp_rate {
-                    parts.push(format!("HP {:+.0}%", hp_r * 100.0));
-                }
-                if let Some(dmg_r) = m.damage_rate {
-                    parts.push(format!("ATK {:+.0}%", dmg_r * 100.0));
-                }
-                if let Some(armor) = m.armor_per_level {
-                    parts.push(format!("+{armor} armor/lvl"));
-                }
-            }
-            for (k, v) in &tech.stat_modifiers {
-                parts.push(format!("{k} {:+.0}", v));
-            }
-            if !tech.added_roles.is_empty() {
-                parts.push(tech.added_roles.join(", "));
-            }
-            let summary = if parts.is_empty() {
-                "Tactical upgrade".to_owned()
+            let effects = tech_effects(unit_ref, id, tech);
+            let summary = if effects.is_empty() {
+                "No stat change".to_owned()
             } else {
-                parts.join(" · ")
+                effects.join(" · ")
             };
             let note = TechNotesData::bundled().note(unit_id, id);
             let rec = rec_by_id.get(id.as_str()).copied();
-            let best_when = note
-                .map(|n| n.best_when.clone())
-                .or_else(|| rec.map(|m| m.reason.clone()))
-                .or_else(|| default_tech_guidance(&tech.name, &tech.added_roles));
             let tags = rec.map_or_else(|| tech.added_roles.clone(), |m| m.tags.clone());
             let counters = rec.map_or_else(Vec::new, |m| m.counters.clone());
             UnitTechDetailVM {
-                best_when,
+                best_when: note.map(|n| n.best_when.clone()),
                 tradeoff: note.map(|n| n.tradeoff.clone()),
                 id: id.clone(),
                 name: tech.name.clone(),
@@ -235,83 +213,6 @@ pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Op
         weak_against: matchups.weak_against,
         has_art: true,
     })
-}
-
-/// Concise tactical guidance for techs that do not have a hand-written entry in `tech-notes.json`.
-fn default_tech_guidance(tech_name: &str, added_roles: &[String]) -> Option<String> {
-    let lower = tech_name.to_lowercase();
-    if added_roles.iter().any(|r| r == "anti-air")
-        || lower.contains("anti-air")
-        || lower.contains("aerial")
-    {
-        return Some(
-            "Use when enemy air units (Wasps, Phoenix, Overlord) threaten your board.".to_owned(),
-        );
-    }
-    if lower.contains("emp") {
-        return Some(
-            "Use to disable enemy tech-heavy carries, shields, regen, and range upgrades."
-                .to_owned(),
-        );
-    }
-    if lower.contains("range") || lower.contains("elite marksman") {
-        return Some(
-            "Use to outrange enemy counters and deal damage safely from the backline.".to_owned(),
-        );
-    }
-    if lower.contains("armor") {
-        return Some(
-            "Use against rapid-fire low-damage units like Mustangs, Fangs, and Crawlers."
-                .to_owned(),
-        );
-    }
-    if lower.contains("shield") || lower.contains("barrier") {
-        return Some("Use to absorb opening burst from artillery, snipers, or spells.".to_owned());
-    }
-    if lower.contains("high-explosive")
-        || lower.contains("incendiary")
-        || lower.contains("napalm")
-        || lower.contains("splash")
-    {
-        return Some("Use when the opponent floods chaff (Crawlers, Fangs, Wasps).".to_owned());
-    }
-    if lower.contains("maintenance")
-        || lower.contains("regen")
-        || lower.contains("absorption")
-        || lower.contains("nanobot")
-    {
-        return Some(
-            "Use in prolonged fights where this unit survives sustained chip damage.".to_owned(),
-        );
-    }
-    if lower.contains("photon") {
-        return Some(
-            "Use against EMP, acid, fire, and status-heavy enemy compositions.".to_owned(),
-        );
-    }
-    if lower.contains("jump drive")
-        || lower.contains("mobile beacon")
-        || lower.contains("underground")
-    {
-        return Some("Use to dodge hard counters or threaten an undefended flank.".to_owned());
-    }
-    if lower.contains("mechanical division")
-        || lower.contains("reproduction")
-        || lower.contains("production")
-        || lower.contains("mothership")
-    {
-        return Some(
-            "Use to generate extra chaff mid-fight and absorb single-target shots.".to_owned(),
-        );
-    }
-    if lower.contains("charged")
-        || lower.contains("overload")
-        || lower.contains("double shot")
-        || lower.contains("rapid")
-    {
-        return Some("Use to burst down high-HP giants and frontlines faster.".to_owned());
-    }
-    None
 }
 
 /// Per-tech match history `(wins, decided_matches)` for `unit_id` across the player's loaded replays.
@@ -435,93 +336,57 @@ fn build_mod_recommendations(unit: &PatchUnit, patch: &PatchData) -> Vec<UnitMod
         if seen_techs.contains(tech_id) {
             continue;
         }
-        let is_anti_air = tech.added_roles.iter().any(|role| role == "anti-air")
-            || tech.name == "Aerial Specialization";
-        let armor = tech
-            .combat_modifier
-            .as_ref()
-            .and_then(|modifier| modifier.armor_per_level)
-            .is_some();
-        let damage = tech
-            .combat_modifier
-            .as_ref()
-            .and_then(|modifier| modifier.damage_rate)
-            .is_some_and(|rate| rate > 1.0);
-        let durability = tech
-            .combat_modifier
-            .as_ref()
-            .and_then(|modifier| modifier.hp_rate)
-            .is_some_and(|rate| rate >= 0.3);
-        let range_up = tech
-            .stat_modifiers
-            .get("range")
-            .is_some_and(|value| *value >= 40.0);
-        let missile_defense = tech
-            .added_roles
-            .iter()
-            .any(|role| role == "missile-interception");
-        let speed_up = tech
-            .stat_modifiers
-            .get("speed")
-            .is_some_and(|value| *value >= 3.0);
-        if !is_anti_air
-            && !armor
-            && !damage
-            && !durability
-            && !range_up
-            && !missile_defense
-            && !speed_up
-        {
+        let has_role = |name: &str| tech.added_roles.iter().any(|role| role == name);
+        let stat = |name: &str| tech.stat_modifiers.get(name).copied().unwrap_or(0.0);
+        let modifier = tech.combat_modifier.as_ref();
+        let is_anti_air = has_role("anti-air") || tech.name == "Aerial Specialization";
+        let traits: Vec<(&str, &str)> = [
+            (
+                is_anti_air,
+                "Anti-Air",
+                "Lets this unit hit air targets it normally cannot reach.",
+            ),
+            (
+                modifier.is_some_and(|m| m.armor_per_level.is_some()),
+                "Armor",
+                "Flat armor per level blunts multi-hit, low-attack fire.",
+            ),
+            (
+                modifier
+                    .and_then(|m| m.damage_rate)
+                    .is_some_and(|rate| rate > 1.0),
+                "Damage",
+                "Raises per-hit damage.",
+            ),
+            (
+                modifier
+                    .and_then(|m| m.hp_rate)
+                    .is_some_and(|rate| rate >= 0.3),
+                "Durability",
+                "Raises HP and survivability.",
+            ),
+            (stat("range") >= 40.0, "Range", "Extends attack range."),
+            (
+                has_role("missile-interception"),
+                "Missile Defense",
+                "Intercepts incoming missiles.",
+            ),
+            (stat("speed") >= 3.0, "Speed", "Moves faster into position."),
+        ]
+        .into_iter()
+        .filter(|(applies, ..)| *applies)
+        .map(|(_, tag, reason)| (tag, reason))
+        .collect();
+        // The first trait is the main reason to buy the tech.
+        let Some((_, reason)) = traits.first() else {
             continue;
-        }
-        let mut tags = Vec::new();
-        let mut reason = String::new();
-        if is_anti_air {
-            tags.push("Anti-Air".to_owned());
-            reason = "Lets this unit hit air targets it normally cannot reach.".to_owned();
-        }
-        if armor {
-            tags.push("Armor".to_owned());
-            if reason.is_empty() {
-                reason = "Flat armor per level blunts multi-hit, low-attack fire.".to_owned();
-            }
-        }
-        if damage {
-            tags.push("Damage".to_owned());
-            if reason.is_empty() {
-                reason = "Raises per-hit damage.".to_owned();
-            }
-        }
-        if durability {
-            tags.push("Durability".to_owned());
-            if reason.is_empty() {
-                reason = "Raises HP and survivability.".to_owned();
-            }
-        }
-        if range_up {
-            tags.push("Range".to_owned());
-            if reason.is_empty() {
-                reason = "Extends attack range.".to_owned();
-            }
-        }
-        if missile_defense {
-            tags.push("Missile Defense".to_owned());
-            if reason.is_empty() {
-                reason = "Intercepts incoming missiles.".to_owned();
-            }
-        }
-        if speed_up {
-            tags.push("Speed".to_owned());
-            if reason.is_empty() {
-                reason = "Moves faster into position.".to_owned();
-            }
-        }
+        };
         mods.push(UnitModVM {
             tech_id: Some(tech_id.clone()),
             tech_name: tech.name.clone(),
             cost: tech.cost.map(|cost| cost.round() as u32),
-            tags,
-            reason,
+            tags: traits.iter().map(|(tag, _)| (*tag).to_owned()).collect(),
+            reason: (*reason).to_owned(),
             counters: if is_anti_air {
                 air_counters_for(tech_id)
             } else {

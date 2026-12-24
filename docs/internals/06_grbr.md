@@ -8,7 +8,7 @@ Local analysis starts with GRBR. Web and desktop call `tb_grbr::parse_replay` to
 
 | Build | Format family | Files | Observed paths |
 | --- | --- | ---: | ---: |
-| 2340 | Historical | 1 | 254 |
+| 2340 | Modern 2379 | 1 | 254 |
 | 2367 | Modern 2379 | 1 | 266 |
 | 2379 | Modern 2379 | 5 | 278 |
 | 2386 | Modern 2379 | 2 | 359 |

@@ -78,10 +78,10 @@ fn format_pct(prob: f64) -> String {
 
 fn trend_label(history: &BTreeMap<u32, f64>) -> (&'static str, String) {
     let Some((_, &first)) = history.iter().next() else {
-        return ("Steady", "—".to_owned());
+        return ("Steady", "n/a".to_owned());
     };
     let Some((_, &last)) = history.iter().next_back() else {
-        return ("Steady", "—".to_owned());
+        return ("Steady", "n/a".to_owned());
     };
     if history.len() < 2 {
         return ("Initial", format_pct(last));
@@ -337,7 +337,7 @@ pub(super) fn LiveInsightsPanel(
                         let (trend, trend_delta) = trend_label(&rounds);
                         let hp_summary = match (snap.left_hp, snap.right_hp) {
                             (Some(l), Some(r)) => format!("{l} vs {r}"),
-                            _ => "—".to_owned(),
+                            _ => "n/a".to_owned(),
                         };
                         let stats = view! {
                             <dl class="live-insights-stats">

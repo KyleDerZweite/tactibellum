@@ -37,12 +37,12 @@ enum Command {
         #[arg(long, value_delimiter = ',')]
         rounds: Vec<u32>,
     },
-    /// Compare fast and detailed fights over a gzip JSONL corpus.
+    /// Fight every round of a gzip JSONL corpus on the pinned engine.
     EvalCorpus {
         input: PathBuf,
-        /// Write deterministic fight/v1 fixtures instead of timing rows.
+        /// Write the source rows with the simulated result added instead of timing rows.
         #[arg(long)]
-        references: bool,
+        annotate: bool,
         /// Evaluate only this many source rows, in archive order.
         #[arg(long)]
         limit: Option<usize>,
@@ -117,9 +117,9 @@ fn main() -> Result<()> {
             input,
             out,
             workers,
-            references,
+            annotate,
             limit,
-        } => eval_corpus::run(&input, &out, workers, references, limit),
+        } => eval_corpus::run(&input, &out, workers, annotate, limit),
         Command::ExportRounds {
             replay_dir,
             out,

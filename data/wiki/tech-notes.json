@@ -1,208 +1,1060 @@
 {
-  "units": {
-    "15": {
-      "10915": {
-        "best_when": "Best vs medium/armored units like Sledgehammer or Steel Ball",
-        "tradeoff": "Slower attack rate makes it much weaker against mass Crawlers/Fangs"
-      },
-      "3115": {
-        "best_when": "Best when enemy air (Wasps, Phoenix) threatens your backline",
-        "tradeoff": "Spends a tech slot on air cover instead of anti-chaff damage"
-      },
-      "1815": {
-        "best_when": "Best vs tech-reliant pushes (regen, armor, range) and fast movers",
-        "tradeoff": "Blocked by barriers and does not strip already-granted shields"
-      }
-    },
-    "13": {
-      "10613": {
-        "best_when": "Best vs heavy armored targets like Fortress, Rhino or Steel Ball",
-        "tradeoff": "Overkill against light units; chaff still drains its shots"
-      },
-      "913": {
-        "best_when": "Best when Sledgehammers survive long fights and trade at range",
-        "tradeoff": "Wasted if they die fast to focused anti-armor fire"
-      }
-    },
-    "7": {
-      "407": {
-        "best_when": "Best vs clustered light air like Wasps",
-        "tradeoff": "Less effective against single heavy air like Phoenix or Overlord"
-      },
-      "3207": {
-        "best_when": "Grants extra range and damage vs air when Wasps, Phoenix, or Overlord threaten your board",
-        "tradeoff": "Costs supply and a tech slot that could go to Range or HE Ammo"
-      }
-    },
-    "10": {
-      "3510": {
-        "best_when": "Best vs splash units like Vulcan, Stormcaller or Arclight",
-        "tradeoff": "Spread swarm hits a concentrated target more slowly"
-      },
-      "2610": {
-        "best_when": "Best for diving straight into the enemy backline",
-        "tradeoff": "Units pop out isolated and can be cleaned up before they connect"
-      }
-    },
-    "9": {
-      "209": {
-        "best_when": "Best vs single-shot snipers like Marksman or Arclight",
-        "tradeoff": "Shield does little against sustained splash like Vulcan"
-      },
-      "180209": {
-        "best_when": "Best vs high-HP giants or regenerating frontline units",
-        "tradeoff": "Low value against fragile chaff that dies before burn ticks matter"
-      }
-    },
-    "16": {
-      "10916": {
-        "best_when": "Best vs armored air and high-HP giants that need burst damage",
-        "tradeoff": "Cuts range by 25 m, exposing Phoenix to return anti-air fire"
-      },
-      "2916": {
-        "best_when": "Best when Phoenix trades into burst damage and can reassemble",
-        "tradeoff": "Costly if focused by sustained anti-air that kills it twice"
-      }
-    },
-    "3": {
-      "180203": {
-        "best_when": "Best vs durable or regenerating giants that survive inside the flame",
-        "tradeoff": "Minimal extra value against cheap chaff that Vulcan already clears"
-      },
-      "10603": {
-        "best_when": "Best for holding a front line against mass light units",
-        "tradeoff": "Short range leaves Vulcan exposed to long-range snipers"
-      }
-    },
-    "1": {
-      "1001": {
-        "best_when": "Best vs projectile-heavy enemies and to protect nearby units",
-        "tradeoff": "Does nothing against melee or splash already inside the barrier"
-      },
-      "1105": {
-        "best_when": "Best when Fortress must cover its own air weakness",
-        "tradeoff": "Splits its value, so it is weaker than dedicated anti-air"
-      }
-    },
-    "4": {
-      "1107": {
-        "best_when": "Best vs clumped chaff in front of the beam",
-        "tradeoff": "Spread damage lowers single-target burn on big units"
-      },
-      "304": {
-        "best_when": "Best when Melting Point tanks heavy hits on the front line",
-        "tradeoff": "Little value if it dies to range before it connects"
-      }
-    },
-    "12": {
-      "412": {
-        "best_when": "Best vs clustered light ground like Crawlers and Fangs",
-        "tradeoff": "Weak against spread formations and heavy armor"
-      },
-      "1812": {
-        "best_when": "Best vs tech-heavy frontline pushes and fast advancing armies",
-        "tradeoff": "Blocked by barriers, leaves granted shields intact, and trades splash damage for control"
-      }
-    },
-    "21": {
-      "110212": {
-        "best_when": "Best when the enemy fields air and you need flexible AA",
-        "tradeoff": "Diverts Sabertooth from its ground damage role"
-      }
-    },
-    "18": {
-      "180418": {
-        "best_when": "Best when nearby allies can capitalize on the area speed/damage debuff",
-        "tradeoff": "Needs close range to apply and is countered by Photon Coating"
-      },
-      "3018": {
-        "best_when": "Best when Wraith is focused by many small hits",
-        "tradeoff": "Less effective against high single-hit damage like Arclight Charged Shot"
-      }
-    },
-    "8": {
-      "3008": {
-        "best_when": "Best vs chaff and light-damage swarms",
-        "tradeoff": "Armor matters little against anti-armor like Sledgehammer AP"
-      },
-      "308": {
-        "best_when": "Best for sustaining Steel Balls through long brawls",
-        "tradeoff": "Needs them to land hits; kited Steel Balls gain nothing"
-      }
-    },
-    "24": {
-      "11024": {
-        "best_when": "Best vs melee chaff rushing the Tarantula line",
-        "tradeoff": "Mines are spent fast against wide swarms"
-      },
-      "3124": {
-        "best_when": "Best when light air harasses your front",
-        "tradeoff": "Diverts damage from ground targets"
-      }
-    },
-    "2": {
-      "3202": {
-        "best_when": "Grants extra range and damage vs air when facing Phoenix, Wraith, or Overlord",
-        "tradeoff": "Spends supply and a tech slot that could go to Range or Elite Marksman"
-      },
-      "1802": {
-        "best_when": "Best vs key tech-dependent giants or fast units you want disabled",
-        "tradeoff": "Blocked by barriers and does not remove already-granted shields"
-      }
-    },
-    "6": {
-      "406": {
-        "best_when": "Best vs clumped light ground and chaff",
-        "tradeoff": "Lower damage against single heavy targets"
-      },
-      "1606": {
-        "best_when": "Best for flanking into backline artillery",
-        "tradeoff": "Wasps can land among anti-air and die quickly"
-      }
-    },
-    "5": {
-      "905": {
-        "best_when": "Best when Rhino survives long dives",
-        "tradeoff": "Wasted if it is burst down on entry"
-      }
-    },
-    "11": {
-      "1211": {
-        "best_when": "Best when Overlord can stay safe and flood the air with Wasps to distract anti-air",
-        "tradeoff": "Expensive investment that dedicated anti-air can delete quickly"
-      },
-      "10311": {
-        "best_when": "Best for burst-deleting giants and frontlines when Overlord is protected",
-        "tradeoff": "Shortens range; needs chaff or Wasp cover to avoid getting focused"
-      },
-      "180311": {
-        "best_when": "Best vs EMP, acid, fire, and status-heavy boards to shield nearby air and ground pushes",
-        "tradeoff": "Lower value if the opponent has no debuffs or burst spells"
-      },
-      "10211": {
-        "best_when": "Best to outrange medium anti-air and safely shell from the backline",
-        "tradeoff": "Does not help against deep flanks or long-range Melting Points"
-      },
-      "1611": {
-        "best_when": "Best for repositioning away from hard anti-air counters or threatening weak flanks",
-        "tradeoff": "Costs a full tech slot with no direct combat stat increase"
-      },
-      "1108": {
-        "best_when": "Niche siege option only when opponent has zero anti-air and immobile ground",
-        "tradeoff": "Heavily nerfed in the current patch. Prefer Mothership, Overload or Range instead"
-      }
-    },
-    "19": {
-      "10019": {
-        "best_when": "Best when the enemy must walk into Scorpion range",
-        "tradeoff": "Static setup is exposed to long-range artillery"
-      }
-    },
-    "28": {
-      "4228": {
-        "best_when": "Best vs ground hazards like fire, acid, and smoke",
-        "tradeoff": "Low value when the enemy fields no ground-hazard techs or spells"
-      }
-    }
+ "units": {
+  "1": {
+   "701": {
+    "best_when": "Best vs a few durable ground targets that survive the first shell",
+    "tradeoff": "Longer reload leaves gaps for chaff to close in"
+   },
+   "1001": {
+    "best_when": "Best when it shields light units behind it from missiles and battlefield powers",
+    "tradeoff": "Expensive, and enemies that walk inside the barrier ignore it"
+   },
+   "1105": {
+    "best_when": "Best vs Wasps, Phoenixes or an Overlord when your other anti-air is thin",
+    "tradeoff": "Damage is fixed per missile, so Wraiths and high-rank air outlast it"
+   },
+   "1201": {
+    "best_when": "Best in long rounds, to keep chaff between the Fortress and a Melting Point",
+    "tradeoff": "The first Fangs arrive after the opening trades are over"
+   },
+   "3001": {
+    "best_when": "Best vs Mustangs, Fangs and other small hits",
+    "tradeoff": "Does little against Melting Points and other heavy hitters"
+   },
+   "10201": {
+    "best_when": "Best to fire back from outside Melting Point range",
+    "tradeoff": "Standing further back, it no longer soaks damage for the army"
+   },
+   "10301": {
+    "best_when": "Best vs waves of medium ground units with chaff in front",
+    "tradeoff": "The range loss walks it into Melting Points; pair it with range"
+   },
+   "10401": {
+    "best_when": "Best when the Fortress should snipe big targets from the back",
+    "tradeoff": "Slower shots and smaller splash make it a poor chaff clearer"
+   },
+   "10801": {
+    "best_when": "Best on a Fortress you keep leveling as the carry",
+    "tradeoff": "Does little at low rank"
+   },
+   "110201": {
+    "best_when": "Best when the Fortress takes damage early and the fists hit a crowd of medium units",
+    "tradeoff": "EMP switches it off, and it never fires while the Fortress stays healthy"
+   }
+  },
+  "2": {
+   "702": {
+    "best_when": "Best vs giants and other targets that survive one bullet",
+    "tradeoff": "Second bullet is wasted on anything the first one kills"
+   },
+   "1202": {
+    "best_when": "Best with several Marksmen, as chaff without extra deployments",
+    "tradeoff": "Four Fangs per Marksman die quickly to splash from Stormcallers"
+   },
+   "1802": {
+    "best_when": "Best vs targets that live off their techs, such as range or regeneration giants",
+    "tradeoff": "Barriers and Photon Coating stop it, and shields that are already up stay up"
+   },
+   "3202": {
+    "best_when": "Best vs Phoenix, Wraith, Phantom Ray or Overlord",
+    "tradeoff": "No value if the enemy stops fielding air"
+   },
+   "10102": {
+    "best_when": "Best for a tanky push at close range or on a flank",
+    "tradeoff": "Gives up the long range that makes Marksman a sniper, and most of its anti-air with it"
+   },
+   "10202": {
+    "best_when": "Usually the first pick; best to win duels with other Marksmen, Phoenixes and Stormcallers",
+    "tradeoff": "Does not help against chaff that soaks the shots"
+   },
+   "10402": {
+    "best_when": "Best when shots overkill small targets",
+    "tradeoff": "Lower damage overall, and armor blocks more of each hit"
+   },
+   "10802": {
+    "best_when": "Best late, on Marksmen with several ranks",
+    "tradeoff": "Costs as much as a giant and does little at low rank"
+   }
+  },
+  "3": {
+   "1103": {
+    "best_when": "Best when Crawlers or Mustangs arrive faster than the flames clear them",
+    "tradeoff": "Early decoys can draw the bombs away, and interceptors shoot them down"
+   },
+   "1203": {
+    "best_when": "Best with several Vulcans when air or snipers punish them",
+    "tradeoff": "Pays off only per Vulcan, so one alone is poor value"
+   },
+   "3003": {
+    "best_when": "Best vs Mustangs and other small hits on a Vulcan that leads the line",
+    "tradeoff": "Does not stop heavy hits from Melting Points or Steel Balls"
+   },
+   "10203": {
+    "best_when": "Best default pick: the flames reach chaff and snipers earlier",
+    "tradeoff": "Standing further back, it stops tanking for the units behind it"
+   },
+   "10603": {
+    "best_when": "Best vs medium units such as Sledgehammers and Steel Balls",
+    "tradeoff": "Unneeded against chaff that already dies to the base flames"
+   },
+   "11010": {
+    "best_when": "Best with a fire source to light the oil, or to slow a rush",
+    "tradeoff": "Does no damage on its own"
+   },
+   "180203": {
+    "best_when": "Best vs high-HP or regenerating units that stay inside the flames",
+    "tradeoff": "Little extra value against chaff, and Photon Coating blocks it"
+   }
+  },
+  "4": {
+   "304": {
+    "best_when": "Best in duels with other giants, where the beam heals what it burns",
+    "tradeoff": "Weak against swarms and burst that kill it between targets"
+   },
+   "1106": {
+    "best_when": "Best to strip barriers and slow tech-heavy pushes",
+    "tradeoff": "Deals no HP damage, and interceptors can shoot the volley down"
+   },
+   "1107": {
+    "best_when": "Best vs several medium units at once",
+    "tradeoff": "Shorter range and weaker beam lose duels to another Melting Point; pair it with range"
+   },
+   "1204": {
+    "best_when": "Best in long rounds with more than one Melting Point",
+    "tradeoff": "The first Crawlers come too late to stop an opening rush"
+   },
+   "3004": {
+    "best_when": "Best vs chip damage from Fangs, Mustangs or Vulcans",
+    "tradeoff": "If small units reach it that often, better chaff clear solves more"
+   },
+   "10204": {
+    "best_when": "Usually the first pick; best to start the beam before enemy giants fire",
+    "tradeoff": "Chaff still blocks the beam"
+   }
+  },
+  "5": {
+   "905": {
+    "best_when": "Best when nothing on the enemy board can burst a Rhino down",
+    "tradeoff": "No extra HP, so Steel Balls, Phoenixes and Melting Points kill it before it heals"
+   },
+   "1109": {
+    "best_when": "Best vs chaff and Sledgehammers packed around the Rhino",
+    "tradeoff": "Adds little against a single large target"
+   },
+   "2305": {
+    "best_when": "Best when kills come steadily, for example against Sledgehammers",
+    "tradeoff": "No healing while it is stuck on something it cannot kill"
+   },
+   "2505": {
+    "best_when": "Best vs oil and other slows on the way in",
+    "tradeoff": "Costs more than the plain HP and armor option"
+   },
+   "2805": {
+    "best_when": "Best as a threat on aggressive or flank deployments",
+    "tradeoff": "Hits your own units too, and EMP disables the blast unless the Rhino has Photon Coating"
+   },
+   "3005": {
+    "best_when": "Best vs Mustangs, Fangs and Vulcans",
+    "tradeoff": "Heavy hits from Steel Ball or Phoenix barely notice the armor"
+   },
+   "10505": {
+    "best_when": "Best to reach snipers and artillery sooner",
+    "tradeoff": "No survivability, so the Rhino can die alone ahead of the army"
+   },
+   "180305": {
+    "best_when": "Best to finish a flank or tower dive through EMP, Ignite and acid",
+    "tradeoff": "Protection ends after the first 30 seconds"
+   },
+   "180805": {
+    "best_when": "Best in long fights that the Rhino survives",
+    "tradeoff": "Starts from nothing, and EMP removes the bonus while it lasts"
+   }
+  },
+  "6": {
+   "206": {
+    "best_when": "Best vs single large hits and battlefield powers that would wipe the squad",
+    "tradeoff": "Rapid fire from Mustangs strips the shield almost at once"
+   },
+   "406": {
+    "best_when": "Best vs clumped chaff on the ground or enemy Wasps",
+    "tradeoff": "Lower damage against single heavy targets"
+   },
+   "506": {
+    "best_when": "Best once enemy anti-air is dealt with, to kill ground damage dealers",
+    "tradeoff": "No help in air fights, and anti-air Mustangs still beat it"
+   },
+   "1606": {
+    "best_when": "Best for flanking into backline artillery and towers",
+    "tradeoff": "Poor repositioning flies straight into enemy anti-air"
+   },
+   "1806": {
+    "best_when": "Cheap way to switch off a key tech",
+    "tradeoff": "Short range means many Wasps die before they connect"
+   },
+   "3206": {
+    "best_when": "Best in Wasp mirrors and against Wraiths",
+    "tradeoff": "Adds nothing against ground units"
+   },
+   "10206": {
+    "best_when": "Best when Fangs or Mustangs hit the Wasps first",
+    "tradeoff": "Anti-air Mustangs still outrange them"
+   },
+   "10606": {
+    "best_when": "Best vs medium targets that survive a volley",
+    "tradeoff": "Base damage already kills most chaff"
+   },
+   "10806": {
+    "best_when": "Best late, on high-rank Wasps",
+    "tradeoff": "Very expensive for a unit that one splash volley can kill"
+   },
+   "180206": {
+    "best_when": "Best vs regenerating or high-HP targets",
+    "tradeoff": "Chance-based, and wasted on chaff"
+   }
+  },
+  "7": {
+   "407": {
+    "best_when": "Best with many Mustangs against Fangs, Crawlers and Wasps",
+    "tradeoff": "Less effective against single heavy air like Phoenix or Overlord"
+   },
+   "3207": {
+    "best_when": "Best vs Wasps, Phoenixes or Phantom Rays when you need more air range and damage",
+    "tradeoff": "Armored Wraiths and Overlords still need heavier hits"
+   },
+   "3307": {
+    "best_when": "Best vs Stormcallers and other missile-heavy boards",
+    "tradeoff": "Mustangs that intercept are not shooting, and heavy missile spam wears them out"
+   },
+   "4607": {
+    "best_when": "Best vs chaff and wounded light units, especially with High-Explosive Ammo",
+    "tradeoff": "Large damage cut against anything above the threshold"
+   },
+   "10207": {
+    "best_when": "Usually the first pick; Mustangs live longer and more of them fire",
+    "tradeoff": "Does not fix low damage against armor"
+   },
+   "10607": {
+    "best_when": "Best vs medium units and low-rank armor",
+    "tradeoff": "Flat armor still eats much of every bullet"
+   }
+  },
+  "8": {
+   "308": {
+    "best_when": "Best for sustaining Steel Balls through long duels with giants",
+    "tradeoff": "Needs them to stay locked on; kited Steel Balls get no healing"
+   },
+   "608": {
+    "best_when": "Best vs spread fire that would pick off single Steel Balls",
+    "tradeoff": "Shared damage lets one Melting Point or enemy Steel Ball burn down the whole chain"
+   },
+   "1308": {
+    "best_when": "Best to leave chaff behind for a second wave",
+    "tradeoff": "The Crawlers are rank 1 and fall to any splash"
+   },
+   "2408": {
+    "best_when": "Best to reach a giant behind chaff, for example from a flank",
+    "tradeoff": "Ignores smaller units that shoot at the Steel Balls"
+   },
+   "3008": {
+    "best_when": "Best vs chaff and light-damage swarms such as Mustangs",
+    "tradeoff": "Armor matters little against heavy single hits"
+   },
+   "10208": {
+    "best_when": "Best to hit giants before they hit back",
+    "tradeoff": "Costs more than the squad itself"
+   },
+   "180808": {
+    "best_when": "Best from deep positions, so the squad gains range on the way",
+    "tradeoff": "Little value on a short walk or in a defensive spot"
+   }
+  },
+  "9": {
+   "209": {
+    "best_when": "Best vs slow single hits from Arclight, Marksman or Scorpion",
+    "tradeoff": "Little value against rapid fire from Vulcan or Mustang"
+   },
+   "3109": {
+    "best_when": "Best to turn massed Fangs into chaff clear",
+    "tradeoff": "Gives up all anti-air"
+   },
+   "10209": {
+    "best_when": "Best in a mass-Fang plan, or to reach Wasps",
+    "tradeoff": "Fangs that stay back stop screening the army"
+   },
+   "10509": {
+    "best_when": "Best for a Fang carry that has to push",
+    "tradeoff": "Fangs meant as chaff gain more from shields"
+   },
+   "10609": {
+    "best_when": "Best with several squads that focus the same target",
+    "tradeoff": "A squad still trades badly into Crawlers and splash"
+   },
+   "180209": {
+    "best_when": "Best vs high-HP or regenerating units such as Sandworm",
+    "tradeoff": "Short range means few Fangs get to shoot"
+   }
+  },
+  "10": {
+   "2610": {
+    "best_when": "Best for diving straight into the enemy backline through fire and Fangs",
+    "tradeoff": "Expensive, and Vulcans or Wraiths still clear them once they surface"
+   },
+   "2710": {
+    "best_when": "Best vs giants that stand close to the front",
+    "tradeoff": "Acid lands where Crawlers die, and Photon Coating blocks it"
+   },
+   "3510": {
+    "best_when": "Best vs splash units like Vulcan, Stormcaller or Arclight",
+    "tradeoff": "Less HP per Crawler, and the swarm reaches one target more slowly"
+   },
+   "10510": {
+    "best_when": "Best to cross open ground and attack faster",
+    "tradeoff": "No extra durability against splash"
+   },
+   "10710": {
+    "best_when": "Best vs units and towers that Crawlers already reach",
+    "tradeoff": "Wasted if the swarm dies on the way"
+   },
+   "180110": {
+    "best_when": "Best vs boards with weak chaff clear",
+    "tradeoff": "No value if Crawlers die before they kill anything"
+   }
+  },
+  "11": {
+   "411": {
+    "best_when": "Best vs grouped light and medium units",
+    "tradeoff": "Weaker against giants, which are its usual targets"
+   },
+   "911": {
+    "best_when": "Best vs scattered anti-air that cannot burst it",
+    "tradeoff": "Massed Marksmen or a Melting Point still outpace the healing"
+   },
+   "1108": {
+    "best_when": "Best vs medium and large ground units, without giving up range",
+    "tradeoff": "Ground only, and shorter range than an Overlord with Range Enhancement"
+   },
+   "1211": {
+    "best_when": "Best when Overlord can stay safe and flood the air with Wasps to distract anti-air",
+    "tradeoff": "The first Wasps come late, and splash clears them"
+   },
+   "1611": {
+    "best_when": "Best to threaten a weak flank or leave a bad matchup each round",
+    "tradeoff": "Expensive slot with no extra HP, range or damage"
+   },
+   "3011": {
+    "best_when": "Best vs Mustangs and Fangs",
+    "tradeoff": "Marksmen and Melting Points hit too hard for the armor to matter"
+   },
+   "10211": {
+    "best_when": "Best together with Launcher Overload, or to outrange medium anti-air",
+    "tradeoff": "Does not help against deep flanks or long-range Melting Points"
+   },
+   "10311": {
+    "best_when": "Best for fast volleys when the Overlord is protected",
+    "tradeoff": "Shorter range leaves it exposed without Range Enhancement or a front line"
+   },
+   "180311": {
+    "best_when": "Best vs EMP, acid and Ignite when nearby units must keep their techs",
+    "tradeoff": "Lasts only the first 20 seconds and does not cover the Overlord itself"
+   }
+  },
+  "12": {
+   "412": {
+    "best_when": "Best vs clustered light ground like Crawlers and Fangs",
+    "tradeoff": "Weak against spread formations and heavy armor"
+   },
+   "812": {
+    "best_when": "Best vs Crawlers, Mustangs and shielded Fangs that must cross the fire",
+    "tradeoff": "Burns your own units too, and interceptors stop the missiles"
+   },
+   "1812": {
+    "best_when": "Best vs tech-heavy frontline pushes and fast advancing armies",
+    "tradeoff": "Interceptors shoot the missiles down, and barriers or Photon Coating block the effect"
+   },
+   "10212": {
+    "best_when": "Best paired with Launcher Overload",
+    "tradeoff": "Base range is already the longest among standard units, so alone it adds little"
+   },
+   "10312": {
+    "best_when": "Best to saturate missile interceptors",
+    "tradeoff": "The shorter range brings it closer to snipers"
+   },
+   "10912": {
+    "best_when": "Best vs giants and light missile defense",
+    "tradeoff": "Slower volleys clear less chaff"
+   }
+  },
+  "13": {
+   "613": {
+    "best_when": "Best with Field Maintenance to turn a line into one tough block",
+    "tradeoff": "One Steel Ball or Melting Point can kill the whole chain"
+   },
+   "913": {
+    "best_when": "Best vs slow damage from Stormcallers; often the first pick",
+    "tradeoff": "Wasted if they die fast to focused fire"
+   },
+   "1813": {
+    "best_when": "Best vs dangerous techs such as Mechanical Division or Rocket Punch",
+    "tradeoff": "Expensive (350 supply), and barriers or Photon Coating block it"
+   },
+   "3013": {
+    "best_when": "Best vs Mustangs, Fangs and Vulcans",
+    "tradeoff": "Adds little against Scorpions and other heavy hits"
+   },
+   "10213": {
+    "best_when": "Best when Sledgehammers are the main damage",
+    "tradeoff": "Not enough to outrange a Scorpion that also has range"
+   },
+   "10513": {
+    "best_when": "Best to clear chaff faster and walk out of artillery fire",
+    "tradeoff": "Field Maintenance usually keeps them alive longer"
+   },
+   "10613": {
+    "best_when": "Best vs heavy armored targets like Fortress, Rhino or Steel Ball",
+    "tradeoff": "Overkill against light units; chaff still drains its shots"
+   }
+  },
+  "14": {
+   "1014": {
+    "best_when": "Best late, to protect the Hacker and the units around it",
+    "tradeoff": "Expensive for a unit that chaff still distracts"
+   },
+   "1714": {
+    "best_when": "Best vs high-HP units you can take over",
+    "tradeoff": "No gain from hacking small units"
+   },
+   "1814": {
+    "best_when": "Best vs fast units, which the slow keeps away until the hack finishes",
+    "tradeoff": "Barriers and Photon Coating block it, and chaff still draws the beam"
+   },
+   "10214": {
+    "best_when": "Usually bought early; the Hacker stays behind the front line",
+    "tradeoff": "Does not speed up the hack"
+   },
+   "11014": {
+    "best_when": "Best vs many medium units",
+    "tradeoff": "Far too slow against giants, and it loses range"
+   }
+  },
+  "15": {
+   "1815": {
+    "best_when": "Best vs tech-reliant pushes (regen, armor, range) and fast movers",
+    "tradeoff": "Expensive (400 supply), and barriers or Photon Coating block it"
+   },
+   "3015": {
+    "best_when": "Best vs Fangs, Mustangs and Fire Badgers while medium units arrive",
+    "tradeoff": "No help against Marksmen or a Fortress"
+   },
+   "3115": {
+    "best_when": "Best on carry Arclights when Wasps are the only air problem",
+    "tradeoff": "Expensive; Mustangs usually cover air better"
+   },
+   "4515": {
+    "best_when": "Best vs dense chaff, especially Fangs",
+    "tradeoff": "The wave damage does not grow with rank, and burrowed Crawlers take less"
+   },
+   "10215": {
+    "best_when": "Usually the first pick; more shots before chaff arrives",
+    "tradeoff": "Can make them fire at tanky targets instead of chaff"
+   },
+   "10815": {
+    "best_when": "Best late, on high-rank Arclights",
+    "tradeoff": "Very expensive and weak at low rank"
+   },
+   "10915": {
+    "best_when": "Best vs medium units like Sledgehammer or Steel Ball",
+    "tradeoff": "Slower attack rate makes it weaker against mass Crawlers or Fangs"
+   }
+  },
+  "16": {
+   "216": {
+    "best_when": "Best vs one-shots and battlefield powers",
+    "tradeoff": "No extra damage, so it rarely comes first"
+   },
+   "1616": {
+    "best_when": "Best for tower dives and flanks",
+    "tradeoff": "Repositioning into enemy anti-air loses the squad"
+   },
+   "1816": {
+    "best_when": "Best vs key techs; direct fire cannot be intercepted",
+    "tradeoff": "Barriers and Photon Coating block it, and single shots get stuck on chaff"
+   },
+   "2916": {
+    "best_when": "Best with several Phoenixes that can stay near each other",
+    "tradeoff": "Needs another living Phoenix and works once per battle"
+   },
+   "10216": {
+    "best_when": "Usually the first pick; best to win sniper duels",
+    "tradeoff": "Adds nothing to a dive with Jump Drive"
+   },
+   "10316": {
+    "best_when": "Best vs medium and large ground units when enemy anti-air is thin",
+    "tradeoff": "The range loss exposes it to Marksmen and Mustangs"
+   },
+   "10816": {
+    "best_when": "Best late, on a Phoenix carry with several ranks",
+    "tradeoff": "Very expensive and weak at low rank"
+   },
+   "10916": {
+    "best_when": "Best vs Rhinos, Steel Balls and Wraiths that push in",
+    "tradeoff": "Cuts range by 25 m, exposing Phoenix to return anti-air fire"
+   }
+  },
+  "17": {
+   "417": {
+    "best_when": "Best when the War Factory has to clear chaff itself",
+    "tradeoff": "Weaker main guns against giants"
+   },
+   "3017": {
+    "best_when": "Best vs medium and light units when it fights near the front",
+    "tradeoff": "Melting Points and other titans hit too hard for flat armor to matter"
+   },
+   "3317": {
+    "best_when": "Best late, vs Stormcallers and other missile boards",
+    "tradeoff": "No value against direct fire, and long volleys wear it down"
+   },
+   "10217": {
+    "best_when": "Best to hit other giants first",
+    "tradeoff": "Costs more than a small army of chaff"
+   },
+   "10317": {
+    "best_when": "Best when a front line holds enemies in range",
+    "tradeoff": "Shorter range invites Melting Points and Overlords"
+   },
+   "12017": {
+    "best_when": "Best when the enemy has little anti-air left",
+    "tradeoff": "Phoenixes arrive one at a time and can be picked off"
+   },
+   "12117": {
+    "best_when": "Best vs giants in long rounds",
+    "tradeoff": "Single Steel Balls get lost in chaff"
+   },
+   "12217": {
+    "best_when": "Best for a steady front line against light units",
+    "tradeoff": "Scorpions and Hackers profit from single Sledgehammers"
+   },
+   "180317": {
+    "best_when": "Best to push through EMP, Ignite and acid in the opening",
+    "tradeoff": "Protection ends after the first 30 seconds"
+   }
+  },
+  "18": {
+   "418": {
+    "best_when": "Best vs dense chaff",
+    "tradeoff": "The Wraith already clears chaff well, so other techs usually do more"
+   },
+   "918": {
+    "best_when": "Best vs boards without a Melting Point or real anti-air",
+    "tradeoff": "Focused Marksmen outpace the healing"
+   },
+   "3018": {
+    "best_when": "Best when Wraith is focused by many small hits, for example from Mustangs",
+    "tradeoff": "Less effective against high single-hit damage like Marksman"
+   },
+   "4418": {
+    "best_when": "Best to clear chaff from a safe distance when air is too dangerous",
+    "tradeoff": "Loses anti-air and becomes a ground target"
+   },
+   "10218": {
+    "best_when": "Usually the first pick, because base range is short",
+    "tradeoff": "Does not add targets or damage"
+   },
+   "110181": {
+    "best_when": "Best with several Wraiths against many targets",
+    "tradeoff": "Expensive at 400 supply, with no extra range or durability"
+   },
+   "180418": {
+    "best_when": "Best when nearby allies can use the slow and the extra damage",
+    "tradeoff": "Photon Coating blocks it, and the beam stops if the Wraith dies"
+   }
+  },
+  "19": {
+   "719": {
+    "best_when": "Best vs giants, shielded Fangs and Steel Balls that split into Crawlers",
+    "tradeoff": "Slower reload against medium units that already die to one shell"
+   },
+   "919": {
+    "best_when": "Best when the Scorpion also has to tank",
+    "tradeoff": "Focused heavy hits still beat the healing"
+   },
+   "3019": {
+    "best_when": "Best vs Mustangs and other small hits",
+    "tradeoff": "Field Maintenance is usually better against mixed damage"
+   },
+   "10019": {
+    "best_when": "Best vs slow armies that must cross long open ground",
+    "tradeoff": "Less damage, slower shots and a 75 m blind spot up close"
+   },
+   "10219": {
+    "best_when": "Close to a must-have; the unit fires first at other medium units",
+    "tradeoff": "Taken early, it invites Phoenix and Stormcaller as answers"
+   },
+   "10419": {
+    "best_when": "Cheap way to threaten single targets",
+    "tradeoff": "Smaller splash no longer hits a whole squad"
+   },
+   "180519": {
+    "best_when": "Best vs giants and slow fronts that stay in the pool",
+    "tradeoff": "Your own units take the acid too, and Photon Coating blocks it"
+   }
+  },
+  "20": {
+   "820": {
+    "best_when": "Best vs spread Crawlers; the ground keeps burning after the Badger dies",
+    "tradeoff": "Less HP hurts against Fangs and Mustangs, and the fire can burn your own units"
+   },
+   "920": {
+    "best_when": "Best on Fire Badgers that hold the front",
+    "tradeoff": "Burst from Scorpions kills them before they heal"
+   },
+   "10220": {
+    "best_when": "Best when they die before reaching the enemy",
+    "tradeoff": "Survival techs do more when chaff walks into them anyway"
+   },
+   "10620": {
+    "best_when": "Best to burn chaff and medium units faster",
+    "tradeoff": "Expensive, and base flames already clear most chaff"
+   },
+   "11020": {
+    "best_when": "Best as a frontliner that takes a group with it",
+    "tradeoff": "No blast if it dies before the charge starts"
+   },
+   "180220": {
+    "best_when": "Cheap answer to regenerating high-HP units",
+    "tradeoff": "Chance-based at short range"
+   },
+   "180620": {
+    "best_when": "Best vs Fangs and Mustangs that hit it first",
+    "tradeoff": "No extra range until it takes damage"
+   }
+  },
+  "21": {
+   "721": {
+    "best_when": "Best vs Fortress, Sandworm, Rhino and other large targets",
+    "tradeoff": "Second shell is wasted on small units"
+   },
+   "3321": {
+    "best_when": "Cheap cover vs a few missiles, such as Hound incendiaries",
+    "tradeoff": "One of the weakest interceptors; it will not stop massed Stormcallers"
+   },
+   "4721": {
+    "best_when": "Best to hold a lane that enemies must cross",
+    "tradeoff": "It cannot move, and leaves the trench after 7 seconds without a target"
+   },
+   "10221": {
+    "best_when": "Best to turn it into a damage dealer",
+    "tradeoff": "Costs more than the unit; the trench is a cheaper source of range"
+   },
+   "10321": {
+    "best_when": "Best on a high-rank Sabertooth that tanks",
+    "tradeoff": "Phoenix and Void Eye damage outpaces the healing"
+   },
+   "110211": {
+    "best_when": "Best vs giants, and it grows with rank",
+    "tradeoff": "Expensive, and slow single shots struggle against dense chaff"
+   },
+   "110212": {
+    "best_when": "Best as cheap anti-air once flyers enter Sabertooth range",
+    "tradeoff": "One missile every three seconds is far too slow for Wasps"
+   }
+  },
+  "22": {
+   "2922": {
+    "best_when": "Best on a high-rank Typhoon the enemy has to kill twice",
+    "tradeoff": "Works once per round, and EMP can prevent it"
+   },
+   "4722": {
+    "best_when": "Best to hold ground against chaff",
+    "tradeoff": "It cannot move, and leaves the trench after 7 seconds without a target"
+   },
+   "5122": {
+    "best_when": "Best vs heavy hits from Marksmen or Scorpions",
+    "tradeoff": "Rapid fire uses up the five charges in a moment"
+   },
+   "5222": {
+    "best_when": "Best when durable units fight close to it",
+    "tradeoff": "Heals too little to matter on giants at low rank"
+   },
+   "5322": {
+    "best_when": "Best vs dense chaff",
+    "tradeoff": "The blast hits every unit nearby, including your own"
+   },
+   "10222": {
+    "best_when": "Best to clear chaff before it reaches the line",
+    "tradeoff": "Heavy ground units still outlast its fire"
+   },
+   "1102022": {
+    "best_when": "Best with other anti-air against Wraith, Overlord or Abyss",
+    "tradeoff": "The marker deals no damage by itself"
+   }
+  },
+  "23": {
+   "923": {
+    "best_when": "Best in long fights where the worm burrows often",
+    "tradeoff": "Only a small HP gain while it is above ground"
+   },
+   "3023": {
+    "best_when": "Best vs Mustangs and Vulcans; a solid early pick",
+    "tradeoff": "Steel Balls and Melting Points still kill it"
+   },
+   "3123": {
+    "best_when": "Best vs Wasps and other air that farms the worm uncontested",
+    "tradeoff": "May chase air instead of going for the towers"
+   },
+   "3623": {
+    "best_when": "Strong first pick; every time it surfaces, it leaves a larva behind",
+    "tradeoff": "Larvae die to splash"
+   },
+   "3723": {
+    "best_when": "Best to shield the worm or Wasps from long-range fire",
+    "tradeoff": "The storm also halves your own range inside it"
+   },
+   "3823": {
+    "best_when": "Best vs groups of small and medium units",
+    "tradeoff": "Only the first hit after surfacing is stronger"
+   },
+   "10523": {
+    "best_when": "Best to keep hitting medium units",
+    "tradeoff": "Runs ahead of its chaff, so placement gets harder"
+   },
+   "13023": {
+    "best_when": "Best with several Sandworms vs Melting Points or Steel Balls",
+    "tradeoff": "No value while the worm lives"
+   }
+  },
+  "24": {
+   "424": {
+    "best_when": "Best after range, vs masses of Crawlers and Fangs",
+    "tradeoff": "Expensive, and it does less to medium units"
+   },
+   "924": {
+    "best_when": "Best on Tarantulas that reach rank 2 early",
+    "tradeoff": "Focused burst still kills them before healing adds up"
+   },
+   "3024": {
+    "best_when": "Best vs Mustang-heavy boards",
+    "tradeoff": "Little use against Fortress or Sabertooth"
+   },
+   "3124": {
+    "best_when": "Best vs late Wasps",
+    "tradeoff": "Diverts damage from ground targets"
+   },
+   "10224": {
+    "best_when": "Best when longer-ranged units pick Tarantulas off",
+    "tradeoff": "The unit is tanky, so other techs often do more early"
+   },
+   "10524": {
+    "best_when": "Best for a Tarantula carry",
+    "tradeoff": "Too expensive for a pure chaff-clear role"
+   },
+   "10624": {
+    "best_when": "Best vs medium units",
+    "tradeoff": "Does not kill giants without many ranks"
+   },
+   "11024": {
+    "best_when": "Best tech if you commit to Tarantulas; strong vs Crawlers, slow medium units and towers",
+    "tradeoff": "Mines can hurt your own units and are spent fast against wide swarms"
+   }
+  },
+  "25": {
+   "225": {
+    "best_when": "Best vs Marksman and Phoenix burst",
+    "tradeoff": "Expensive (400 supply), and rapid fire strips it quickly"
+   },
+   "425": {
+    "best_when": "Best to add chaff clear to a sturdy flyer",
+    "tradeoff": "Weaker against the medium targets it usually hunts"
+   },
+   "725": {
+    "best_when": "Best to push missiles through interceptors or delete one target",
+    "tradeoff": "Long reload after each salvo"
+   },
+   "3025": {
+    "best_when": "Most common first pick; best vs Mustangs and Fangs",
+    "tradeoff": "Aerial Specialization and Marksmen break through it"
+   },
+   "3225": {
+    "best_when": "Best as long-range fire against ground units",
+    "tradeoff": "No range gain against air"
+   },
+   "3925": {
+    "best_when": "Best to reach the target unseen by anti-air",
+    "tradeoff": "Reveals itself whenever it attacks"
+   },
+   "10225": {
+    "best_when": "Best when Phantom Rays are your main damage",
+    "tradeoff": "Some boards want them close, to soak damage"
+   },
+   "11025": {
+    "best_when": "Best with Fire Badgers or another fire source",
+    "tradeoff": "Oil alone only slows"
+   }
+  },
+  "26": {
+   "726": {
+    "best_when": "Best vs interceptors or for burst on Overlords and Abyss",
+    "tradeoff": "Long reload between salvos"
+   },
+   "1826": {
+    "best_when": "Often the first pick; cheap and strong vs teched giants, Wraith and Vulcan",
+    "tradeoff": "Interceptors can shoot the missiles down, and Photon Coating blocks the effect"
+   },
+   "3226": {
+    "best_when": "Best vs Wraith, Overlord, Raiden and Abyss",
+    "tradeoff": "No value against ground boards"
+   },
+   "3326": {
+    "best_when": "Best when a Farseer is already on the board and missiles hurt",
+    "tradeoff": "Weaker than a full Mustang squad, and heavy missiles get through"
+   },
+   "10226": {
+    "best_when": "Best with Electromagnetic Explosion, to disable from safety",
+    "tradeoff": "Expensive for a unit that fades late"
+   },
+   "180326": {
+    "best_when": "Best vs EMP, acid and Ignite when ground units must keep their techs",
+    "tradeoff": "Expensive, lasts 20 seconds and does not cover the Farseer itself"
+   },
+   "180526": {
+    "best_when": "Best when long-range units stay close to the Farseer",
+    "tradeoff": "Small bonus (+10 m), and multiple radars do not stack"
+   }
+  },
+  "27": {
+   "227": {
+    "best_when": "Cheap answer to one-shots and battlefield powers",
+    "tradeoff": "Rapid anti-air fire strips it quickly"
+   },
+   "1827": {
+    "best_when": "Best in Raiden duels and vs units that rely on techs",
+    "tradeoff": "Expensive (300 supply), and barriers or Photon Coating block it"
+   },
+   "4027": {
+    "best_when": "Best vs clustered backlines and medium units",
+    "tradeoff": "Shorter range, and spread units break the chain"
+   },
+   "4127": {
+    "best_when": "Best vs giants and titans at any rank",
+    "tradeoff": "Loses the power to finish medium units"
+   },
+   "10227": {
+    "best_when": "Best first when the enemy keeps its distance",
+    "tradeoff": "Adds no targets"
+   },
+   "110271": {
+    "best_when": "Best vs many medium units",
+    "tradeoff": "Chain usually reaches more targets for less"
+   }
+  },
+  "28": {
+   "3028": {
+    "best_when": "Best vs Fire Badgers, Mustangs and Vulcans",
+    "tradeoff": "Small HP gain, so big hits still kill Hounds"
+   },
+   "4228": {
+    "best_when": "Best vs ground hazards like fire, acid, and smoke",
+    "tradeoff": "Low value when the enemy has no ground-hazard techs or battlefield powers"
+   },
+   "10228": {
+    "best_when": "Usually the first pick; keeps short-ranged Hounds alive",
+    "tradeoff": "Does not clear chaff faster"
+   },
+   "10528": {
+    "best_when": "Best second, to finish Crawlers before they arrive",
+    "tradeoff": "Expensive (300 supply) with no added durability"
+   },
+   "11028": {
+    "best_when": "Best to clear chaff without ranks",
+    "tradeoff": "Interceptors and barriers shut it down"
+   },
+   "180828": {
+    "best_when": "Best vs medium and large targets",
+    "tradeoff": "Slower attacks weaken chaff clear"
+   }
+  },
+  "29": {
+   "2329": {
+    "best_when": "Best when it kills steadily and takes moderate damage",
+    "tradeoff": "Tiny heals from chaff, and none while stuck on targets it cannot finish"
+   },
+   "4329": {
+    "best_when": "Best to reach towers or giants behind the front",
+    "tradeoff": "Narrow line, so wide chaff survives"
+   },
+   "10229": {
+    "best_when": "Best to open fire before enemy anti-air",
+    "tradeoff": "Chaff still absorbs the beam"
+   },
+   "11029": {
+    "best_when": "Best vs giants and titans on the ground",
+    "tradeoff": "Percentage damage never finishes a target"
+   },
+   "12029": {
+    "best_when": "Best when chaff blocks the beam",
+    "tradeoff": "One Wraith is not enough against real anti-air"
+   },
+   "110291": {
+    "best_when": "Best vs Fangs and low-rank Mustangs",
+    "tradeoff": "Expensive, ground only, and flat armor cuts into every missile"
+   },
+   "180329": {
+    "best_when": "Best to push through EMP, Ignite and acid in the opening",
+    "tradeoff": "Protection ends after the first 30 seconds"
+   }
+  },
+  "30": {
+   "230": {
+    "best_when": "Best vs snipers that would kill it in one hit",
+    "tradeoff": "Rapid fire removes the shield at once"
+   },
+   "330": {
+    "best_when": "Very cheap; best in duels with units it cannot one-shot",
+    "tradeoff": "No help against burst"
+   },
+   "4430": {
+    "best_when": "Best vs boards without anti-air, and to hit flyers",
+    "tradeoff": "Loses 15 m of range and becomes vulnerable to all anti-air"
+   },
+   "10230": {
+    "best_when": "Best to keep pace with Marksmen",
+    "tradeoff": "Still fragile when chaff arrives"
+   },
+   "10930": {
+    "best_when": "Best late, vs large units",
+    "tradeoff": "Overkill against light targets"
+   },
+   "180430": {
+    "best_when": "Best vs long-range units and giants, together with range",
+    "tradeoff": "Does not add damage"
+   },
+   "180530": {
+    "best_when": "Best in front, where many units hit it",
+    "tradeoff": "No effect until it is attacked"
+   }
+  },
+  "31": {
+   "631": {
+    "best_when": "Best with pairs of Vortexes that stay within 35 m of each other",
+    "tradeoff": "The bonus is capped at one partner and is gone when they separate"
+   },
+   "931": {
+    "best_when": "Best on Vortexes that hold the front",
+    "tradeoff": "Focused heavy hits outpace the healing"
+   },
+   "4531": {
+    "best_when": "Best vs tech-heavy medium units at close range",
+    "tradeoff": "Expensive, and Vortex has to survive to get in range"
+   },
+   "10131": {
+    "best_when": "Only when you plan to keep Vortexes for many rounds",
+    "tradeoff": "No immediate effect in the fight"
+   },
+   "10231": {
+    "best_when": "Best when Vortex is your damage dealer",
+    "tradeoff": "Less useful when it only tanks"
+   },
+   "123101": {
+    "best_when": "Best for a Vortex carry, doubling as a decoy",
+    "tradeoff": "The mirage has 1 HP, so any splash removes it"
+   },
+   "180931": {
+    "best_when": "Best when ground damage dealers stand near the Vortex",
+    "tradeoff": "Does not stack or strengthen any Vortex"
+   },
+   "493101": {
+    "best_when": "Best in long, stationary fights",
+    "tradeoff": "Shields stay behind when the army pushes on"
+   },
+   "503101": {
+    "best_when": "Best on a high-rank flanker that has to hold",
+    "tradeoff": "A single killing blow skips it"
+   }
+  },
+  "32": {
+   "1232": {
+    "best_when": "Best to add chaff in front",
+    "tradeoff": "Two Hounds do not hold for long"
+   },
+   "5132": {
+    "best_when": "Best vs heavy single hits and battlefield powers",
+    "tradeoff": "Rapid fire, burning and acid use up the seven charges"
+   },
+   "5532": {
+    "best_when": "Best to break into medium units after the magazine is empty",
+    "tradeoff": "No anti-air afterwards"
+   },
+   "10232": {
+    "best_when": "Best to keep it out of reach of medium units",
+    "tradeoff": "Does not suit a Melee Mode plan"
+   },
+   "110321": {
+    "best_when": "Best vs several medium targets",
+    "tradeoff": "Shorter range, and the second rifle adds nothing against one target"
+   },
+   "110322": {
+    "best_when": "Best vs medium units and towers behind the front",
+    "tradeoff": "Has a minimum range, and interceptors can stop it"
+   }
+  },
+  "2001": {
+   "32001": {
+    "best_when": "Best in duels with other titans, where the beam heals",
+    "tradeoff": "Swarms and burst still wear it down"
+   },
+   "102001": {
+    "best_when": "Best when the army fights inside its barrier",
+    "tradeoff": "Most expensive option, and enemies inside ignore it"
+   },
+   "1022001": {
+    "best_when": "Best to start the beam first",
+    "tradeoff": "Chaff still blocks the beam"
+   },
+   "1102001": {
+    "best_when": "Best vs many medium units",
+    "tradeoff": "Loses range and single-target burn"
+   },
+   "1202001": {
+    "best_when": "Best in long rounds, to add bodies in front",
+    "tradeoff": "Steel Balls arrive one at a time"
+   },
+   "11020012": {
+    "best_when": "Best to strip barriers and disable tech-heavy boards",
+    "tradeoff": "No HP damage, and interceptors can stop the volley"
+   }
+  },
+  "2002": {
+   "72002": {
+    "best_when": "Best vs wide groups of ground units",
+    "tradeoff": "Shells scatter, so single targets take less"
+   },
+   "302002": {
+    "best_when": "Best vs boards of light and medium units, which barely scratch it",
+    "tradeoff": "Melting Point and Abyss beams still get through"
+   },
+   "312002": {
+    "best_when": "Best when air shoots Mountain down uncontested",
+    "tradeoff": "Large damage cut against everything"
+   },
+   "1022002": {
+    "best_when": "Best to answer giants from further away",
+    "tradeoff": "Expensive on an already expensive unit"
+   },
+   "1032002": {
+    "best_when": "Best to turn it into backline artillery",
+    "tradeoff": "Loses most of its damage"
+   },
+   "11020021": {
+    "best_when": "Best vs giants and tight groups",
+    "tradeoff": "One rocket every 14 seconds is easy to waste on chaff"
+   },
+   "11020022": {
+    "best_when": "Best vs long-range boards",
+    "tradeoff": "80 m minimum range, and the penalty ends once units leave the smoke"
+   },
+   "18032002": {
+    "best_when": "Best vs EMP, Ignite and acid; it renews through the fight",
+    "tradeoff": "Adds no damage"
+   }
   }
+ }
 }

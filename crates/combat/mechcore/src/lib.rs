@@ -1,7 +1,7 @@
 //! Detailed native combat. Each deployment starts from its recorded checkpoint.
 
 use mechcore_document::{
-    BattleSkillEntry, CompiledCatalog,
+    CompiledCatalog,
     r#match::{Action, Turn},
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
@@ -37,33 +37,6 @@ impl Deployment {
     }
     pub fn snapshot(&self) -> Result<RoundSnapshot, String> {
         adapter::to_snapshot(&self.0)
-    }
-    /// Restores retained standing battle-skill terrain from `source`.
-    ///
-    /// [`Self::snapshot`] returns only released spells, so a layout converted to
-    /// a snapshot and back loses standing oil areas and shield airdrops. Keep
-    /// releases from this deployment and replace its standing entries with
-    /// those of `source`.
-    pub fn inherit_standing_skills(&mut self, source: &Deployment) {
-        for (target, source_side) in [
-            (&mut self.0.blue, &source.0.blue),
-            (&mut self.0.red, &source.0.red),
-        ] {
-            let mut merged: Vec<BattleSkillEntry> = source_side
-                .battle_skills
-                .iter()
-                .filter(|entry| matches!(entry, BattleSkillEntry::Standing(_)))
-                .cloned()
-                .collect();
-            merged.extend(
-                target
-                    .battle_skills
-                    .iter()
-                    .filter(|entry| matches!(entry, BattleSkillEntry::Release(_)))
-                    .cloned(),
-            );
-            target.battle_skills = merged;
-        }
     }
 }
 

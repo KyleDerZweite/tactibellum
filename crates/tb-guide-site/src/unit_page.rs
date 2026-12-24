@@ -3,7 +3,7 @@
 use maud::{Html, html};
 use serde_json::json;
 use tb_analysis::counter_matrix::{AvoidEntry, CounterEntry, MAX_SCORE};
-use tb_analysis::{GuideMatchup, GuideReport, TechGuide, UnitGuideReport, tech_effects};
+use tb_analysis::{GuideMatchup, GuideReport, TechGuide, UnitGuideReport};
 
 use crate::base_url::BaseUrl;
 use crate::layout::{PageMeta, art_path, build_notice, data_notes, page, prose, supply};
@@ -15,23 +15,13 @@ pub(crate) fn render(
 ) -> Html {
     let name = &unit.unit.name;
     let path = format!("guide/{}/", unit.slug);
-    let guided: Vec<_> = unit.techs.iter().filter(|t| t.has_guidance()).collect();
     let text = |text: &str| prose(report, Some(&unit.slug), text);
-    let description = if guided.is_empty() {
-        format!(
-            "All {} {name} techs in Mechabellum with cost and effect, plus the units that \
-             counter {name} and the units it counters. Game build {}.",
-            unit.techs.len(),
-            report.catalog_build
-        )
-    } else {
-        format!(
-            "Which {name} techs to pick in Mechabellum, when and against what: {} techs with \
-             cost and effect, plus {name} counters. Game build {}.",
-            unit.techs.len(),
-            report.catalog_build
-        )
-    };
+    let description = format!(
+        "Which {name} techs to pick in Mechabellum, when and against what: {} techs with cost \
+         and effect, plus {name} counters. Game build {}.",
+        unit.techs.len(),
+        report.catalog_build
+    );
     let content = html! {
         nav.breadcrumbs aria-label="Breadcrumb" {
             ol {
@@ -45,32 +35,20 @@ pub(crate) fn render(
             div {
                 h1 { (name) " techs and counters" }
                 p.lede {
-                    @if guided.is_empty() {
-                        "Every " (name) " tech with its cost and recorded effect, and the units to "
-                        "watch for."
-                    } @else {
-                        "Which " (name) " techs to pick, when they pay off and what they answer."
-                    }
+                    "Which " (name) " techs to pick, when they pay off and what they answer."
                 }
             }
         }
         (build_notice(report))
         section #picks {
             h2 { "Which " (name) " techs to pick" }
-            @if guided.is_empty() {
-                p {
-                    "There is no pick note for " (name) " yet, so this page makes no "
-                    "recommendation. The table below lists what each tech costs and changes."
-                }
-            } @else {
-                p {
-                    "The right pick depends on the enemy board, so these are in alphabetical "
-                    "order. Notes and rules are "
-                    a href="#data" { "project heuristics" }
-                    ", not win rates."
-                }
-                div.picks { @for tech in &guided { (pick(unit, tech, &text)) } }
+            p {
+                "The right pick depends on the enemy board, so these are in alphabetical "
+                "order. Notes and counter rules are "
+                a href="#data" { "written by hand" }
+                ", not win rates."
             }
+            div.picks { @for tech in &unit.techs { (pick(unit, tech, &text)) } }
         }
         section #techs {
             h2 { "All " (name) " techs" }
@@ -87,7 +65,7 @@ pub(crate) fn render(
         section #strengths {
             h2 { "What " (name) " counters" }
             @if unit.counters.is_empty() {
-                p { "The counter matrix lists no unit that " (name) " answers." }
+                p { "No units are listed that " (name) " counters." }
             } @else {
                 (matchup_table(&unit.counters, &text))
             }
@@ -151,19 +129,18 @@ pub(crate) fn render(
 }
 
 fn pick(unit: &UnitGuideReport<'_>, tech: &TechGuide<'_>, text: &impl Fn(&str) -> Html) -> Html {
-    let effects = tech_effects(tech.tech);
     html! {
         article.pick id={ "tech-" (tech.id) } {
             h3 { (tech.tech.name) }
             p.facts {
                 (supply(tech.tech.cost)) " supply"
-                @for effect in &effects { " · " (effect) }
+                @for effect in &tech.effects { " · " (effect) }
             }
             dl {
                 @if let Some(note) = tech.note {
                     dt { "Pick note" }
                     dd { (text(&note.best_when)) }
-                    dt { "Tradeoff" }
+                    dt { "Trade-off" }
                     dd { (text(&note.tradeoff)) }
                 }
                 @for rule in &tech.rules {
@@ -187,8 +164,6 @@ fn pick(unit: &UnitGuideReport<'_>, tech: &TechGuide<'_>, text: &impl Fn(&str) -
 }
 
 fn tech_table(unit: &UnitGuideReport<'_>) -> Html {
-    let mut techs: Vec<_> = unit.techs.iter().collect();
-    techs.sort_by_key(|tech| &tech.tech.name);
     html! {
         div.table-scroll {
             table {
@@ -196,35 +171,27 @@ fn tech_table(unit: &UnitGuideReport<'_>) -> Html {
                     tr {
                         th scope="col" { "Tech" }
                         th.number scope="col" { "Cost" }
-                        th scope="col" { "Recorded effect" }
+                        th scope="col" { "Stat changes" }
                     }
                 }
                 tbody {
-                    @for tech in techs {
-                        @let effects = tech_effects(tech.tech);
+                    @for tech in &unit.techs {
                         tr {
                             th scope="row" {
-                                @if tech.has_guidance() {
-                                    a href={ "#tech-" (tech.id) } { (tech.tech.name) }
-                                } @else {
-                                    (tech.tech.name)
-                                }
+                                a href={ "#tech-" (tech.id) } { (tech.tech.name) }
                             }
                             td.number { (supply(tech.tech.cost)) }
                             td {
-                                @if effects.is_empty() {
-                                    span.muted { "None recorded" }
+                                @if tech.effects.is_empty() {
+                                    span.muted { "No stat change" }
                                 } @else {
-                                    (effects.join(", "))
+                                    (tech.effects.join(", "))
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-        @if unit.techs.iter().any(|tech| !tech.has_guidance()) {
-            p.muted { "Techs without a link have no pick note or counter rule yet." }
         }
     }
 }
@@ -318,7 +285,7 @@ fn stats(report: &UnitGuideReport<'_>) -> Html {
     html! {
         section #stats {
             h2 { (unit.name) " base stats" }
-            p.muted { "Level 1, without techs." }
+            p.muted { "Rank 1, without techs." }
             dl.stats {
                 @for (label, value) in rows {
                     div { dt { (label) } dd { (value) } }

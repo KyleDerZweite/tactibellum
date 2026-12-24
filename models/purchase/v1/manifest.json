@@ -1,7 +1,7 @@
 {
   "artifact": "model.json",
-  "build": "2386",
-  "bytes": 7303,
+  "build": "2409",
+  "bytes": 3871,
   "feature_version": 1,
   "features": [
     "round_early",
@@ -13,6 +13,10 @@
     "hp_diff_norm"
   ],
   "model": "purchase",
-  "sha256": "27784e56935073442415dc4cea91d27a8c64c7850310066d40c4aebbc5f01ce6",
+  "sha256": "c35bcd725ed88e9655b45e1f2f0a1cd2e440c291e0d623ef532f322aa3d53c7e",
+  "training_builds": [
+    "2386",
+    "2409"
+  ],
   "version": "v1"
 }

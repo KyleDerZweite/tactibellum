@@ -204,6 +204,52 @@ fn tech(row: &Value, name: String, previous: &Value) -> Value {
     result
 }
 
+/// Every numeric effect the game stores for a technology, indexed by rank. A single entry
+/// applies to all ranks. Rates are fractions, for example 0.5 for +50 %.
+fn tech_effect(row: &Value, splash_field: &str) -> Map<String, Value> {
+    let fields = [
+        ("hpRate", "lifeChangeRate"),
+        ("damageRate", "damageChangeRate"),
+        ("intervalRate", "attackIntervalChangeRate"),
+        ("intervalSeconds", "attackIntervalChangeValue"),
+        ("range", "attackRangeChangeValue"),
+        ("speed", "speedChangeValue"),
+        ("splashRadius", splash_field),
+        ("projectiles", "countIncrease"),
+        ("armor", "reduceDamageValue"),
+    ];
+    let mut effect = Map::new();
+    for (name, field) in fields {
+        let values: Vec<_> = list(&row[field])
+            .iter()
+            .map(|value| grid(value, 10_000.0))
+            .collect();
+        if values.iter().any(|value| *value != 0.0) {
+            effect.insert(name.into(), json!(values));
+        }
+    }
+    effect
+}
+
+/// Full-damage hits per attack over all weapons of one unit. Beams have none, because their
+/// damage changes while they fire, and neither does the Hacker's control beam.
+fn shots(skill: &Value) -> Option<u64> {
+    if !list(&skill["damageMultiplier"]).is_empty()
+        || !skill["sweepTimes"].is_null()
+        || !skill["prepareAttackCount"].is_null()
+    {
+        return None;
+    }
+    let projectiles = skill["projectileCount"].as_u64().unwrap_or(1).max(1);
+    let volleys = if skill["weaponMode"] == 0 {
+        1
+    } else {
+        let per_skill = skill["weaponCountPerSkill"].as_u64().unwrap_or(1).max(1);
+        (list(&skill["weapons"]).len() as u64 / per_skill).max(1)
+    };
+    Some(projectiles * volleys)
+}
+
 fn attack(mech: &Value, skill: &Value, interval: f64) -> Option<Value> {
     // The domain attack models one stationary weapon. Keep independent and
     // simultaneous weapon groups in the per-weapon reference.
@@ -280,11 +326,13 @@ fn units(
     let skills = structure(root, "level0/MechSkillGroupData.json")?;
     let skills = group(&skills);
     let technologies = structure(root, "level0/TechnologyGroupData.json")?;
+    // High-Explosive Ammo keeps its splash bonus in the plain range field.
+    let splash_techs = rows(list(&technologies["splashTechnologies"]));
     let technologies = group(&technologies);
     let mut units = Map::new();
     let mut references = Map::new();
     for (id, card) in rows(list(&config["cardDatas"])) {
-        // Death Knell is marked special but is present in build 2379 replays.
+        // Death Knell is marked special but is present in replays.
         if !standard(card)
             || boolean(&card["isTestUnit"])
             || (card["specialUnit"] != 0 && id != 2001)
@@ -301,6 +349,7 @@ fn units(
         let key = id.to_string();
         let prior = &previous["units"][&key];
         let mut techs = Map::new();
+        let mut effects = Map::new();
         for tech_id in ids(&card["technologies"]).collect::<BTreeSet<_>>() {
             let row = find(&technologies, tech_id, "TechnologyGroupData")?;
             let tech_key = tech_id.to_string();
@@ -309,7 +358,16 @@ fn units(
                 names.name(row, "TechnologyData"),
                 &prior["techs"][&tech_key],
             );
-            techs.insert(tech_key, value);
+            techs.insert(tech_key.clone(), value);
+            let splash_field = if splash_techs.contains_key(&tech_id) {
+                "range"
+            } else {
+                "splashRangeChangeValue"
+            };
+            let effect = tech_effect(row, splash_field);
+            if !effect.is_empty() {
+                effects.insert(tech_key, Value::Object(effect));
+            }
         }
         let interval = grid(&skill["attackDuration"], 2000.0);
         let mut combat = json!({"hp": mech["life"], "levelRule": level_rule});
@@ -342,10 +400,12 @@ fn units(
                 "members": card["mechCount"],
                 "rotationSpeed": grid(&mech["rotateSpeed"], 1000.0),
                 "damage": mech["damage"],
+                "shots": shots(skill),
                 "intervalSeconds": interval,
                 "splashRadius": grid(&skill["splashRange"], 1000.0),
                 "upgradeXp": xp,
                 "upgradeCost": level["upgradeSupplyLv2"],
+                "techEffects": effects,
             }),
         );
     }
@@ -723,6 +783,35 @@ mod tests {
             json!({"energy": 50000, "effectRadius": 70})
         );
         assert_eq!(effect(json!({"effectRange": 90})), json!({}));
+    }
+
+    #[test]
+    fn tech_effects_keep_ranks_and_skip_zero_fields() {
+        let raw = |value: f64| json!({"m_rawValue": value * 4_294_967_296.0});
+        let mut effect = Value::Object(tech_effect(
+            &json!({"lifeChangeRate": [raw(0.5)], "damageChangeRate": [raw(0.0)],
+                "reduceDamageValue": [60, 120], "splashRangeChangeValue": [raw(-2.0)]}),
+            "splashRangeChangeValue",
+        ));
+        normalize_numbers(&mut effect);
+        assert_eq!(
+            effect,
+            json!({"hpRate": [0.5], "armor": [60, 120], "splashRadius": [-2]})
+        );
+    }
+
+    #[test]
+    fn shots_count_projectiles_and_independent_weapons() {
+        let weapons = json!([{}, {}, {}, {}]);
+        let one = json!({"weaponMode": 0, "weaponCountPerSkill": 2, "projectileCount": 4,
+            "weapons": weapons});
+        let all = json!({"weaponMode": 2, "weaponCountPerSkill": 1, "projectileCount": 1,
+            "weapons": weapons});
+        let beam = json!({"weaponMode": 0, "damageMultiplier": [1, 2]});
+        assert_eq!(
+            (shots(&one), shots(&all), shots(&beam)),
+            (Some(4), Some(4), None)
+        );
     }
 
     #[test]

@@ -93,7 +93,7 @@ pub(crate) fn ActivityPanel(
                         <div class="context-body">
                             <div class="context-meta mono">
                                 <span>{format!("{} · {} · {} rounds", ctx.mode, ctx.map_label, ctx.round_count)}</span>
-                                <span>{format!("Patch {}", ctx.catalog_version)}</span>
+                                <span>{format!("Build {}", ctx.game_version)}</span>
                             </div>
                             {ctx.round_supply_summary.map(|s| view! {
                                 <p class="context-supply mono">{s}</p>

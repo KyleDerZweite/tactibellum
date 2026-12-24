@@ -14,7 +14,7 @@ use tb_actions::{Decision, Play, generate};
 use tb_combat::NativeEvaluator;
 use tb_combat_api::Evaluator;
 use tb_domain::{PatchData, RoundSnapshot};
-use tb_inference::{opponent_priority, priority};
+use tb_inference::priority;
 use tb_search::search;
 
 #[derive(Deserialize)]
@@ -217,17 +217,17 @@ pub(crate) fn run(
 // response. Best responses to historical frequencies approximate mixed play.
 fn duel(mut d: Decision, patch: &PatchData) -> Result<serde_json::Value> {
     tb_actions::project_positions(&mut d, patch)?;
-    let shortlist = |d: &Decision, score: fn(&Decision, &Play) -> f64| -> Result<Vec<Play>> {
+    let shortlist = |d: &Decision| -> Result<Vec<Play>> {
         let mut plays = generate(d, patch)?;
-        plays[1..].sort_by(|a, b| score(d, b).total_cmp(&score(d, a)));
+        plays[1..].sort_by(|a, b| priority(d, b).total_cmp(&priority(d, a)));
         plays.truncate(3);
         Ok(plays)
     };
     tb_combat::shop::resolve(&mut d, patch)?;
-    let us = shortlist(&d, priority)?;
+    let us = shortlist(&d)?;
     d.own_blue = false;
     tb_combat::shop::resolve(&mut d, patch)?;
-    let them = shortlist(&d, opponent_priority)?;
+    let them = shortlist(&d)?;
     let mut matrix = vec![vec![0.; them.len()]; us.len()];
     for (i, a) in us.iter().enumerate() {
         for (j, b) in them.iter().enumerate() {

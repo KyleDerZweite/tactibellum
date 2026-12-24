@@ -30,7 +30,9 @@ pub use wrapper::ReplayWrapper;
 
 pub use envelope::MAX_REPLAY_BYTES;
 pub use error::ReplayError;
-pub use parser::{BuildFamily, ReplayDocument, SUPPORTED_BUILDS, VersionFormat, parse_raw_replay};
+pub use parser::{
+    BuildFamily, CURRENT_BUILD, ReplayDocument, SUPPORTED_BUILDS, VersionFormat, parse_raw_replay,
+};
 pub use raw::RawReplay;
 
 pub use reconstruction::{parse_replay, reconstruct};

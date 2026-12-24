@@ -10,7 +10,8 @@ use tb_domain::{CatalogKind, MatchMode, MatchSnapshot, PatchData};
 pub(crate) struct MatchContextVM {
     pub mode: String,
     pub map_label: String,
-    pub catalog_version: String,
+    /// Game version the match was played on.
+    pub game_version: String,
     pub round_count: usize,
     pub findings: Vec<FindingVM>,
     pub round_supply_summary: Option<String>,
@@ -88,6 +89,7 @@ pub(crate) fn build_match_context(
         .problems
         .iter()
         .map(|p| format!("{}: {}", p.code, p.detail))
+        .chain(snapshot.meta.warnings.iter().map(|w| w.message.clone()))
         .collect();
     let mut earliest_unknown: BTreeMap<(CatalogKind, String), u32> = BTreeMap::new();
     for occ in &snapshot.meta.unknown_ids {
@@ -109,11 +111,11 @@ pub(crate) fn build_match_context(
     MatchContextVM {
         mode,
         map_label,
-        catalog_version: snapshot
+        game_version: snapshot
             .meta
-            .catalog_version
+            .game_version
             .clone()
-            .unwrap_or_else(|| PatchData::bundled().version.clone()),
+            .unwrap_or_else(|| "unknown".to_owned()),
         round_count: snapshot.rounds.len(),
         findings,
         round_supply_summary,

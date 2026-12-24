@@ -147,11 +147,6 @@ pub fn flank_zones(side: Side) -> [Rect; 2] {
     }
 }
 
-/// The tower standing at `p`, if any.
-pub fn tower_at(p: Position) -> Option<&'static Tower> {
-    TOWERS.iter().find(|t| t.at == p)
-}
-
 /// Whether the match is a 1v1 on the standard board. A missing map ID counts as standard.
 pub fn has_standard_board(snapshot: &MatchSnapshot) -> bool {
     snapshot.meta.mode == MatchMode::OneVsOne
@@ -301,7 +296,11 @@ mod tests {
         TOWERS
             .iter()
             .map(|t| {
-                let moved = tower_at(augmentation.point(t.at)).expect("towers map onto towers");
+                let at = augmentation.point(t.at);
+                let moved = TOWERS
+                    .iter()
+                    .find(|t| t.at == at)
+                    .expect("towers map onto towers");
                 (moved.side, moved.kind)
             })
             .collect()

@@ -31,7 +31,6 @@ ureq = "3"
 
 [dev-dependencies]
 arrow-array = "60"
-arrow-schema = "60"
 parquet = { version = "60", default-features = false, features = ["arrow", "zstd"] }
 tb-tmf = { workspace = true, features = ["offline"] }
 

@@ -20,12 +20,13 @@ struct Input {
     round: u32,
     build: String,
     simulator_build: String,
-    projection: Option<String>,
     mode: Option<MatchMode>,
     layout: Option<tb_combat::Deployment>,
     hp: Option<[i64; 2]>,
     next_hp: Option<[i64; 2]>,
     snapshot: Option<RoundSnapshot>,
+    #[serde(default)]
+    simulated: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Default, Serialize, Debug)]
@@ -80,8 +81,6 @@ struct Prediction {
     battle: String,
     round: u32,
     build: String,
-    #[serde(skip)]
-    projection: &'static str,
     status: &'static str,
     observed: Option<usize>,
     observed_damage: Option<[i64; 2]>,
@@ -94,12 +93,6 @@ fn compute(row: Input) -> Prediction {
     let mut result = Prediction {
         battle: row.battle,
         round: row.round,
-        projection: match row.projection.as_deref() {
-            Some("replay") => "replay",
-            Some("snapshot") => "snapshot",
-            None if row.build == "2.0.0.5.2340" => "tournament_upgrade",
-            _ => "unknown",
-        },
         build: row.build,
         status: "no_layout",
         observed,
@@ -160,30 +153,33 @@ impl Counts {
     }
 }
 
-/// Keep measured game labels separate from the pinned engine's predictions.
-/// Exclude identities, archive keys and wall-clock timings.
-fn reference(layout: Option<tb_combat::Deployment>, result: &Prediction) -> serde_json::Value {
-    serde_json::json!({
-        "schema": "fight/v1",
-        "source_build": result.build,
-        "projection": result.projection,
-        "round": result.round,
-        "engine": "mechcore",
-        "revision": tb_combat::REVISION,
-        "simulator_build": tb_combat::game_build(),
-        "deployment": layout,
-        "status": result.status,
-        "reference_damage": result.damage,
-        "observed_damage": result.observed_damage,
-        "observed_winner": result.observed
-    })
+/// The engine's verdict on one round, kept apart from the recorded labels.
+#[derive(Serialize)]
+struct Simulated {
+    revision: &'static str,
+    status: &'static str,
+    damage: Option<[i32; 2]>,
+}
+
+/// Appends the simulated result to a source row and leaves the rest of it untouched.
+fn annotate(line: &str, result: &Prediction) -> Result<String> {
+    let row = line
+        .trim_end()
+        .strip_suffix('}')
+        .ok_or("row is not a JSON object")?;
+    let simulated = serde_json::to_string(&Simulated {
+        revision: tb_combat::REVISION,
+        status: result.status,
+        damage: result.damage,
+    })?;
+    Ok(format!(r#"{row},"simulated":{simulated}}}"#))
 }
 
 pub(super) fn run(
     input: &Path,
     out: &Path,
     workers: usize,
-    references: bool,
+    annotated: bool,
     limit: Option<usize>,
 ) -> Result<()> {
     if !(1..=16).contains(&workers) {
@@ -199,8 +195,9 @@ pub(super) fn run(
         let batch = lines
             .by_ref()
             .take(128)
-            .map(|line| -> Result<Input> {
-                let row: Input = serde_json::from_str(&line?)?;
+            .map(|line| -> Result<(String, Input)> {
+                let line = line?;
+                let row: Input = serde_json::from_str(&line)?;
                 if row.schema != 1
                     || row.simulator_build != tb_combat::game_build()
                     || row.layout.as_ref().is_some_and(|l| {
@@ -210,7 +207,10 @@ pub(super) fn run(
                 {
                     return Err("unsupported schema or inconsistent simulator build/round".into());
                 }
-                Ok(row)
+                if annotated && row.simulated.is_some() {
+                    return Err("row already carries a simulated result".into());
+                }
+                Ok((line, row))
             })
             .collect::<Result<Vec<_>>>()?;
         if batch.is_empty() {
@@ -224,9 +224,10 @@ pub(super) fn run(
                         let mut results = Vec::new();
                         loop {
                             let job = queue.lock().expect("eval worker queue lock").next();
-                            let Some((i, row)) = job else { break };
-                            let layout = if references { row.layout.clone() } else { None };
-                            results.push((i, compute(row), layout));
+                            let Some((i, (line, row))) = job else {
+                                break;
+                            };
+                            results.push((i, compute(row), line));
                         }
                         results
                     })
@@ -237,14 +238,14 @@ pub(super) fn run(
                 .collect::<Vec<_>>()
         });
         results.sort_unstable_by_key(|(i, ..)| *i);
-        for (_, prediction, layout) in results {
+        for (_, prediction, line) in results {
             stats
                 .entry(prediction.build.clone())
                 .or_default()
                 .add(&prediction);
             matches.insert(prediction.battle.clone());
-            if references {
-                serde_json::to_writer(&mut writer, &reference(layout, &prediction))?;
+            if annotated {
+                writer.write_all(annotate(&line, &prediction)?.as_bytes())?;
             } else {
                 serde_json::to_writer(&mut writer, &prediction)?;
             }
@@ -272,32 +273,30 @@ pub(super) fn run(
 mod tests {
     use super::*;
     #[test]
-    fn reference_separates_game_and_engine_labels() {
-        let layout =
-            serde_json::from_str(include_str!("../../../fixtures/fight-2409.json")).unwrap();
-        let row = Input {
-            schema: 1,
-            battle: "private".into(),
-            round: 1,
-            build: "2340".into(),
-            simulator_build: tb_combat::game_build().into(),
-            projection: Some("snapshot".into()),
-            mode: None,
-            layout: Some(layout),
-            hp: Some([100, 100]),
-            next_hp: Some([100, 90]),
-            snapshot: None,
-        };
-        let saved = row.layout.clone();
-        let fixture = reference(saved, &compute(row));
-        assert_eq!(fixture["reference_damage"], serde_json::json!([338, 0]));
-        assert_eq!(fixture["observed_damage"], serde_json::json!([0, 10]));
-        assert_eq!(fixture["projection"], "snapshot");
-        assert!(!fixture.to_string().contains("private"));
-        assert!(fixture.get("elapsed_us").is_none());
-        let restored: tb_combat::Deployment =
-            serde_json::from_value(fixture["deployment"].clone()).unwrap();
-        assert_eq!(restored.round(), 1);
+    fn annotation_keeps_the_source_row_and_the_recorded_label() {
+        let line = serde_json::json!({
+            "schema": 1,
+            "battle": "battle",
+            "round": 1,
+            "build": "2340",
+            "simulator_build": tb_combat::game_build(),
+            "layout": serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../../fixtures/fight-2409.json"
+            ))
+            .unwrap(),
+            "hp": [100, 100],
+            "next_hp": [100, 90],
+        })
+        .to_string();
+        let result = compute(serde_json::from_str(&line).unwrap());
+        assert_eq!(result.observed_damage, Some([0, 10]));
+
+        let annotated = annotate(&line, &result).unwrap();
+        assert!(annotated.starts_with(line.trim_end_matches('}')));
+        let row: serde_json::Value = serde_json::from_str(&annotated).unwrap();
+        assert_eq!(row["simulated"]["damage"], serde_json::json!([338, 0]));
+        assert_eq!(row["simulated"]["status"], "settled");
+        assert_eq!(row["next_hp"], serde_json::json!([100, 90]));
     }
 
     #[test]

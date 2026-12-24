@@ -1,67 +1,51 @@
 {
   "local": {
-    "groups": {
-      "2379 / cross_build": {
-        "absolute_error": 86,
-        "both": 369,
-        "correct": 516,
-        "damage_pairs": 459,
-        "detailed_only": 147,
-        "exact_damage": 458,
-        "rows": 525,
-        "scored": 516,
-        "settled": 525
-      },
-      "2379 / missing_army": {
-        "no_layout": 15,
-        "rows": 15
-      },
-      "2379 / unsupported_mode": {
-        "rows": 19,
-        "unsupported_mode": 19
-      },
-      "2386 / concession": {
-        "no_layout": 2,
-        "rows": 2
-      },
-      "2386 / incomplete": {
-        "no_layout": 1,
-        "rows": 1
-      },
-      "2386 / replay": {
-        "absolute_error": 0,
-        "both": 308,
-        "correct": 427,
-        "damage_pairs": 375,
-        "detailed_only": 119,
-        "exact_damage": 375,
-        "rows": 429,
-        "scored": 427,
-        "settled": 429
-      }
-    },
     "matches": 127,
-    "rows": 991
+    "by_build": {
+      "2379": {
+        "rounds": 559,
+        "unsupported_mode": 19,
+        "no_layout": 18,
+        "refused": 0,
+        "settled": 522,
+        "labelled": 531,
+        "scored": 513,
+        "correct": 510,
+        "exact_damage": 395,
+        "damage_observations": 458,
+        "absolute_error": 11434
+      },
+      "2386": {
+        "rounds": 432,
+        "unsupported_mode": 0,
+        "no_layout": 5,
+        "refused": 0,
+        "settled": 427,
+        "labelled": 428,
+        "scored": 424,
+        "correct": 417,
+        "exact_damage": 329,
+        "damage_observations": 373,
+        "absolute_error": 12112
+      }
+    }
   },
   "tournaments-2340": {
-    "groups": {
-      "2.0.0.5.2340 / upgrade": {
-        "absolute_error": 2235025,
-        "both": 13407,
-        "correct": 19294,
-        "damage_pairs": 20212,
-        "detailed_only": 5887,
-        "exact_damage": 11071,
-        "fast_only": 387,
-        "neither": 399,
-        "no_layout": 1,
-        "refused": 62,
-        "rows": 20275,
-        "scored": 20080,
-        "settled": 20212
-      }
-    },
     "matches": 2562,
-    "rows": 20275
+    "by_build": {
+      "2.0.0.5.2340": {
+        "rounds": 20275,
+        "unsupported_mode": 0,
+        "no_layout": 27,
+        "refused": 0,
+        "settled": 20248,
+        "labelled": 20142,
+        "scored": 20116,
+        "correct": 19338,
+        "exact_damage": 10971,
+        "damage_observations": 20248,
+        "absolute_error": 2295868
+      }
+    }
   }
 }

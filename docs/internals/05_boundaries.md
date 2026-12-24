@@ -17,15 +17,15 @@ Each Cargo manifest describes its package. Place a rule in the lowest crate that
 
 Use [GRBR](06_grbr.md) directly for all local replay analysis. Keep original files private for reprocessing. Import GRBR and historical tournament YAML into the existing [round archive](../../data/corpus/README.md). Use MatchSnapshot v2 for app state, round archive v1 for independent fights and coach-episode/v1 for paired transitions. Preserve battle-level splits and distinguish observed, inferred and simulated fields.
 
-Generate a bounded reference sample without running the game. Use a fresh output path. The published archive needs the [2386 engine revision](../operations/00_development.md#score-the-published-round-archives).
+Simulate archived or exported rounds without running the game. Use a fresh output path.
 
 ```sh
 systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
-  cargo run --profile sim -p tb-tools -- eval-corpus data/corpus/local.jsonl.gz \
-  --references --limit 16 --workers 2 --out target/fights.jsonl
+  cargo run --profile sim -p tb-tools -- eval-corpus rounds.jsonl.gz \
+  --annotate --limit 16 --workers 2 --out target/rounds.jsonl
 ```
 
-Each `fight/v1` line carries the projection method, source build, simulator build, engine revision, round, deployment including any seed, status, reference damage and separate observed labels. Damage is taken in blue/red order. Winner indices are zero-based. Missing deployments, unsupported modes and refusals stay explicit. Compare settled rows with matching builds, seeds and provenance. A projected 2340 fight under 2386 rules is a compatibility check only. Never feed an earlier prediction into the next reference row. Archive order is stable, and the fixture omits battle IDs and runtime measurements.
+`--annotate` writes every source row unchanged and appends `simulated` with the engine revision, status and damage taken in blue/red order. The recorded outcome of a deprecated build stays in the row as history. `simulated` is the result that counts. Missing deployments, unsupported modes and refusals stay explicit. Never feed an earlier prediction into the next row. Row order is stable.
 
 Use Parquet for repeated offline scans once measurements justify conversion. For playback, test MCFR interoperability against an in-memory timeline. Adopt a binary recording only after measuring seek time, decoding cost and size against compressed JSONL. Require versioned readers, deterministic round trips and an upgrade path. No new match extension is reserved.
 

@@ -4,6 +4,7 @@
       "members": 1,
       "rotationSpeed": 50,
       "damage": 6524,
+      "shots": 1,
       "intervalSeconds": 1.8,
       "splashRadius": 5,
       "upgradeXp": [
@@ -16,12 +17,87 @@
         10074,
         10764
       ],
-      "upgradeCost": 200
+      "upgradeCost": 200,
+      "techEffects": {
+        "701": {
+          "intervalRate": [
+            0.12
+          ],
+          "projectiles": [
+            1
+          ]
+        },
+        "3001": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10201": {
+          "range": [
+            40
+          ]
+        },
+        "10301": {
+          "intervalRate": [
+            -0.5
+          ],
+          "range": [
+            -20
+          ]
+        },
+        "10401": {
+          "intervalSeconds": [
+            0.7
+          ],
+          "range": [
+            60
+          ],
+          "splashRadius": [
+            -2
+          ]
+        },
+        "10801": {
+          "damageRate": [
+            0.25,
+            0.5,
+            0.75,
+            1,
+            1.25,
+            1.5,
+            1.75,
+            2,
+            2.25
+          ],
+          "range": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ]
+        }
+      }
     },
     "2": {
       "members": 1,
       "rotationSpeed": 70,
       "damage": 2329,
+      "shots": 1,
       "intervalSeconds": 3.1,
       "splashRadius": 0,
       "upgradeXp": [
@@ -34,12 +110,77 @@
         4093,
         4373
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "702": {
+          "intervalRate": [
+            0.15
+          ],
+          "projectiles": [
+            1
+          ]
+        },
+        "10102": {
+          "hpRate": [
+            5
+          ],
+          "damageRate": [
+            0.6
+          ],
+          "range": [
+            -70
+          ],
+          "speed": [
+            3
+          ],
+          "splashRadius": [
+            9
+          ]
+        },
+        "10202": {
+          "range": [
+            40
+          ]
+        },
+        "10402": {
+          "damageRate": [
+            -0.6
+          ],
+          "intervalRate": [
+            -0.5
+          ]
+        },
+        "10802": {
+          "damageRate": [
+            0.17,
+            0.34,
+            0.51,
+            0.68,
+            0.85,
+            1.02,
+            1.19,
+            1.36,
+            1.53
+          ],
+          "range": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ]
+        }
+      }
     },
     "3": {
       "members": 1,
       "rotationSpeed": 70,
       "damage": 75,
+      "shots": 1,
       "intervalSeconds": 0.1,
       "splashRadius": 15,
       "upgradeXp": [
@@ -52,12 +193,41 @@
         15237,
         16280
       ],
-      "upgradeCost": 200
+      "upgradeCost": 200,
+      "techEffects": {
+        "3003": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10203": {
+          "range": [
+            40
+          ]
+        },
+        "10603": {
+          "damageRate": [
+            0.85
+          ]
+        }
+      }
     },
     "4": {
       "members": 1,
       "rotationSpeed": 60,
       "damage": 168,
+      "shots": null,
       "intervalSeconds": 0.2,
       "splashRadius": 3,
       "upgradeXp": [
@@ -70,12 +240,46 @@
         8815,
         9418
       ],
-      "upgradeCost": 200
+      "upgradeCost": 200,
+      "techEffects": {
+        "304": {
+          "hpRate": [
+            0.6
+          ]
+        },
+        "1107": {
+          "range": [
+            -30
+          ]
+        },
+        "3004": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10204": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "5": {
       "members": 1,
       "rotationSpeed": 100,
       "damage": 3560,
+      "shots": 1,
       "intervalSeconds": 0.9,
       "splashRadius": 6,
       "upgradeXp": [
@@ -88,12 +292,49 @@
         7241,
         7736
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "2305": {
+          "damageRate": [
+            0.6
+          ]
+        },
+        "2505": {
+          "hpRate": [
+            0.25
+          ]
+        },
+        "3005": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10505": {
+          "intervalSeconds": [
+            -0.3
+          ],
+          "speed": [
+            5
+          ]
+        }
+      }
     },
     "6": {
       "members": 12,
       "rotationSpeed": 120,
       "damage": 202,
+      "shots": 1,
       "intervalSeconds": 1.4,
       "splashRadius": 0,
       "upgradeXp": [
@@ -106,12 +347,62 @@
         5667,
         6055
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "406": {
+          "damageRate": [
+            -0.3
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "1606": {
+          "speed": [
+            5
+          ]
+        },
+        "10206": {
+          "range": [
+            40
+          ]
+        },
+        "10606": {
+          "damageRate": [
+            0.5
+          ]
+        },
+        "10806": {
+          "damageRate": [
+            0.25,
+            0.5,
+            0.75,
+            1,
+            1.25,
+            1.5,
+            1.75,
+            2,
+            2.25
+          ],
+          "range": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ]
+        }
+      }
     },
     "7": {
       "members": 12,
       "rotationSpeed": 120,
       "damage": 36,
+      "shots": 1,
       "intervalSeconds": 0.4,
       "splashRadius": 0,
       "upgradeXp": [
@@ -124,12 +415,38 @@
         7556,
         8073
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "407": {
+          "damageRate": [
+            -0.35
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "4607": {
+          "damageRate": [
+            -0.35
+          ]
+        },
+        "10207": {
+          "range": [
+            40
+          ]
+        },
+        "10607": {
+          "damageRate": [
+            0.5
+          ]
+        }
+      }
     },
     "8": {
       "members": 4,
       "rotationSpeed": 120,
       "damage": 55,
+      "shots": null,
       "intervalSeconds": 0.2,
       "splashRadius": 0,
       "upgradeXp": [
@@ -142,12 +459,46 @@
         6296,
         6727
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "308": {
+          "hpRate": [
+            0.4
+          ]
+        },
+        "608": {
+          "hpRate": [
+            1.2
+          ]
+        },
+        "3008": {
+          "hpRate": [
+            0.35
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10208": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "9": {
       "members": 18,
       "rotationSpeed": 120,
       "damage": 63,
+      "shots": 1,
       "intervalSeconds": 1.5,
       "splashRadius": 0,
       "upgradeXp": [
@@ -160,12 +511,41 @@
         3778,
         4036
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "3109": {
+          "range": [
+            10
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "10209": {
+          "range": [
+            40
+          ]
+        },
+        "10509": {
+          "intervalSeconds": [
+            -0.5
+          ],
+          "speed": [
+            5
+          ]
+        },
+        "10609": {
+          "damageRate": [
+            0.5
+          ]
+        }
+      }
     },
     "10": {
       "members": 24,
       "rotationSpeed": 120,
       "damage": 79,
+      "shots": 1,
       "intervalSeconds": 0.6,
       "splashRadius": 0,
       "upgradeXp": [
@@ -178,12 +558,38 @@
         2833,
         3027
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "2610": {
+          "speed": [
+            3
+          ]
+        },
+        "3510": {
+          "hpRate": [
+            -0.4
+          ]
+        },
+        "10510": {
+          "intervalSeconds": [
+            -0.2
+          ],
+          "speed": [
+            5
+          ]
+        },
+        "10710": {
+          "damageRate": [
+            1.25
+          ]
+        }
+      }
     },
     "11": {
       "members": 1,
       "rotationSpeed": 20,
       "damage": 4742,
+      "shots": 4,
       "intervalSeconds": 4.6,
       "splashRadius": 7,
       "upgradeXp": [
@@ -196,12 +602,62 @@
         11019,
         11773
       ],
-      "upgradeCost": 250
+      "upgradeCost": 250,
+      "techEffects": {
+        "411": {
+          "damageRate": [
+            -0.4
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "911": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "1611": {
+          "speed": [
+            5
+          ]
+        },
+        "3011": {
+          "hpRate": [
+            0.35
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10211": {
+          "range": [
+            40
+          ]
+        },
+        "10311": {
+          "intervalRate": [
+            -0.5
+          ],
+          "range": [
+            -20
+          ]
+        }
+      }
     },
     "12": {
       "members": 4,
       "rotationSpeed": 50,
       "damage": 772,
+      "shots": 4,
       "intervalSeconds": 6.6,
       "splashRadius": 5.5,
       "upgradeXp": [
@@ -214,12 +670,52 @@
         6926,
         7400
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "412": {
+          "damageRate": [
+            -0.5
+          ],
+          "splashRadius": [
+            5
+          ]
+        },
+        "812": {
+          "range": [
+            -15
+          ]
+        },
+        "10212": {
+          "range": [
+            40
+          ]
+        },
+        "10312": {
+          "intervalRate": [
+            -0.5
+          ],
+          "range": [
+            -30
+          ],
+          "speed": [
+            5
+          ]
+        },
+        "10912": {
+          "damageRate": [
+            0.8
+          ],
+          "intervalRate": [
+            0.25
+          ]
+        }
+      }
     },
     "13": {
       "members": 5,
       "rotationSpeed": 50,
       "damage": 608,
+      "shots": 1,
       "intervalSeconds": 4.5,
       "splashRadius": 5,
       "upgradeXp": [
@@ -232,12 +728,62 @@
         8185,
         8746
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "613": {
+          "hpRate": [
+            1.2
+          ]
+        },
+        "913": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "3013": {
+          "hpRate": [
+            0.35
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10213": {
+          "range": [
+            40
+          ]
+        },
+        "10513": {
+          "intervalSeconds": [
+            -1
+          ],
+          "speed": [
+            6
+          ]
+        },
+        "10613": {
+          "damageRate": [
+            2.5
+          ],
+          "intervalRate": [
+            0.3
+          ]
+        }
+      }
     },
     "14": {
       "members": 1,
       "rotationSpeed": 50,
       "damage": 600,
+      "shots": null,
       "intervalSeconds": 0.3,
       "splashRadius": 0,
       "upgradeXp": [
@@ -250,12 +796,25 @@
         3526,
         3767
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "10214": {
+          "range": [
+            40
+          ]
+        },
+        "11014": {
+          "range": [
+            -25
+          ]
+        }
+      }
     },
     "15": {
       "members": 1,
       "rotationSpeed": 80,
       "damage": 365,
+      "shots": 1,
       "intervalSeconds": 0.9,
       "splashRadius": 7,
       "upgradeXp": [
@@ -268,12 +827,73 @@
         4722,
         5046
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "3015": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "4515": {
+          "range": [
+            -5
+          ]
+        },
+        "10215": {
+          "range": [
+            40
+          ]
+        },
+        "10815": {
+          "damageRate": [
+            0.17,
+            0.34,
+            0.51,
+            0.68,
+            0.85,
+            1.02,
+            1.19,
+            1.36,
+            1.53
+          ],
+          "range": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ]
+        },
+        "10915": {
+          "damageRate": [
+            3
+          ],
+          "intervalRate": [
+            0.35
+          ]
+        }
+      }
     },
     "16": {
       "members": 2,
       "rotationSpeed": 80,
       "damage": 2814,
+      "shots": 1,
       "intervalSeconds": 3.4,
       "splashRadius": 0,
       "upgradeXp": [
@@ -286,12 +906,65 @@
         8185,
         8746
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "1616": {
+          "speed": [
+            5
+          ]
+        },
+        "10216": {
+          "range": [
+            40
+          ]
+        },
+        "10316": {
+          "intervalRate": [
+            -0.5
+          ],
+          "range": [
+            -25
+          ]
+        },
+        "10816": {
+          "damageRate": [
+            0.2,
+            0.4,
+            0.6,
+            0.8,
+            1,
+            1.2,
+            1.4,
+            1.6,
+            1.8
+          ],
+          "range": [
+            5,
+            10,
+            15,
+            20,
+            25,
+            30,
+            35,
+            40,
+            45
+          ]
+        },
+        "10916": {
+          "damageRate": [
+            2
+          ],
+          "range": [
+            -25
+          ]
+        }
+      }
     },
     "17": {
       "members": 1,
       "rotationSpeed": 30,
       "damage": 7520,
+      "shots": 4,
       "intervalSeconds": 1.8,
       "splashRadius": 4.5,
       "upgradeXp": [
@@ -304,12 +977,52 @@
         20148,
         21528
       ],
-      "upgradeCost": 400
+      "upgradeCost": 400,
+      "techEffects": {
+        "417": {
+          "damageRate": [
+            -0.4
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "3017": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10217": {
+          "range": [
+            40
+          ]
+        },
+        "10317": {
+          "intervalRate": [
+            -0.5
+          ],
+          "range": [
+            -20
+          ]
+        }
+      }
     },
     "18": {
       "members": 1,
       "rotationSpeed": 120,
       "damage": 381,
+      "shots": 4,
       "intervalSeconds": 1.6,
       "splashRadius": 8,
       "upgradeXp": [
@@ -322,12 +1035,57 @@
         14167,
         15137
       ],
-      "upgradeCost": 150
+      "upgradeCost": 150,
+      "techEffects": {
+        "418": {
+          "damageRate": [
+            -0.3
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "918": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "3018": {
+          "hpRate": [
+            0.35
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "4418": {
+          "intervalSeconds": [
+            0.6
+          ],
+          "range": [
+            50
+          ]
+        },
+        "10218": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "19": {
       "members": 1,
       "rotationSpeed": 80,
       "damage": 10650,
+      "shots": 1,
       "intervalSeconds": 4.5,
       "splashRadius": 15,
       "upgradeXp": [
@@ -340,12 +1098,71 @@
         9445,
         10091
       ],
-      "upgradeCost": 150
+      "upgradeCost": 150,
+      "techEffects": {
+        "719": {
+          "intervalRate": [
+            0.12
+          ],
+          "projectiles": [
+            1
+          ]
+        },
+        "919": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "3019": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10019": {
+          "damageRate": [
+            -0.4
+          ],
+          "intervalSeconds": [
+            1.5
+          ],
+          "range": [
+            100
+          ]
+        },
+        "10219": {
+          "range": [
+            40
+          ]
+        },
+        "10419": {
+          "intervalSeconds": [
+            -1
+          ],
+          "range": [
+            30
+          ],
+          "splashRadius": [
+            -8
+          ]
+        }
+      }
     },
     "20": {
       "members": 3,
       "rotationSpeed": 80,
       "damage": 27,
+      "shots": 1,
       "intervalSeconds": 0.1,
       "splashRadius": 7,
       "upgradeXp": [
@@ -358,12 +1175,45 @@
         8815,
         9418
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "820": {
+          "hpRate": [
+            -0.3
+          ]
+        },
+        "920": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "10220": {
+          "range": [
+            40
+          ]
+        },
+        "10620": {
+          "damageRate": [
+            0.85
+          ]
+        },
+        "11020": {
+          "hpRate": [
+            0.8
+          ]
+        },
+        "180620": {
+          "hpRate": [
+            0.5
+          ]
+        }
+      }
     },
     "21": {
       "members": 1,
       "rotationSpeed": 60,
       "damage": 6537,
+      "shots": 1,
       "intervalSeconds": 3.2,
       "splashRadius": 5,
       "upgradeXp": [
@@ -376,12 +1226,33 @@
         8185,
         8746
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "721": {
+          "intervalRate": [
+            0.12
+          ],
+          "projectiles": [
+            1
+          ]
+        },
+        "10221": {
+          "range": [
+            40
+          ]
+        },
+        "10321": {
+          "hpRate": [
+            0.3
+          ]
+        }
+      }
     },
     "22": {
       "members": 2,
       "rotationSpeed": 120,
       "damage": 93,
+      "shots": 1,
       "intervalSeconds": 0.2,
       "splashRadius": 5,
       "upgradeXp": [
@@ -394,12 +1265,20 @@
         12278,
         13118
       ],
-      "upgradeCost": 150
+      "upgradeCost": 150,
+      "techEffects": {
+        "10222": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "23": {
       "members": 1,
       "rotationSpeed": 90,
       "damage": 9726,
+      "shots": 1,
       "intervalSeconds": 2.5,
       "splashRadius": 12,
       "upgradeXp": [
@@ -412,12 +1291,49 @@
         12593,
         13455
       ],
-      "upgradeCost": 200
+      "upgradeCost": 200,
+      "techEffects": {
+        "923": {
+          "hpRate": [
+            0.2
+          ]
+        },
+        "3023": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "3123": {
+          "damageRate": [
+            0.3
+          ]
+        },
+        "10523": {
+          "intervalSeconds": [
+            -0.8
+          ],
+          "speed": [
+            5
+          ]
+        }
+      }
     },
     "24": {
       "members": 1,
       "rotationSpeed": 80,
       "damage": 496,
+      "shots": 1,
       "intervalSeconds": 0.6,
       "splashRadius": 5,
       "upgradeXp": [
@@ -430,12 +1346,62 @@
         9445,
         10091
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "424": {
+          "damageRate": [
+            -0.45
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "924": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "3024": {
+          "hpRate": [
+            0.5
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10224": {
+          "range": [
+            40
+          ]
+        },
+        "10524": {
+          "intervalSeconds": [
+            -0.2
+          ],
+          "speed": [
+            4
+          ]
+        },
+        "10624": {
+          "damageRate": [
+            0.5
+          ]
+        }
+      }
     },
     "25": {
       "members": 3,
       "rotationSpeed": 100,
       "damage": 1087,
+      "shots": 2,
       "intervalSeconds": 3,
       "splashRadius": 3,
       "upgradeXp": [
@@ -448,12 +1414,60 @@
         6926,
         7400
       ],
-      "upgradeCost": 100
+      "upgradeCost": 100,
+      "techEffects": {
+        "425": {
+          "damageRate": [
+            -0.4
+          ],
+          "splashRadius": [
+            7
+          ]
+        },
+        "725": {
+          "intervalRate": [
+            1.5
+          ],
+          "projectiles": [
+            8
+          ]
+        },
+        "3025": {
+          "hpRate": [
+            0.35
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "3925": {
+          "hpRate": [
+            0.2
+          ],
+          "damageRate": [
+            0.2
+          ]
+        },
+        "10225": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "26": {
       "members": 1,
       "rotationSpeed": 60,
       "damage": 1348,
+      "shots": 2,
       "intervalSeconds": 2,
       "splashRadius": 8,
       "upgradeXp": [
@@ -466,12 +1480,28 @@
         11334,
         12109
       ],
-      "upgradeCost": 150
+      "upgradeCost": 150,
+      "techEffects": {
+        "726": {
+          "intervalRate": [
+            2
+          ],
+          "projectiles": [
+            12
+          ]
+        },
+        "10226": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "27": {
       "members": 1,
       "rotationSpeed": 60,
       "damage": 5027,
+      "shots": 3,
       "intervalSeconds": 4.6,
       "splashRadius": 0,
       "upgradeXp": [
@@ -484,12 +1514,35 @@
         15111,
         16146
       ],
-      "upgradeCost": 200
+      "upgradeCost": 200,
+      "techEffects": {
+        "4027": {
+          "range": [
+            -20
+          ]
+        },
+        "4127": {
+          "damageRate": [
+            -0.7
+          ]
+        },
+        "10227": {
+          "range": [
+            40
+          ]
+        },
+        "110271": {
+          "range": [
+            -10
+          ]
+        }
+      }
     },
     "28": {
       "members": 5,
       "rotationSpeed": 120,
       "damage": 246,
+      "shots": 1,
       "intervalSeconds": 2.4,
       "splashRadius": 6,
       "upgradeXp": [
@@ -502,12 +1555,49 @@
         4722,
         5046
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "3028": {
+          "hpRate": [
+            0.2
+          ],
+          "armor": [
+            60,
+            120,
+            180,
+            240,
+            300,
+            360,
+            420,
+            480,
+            540
+          ]
+        },
+        "10228": {
+          "range": [
+            40
+          ]
+        },
+        "10528": {
+          "intervalSeconds": [
+            -0.8
+          ],
+          "speed": [
+            4
+          ]
+        },
+        "180828": {
+          "intervalSeconds": [
+            0.6
+          ]
+        }
+      }
     },
     "29": {
       "members": 1,
       "rotationSpeed": 60,
       "damage": 3859,
+      "shots": null,
       "intervalSeconds": 4,
       "splashRadius": 0,
       "upgradeXp": [
@@ -520,12 +1610,30 @@
         30223,
         32291
       ],
-      "upgradeCost": 400
+      "upgradeCost": 400,
+      "techEffects": {
+        "2329": {
+          "damageRate": [
+            0.35
+          ]
+        },
+        "4329": {
+          "damageRate": [
+            0.5
+          ]
+        },
+        "10229": {
+          "range": [
+            40
+          ]
+        }
+      }
     },
     "30": {
       "members": 3,
       "rotationSpeed": 120,
       "damage": 1087,
+      "shots": 1,
       "intervalSeconds": 3.3,
       "splashRadius": 0,
       "upgradeXp": [
@@ -538,12 +1646,46 @@
         4093,
         4373
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "330": {
+          "hpRate": [
+            0.6
+          ]
+        },
+        "4430": {
+          "range": [
+            -15
+          ],
+          "speed": [
+            3
+          ]
+        },
+        "10230": {
+          "range": [
+            40
+          ]
+        },
+        "10930": {
+          "damageRate": [
+            1.2
+          ],
+          "intervalRate": [
+            0.25
+          ]
+        },
+        "180430": {
+          "range": [
+            10
+          ]
+        }
+      }
     },
     "31": {
       "members": 1,
       "rotationSpeed": 80,
       "damage": 1633,
+      "shots": 1,
       "intervalSeconds": 1.8,
       "splashRadius": 0,
       "upgradeXp": [
@@ -556,12 +1698,30 @@
         4722,
         5046
       ],
-      "upgradeCost": 50
+      "upgradeCost": 50,
+      "techEffects": {
+        "931": {
+          "hpRate": [
+            0.3
+          ]
+        },
+        "10231": {
+          "range": [
+            40
+          ]
+        },
+        "180931": {
+          "range": [
+            10
+          ]
+        }
+      }
     },
     "32": {
       "members": 1,
       "rotationSpeed": 150,
       "damage": 1813,
+      "shots": 1,
       "intervalSeconds": 1,
       "splashRadius": 0,
       "upgradeXp": [
@@ -574,12 +1734,25 @@
         14167,
         15137
       ],
-      "upgradeCost": 150
+      "upgradeCost": 150,
+      "techEffects": {
+        "10232": {
+          "range": [
+            40
+          ]
+        },
+        "110321": {
+          "range": [
+            -25
+          ]
+        }
+      }
     },
     "2001": {
       "members": 1,
       "rotationSpeed": 60,
       "damage": 207,
+      "shots": null,
       "intervalSeconds": 0.2,
       "splashRadius": 3,
       "upgradeXp": [
@@ -592,12 +1765,30 @@
         20148,
         21528
       ],
-      "upgradeCost": 400
+      "upgradeCost": 400,
+      "techEffects": {
+        "32001": {
+          "hpRate": [
+            0.6
+          ]
+        },
+        "1022001": {
+          "range": [
+            40
+          ]
+        },
+        "1102001": {
+          "range": [
+            -30
+          ]
+        }
+      }
     },
     "2002": {
       "members": 1,
       "rotationSpeed": 50,
       "damage": 6194,
+      "shots": 4,
       "intervalSeconds": 2,
       "splashRadius": 5,
       "upgradeXp": [
@@ -610,7 +1801,51 @@
         20148,
         21528
       ],
-      "upgradeCost": 400
+      "upgradeCost": 400,
+      "techEffects": {
+        "72002": {
+          "intervalRate": [
+            1.2
+          ],
+          "splashRadius": [
+            3
+          ],
+          "projectiles": [
+            3
+          ]
+        },
+        "302002": {
+          "armor": [
+            700,
+            1400,
+            2100,
+            2800,
+            3500,
+            4200,
+            4900,
+            5600,
+            6300
+          ]
+        },
+        "312002": {
+          "damageRate": [
+            -0.4
+          ]
+        },
+        "1022002": {
+          "range": [
+            40
+          ]
+        },
+        "1032002": {
+          "damageRate": [
+            -0.75
+          ],
+          "range": [
+            160
+          ]
+        }
+      }
     }
   }
 }

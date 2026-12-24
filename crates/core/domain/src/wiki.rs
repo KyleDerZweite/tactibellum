@@ -94,20 +94,19 @@ mod tests {
     }
 
     #[test]
-    fn every_tech_note_targets_a_catalog_tech() {
-        let notes = TechNotesData::bundled();
+    fn tech_notes_cover_exactly_the_catalog() {
         let patch = PatchData::bundled();
-        let mut count = 0;
-        for (unit_id, techs) in &notes.units {
-            for (tech_id, note) in techs {
-                assert!(
-                    patch.tech(unit_id, tech_id).is_some(),
-                    "tech note {unit_id}/{tech_id} is not in the catalog"
-                );
-                assert!(!note.best_when.is_empty() && !note.tradeoff.is_empty());
-                count += 1;
-            }
+        let techs = patch
+            .units
+            .iter()
+            .flat_map(|(unit_id, unit)| unit.techs.keys().map(move |tech| (unit_id, tech)));
+        let notes = &TechNotesData::bundled().units;
+        let noted = notes
+            .iter()
+            .flat_map(|(unit_id, techs)| techs.keys().map(move |tech| (unit_id, tech)));
+        assert!(noted.eq(techs), "notes and catalog techs differ");
+        for note in notes.values().flat_map(|techs| techs.values()) {
+            assert!(!note.best_when.is_empty() && !note.tradeoff.is_empty());
         }
-        assert!(count >= 25, "only {count} tech notes");
     }
 }

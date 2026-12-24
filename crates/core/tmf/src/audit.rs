@@ -39,7 +39,7 @@ pub fn audit() -> Result<()> {
     for line in io::stdin().lock().lines() {
         let bytes = fs::read(line?)?;
         let raw = tb_grbr::parse_raw_replay(&bytes, "private.grbr")?;
-        let Some(build @ (2379 | 2386)) = raw.build() else {
+        let Some(build) = raw.build() else {
             continue;
         };
         if raw.players.len() != 2 {

@@ -68,11 +68,6 @@ impl Element {
         }
     }
 
-    pub fn remove_child(&mut self, name: &str) -> Option<Element> {
-        let i = self.children.iter().position(|c| c.name == name)?;
-        Some(self.children.remove(i))
-    }
-
     /// Non-empty texts of the children called `name`, e.g. the `<int>` list of `<officers>`.
     pub fn values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
         self.children_named(name).filter_map(Element::value)

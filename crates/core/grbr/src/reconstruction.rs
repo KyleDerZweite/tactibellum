@@ -8,7 +8,9 @@ use tb_domain::{
 };
 
 use crate::reduce::{Resolve, RoundContext, reduce_round};
-use crate::{RawReplay, ReplayError, checkpoint, outcome, parse_raw_replay, validate};
+use crate::{
+    CURRENT_BUILD, RawReplay, ReplayError, checkpoint, outcome, parse_raw_replay, validate,
+};
 
 /// Read a replay file and reconstruct it against `patch`, usually [`PatchData::bundled`].
 pub fn parse_replay(
@@ -210,9 +212,11 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
             round_number: None,
         });
     }
-    if raw.build() == Some(2340) {
+    if let Some(build) = raw.build().filter(|build| *build != CURRENT_BUILD) {
         warnings.push(ReplayWarning {
-            message: "Historical build 2340. Combat estimates use newer balance data.".into(),
+            message: format!(
+                "This replay is from build {build}. Names, costs and fight estimates use build {CURRENT_BUILD}."
+            ),
             player_id: None,
             round_number: None,
         });
