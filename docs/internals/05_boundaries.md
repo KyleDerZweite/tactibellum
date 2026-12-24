@@ -17,7 +17,7 @@ Each Cargo manifest describes its package. Place a rule in the lowest crate that
 
 Use [GRBR](06_grbr.md) directly for all local replay analysis. Keep original files private for reprocessing. Import GRBR and historical tournament YAML into the existing [round archive](../../data/corpus/README.md). Use MatchSnapshot v2 for app state, round archive v1 for independent fights and coach-episode/v1 for paired transitions. Preserve battle-level splits and distinguish observed, inferred and simulated fields.
 
-Generate a bounded reference sample without running the game. Use a fresh output path.
+Generate a bounded reference sample without running the game. Use a fresh output path. The published archive needs the [2386 engine revision](../operations/00_development.md#score-the-published-round-archives).
 
 ```sh
 systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \

@@ -24,6 +24,12 @@ In a build 2409 duel, the player rolled back a purchase, activated skill 4 and b
 
 The [pinned engine](03_mechcore.md) models the shop change in its transition logic. [ShotgunCrocodile](https://github.com/ShotgunCrocodile/mechabellum_replay_parser/blob/HEAD/src/mechabellum_replay_parser/__init__.py) also maps skill 4 to Elite Recruit. [jtk18](https://github.com/jtk18/mechabellum-rs/blob/HEAD/crates/mechabellum/src/replays/final_round.rs) distinguishes purchased upgrades from starting levels. Use a single-action regression test and recorded checkpoints to check behavior before inferring semantics from another parser.
 
+## Equipment granted by an officer
+
+Build 2409 refers to equipment by its inventory index (`eidx`), not by item ID. The checkpoint lists the items a player already owns and the next free index. Items handed out during the round continue from there: first the officers' round-opening items, then the reinforcement card. The parser resolves the card's item from the card itself (`granted_equipment` in `crates/core/grbr/src/parser/v2409.rs`).
+
+Basic Equipment Specialist hands out a random item at the start of a round, and no action names it. The next checkpoint reveals it. In the last round no checkpoint follows, and the item stays a typed unknown.
+
 ## Local field triage
 
 A local sample of 153 files covered builds 2379, 2386 and 2409. Of 417 paths, 234 had one observed value including empty containers, 23 varied only across files and 160 varied within at least one match. Twelve paths appeared only outside normal duels. Repeated fields can vary between squads in the same round. Treat these numbers as sampling evidence. Preserve raw values until a consumer needs a verified interpretation.

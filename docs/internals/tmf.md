@@ -59,13 +59,13 @@ gzip -dc data/corpus/tournaments-2340.jsonl.gz |
 
 Rust readers (`plan_audit`, TMF audits) scan the canonical `source=*/build=*/round=*` directories.
 
-### Mechcore 2386 tournament relabel
+### Mechcore tournament relabel
 
-Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Relabel simulates each pre-combat board round-isolated with Mechcore 2386 in parallel and writes `outcomes/evaluator=mechcore_2386/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
+Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Relabel simulates each pre-combat board round-isolated with the pinned Mechcore build in parallel and writes `outcomes/evaluator=mechcore_2409/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
 
 ```sh
 "$T" relabel --root "$CORPUS" --source tournament --build 2340 \
-  --evaluator mechcore_2386 --rounds 1..5 --threads 8 --limit 20
+  --evaluator mechcore_2409 --rounds 1..5 --threads 8 --limit 20
 ```
 
 `--threads` defaults to `num_cpus - 1`. Complete round output folders are skipped on resume unless `--overwrite` is passed. Progress prints boards, boards/s and ETA per round. The relabel writes unit `survived`, `remaining_hp_ratio`, `damage_dealt`, `kills` and round `hp_delta` (`red_core_damage - blue_core_damage`, winner 0 blue, 1 red, -1 draw). A board that Mechcore refuses is skipped with a warning and recorded in `outcomes/evaluator=<eval>/failures.jsonl`; the round still counts as complete on resume once all boards are labeled or failed.

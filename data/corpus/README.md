@@ -32,9 +32,9 @@ with gzip.open("local.jsonl.gz", "rt", encoding="utf-8") as rows:
 ```
 
 - Join on `(battle, round)`. Keep whole matches in the same train/test split. Hold out entire events when evaluating tournament transfer.
-- `build` records the game version. `simulator_build` records the rules for the combat-ready `layout`. Every published layout targets 2386. Coordinates inside a layout are side-local. Rotate red by 180 degrees for world coordinates.
+- `build` records the game version. `simulator_build` records the rules for the combat-ready `layout`. Every published layout targets 2386, so the evaluator needs the [2386 engine revision](../../docs/operations/00_development.md#score-the-published-round-archives). Coordinates inside a layout are side-local. Rotate red by 180 degrees for world coordinates.
 - [Tournament fields](../../docs/operations/00_development.md#round-jsonl-schema-1) include original decisions and pre-deployment units. The layout uses upgraded prices and rules. Only a one-sided reactor decrease supplies a winner label.
-- Local rows store a `snapshot` with match-local seats. In 1v1, seat 0 is blue and seat 1 is red. `projection` distinguishes current replay actions, compatible 2379 actions (`cross_build`), reconstructed snapshots, concessions, incomplete turns, missing layouts and unsupported modes. Fifteen 2379 rounds have no recorded opposing army (`missing_army`). Their original observations remain available, including two equipment IDs absent from the newer catalog.
+- Local rows store a `snapshot` with match-local seats. In 1v1, seat 0 is blue and seat 1 is red. `projection` distinguishes current replay actions, compatible 2379 actions (`cross_build`, no longer written by the current exporter), reconstructed snapshots, concessions, incomplete turns, missing layouts and unsupported modes. Fifteen 2379 rounds have no recorded opposing army (`missing_army`). Their original observations remain available, including two equipment IDs absent from the newer catalog.
 - Exclude `next_hp` and `snapshot.outcome` from model inputs. A post-purchase layout also reveals the opposing decisions. Using that board to rank earlier purchases would leak future information.
 
 ## Privacy and provenance

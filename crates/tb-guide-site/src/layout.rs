@@ -6,7 +6,7 @@ use tb_analysis::GuideReport;
 
 use crate::base_url::BaseUrl;
 
-static APP_STYLE: &str = include_str!("../../../apps/web/style.css");
+static APP_STYLE: &str = include_str!("../../../apps/web/styles/tokens.css");
 static GUIDE_STYLE: &str = include_str!("guide.css");
 
 /// What search engines and link previews read, plus the page's place in the site.
