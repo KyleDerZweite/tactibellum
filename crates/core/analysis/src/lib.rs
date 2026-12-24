@@ -5,6 +5,7 @@
 //! - [`counters`]: rank responses to an enemy army from the curated matrix and base stats.
 //! - [`tech_counters`]: tag an opponent's tech threats and rank tech-aware answers.
 //! - [`combat`]: stationary damage breakpoints.
+//! - [`GuideReport`]: catalog facts, pick notes and curated matchups per unit for the tech guide.
 //! - [`scenario`]: analysis boards, arrival estimates and share links.
 
 pub mod armory;
@@ -18,6 +19,7 @@ pub mod rounds;
 pub mod rules;
 pub mod scenario;
 pub mod tech_counters;
+mod unit_guide;
 
 use std::collections::BTreeMap;
 
@@ -33,6 +35,9 @@ pub use tb_domain::CompositionRole;
 pub use tech_counters::{
     CounterAction, CounterRecommendation, ModAnswerNote, TechCounterReport, TechThreatTag,
     analyze_matchup_tech, analyze_opponent_tech, analyze_round_tech_counters, mod_answer_notes,
+};
+pub use unit_guide::{
+    GuideMatchup, GuideReport, GuideSources, GuideUnitRef, TechGuide, UnitGuideReport, tech_effects,
 };
 
 pub const REPORT_SCHEMA_VERSION: &str = "1.0.0";
