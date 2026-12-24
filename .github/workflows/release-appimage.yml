@@ -191,6 +191,8 @@ jobs:
           else
             flags=(--latest)
           fi
+          # Without a start tag, a stable release would only list changes since the last nightly.
+          previous="$(gh release view --json tagName --jq .tagName)"
           if draft="$(gh release view "$RELEASE_TAG" --json isDraft,tagName,assets 2>"$lookup_error")"; then
             jq -e --arg tag "$RELEASE_TAG" --arg name "$name" \
               '.isDraft and .tagName == $tag and
@@ -201,7 +203,7 @@ jobs:
               }
           elif [[ "$(<"$lookup_error")" == 'release not found' ]]; then
             gh release create "$RELEASE_TAG" --draft --target "$RELEASE_COMMIT" "${flags[@]}" \
-              --title "$RELEASE_TAG" --generate-notes
+              --title "$RELEASE_TAG" --generate-notes --notes-start-tag "$previous"
           else
             cat "$lookup_error" >&2
             exit 1
