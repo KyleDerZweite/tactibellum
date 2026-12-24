@@ -206,7 +206,7 @@ for corpus in local tournaments-2340; do
 done
 ```
 
-The evaluator accepts 1 to 16 workers. It processes up to 128 rounds per batch in input order. Discard partial output if a run fails. The summary should match [results.json](../../data/corpus/results.json) as long as the engine pin is unchanged. Tournament rounds took about half an hour on 11 workers of a 12-thread server. To compress an uncompressed import, use `gzip -n -c rounds.jsonl > tournaments.jsonl.gz`.
+The evaluator accepts 1 to 16 workers. It processes up to 128 rounds per batch in input order. Discard partial output if a run fails. The summary should match [results.json](../../data/corpus/results.json) as long as the engine pin is unchanged. The tournament rounds took about 45 minutes on 11 workers of a 12-thread server. To compress an uncompressed import, use `gzip -n -c rounds.jsonl > tournaments.jsonl.gz`.
 
 ### Export your own local corpus
 
