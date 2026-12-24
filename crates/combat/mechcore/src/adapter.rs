@@ -29,8 +29,8 @@
 //! - **Unit experience (`exp`)**: `tb_domain::BoardUnit` does not record XP bars;
 //!   `UnitPlacement::exp` is left `None` (0 XP within the unit's level).
 //! - **Travelling & round-opening records**: only new flankers are inferred to be travelling.
-//!   `record_position`, and `record_rotated` are not tracked in `BoardUnit` and
-//!   are left `None`.
+//!   `record_position` and `record_rotated` are not tracked in `BoardUnit` and
+//!   are left `None`, so a squad moved between the flanks fights as if it had not travelled.
 //! - **Recovered delivered squads**: `Side::recovered` is always empty.
 //! - **Structures from prior rounds**: constructions, tower levels, standing
 //!   shields and standing oil come from the round's checkpoint. Snapshots

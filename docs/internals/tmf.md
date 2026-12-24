@@ -1,6 +1,6 @@
 # TMF 0.4 corpus and combat research data
 
-The app reads GRBR directly. Only the opt-in upload path sends TMF. For 2340, 2367 and 2409 duels, board rows preserve recorded geometry and equipment with unavailable engine statistics left null. Private offline archives may include names, commands and the complete original file. Keep those archives local. Use a fresh private directory and run each large command under a memory cap.
+The app reads GRBR directly. Only the opt-in upload path sends TMF. Decisions and engine statistics exist only for duels of the simulator's build, currently 2409. For older builds, board rows preserve recorded geometry and equipment and leave engine statistics null. Corpora packed with the previous pin carry statistics for 2379 and 2386 under 2386 rules, so do not append to them. Private offline archives may include names, commands and the complete original file. Keep those archives local. Use a fresh private directory and run each large command under a memory cap.
 
 The canonical corpus root is `~/.local/share/tactibellum/corpus`. Its layout is:
 
@@ -61,14 +61,14 @@ Rust readers (`plan_audit`, TMF audits) scan the canonical `source=*/build=*/rou
 
 ### Mechcore tournament relabel
 
-Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Relabel simulates each pre-combat board round-isolated with the pinned Mechcore build in parallel and writes `outcomes/evaluator=mechcore_2409/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
+Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Relabel simulates each pre-combat board round-isolated with the pinned Mechcore in parallel and writes `outcomes/evaluator=mechcore_2409/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
 
 ```sh
 "$T" relabel --root "$CORPUS" --source tournament --build 2340 \
   --evaluator mechcore_2409 --rounds 1..5 --threads 8 --limit 20
 ```
 
-`--threads` defaults to `num_cpus - 1`. Complete round output folders are skipped on resume unless `--overwrite` is passed. Progress prints boards, boards/s and ETA per round. The relabel writes unit `survived`, `remaining_hp_ratio`, `damage_dealt`, `kills` and round `hp_delta` (`red_core_damage - blue_core_damage`, winner 0 blue, 1 red, -1 draw). A board that Mechcore refuses is skipped with a warning and recorded in `outcomes/evaluator=<eval>/failures.jsonl`; the round still counts as complete on resume once all boards are labeled or failed.
+The default evaluator name follows the simulator's build. Outcomes under `mechcore_2386` come from the previous pin and stay as they are. `--threads` defaults to `num_cpus - 1`. Complete round output folders are skipped on resume unless `--overwrite` is passed. Progress prints boards, boards/s and ETA per round. The relabel writes unit `survived`, `remaining_hp_ratio`, `damage_dealt`, `kills` and round `hp_delta` (`red_core_damage - blue_core_damage`, winner 0 blue, 1 red, -1 draw). A board that Mechcore refuses is skipped with a warning and recorded in `outcomes/evaluator=<eval>/failures.jsonl`; the round still counts as complete on resume once all boards are labeled or failed.
 
 ## Python readers and training pipeline
 

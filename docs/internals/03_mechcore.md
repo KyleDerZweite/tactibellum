@@ -2,33 +2,16 @@
 
 Desktop and CLI call the engine pinned in `crates/combat/mechcore/Cargo.toml`. Each fight starts from its own checkpoint and actions. If the last turn is incomplete, retry the complete prefix. For a snapshot fallback, rotate red coordinates by 180 degrees and flag the result as reconstructed.
 
-Mechcore simulates one balance build at a time. The current pin runs build 2409. `tb_combat::replay` reads native actions only from recordings of that build. Every older build goes through the board projection and fights under 2409 rules, so its result is a compatibility check, not a reproduction.
+The pin `6856f6bd` simulates game build 2409 (`2.2.0.0.2409`). It is the first upstream state that both carries the 2409 rules and reads the build's equipment commands. Desktop simulation and coaching always apply these rules, also to older replays.
 
-## Board projection
+There are two ways to a layout:
 
-`tb_combat::from_snapshot` builds a fight from a recorded checkpoint. Besides squads it has to carry over everything that already stands on the field or changes a squad's level:
+- **Commands.** `tb_combat::replay` lets the engine replay the recorded commands. It reads only the simulator's own build. Walls and card offers follow from the match seed, and their pools change between builds, so relabelling an older recording fails.
+- **Board.** `tb_combat::from_snapshot` converts the board that `tb-grbr` reconstructs. Older builds, Replay Coach and Live use it. The round's checkpoint supplies what earlier rounds left behind: walls, tower levels, standing Shield Airdrops and standing Sticky Oil. Officers taken this round, unit-specific elite levels and specialist squads come from the reducer.
 
-- constructions from the checkpoint, such as walls
-- tower strengthen levels
-- shields and burning oil left by earlier rounds ([standing.rs](../../crates/combat/mechcore/src/standing.rs))
-- officers taken in the same round
-- the recruit level each elite officer grants
+[`projection.rs`](../../crates/combat/mechcore/tests/projection.rs) settles every 2409 fixture round with recorded damage through both ways and requires the exact value. The [paired report](../../data/corpus/README.md#build-2409) has the measurements.
 
-A missing entry does not fail. It silently changes the winner, which is what [#87](https://github.com/KyleDerZweite/tactibellum/issues/87) reported. [projection.rs](../../crates/combat/mechcore/tests/projection.rs) checks every round of the 2409 fixtures against the recorded result, through both the native and the projected path.
-
-## Fidelity at the current pin
-
-Measured on the replay fixtures in this repository. "Exact" means both reactor damage values match the recording.
-
-| Fixture build | Winners before | Winners now | Exact before | Exact now |
-| --- | ---: | ---: | ---: | ---: |
-| 2409 | 24 / 27 | 27 / 27 | 4 / 25 | 25 / 25 |
-| 2386 | 8 / 8 | 8 / 8 | 8 / 8 | 6 / 8 |
-| 2379 | 16 / 16 | 16 / 16 | 15 / 15 | 12 / 15 |
-| 2367 | 10 / 12 | 12 / 12 | 2 / 11 | 11 / 11 |
-| 2340 | 8 / 8 | 8 / 8 | 2 / 7 | 7 / 7 |
-
-"Before" is `35ee93db` with 2386 rules. Builds 2379 and 2386 lose exact rounds because 2409 changed their balance. The sample is small. The larger [paired report](../../data/corpus/README.md) was measured at the old pin and has not been repeated.
+Three gaps remain in the board projection. A squad moved from one flank to the other carries no travelling state. A squad the player never placed has no position in the last round, and its layout is refused. A random item from Basic Equipment Specialist stays [unresolved](06_grbr.md#equipment-indices) in the last round.
 
 ## Contributing to [qbisi/mechcore](https://github.com/qbisi/mechcore)
 
@@ -36,6 +19,8 @@ Measured on the replay fixtures in this repository. "Exact" means both reactor d
 2. Fix projection errors in Tactibellum. For combat rules or performance, contribute a minimal anonymized regression case and fix upstream. Use the [acceptance cases](04_engine_spec.md) to check behavior.
 3. Update both pinned dependencies and the reference revision constant together. Rerun the same layouts and compare coverage, winners, damage and latency.
 
-At the old pin `35ee93db`, 62 tournament fights failed during terrain event numbering in both outcome and recording modes. They have not been rechecked at the current pin. Keep these cases in coverage counts.
+At the previous pin `35ee93db`, 62 tournament fights failed during terrain event numbering. At `6856f6bd`, 40 of those layouts settle and 22 are still refused. Keep refusals in coverage counts and recheck them when the engine changes.
 
-The simulator pin and model support are separate. Surrogate inference stays off for 2409 until the model manifest lists that build (see `apps/desktop/src/telemetry/models.rs`).
+Surrogate inference stays off for build 2409. Its models are trained per build and the manifest lists none for 2409 (see `apps/desktop/src/telemetry/models.rs`). The purchase model is likewise a 2386 model. Simulation has no such gate.
+
+The [bundled catalog](../../data/patches/latest.json) describes the same build. Move both together, because a price shown from another build can differ from the one the engine charges.

@@ -18,17 +18,21 @@ The twelve fixtures exercise all 417 paths in the [type registry](../../crates/c
 
 ## How to interpret a purchase level
 
-A checkpoint records a squad at the start of a round. Apply deployment commands in order after resolving rollbacks. A regular purchase starts at level 1. Elite Specialist (20032) adds one level. Elite Recruitment (tower skill 4) adds one level to subsequent purchases for the rest of the round. Keep the resulting level across rounds and reset the shop bonus. Earlier squads and reinforcement drops retain their own levels.
+A checkpoint records a squad at the start of a round. Apply deployment commands in order after resolving rollbacks. A regular purchase starts at level 1. Elite Specialist (20032) raises every purchase to level 2. An elite officer such as Elite Mustang (30703) raises only its own unit, to level 2, or 5 for Elite Crawler (31002). The highest matching level applies. Officers count from the moment their card is taken, before the next checkpoint lists them. Elite Recruitment (tower skill 4) adds one level to subsequent purchases for the rest of the round. Keep the resulting level across rounds and reset the shop bonus. Earlier squads and reinforcement drops retain their own levels.
 
 In a build 2409 duel, the player rolled back a purchase, activated skill 4 and bought unit 32 at squad index 18 in round 5. The live log calls these operations `ActiveBuildSkill` and `BuyCard`. GRBR calls them `PAD_ActiveEnergyTowerSkill` and `PAD_BuyUnit`. Replaying both sequences produced level 2 before combat and again in round 6. The six-round comparison matched 81 own squads, 81 enemy unit/level pairs and 81 enemy unit/position pairs. These are multiset comparisons within one match.
 
 The [pinned engine](03_mechcore.md) models the shop change in its transition logic. [ShotgunCrocodile](https://github.com/ShotgunCrocodile/mechabellum_replay_parser/blob/HEAD/src/mechabellum_replay_parser/__init__.py) also maps skill 4 to Elite Recruit. [jtk18](https://github.com/jtk18/mechabellum-rs/blob/HEAD/crates/mechabellum/src/replays/final_round.rs) distinguishes purchased upgrades from starting levels. Use a single-action regression test and recorded checkpoints to check behavior before inferring semantics from another parser.
 
-## Equipment granted by an officer
+## Specialist squads
 
-Build 2409 refers to equipment by its inventory index (`eidx`), not by item ID. The checkpoint lists the items a player already owns and the next free index. Items handed out during the round continue from there: first the officers' round-opening items, then the reinforcement card. The parser resolves the card's item from the card itself (`granted_equipment` in `crates/core/grbr/src/parser/v2409.rs`).
+Five opening specialists deliver a squad as a fixed round opens: Marksman (20029, round 2, level 3), Sabertooth (20036, round 3), Fire Badger (20038, round 3), Rhino (20033, round 4, level 2) and Typhoon (20039, round 4). No command records the delivery. The squad takes the checkpoint's `unitIndex`, and every later purchase in the round shifts by one. In 78 deliveries across local replays from builds 2331 to 2409, 71 match the next checkpoint by index, unit and level. The other seven were not examined individually. A squad sold or upgraded in the same round would look like this.
 
-Basic Equipment Specialist hands out a random item at the start of a round, and no action names it. The next checkpoint reveals it. In the last round no checkpoint follows, and the item stays a typed unknown.
+## Equipment indices
+
+Build 2409 equips by `EIDX`, an index into the player's equipment list, instead of an item ID. The next checkpoint normally names the item. The last round has none, so the parser continues the allocation at the checkpoint's `equipmentIndex`: first the officers' round-opening items, then the reinforcement card. Cards 10524, 10525 and 10526 hand out three copies of 13030521, 13030522 and 13030523. An item card hands out itself. An index that a checkpoint lists always wins over this rule.
+
+In the equipment fixture this resolves `eidx:0`, `eidx:1` and `eidx:2` in round 10: 13030521 for the first seat and 13030007 for index 0 of the second. `eidx:16` in round 12 of the reversal fixture stays a typed unknown. Basic Equipment Specialist (10015) drew it from the player's random stream, which only the engine reproduces. Its own command projection reports Basic Laser Sight.
 
 ## Local field triage
 
