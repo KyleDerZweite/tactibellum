@@ -1,0 +1,148 @@
+/* Theme-styled select used instead of native <select> */
+.theme-select {
+  position: relative;
+  min-width: 0;
+}
+
+/* A ThemeSelect already draws its own trigger box; neutralize legacy button
+   classes on the wrapper so dropdowns never render an outer and inner box. */
+.theme-select.live-control {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.theme-select.live-control:hover,
+.theme-select.live-control[aria-pressed="true"] {
+  border-color: transparent;
+}
+
+.theme-select-trigger {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  box-shadow: var(--metal-bevel);
+  cursor: pointer;
+}
+
+.theme-select-trigger:hover,
+.theme-select-trigger[aria-expanded="true"] {
+  border-color: var(--border-accent);
+  background: var(--bg-elevated);
+}
+
+.theme-select-trigger:focus-visible,
+.theme-select-option:focus-visible {
+  outline: 2px solid var(--accent-brass);
+  outline-offset: 1px;
+}
+
+.theme-select-trigger:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.theme-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-select-caret {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.theme-select-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  min-width: 100%;
+  max-height: 18rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  background: rgba(20, 22, 27, 0.97);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.theme-select-option {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-select-option:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.theme-select-option.is-selected {
+  background: rgba(212, 155, 84, 0.16);
+  color: var(--accent-brass-hover);
+}
+
+.switcher-filters .theme-select {
+  width: 100%;
+}
+
+.switcher-filters .theme-select-trigger {
+  min-height: 26px;
+  padding: 0.2rem 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+.switcher-filters .theme-select-menu {
+  min-width: 9rem;
+}
+
+.live-specialist-row .theme-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.live-specialist-row .theme-select-trigger {
+  min-height: 28px;
+  font-size: 0.76rem;
+}
+
+.coach-field .theme-select {
+  min-width: 5.5rem;
+}
+
+.tg-builder .theme-select {
+  min-width: 8rem;
+}
+

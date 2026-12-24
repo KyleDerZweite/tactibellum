@@ -1,0 +1,141 @@
+/* ── Responsive (< 900px) ──────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .match-card {
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+  }
+
+  .match-col-metrics {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .match-workspace.left-open .left-drawer,
+  .match-workspace.right-open .right-drawer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 25;
+  }
+
+  .match-workspace.left-open .left-drawer {
+    left: 0;
+    z-index: 26;
+    width: min(280px, 85vw);
+  }
+
+  .match-workspace:has(.round-timeline) {
+    --timeline-height: 4.5rem;
+  }
+
+  .match-workspace:has(.win-probability-curve) {
+    --win-curve-height: calc(32px + 0.5rem);
+  }
+
+  .round-timeline {
+    height: var(--timeline-height);
+  }
+
+  .match-workspace.left-open .left-drawer,
+  .match-workspace.right-open .right-drawer {
+    bottom: calc(var(--timeline-height, 0px) + var(--win-curve-height, 0px));
+  }
+
+  .match-workspace.right-open .right-drawer {
+    right: 0;
+    width: min(360px, 90vw);
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .crumb-label {
+    max-width: 96px;
+  }
+
+  .topbar {
+    gap: 0.4rem;
+    padding: 0 0.55rem;
+  }
+
+  .topbar-left {
+    gap: 0.35rem;
+  }
+
+  .nav-tab {
+    padding: 0 0.45rem;
+    font-size: 0.78rem;
+  }
+}
+
+
+@media (max-width: 700px) {
+  .topbar {
+    height: auto;
+    flex: none;
+    flex-wrap: wrap;
+    min-height: 50px;
+    gap: 0 0.4rem;
+  }
+
+  .topbar-left {
+    display: contents;
+  }
+
+  .topbar-breadcrumb {
+    display: none;
+  }
+
+  .topbar-center[data-tauri-drag-region] {
+    min-width: 0;
+  }
+
+  .primary-nav {
+    order: 1;
+    flex: 1 0 100%;
+    margin-left: 0;
+    min-width: 0;
+    overflow-x: auto;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .topbar-right {
+    gap: 0.3rem;
+    min-height: 44px;
+  }
+
+  .watcher-pill {
+    padding-inline: 0.4rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar {
+    column-gap: 0.25rem;
+    padding-inline: 0.4rem;
+  }
+
+  .topbar-right {
+    gap: 0.2rem;
+  }
+
+  .topbar-right :is(.utility-btn, .watcher-pill) {
+    padding-inline: 0.35rem;
+    font-size: 0.72rem;
+  }
+
+  .window-controls {
+    padding-left: 0.2rem;
+  }
+
+  .window-controls button {
+    width: 24px;
+  }
+}
+

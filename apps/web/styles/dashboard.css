@@ -1,0 +1,242 @@
+/* ── View 1: Dashboard ─────────────────────────────────────────────── */
+
+.dashboard-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.5rem var(--page-gutter) 2.5rem;
+}
+
+.dashboard-container,
+.analytics-container,
+.armory-content {
+  max-width: min(1760px, 95vw);
+  margin: 0 auto;
+}
+
+.dashboard-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.kpi-card {
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--metal-bevel);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.kpi-header {
+  padding: 0.85rem var(--panel-inset) 0;
+}
+
+.kpi-label {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.kpi-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 0.55rem var(--panel-inset) var(--panel-inset);
+}
+
+.kpi-body--spark {
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.kpi-value {
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.kpi-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.kpi-sparkline {
+  display: block;
+  width: 100%;
+  height: 34px;
+}
+
+.kpi-wl-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kpi-header--split {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kpi-mmr-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+}
+
+.kpi-mmr-peaks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.kpi-delta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.kpi-delta.is-up {
+  color: var(--status-ok);
+}
+
+.kpi-delta.is-down {
+  color: var(--status-danger);
+}
+
+.kpi-queue-split {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.wl-bar {
+  height: 6px;
+  background: var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.wl-bar-win {
+  height: 100%;
+  background: var(--text-muted);
+}
+
+.kpi-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.kpi-unit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.kpi-unit-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.kpi-unit-btn:hover {
+  background: var(--bg-elevated);
+}
+
+.unit-portrait {
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.unit-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.24);
+}
+
+.unit-thumb {
+  width: 22px;
+  height: 22px;
+  background: var(--bg-base);
+}
+
+.kpi-unit-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-unit-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.form-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.form-block {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+
+.form-block.is-win {
+  background: rgba(99, 138, 88, 0.22);
+  color: #9ac98c;
+}
+
+.form-block.is-loss {
+  background: rgba(168, 56, 48, 0.25);
+  color: #e4837c;
+}
+
+

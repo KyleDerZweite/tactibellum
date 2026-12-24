@@ -1,0 +1,57 @@
+/* Each replay seat needs its own sized SVG container inside the scrollable stage. */
+.board-mp-layout {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.board-mp-layout > * {
+  flex-shrink: 0;
+}
+
+.board-mp-seat .board-svg-wrap {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 720 / 620;
+}
+
+.board-mp-seat .board-player-bar {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.analytics-unit-filter {
+  min-width: 10rem;
+}
+
+.switcher-filter-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.live-level-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.live-level-select {
+  width: 4.2rem;
+}
+
+.live-level-select .theme-select-trigger {
+  min-height: 28px;
+  padding: 0.25rem 0.4rem;
+}
+
+.coach-field input[type="number"]::-webkit-inner-spin-button,
+.coach-field input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.coach-field input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}

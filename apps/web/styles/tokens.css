@@ -1,0 +1,51 @@
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("art/barlow-condensed-bold.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Modern Dieselpunk Glass Surfaces */
+  --bg-base: #0E1014;
+  --bg-surface: rgba(20, 22, 27, 0.73);
+  --bg-elevated: rgba(31, 35, 44, 0.9);
+
+  /* Subtle Metallic Lines */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-accent: rgba(212, 155, 84, 0.48);
+
+  /* Typography */
+  --text-primary: #F0ECE6;
+  --text-muted: #ABB2BD;
+  --text-on-accent: #12100E;
+
+  /* Modern Brushed Brass & Tactical Accents */
+  --accent-brass: #D49B54;
+  --accent-brass-hover: #E6B573;
+  --accent-ember: #E88A3C;
+  --accent-oxide: #FF827D;
+
+  /* Semantic Status (Mint / Coral / Steel Blue) */
+  --status-ok: #5DD6AE;
+  --status-info: #7AA2FF;
+
+  --page-gutter: clamp(0.75rem, 2vw, 1.5rem);
+  --panel-inset: 1rem;
+  --control-transition: 150ms ease;
+
+  /* Clean Modern Geometry + Targeted Dieselpunk Chamfer */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --chamfer-sm: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  --metal-bevel: inset 0 1px 0 rgba(255, 224, 180, 0.07);
+
+  /* Typography Stacks */
+  --font-display: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-body: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
+}
+

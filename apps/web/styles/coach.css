@@ -1,0 +1,179 @@
+/* Desktop coaching panel (shared by Simulator and Live) */
+.coach-panel {
+  margin-top: 0.85rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.live-board-context .coach-panel {
+  margin-top: 0.4rem;
+  margin-bottom: 0.85rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.8rem;
+  border-top: none;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.coach-badge {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.1rem 0.45rem;
+  background: var(--bg-elevated);
+}
+
+.coach-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.coach-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.coach-field input.live-control {
+  width: 5.5rem;
+}
+
+.coach-field select.live-control {
+  width: 3.75rem;
+}
+
+.coach-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.coach-run {
+  color: var(--accent-brass-hover);
+  border-color: var(--border-accent);
+}
+
+.coach-cancel {
+  color: var(--accent-oxide);
+}
+
+.coach-error {
+  color: var(--accent-oxide);
+  font-size: 0.82rem;
+}
+
+.coach-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+}
+
+.coach-flag {
+  font-size: 0.7rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+
+.coach-flag-warn {
+  border-color: var(--accent-oxide);
+  color: var(--accent-oxide);
+}
+
+.coach-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.coach-row {
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.coach-row.is-top {
+  border-color: var(--accent-brass);
+}
+
+.coach-top-flag {
+  margin-left: 0.4rem;
+  border-color: var(--accent-brass);
+  color: var(--accent-brass-hover);
+}
+
+.coach-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.coach-row-label {
+  font-weight: 600;
+  font-size: 0.84rem;
+}
+
+.coach-row-cost {
+  font-size: 0.78rem;
+  color: var(--accent-brass-hover);
+  white-space: nowrap;
+}
+
+.coach-row-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.7rem;
+  font-size: 0.76rem;
+}
+
+.coach-worst.is-positive {
+  color: var(--status-ok);
+}
+
+.coach-worst.is-negative {
+  color: var(--accent-oxide);
+}
+
+.coach-downside {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.coach-note-kind {
+  margin-right: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-brass-hover);
+}
+
+.coach-availability {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  min-width: 0;
+}
+.coach-availability summary { cursor: pointer; }
+.coach-availability label, .coach-availability details { display: block; margin-block: 0.5rem; }
+.coach-availability .coach-field select.live-control { display: block; width: 100%; }
+
