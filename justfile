@@ -33,6 +33,10 @@ dev-desktop:
 build-web:
     cd apps/web && trunk build --release
 
+# Write the static tech guide for a public base URL, e.g. just build-guide https://example.org
+build-guide base_url out="target/guide-site":
+    cargo run --locked -p tb-guide-site -- --base-url {{quote(base_url)}} --out {{quote(out)}}
+
 # Fast local check (formatting, non-desktop compile, and library unit tests; skips integration tests, doctests, and tb-desktop)
 check-changed:
     cargo fmt --all -- --check
