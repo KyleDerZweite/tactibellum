@@ -197,6 +197,13 @@
   flex: 1 1 220px;
 }
 
+/* Segmented filters: chips, rounded controls and the drawer switch */
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
 .filter-chip {
   padding: 0.35rem 0.65rem;
   border-radius: var(--radius-sm);
@@ -219,6 +226,64 @@
   background: var(--bg-elevated);
   color: var(--accent-brass);
   border-color: var(--border-accent);
+}
+
+.live-control {
+  min-height: 2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  padding: 0.25rem 0.55rem;
+}
+
+.live-control:hover:enabled,
+.live-control[aria-pressed="true"] {
+  border-color: var(--border-accent);
+}
+
+.live-control[aria-pressed="true"] {
+  color: var(--accent-brass-hover);
+}
+
+.counter-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.counter-filters .live-control {
+  border-radius: 999px;
+  font-size: 0.82rem;
+}
+
+.tactics-focus-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  background: var(--bg-base);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+}
+
+.focus-pill {
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.focus-pill:hover {
+  background-color: var(--bg-elevated);
+}
+
+.focus-pill[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  color: var(--accent-brass);
 }
 
 /* Empty State */
@@ -262,4 +327,123 @@
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+/* Unit chip */
+.matchup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.matchup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 0.76rem;
+}
+
+.matchup-chip .unit-portrait {
+  width: 18px;
+  height: 18px;
+}
+
+.matchup-chip::before {
+  flex: none;
+}
+
+.matchup-chip:hover { box-shadow: inset 0 0 0 1px var(--border-subtle); }
+
+.matchup-chip:is(.is-strong, .is-weak)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.matchup-chip.is-strong::before {
+  background: var(--status-ok);
+}
+
+.matchup-chip.is-weak::before {
+  background: var(--accent-oxide);
+}
+
+/* Marker detail card (click a device, building, zone or spell target) */
+.board-marker-card {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 5;
+  width: min(320px, calc(100% - 1.5rem));
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-accent);
+  background: rgba(20, 24, 32, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+}
+
+.board-marker-card.is-inline {
+  position: static;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.board-marker-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.board-marker-card-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.board-marker-card-kind {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.board-marker-card-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.board-marker-card-close:hover {
+  color: var(--text-primary);
+}
+
+.board-marker-card-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.board-marker-card-lines li::before {
+  content: "· ";
+  color: var(--accent-brass);
 }

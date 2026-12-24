@@ -252,33 +252,6 @@
   color: var(--accent-ember);
 }
 
-.matchup-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.matchup-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  font-size: 0.76rem;
-}
-
-.matchup-chip .unit-portrait {
-  width: 18px;
-  height: 18px;
-}
-
-.matchup-chip::before {
-  flex: none;
-}
-
-.matchup-chip:hover { box-shadow: inset 0 0 0 1px var(--border-subtle); }
-
 .armory-stage {
   flex: 1 1 auto;
   min-width: 0;

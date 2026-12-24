@@ -89,24 +89,6 @@
   color: var(--status-ok);
 }
 
-.live-control {
-  min-height: 2rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  padding: 0.25rem 0.55rem;
-}
-
-.live-control:hover:enabled,
-.live-control[aria-pressed="true"] {
-  border-color: var(--border-accent);
-}
-
-.live-control[aria-pressed="true"] {
-  color: var(--accent-brass-hover);
-}
-
 .live-card button:disabled {
   opacity: 0.48;
   cursor: default;
@@ -118,7 +100,6 @@
 }
 
 .counter-army-switch,
-.counter-filters,
 .live-tech-notes {
   display: flex;
   flex-wrap: wrap;
@@ -198,11 +179,6 @@
 
 .counter-squad button {
   min-width: 2rem;
-}
-
-.counter-filters .live-control {
-  border-radius: 999px;
-  font-size: 0.82rem;
 }
 
 .counter-unit-grid {
