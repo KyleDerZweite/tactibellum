@@ -32,7 +32,7 @@ The v2 identity cannot be reconstructed from anonymous rows alone. Do not equate
 
 - `match_meta`: one row per match with `parent_match_id`, `variant_id`, `source_build`, `event`, `format_version`, `schema_hash`, `source`, `game_build`, `catalog_hash`, `match_seed`, `mode`, `total_rounds`, `winner`, MMR, specialist IDs.
 - `raw_commands`: recorded per-player commands per round with sequence index, type and JSON payload.
-- `raw_extensions`: lossless key/value extensions, including `grbr_original`, deployment blobs and `tournament_round` source rows.
+- `raw_extensions`: lossless key/value extensions, including `grbr_original`, deployment blobs, `tournament_round` source rows and the `projected_round` layouts of older local replays.
 - `board_units`: pre-combat squad geometry, identity, level, techs, items, officer, special flags and tick-zero effective stats.
 - `round_outcomes`: per-round evaluator result with `round`, `evaluator`, `winner`, `hp_delta`, remaining values, tower mask, tick count and result hash.
 - `unit_outcomes`: per-squad evaluator labels with `squad_uid`, `survived`, `remaining_hp_ratio`, `damage_dealt` and `kills`.
@@ -59,13 +59,14 @@ gzip -dc data/corpus/tournaments-2340.jsonl.gz |
 
 Rust readers (`plan_audit`, TMF audits) scan the canonical `source=*/build=*/round=*` directories.
 
-### Mechcore tournament relabel
+### Mechcore relabel
 
-Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Relabel simulates each pre-combat board round-isolated with the pinned Mechcore in parallel and writes `outcomes/evaluator=mechcore_2409/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
+Tournament rounds (source `tournament`, build `2340`) carry their layouts in `raw_extensions`. Older 1v1 replays (source `local`, builds before the current one) are projected under current rules when `tmf replays` imports them: their boards get current stats and a `projected_round` layout. Their recorded result stays in `evaluator=grbr_ground_truth`. Relabel simulates each pre-combat board round-isolated with the pinned Mechcore in parallel and writes `outcomes/evaluator=mechcore_2409/{round_outcomes,unit_outcomes}.parquet` without touching `evaluator=tournament_hp`:
 
 ```sh
 "$T" relabel --root "$CORPUS" --source tournament --build 2340 \
   --evaluator mechcore_2409 --rounds 1..5 --threads 8 --limit 20
+"$T" relabel --root "$CORPUS" --source local --build 2386
 ```
 
 The default evaluator name follows the simulator's build. `--threads` defaults to `num_cpus - 1`. Complete round output folders are skipped on resume unless `--overwrite` is passed. Progress prints boards, boards/s and ETA per round. The relabel writes unit `survived`, `remaining_hp_ratio`, `damage_dealt`, `kills` and round `hp_delta` (`red_core_damage - blue_core_damage`, winner 0 blue, 1 red, -1 draw). A board that Mechcore refuses is skipped with a warning and recorded in `outcomes/evaluator=<eval>/failures.jsonl`; the round still counts as complete on resume once all boards are labeled or failed.

@@ -213,6 +213,11 @@ pub(super) fn run(dir: &Path, out: &Path, salt_file: &Path) -> Result<()> {
         // their reconstructed boards and keep the recorded build on every row.
         let mut layouts = tb_combat::replay(&bytes).unwrap_or_default();
         let mut seed = None;
+        let map = match_snapshot
+            .meta
+            .map_id
+            .as_deref()
+            .and_then(|id| id.parse().ok());
         for round in &match_snapshot.rounds {
             let snapshot = anonymize_round(round, &id_map);
             let (projection, layout) = if match_snapshot.meta.mode != MatchMode::OneVsOne {
@@ -230,25 +235,13 @@ pub(super) fn run(dir: &Path, out: &Path, salt_file: &Path) -> Result<()> {
                     Some(Err(reason)) if reason == tb_combat::INCOMPLETE => ("incomplete", None),
                     Some(Err(reason)) if reason == "concession" => ("concession", None),
                     _ => {
-                        let map = match_snapshot
-                            .meta
-                            .map_id
-                            .as_deref()
-                            .and_then(|v| v.parse().ok());
-                        if snapshot.players.values().any(|p| p.units.is_empty()) {
-                            ("missing_army", None)
-                        } else {
-                            match tb_combat::from_snapshot(&snapshot, "0", "1", map) {
-                                Ok(mut layout) if serde_json::to_vec(&layout).is_ok() => {
-                                    layout.apply_recorded_seed(
-                                        *seed.get_or_insert_with(|| {
-                                            tb_combat::recorded_seed(&bytes)
-                                        }),
-                                    );
-                                    ("snapshot", Some(layout))
-                                }
-                                _ => ("unavailable", None),
+                        let seed = *seed.get_or_insert_with(|| tb_combat::recorded_seed(&bytes));
+                        match tb_combat::recorded_round(&snapshot, "0", "1", map, seed) {
+                            Ok(layout) if serde_json::to_vec(&layout).is_ok() => {
+                                ("snapshot", Some(layout))
                             }
+                            Ok(_) => ("unavailable", None),
+                            Err(reason) => (reason, None),
                         }
                     }
                 }
