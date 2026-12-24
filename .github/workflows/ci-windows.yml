@@ -41,7 +41,8 @@ jobs:
         working-directory: apps/web
         run: trunk build --release
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # Report every platform difference in one run.
+      - run: cargo test --workspace --no-fail-fast
 
   installer:
     if: inputs.bundle
