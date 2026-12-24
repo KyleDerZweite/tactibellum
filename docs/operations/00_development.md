@@ -27,7 +27,7 @@ just dev-web
 # or: (cd apps/web && trunk serve)
 ```
 
-Open [fixtures/replays/ranked-2379.grbr](../../fixtures/replays/ranked-2379.grbr) or one of your own replays in the browser.
+Open [match-clean-2409.grbr](../../fixtures/replays/2409/match-clean-2409.grbr) or one of your own replays in the browser.
 
 ### Desktop app
 
@@ -63,7 +63,7 @@ cargo test --workspace
 Print a replay summary from the CLI:
 
 ```sh
-cargo run -p tb-grbr --example summary -- fixtures/replays/ranked-2379.grbr
+cargo run -p tb-grbr --example summary -- fixtures/replays/2409/match-clean-2409.grbr
 ```
 
 ## Self-hosting
@@ -106,7 +106,7 @@ Page content comes from `GuideReport` in `tb-analysis`. To add advice, edit [tec
 
 ## Replays and fixtures
 
-The reader supports historical build `2340` and game builds `2367`, `2379` (`2.1.0.2.2379`), `2386` (same format) and [`2409`](../internals/06_grbr.md) and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations. Names and costs come from the bundled `2.2.0.0.2409` catalog for every build.
+The reader supports the current build [`2409`](../internals/06_grbr.md) and the deprecated builds `2340`, `2367`, `2379` and `2386`, and rejects replays from other builds. It accepts `BattleRecord` XML and native binary wrappers up to 8 MiB, rejecting DTDs and entity declarations. Names and costs come from the bundled `2.2.0.0.2409` catalog for every build.
 
 Fixtures in [fixtures/replays](../../fixtures/replays) are anonymized with the `anonymize` example, which strips the binary wrapper and replaces player IDs, player names, match ID, and start time. Keep personal replays outside the repository (or under ignored `data/local-replays/`).
 
@@ -148,7 +148,7 @@ The legacy fast simulator, surrogate training, `eval-sim`, `eval-whatifs` and `e
 4. For recommendations, compare legal alternatives from the same pre-purchase state and supply. Record actual outcomes from controlled game trials where available. Report disagreement with simulation and cases where the preferred play changes across opposing layouts.
 5. For latency, measure first forecast and final recommendation separately, including the slowest board sizes and cancelled requests. Report median and p95 on native and WASM clients.
 
-For external comparisons, follow the [mechcore revision and regression procedure](../internals/03_mechcore.md#following-upstream-fixes).
+For external comparisons, follow the [mechcore revision and regression procedure](../internals/03_mechcore.md#contributing-to-qbisimechcore).
 
 Position masking, paired log evaluation, search quality and end-to-end coaching latency still require separate experiments.
 
@@ -186,13 +186,13 @@ Each line is one JSON object. Group by `battle` and order by `round`. Side array
 | `simulator_build`, `layout` | Target balance build and projected combat input after applying actions. A missing layout cannot be simulated. |
 | `next_hp` | Reactor HP from the next checkpoint or the final result. Reserve for labels and exclude it from forecast inputs. |
 
-The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Historical outcomes stay outside current surrogate training. The synthetic dataset uses fresh 2386 simulations of projected tournament layouts. Keep all rounds from a match in the same split.
+The pinned archive contains 2,562 matches and 20,275 played rounds. A one-sided HP decrease yields 20,142 proxy labels. The other 133 rounds are retained but excluded from scoring. Predicting the side with higher starting resale value scores 50.52% with half credit for ties. This measures a pre-deployment signal. The separate layout contains the upgraded combat board. Keep recorded outcomes outside model training and use the simulated 2409 result instead. Keep all rounds from a match in the same split.
 
-Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. Legacy surrogate training and the removed fast-simulator commands excluded historical 2340 records. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
+Native 2340 BattleRecord files follow the ordinary replay path. They retain their recorded version and use the newer catalog for lookup. For a separate WASM compatibility check run `cargo check -p tb-grbr --features tournament --target wasm32-unknown-unknown`.
 
 ## Score the published round archives
 
-The published archives hold layouts for build 2386, and the evaluator refuses layouts of another simulator build. Score them from a checkout of `v0.1.5`, the last release on engine `35ee93db`. The current pin scores [your own exports](#export-your-own-local-corpus).
+The published archives already contain the 2409 result of every round. Repeat the run to check an engine change, or to score [your own exports](#export-your-own-local-corpus). The evaluator refuses layouts of another simulator build.
 
 Build the native CLI with the throughput profile. Cargo fetches the pinned mechcore revision on the first build. Run one bounded evaluation at a time. Each command creates a new predictions file and writes aggregate JSON to stdout.
 
@@ -206,7 +206,7 @@ for corpus in local tournaments-2340; do
 done
 ```
 
-The evaluator accepts 1 to 16 workers. It processes up to 128 rounds per batch in input order. Discard partial output if a run fails. Compare the [source builds and denominators](../../data/corpus/README.md) before interpreting scores. To compress an uncompressed import, use `gzip -n -c rounds.jsonl > tournaments.jsonl.gz`.
+The evaluator accepts 1 to 16 workers. It processes up to 128 rounds per batch in input order. Discard partial output if a run fails. The summary should match [results.json](../../data/corpus/results.json) as long as the engine pin is unchanged. Tournament rounds took about half an hour on 11 workers of a 12-thread server. To compress an uncompressed import, use `gzip -n -c rounds.jsonl > tournaments.jsonl.gz`.
 
 ### Export your own local corpus
 
@@ -227,7 +227,7 @@ The replay viewer remains available when a detailed run fails. Keep the failing 
 
 ## Offline Mechcore surrogate experiments
 
-Backend services, ML training, dataset packing, surrogate/policy experiments and the separate website live in the private `tactibellum-cloud` repository (see [docs/README.md](../README.md) and [boundaries](../internals/05_boundaries.md)). The public client repo keeps only the shared Rust tools (`generate_boards`, `expand_boards`, `label_proposals`) and the checked-in runtime models under `models/`. Run private ML jobs from `tactibellum-cloud` with bounded memory and keep checkpoints, anonymous corpora and results out of Git; historical [Board V2 pilot results](../internals/board-v2.md) remain for context.
+Backend services, ML training, dataset packing, surrogate/policy experiments and the separate website live in the private `tactibellum-cloud` repository (see [docs/README.md](../README.md) and [boundaries](../internals/05_boundaries.md)). The public client repo keeps the TMF tools (`tmf`, `plan_audit`) and the checked-in runtime models under `models/`. Run private ML jobs from `tactibellum-cloud` with bounded memory and keep checkpoints, anonymous corpora and results out of Git.
 
 ## Release boundaries
 

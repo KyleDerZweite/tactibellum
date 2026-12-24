@@ -25,17 +25,17 @@ Desktop runs the [pinned Mechcore engine](03_mechcore.md) through `tb-combat`. T
 
 The Linux release slice builds and signs an x86_64 AppImage. The desktop shell owns update checks and file replacement. See [Linux AppImage releases](../operations/01_appimage-release.md) for the release workflow and a local test feed.
 
-The reader supports 2340, 2367, 2379, 2386 and 2409. Historical 2340 balance differs from the bundled catalog. Its tournament YAML importer is separate. See [GRBR field coverage](06_grbr.md) for evidence and limitations.
+The current build is 2409. The reader also opens 2340, 2367, 2379 and 2386, which are deprecated: the app marks those matches and judges their fights by 2409 rules. The 2340 tournament YAML importer is separate. See [GRBR field coverage](06_grbr.md) for evidence and limitations.
 
 ## Next slices
 
 1. Extend the GRBR inventory when new formats or unobserved mechanics appear.
 2. Update `tb-surrogate` from ABI v1 (`MIN_TOKEN_WIDTH = 39`, `SCALE_TOKEN_WIDTH = 58`, fallback `DEFAULT_VOCAB_UNK`) to `D=48` + `vocab.json` once the matching model contract is frozen in `tactibellum-cloud`.
-3. Enable surrogate and purchase-prior support for build 2409 once `tactibellum-cloud` ships models trained on it. [Mechcore](03_mechcore.md) already simulates 2409 rules, and the bundled models were trained on 2386.
+3. Enable the surrogate for build 2409 once `tactibellum-cloud` ships a model trained on it and slice 2 is done.
 4. Evaluate model calibration in `tactibellum-cloud` against held-out duels per build, including the [overconfidence fixture](../../fixtures/replays/overconfidence-2386.grbr).
 5. Re-run `eval-latency` after engine or shortlist changes; the first native benchmark is recorded in [coaching](../internals/02_coaching.md#evaluation).
 6. Windows hardware QA: title bar, log tailing, installer upgrade and uninstall, then the signing decision for a first installer download.
-7. Publish the [static tech guide](#tech-guide). The generator and the self-hosted image are done. The public deployment and pick notes for the remaining techs are open.
+7. Publish the [static tech guide](#tech-guide). The generator and the self-hosted image are done. The public deployment is open.
 8. Compare simulated counter placements with recorded fights and quantify uncertainty from missing positions.
 
 
@@ -124,7 +124,7 @@ Coordinates are replay metres with the origin at the board centre, x to the east
 
 ## Tech guide
 
-`GuideReport` in `tb-analysis` joins the bundled catalog, pick notes, placement tips, counter rules and the counter matrix into one report per unit. It adds no advice: a tech without a note or rule carries only its catalog facts. `crates/tb-guide-site` renders the report as static HTML under `/guide/` for search engines and readers without JavaScript. It is a separate crate because `tb-tools` depends on Mechcore. See [Tech guide](../operations/00_development.md#tech-guide) for the commands.
+`GuideReport` in `tb-analysis` joins the bundled catalog, pick notes, placement tips, counter rules and the counter matrix into one report per unit. It adds no advice of its own. Every catalog tech needs a pick note, and a test in `tb-domain` enforces that. Stat changes come from `techEffects` in the [unit reference](../../data/unit-reference/2.2.0.0.2409.json), which `tb-tools` extracts from the game files. `crates/tb-guide-site` renders the report as static HTML under `/guide/` for search engines and readers without JavaScript. It is a separate crate because `tb-tools` depends on Mechcore. See [Tech guide](../operations/00_development.md#tech-guide) for the commands.
 
 Every page names the build in `PatchData::version`. The stylesheet takes its design tokens from `apps/web/styles/tokens.css`.
 
