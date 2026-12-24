@@ -1028,69 +1028,6 @@ pub fn anchor_id(pos: Position, rotated: bool) -> i32 {
     (y * 145 + x) * 2 + i32::from(rotated)
 }
 
-/// Nearest footprint-aligned cell. Grid rows include the front edge and both
-/// rows touching a tower. Keep the requested rotation whenever distances tie.
-pub fn nearest_anchor(
-    round: &RoundSnapshot,
-    red: bool,
-    unit: &BoardUnit,
-    legacy: bool,
-    patch: &PatchData,
-) -> Option<(Position, bool)> {
-    let side = if red { Side::North } else { Side::South };
-    let dims = footprint_of(&unit.unit_id, patch);
-    let distance = |p: Position| (unit.x - p.x).hypot(unit.y - p.y);
-    if legacy {
-        return find_varied_placements(round, side, round.round_number, dims, false, 5, patch)
-            .into_iter()
-            .map(|(_, p)| (p, false))
-            .min_by(|(a, _), (b, _)| distance(*a).total_cmp(&distance(*b)));
-    }
-    let rotated = is_rotated_orientation(unit.orientation);
-    let mut best = None;
-    let mut min = f64::INFINITY;
-    for turn in [rotated, !rotated] {
-        for (i, zone) in std::iter::once(main_zone(side))
-            .chain(flank_zones(side))
-            .enumerate()
-        {
-            if i > 0 && round.round_number < FLANK_OPENS_IN_ROUND {
-                break;
-            }
-            let (w, h) = effective_dimensions(dims, turn, i > 0);
-            let near = grid(
-                Position {
-                    x: unit.x,
-                    y: unit.y,
-                },
-                w,
-                h,
-            );
-            if distance(near) == 0. && fits(round, zone, near, (w, h), patch) {
-                return Some((near, turn));
-            }
-            for row in 0..=((zone.height - h) / 10.) as i32 {
-                let y = zone.y + h / 2. + f64::from(row) * 10.;
-                if (unit.y - y).abs() >= min {
-                    continue;
-                }
-                for col in 0..=((zone.width - w) / 10.) as i32 {
-                    let pos = Position {
-                        x: zone.x + w / 2. + f64::from(col) * 10.,
-                        y,
-                    };
-                    let d = distance(pos);
-                    if d < min && fits(round, zone, pos, (w, h), patch) {
-                        min = d;
-                        best = Some((pos, turn));
-                    }
-                }
-            }
-        }
-    }
-    best
-}
-
 fn find_varied_placements(
     round: &RoundSnapshot,
     own_side: Side,
@@ -1597,22 +1534,22 @@ mod tests {
     fn grid_keeps_front_edge_and_behind_tower_in_both_orientations() {
         let patch = PatchData::bundled();
         let d = base_decision(3, 1000, 2);
-        let mut u = generate(&d, patch)
+        let u = generate(&d, patch)
             .unwrap()
             .into_iter()
             .find_map(|p| p.round.players["p1"].units.first().cloned())
             .unwrap();
         for rotated in [false, true] {
-            u.orientation = rotated.then_some(90.);
             let (w, h) = effective_dimensions(footprint_of(&u.unit_id, patch), rotated, false);
             for (x, y) in [(0., -10. - h / 2.), (140., -180. - h / 2.)] {
                 let target = grid(Position { x, y }, w, h);
-                u.x = target.x;
-                u.y = target.y;
-                assert_eq!(
-                    nearest_anchor(&d.round, false, &u, false, patch),
-                    Some((target, rotated))
-                );
+                assert!(fits(
+                    &d.round,
+                    main_zone(Side::South),
+                    target,
+                    (w, h),
+                    patch
+                ));
                 assert_ne!(anchor_id(target, rotated), anchor_id(target, !rotated));
             }
         }

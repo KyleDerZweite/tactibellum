@@ -127,14 +127,6 @@ impl UnknownIdReport {
         });
         list
     }
-
-    pub fn count_by_kind(&self) -> BTreeMap<CatalogKind, usize> {
-        let mut counts = BTreeMap::new();
-        for entry in self.entries.values() {
-            *counts.entry(entry.kind).or_default() += 1;
-        }
-        counts
-    }
 }
 
 impl fmt::Display for UnknownIdReport {

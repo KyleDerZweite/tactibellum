@@ -168,9 +168,6 @@ impl<'a> ReplayDocument<'a> {
             .map(|v| v.text.trim().parse())
             .transpose()
     }
-    pub fn create_time(&self) -> Option<&str> {
-        self.root.field("CreateTime")
-    }
     pub fn players(&self) -> impl Iterator<Item = &Element> {
         self.root
             .children_named("playerRecords")

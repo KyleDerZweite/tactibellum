@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use tb_domain::{BoardUnit, PatchData, PlayerRoundState, RoundSnapshot};
+use tb_domain::{BoardUnit, PatchData, PlayerRoundState};
 
 /// One mechanic the opponent's board relies on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -596,19 +596,6 @@ fn analyze_tech(
     }
 }
 
-/// Report on the single opponent of `player_id`, or `None` outside two-player rounds.
-pub fn analyze_round_tech_counters(
-    round: &RoundSnapshot,
-    player_id: &str,
-    patch: &PatchData,
-) -> Option<TechCounterReport> {
-    if round.players.len() != 2 || !round.players.contains_key(player_id) {
-        return None;
-    }
-    let opponent = round.players.values().find(|p| p.player_id != player_id)?;
-    Some(analyze_opponent_tech(opponent, patch))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -950,14 +937,12 @@ mod tests {
         );
         let snapshot =
             tb_grbr::parse_replay(&std::fs::read(path).unwrap(), "ranked", Some(patch)).unwrap();
-        let player = &snapshot.meta.players[0].id;
+        let opponent = &snapshot.meta.players[1].id;
         let mut any_threat = false;
         for round in &snapshot.rounds {
-            let first = analyze_round_tech_counters(round, player, patch).unwrap();
-            assert_eq!(
-                analyze_round_tech_counters(round, player, patch),
-                Some(first.clone())
-            );
+            let state = &round.players[opponent];
+            let first = analyze_opponent_tech(state, patch);
+            assert_eq!(analyze_opponent_tech(state, patch), first);
             assert!(first.recommendations.len() <= MAX_RECOMMENDATIONS);
             let json = serde_json::to_string(&first).unwrap();
             assert_eq!(
@@ -967,6 +952,5 @@ mod tests {
             any_threat |= !first.threats.is_empty();
         }
         assert!(any_threat);
-        assert!(analyze_round_tech_counters(&snapshot.rounds[0], "missing", patch).is_none());
     }
 }
