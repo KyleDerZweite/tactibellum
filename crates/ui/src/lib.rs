@@ -15,5 +15,5 @@ pub mod telemetry_settings;
 pub mod units;
 pub mod viewmodel;
 
-pub use components::{Icon, IconKind};
+pub use components::{EmptyState, Icon, IconKind};
 pub use replay_workspace::{ReplayWorkspace, RightDrawerMode};

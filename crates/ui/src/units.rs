@@ -10,6 +10,7 @@ use std::sync::Arc;
 use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
+use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
 use crate::viewmodel::{
     HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail,
     compute_unit_tech_history, toggle_loadout_tech,
@@ -26,6 +27,7 @@ pub fn UnitsPanel(
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
+    let on_select = Callback::new(move |id| selected_unit_id.set(Some(id)));
 
     let all_units: Vec<(String, String, u16, u32)> = {
         let mut units: Vec<_> = PatchData::bundled()
@@ -78,12 +80,11 @@ pub fn UnitsPanel(
 
                                 <div class="unit-detail-header">
                                     {detail.has_art.then(|| view! {
-                                        <span class="unit-portrait unit-detail-art">
-                                            <img
-                                                src=format!("art/units/{}.webp", detail.unit_id)
-                                                alt=detail.name.clone()
-                                            />
-                                        </span>
+                                        <UnitPortrait
+                                            id=detail.unit_id.clone()
+                                            size=PortraitSize::Detail
+                                            alt=detail.name.clone()
+                                        />
                                     })}
                                     <div class="unit-detail-title">
                                         <h3>{detail.name}</h3>
@@ -202,22 +203,14 @@ pub fn UnitsPanel(
                                     <section class="unit-detail-section">
                                         <h4 class="section-heading">"Strong Against"</h4>
                                         <div class="matchup-chips">
-                                            {detail.strong_against.into_iter().map(|(id, name)| {
-                                                let jump = id.clone();
-                                                let title = name.clone();
-                                                view! {
-                                                    <button
-                                                        type="button"
-                                                        class="matchup-chip is-strong"
-                                                        title=title
-                                                        on:click=move |_| selected_unit_id.set(Some(jump.clone()))
-                                                    >
-                                                        <span class="unit-portrait">
-                                                            <img src=format!("art/units/{id}.webp") alt="" />
-                                                        </span>
-                                                        <span>{name}</span>
-                                                    </button>
-                                                }
+                                            {detail.strong_against.into_iter().map(|(id, name)| view! {
+                                                <UnitChip
+                                                    id=id
+                                                    label=name.clone()
+                                                    title=name
+                                                    class="is-strong"
+                                                    on_select=on_select
+                                                />
                                             }).collect_view()}
                                         </div>
                                     </section>
@@ -227,22 +220,14 @@ pub fn UnitsPanel(
                                     <section class="unit-detail-section">
                                         <h4 class="section-heading">"Weak Against"</h4>
                                         <div class="matchup-chips">
-                                            {detail.weak_against.into_iter().map(|(id, name)| {
-                                                let jump = id.clone();
-                                                let title = name.clone();
-                                                view! {
-                                                    <button
-                                                        type="button"
-                                                        class="matchup-chip is-weak"
-                                                        title=title
-                                                        on:click=move |_| selected_unit_id.set(Some(jump.clone()))
-                                                    >
-                                                        <span class="unit-portrait">
-                                                            <img src=format!("art/units/{id}.webp") alt="" />
-                                                        </span>
-                                                        <span>{name}</span>
-                                                    </button>
-                                                }
+                                            {detail.weak_against.into_iter().map(|(id, name)| view! {
+                                                <UnitChip
+                                                    id=id
+                                                    label=name.clone()
+                                                    title=name
+                                                    class="is-weak"
+                                                    on_select=on_select
+                                                />
                                             }).collect_view()}
                                         </div>
                                     </section>
@@ -273,16 +258,11 @@ pub fn UnitsPanel(
                                 prop:value=move || query.get()
                                 on:input=move |ev| query.set(event_target_value(&ev))
                             />
-                            <div class="role-filter-row" role="group" aria-label="Filter by role">
-                                {UnitRoleFilter::ALL.into_iter().map(|rf| view! {
-                                    <button
-                                        type="button"
-                                        class="filter-chip"
-                                        aria-pressed=move || (role_filter.get() == rf).to_string()
-                                        on:click=move |_| role_filter.set(rf)
-                                    >{rf.label()}</button>
-                                }).collect_view()}
-                            </div>
+                            <SegmentedFilter
+                                label="Filter by role"
+                                options=UnitRoleFilter::ALL.map(|role| (role, role.label()))
+                                selected=role_filter
+                            />
                             <ul class="unit-library-grid">
                                 {move || {
                                     let q = query.with(|s| s.trim().to_lowercase());
@@ -306,12 +286,7 @@ pub fn UnitsPanel(
                                                         class="unit-lib-card"
                                                         on:click=move |_| selected_unit_id.set(Some(open_id.clone()))
                                                     >
-                                                        <span class="unit-portrait unit-lib-art">
-                                                            <img
-                                                                src=format!("art/units/{id}.webp")
-                                                                alt=""
-                                                            />
-                                                        </span>
+                                                        <UnitPortrait id=id.clone() size=PortraitSize::Library />
                                                         <span class="unit-lib-name">{name.clone()}</span>
                                                         <span class="unit-lib-cost mono">{*cost}</span>
                                                     </button>

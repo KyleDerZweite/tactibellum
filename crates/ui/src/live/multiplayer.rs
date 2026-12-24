@@ -15,7 +15,7 @@ use tb_domain::live::{
 use tb_domain::{MatchMode, PatchData};
 
 use crate::board::{abbreviation, project_point};
-use crate::counter::UnitPortrait;
+use crate::components::UnitPortrait;
 use crate::player_names::PlayerNames;
 
 use super::{adjusted_reactor_hp, player_name, unit_name};

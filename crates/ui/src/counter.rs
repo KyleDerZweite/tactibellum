@@ -18,7 +18,9 @@ use tb_domain::PatchData;
 use tb_domain::catalog::{PatchUnit, UnitReferenceData};
 use tb_domain::live::{LivePhase, LiveSession};
 
-use crate::components::{DropdownOption, ThemeSelect};
+use crate::components::{
+    DropdownOption, SegmentedFilter, SegmentedLook, ThemeSelect, UnitPortrait,
+};
 use crate::live::LiveBoardState;
 use crate::viewmodel::HangarLoadout;
 
@@ -331,15 +333,6 @@ fn remove_squad(army: &mut Army, key: (UnitId, u8)) {
     }
 }
 
-#[component]
-pub(crate) fn UnitPortrait(id: String) -> impl IntoView {
-    view! {
-        <span class="unit-portrait unit-thumb" aria-hidden="true">
-            <img src=format!("art/units/{id}.webp") alt="" />
-        </span>
-    }
-}
-
 pub(crate) fn picker_units() -> Vec<(UnitId, &'static PatchUnit)> {
     let patch = PatchData::bundled();
     let mut units: Vec<_> = roster(patch, UnitReferenceData::bundled())
@@ -375,13 +368,12 @@ fn ArmyBuilder(army: Signal<RwSignal<Army>>) -> impl IntoView {
                 </ul>
             </div>
         </div>
-        <div class="counter-filters" role="group" aria-label="Filter units">
-            {Category::FILTERS.into_iter().map(|(category, label)| view! {
-                <button class="live-control" type="button"
-                    aria-pressed=move || if active.get() == category { "true" } else { "false" }
-                    on:click=move |_| active.set(category)>{label}</button>
-            }).collect_view()}
-        </div>
+        <SegmentedFilter
+            label="Filter units"
+            options=Category::FILTERS
+            selected=active
+            look=SegmentedLook::Controls
+        />
         <ul class="counter-unit-grid">
             <For each=move || {
                     let category = active.get();

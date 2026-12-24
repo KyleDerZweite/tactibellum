@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
 use tb_domain::{MatchSnapshot, PatchData};
 
-use crate::components::{DropdownOption, ThemeSelect};
+use crate::components::{DropdownOption, ThemeSelect, UnitPortrait};
 use crate::viewmodel::{
     MatchSummaryVM, TIER_MIN_DECIDED, Tier, compute_opening_heatmap, compute_specialist_stats,
     compute_unit_stats, compute_unit_tiers, is_chaff, opening_placement_units,
@@ -73,13 +73,13 @@ pub fn AnalyticsView(
                                                         let name = entry.name;
                                                         let label = format!("Inspect {name}");
                                                         let title = name.clone();
-                                                        let portrait = format!("art/units/{id}.webp");
+                                                        let portrait_id = id.clone();
                                                         if PatchData::bundled().unit(&id).is_some() {
                                                             view! {
                                                                 <button type="button" class="tier-chip" title=title
                                                                     aria-label=label
                                                                     on:click=move |_| on_inspect_unit.run(id.clone())>
-                                                                    <span class="unit-portrait unit-thumb"><img src=portrait alt="" /></span>
+                                                                    <UnitPortrait id=portrait_id />
                                                                     {name}
                                                                 </button>
                                                             }.into_any()
@@ -134,7 +134,7 @@ pub fn AnalyticsView(
                                 <tbody>
                                     {rows.into_iter().map(|unit| {
                                         let id = unit.unit_id;
-                                        let portrait = format!("art/units/{id}.webp");
+                                        let portrait_id = id.clone();
                                         view! {
                                             <tr>
                                                 <th scope="row">
@@ -142,7 +142,7 @@ pub fn AnalyticsView(
                                                         view! {
                                                             <button type="button" class="kpi-unit-btn"
                                                                 on:click=move |_| on_inspect_unit.run(id.clone())>
-                                                                <span class="unit-portrait unit-thumb"><img src=portrait alt="" /></span>
+                                                                <UnitPortrait id=portrait_id />
                                                                 {unit.name}
                                                             </button>
                                                         }.into_any()

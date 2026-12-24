@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use tb_analysis::CounterAction;
 use tb_domain::MatchSnapshot;
 
+use crate::components::{SegmentedFilter, SegmentedLook, UnitPortrait};
 use crate::player_names::PlayerNames;
 use crate::viewmodel::{HangarLoadout, build_tactics_vm};
 
@@ -42,20 +43,12 @@ pub(crate) fn TacticsPanel(
 
     view! {
         <div class="tactics-panel">
-            <div class="tactics-focus-toggle" role="group" aria-label="Tactical focus">
-                <button
-                    type="button"
-                    class="focus-pill"
-                    aria-pressed=move || (!inspect_own.get()).to_string()
-                    on:click=move |_| inspect_own.set(false)
-                >"Counter Enemy"</button>
-                <button
-                    type="button"
-                    class="focus-pill"
-                    aria-pressed=move || inspect_own.get().to_string()
-                    on:click=move |_| inspect_own.set(true)
-                >"Own Weaknesses"</button>
-            </div>
+            <SegmentedFilter
+                label="Tactical focus"
+                options=[(false, "Counter Enemy"), (true, "Own Weaknesses")]
+                selected=inspect_own
+                look=SegmentedLook::Switch
+            />
 
             {move || match tactics.get() {
                 None => view! {
@@ -111,9 +104,7 @@ pub(crate) fn TacticsPanel(
                                                     on:click=move |_| on_inspect_unit.run(id.clone())
                                                 >
                                                     <div class="counter-card-head">
-                                                        <span class="unit-portrait unit-thumb">
-                                                            <img src=format!("art/units/{}.webp", c.unit_id) alt="" />
-                                                        </span>
+                                                        <UnitPortrait id=c.unit_id />
                                                         <strong class="counter-unit-name">{c.unit_name}</strong>
                                                         <span class="counter-action" class:is-upgrade=upgrade>
                                                             {action_label}

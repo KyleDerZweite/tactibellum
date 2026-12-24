@@ -13,8 +13,10 @@ use tb_domain::PatchData;
 use tb_domain::live::{LivePosition, LiveSession, LiveSquadSource};
 
 use crate::board::{BoardSurface, UnitSelection, project_point, project_rect};
-use crate::components::{DropdownOption, ThemeSelect};
-use crate::counter::{Category, CounterCalculator, UnitPortrait, picker_units};
+use crate::components::{
+    DropdownOption, MarkerCard, SegmentedFilter, SegmentedLook, ThemeSelect, UnitPortrait,
+};
+use crate::counter::{Category, CounterCalculator, picker_units};
 use crate::viewmodel::{BoardUnitVM, TechBadgeVM, catalog_effect_details, tech_short_code};
 
 use super::board_state::{LiveBoardState, Squad, SquadId};
@@ -179,13 +181,12 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) 
                         />
                     </label>
                 </div>
-                <div class="counter-filters" role="group" aria-label="Filter units">
-                    {Category::FILTERS.into_iter().map(|(category, label)| view! {
-                        <button class="live-control" type="button"
-                            aria-pressed=move || (active.get() == category).to_string()
-                            on:click=move |_| active.set(category)>{label}</button>
-                    }).collect_view()}
-                </div>
+                <SegmentedFilter
+                    label="Filter units"
+                    options=Category::FILTERS
+                    selected=active
+                    look=SegmentedLook::Controls
+                />
                 <ul class="counter-unit-grid live-board-picker">
                     <For each=move || units.with_value(|units| units.iter().copied()
                             .filter(|(_, unit)| active.get().matches(unit)).collect::<Vec<_>>())
@@ -708,25 +709,13 @@ pub(super) fn LiveBoard(
                     overlays=overlays on_place=on_place />
             </div>
             {move || selected_marker_vm.get().map(|marker| view! {
-                <aside class="board-marker-card is-inline" role="dialog" aria-label=marker.label.clone()>
-                    <header class="board-marker-card-head">
-                        <div>
-                            <span class="board-marker-card-kind">
-                                {if marker.own { "Own device" } else { "Enemy device" }}
-                            </span>
-                            <strong>{marker.label.clone()}</strong>
-                        </div>
-                        <button
-                            type="button"
-                            class="board-marker-card-close"
-                            aria-label="Close marker details"
-                            on:click=move |_| selected_marker_key.set(None)
-                        >"×"</button>
-                    </header>
-                    <ul class="board-marker-card-lines">
-                        {marker.details.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
-                    </ul>
-                </aside>
+                <MarkerCard
+                    kind=if marker.own { "Own device" } else { "Enemy device" }
+                    name=marker.label
+                    details=marker.details
+                    inline=true
+                    on_close=Callback::new(move |()| selected_marker_key.set(None))
+                />
             })}
             <p class="panel-muted" hidden=move || !show_zones.get() || devices.with(Vec::is_empty)>
                 "Device zones are suggestions. Check availability in-game."

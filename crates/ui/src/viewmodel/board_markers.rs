@@ -12,6 +12,17 @@ pub(crate) enum BoardMarkerKind {
     Spell,
 }
 
+impl BoardMarkerKind {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Device => "Device",
+            Self::Construction => "Building",
+            Self::Zone => "Active area",
+            Self::Spell => "Spell target",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum BoardMarkerShape {
     Circle { radius: Option<f64> },

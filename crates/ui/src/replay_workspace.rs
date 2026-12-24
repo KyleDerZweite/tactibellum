@@ -12,7 +12,7 @@ use tb_domain::{MatchMode, MatchSnapshot};
 use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
 use crate::coach::{CoachCallbacks, ReplayCoach};
-use crate::components::{DropdownOption, Icon, IconKind, ThemeSelect};
+use crate::components::{DropdownOption, Icon, IconKind, ThemeSelect, UnitChip};
 use crate::player_names::PlayerNames;
 use crate::tactics::TacticsPanel;
 use crate::units::UnitsPanel;
@@ -341,20 +341,13 @@ pub fn ReplayWorkspace(
                                                     <h3 class="section-heading">{name}</h3>
                                                     <div class="matchup-chips">
                                                         {units.into_iter().map(|u| {
-                                                            let uid = u.unit_id.clone();
-                                                            let uname = catalog.lookup(tb_domain::CatalogKind::Unit, &uid, None).name;
-                                                            let jump = uid.clone();
+                                                            let name = catalog.lookup(tb_domain::CatalogKind::Unit, &u.unit_id, None).name;
                                                             view! {
-                                                                <button
-                                                                    type="button"
-                                                                    class="matchup-chip"
-                                                                    on:click=move |_| on_inspect_unit.run(jump.clone())
-                                                                >
-                                                                    <span class="unit-portrait">
-                                                                        <img src=format!("art/units/{uid}.webp") alt="" />
-                                                                    </span>
-                                                                    <span>{format!("{uname} L{}", u.level)}</span>
-                                                                </button>
+                                                                <UnitChip
+                                                                    label=format!("{name} L{}", u.level)
+                                                                    id=u.unit_id
+                                                                    on_select=on_inspect_unit
+                                                                />
                                                             }
                                                         }).collect_view()}
                                                     </div>

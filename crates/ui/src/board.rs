@@ -22,7 +22,7 @@ use tb_board::{
 use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
 use wasm_bindgen::JsCast;
 
-use crate::components::{Icon, IconKind};
+use crate::components::{Icon, IconKind, MarkerCard, UnitPortrait};
 use crate::player_names::PlayerNames;
 use crate::viewmodel::{
     BoardMarkerKind, BoardMarkerShape, BoardMarkerVM, BoardUnitVM, UnitKindKey,
@@ -350,7 +350,7 @@ fn roster_rows(
         .into_iter()
         .map(|((name, id), (count, level, has_art))| {
             let id = id.to_owned();
-            let portrait = has_art.then(|| format!("art/units/{id}.webp"));
+            let portrait_id = id.clone();
             view! {
                 <li>
                     <button
@@ -359,9 +359,7 @@ fn roster_rows(
                         on:click=move |_| on_inspect_unit.run(id.clone())
                     >
                         <span class="mono">{format!("{count}×")}</span>
-                        <span class="unit-portrait unit-thumb" aria-hidden="true">
-                            {portrait.map(|src| view! { <img src=src alt="" /> })}
-                        </span>
+                        <UnitPortrait id=portrait_id has_art=has_art />
                         <span class="board-roster-name" title=name.to_owned()>{name.to_owned()}</span>
                         <span class="mono">{format!("L{level}")}</span>
                     </button>
@@ -621,30 +619,12 @@ pub(crate) fn TacticalBoard(
                     selected_marker=selected_marker.read_only().into()
                     on_select_marker=on_select_marker />
                 {move || selected_marker_vm.get().map(|marker| view! {
-                    <aside class="board-marker-card" role="dialog" aria-label=marker.name.clone()>
-                        <header class="board-marker-card-head">
-                            <div>
-                                <span class="board-marker-card-kind">
-                                    {match marker.kind {
-                                        BoardMarkerKind::Device => "Device",
-                                        BoardMarkerKind::Construction => "Building",
-                                        BoardMarkerKind::Zone => "Active area",
-                                        BoardMarkerKind::Spell => "Spell target",
-                                    }}
-                                </span>
-                                <strong>{marker.name.clone()}</strong>
-                            </div>
-                            <button
-                                type="button"
-                                class="board-marker-card-close"
-                                aria-label="Close marker details"
-                                on:click=move |_| selected_marker.set(None)
-                            >"×"</button>
-                        </header>
-                        <ul class="board-marker-card-lines">
-                            {marker.details.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
-                        </ul>
-                    </aside>
+                    <MarkerCard
+                        kind=marker.kind.label()
+                        name=marker.name
+                        details=marker.details
+                        on_close=Callback::new(move |()| selected_marker.set(None))
+                    />
                 })}
             </div>
 
