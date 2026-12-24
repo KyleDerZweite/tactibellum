@@ -16,6 +16,9 @@ use crate::{
     writer,
 };
 
+/// Key of the simulated layout that belongs to a round of an older local replay.
+pub(crate) const PROJECTED_ROUND: &str = "projected_round";
+
 /// Convert one replay into a complete set of TMF tables.
 pub fn replay(bytes: &[u8], tables: &mut Tables) -> Result<u64> {
     convert(bytes, tables, true)
@@ -130,9 +133,14 @@ fn convert(bytes: &[u8], tables: &mut Tables, private: bool) -> Result<u64> {
             Err(_) => eprintln!("No projection for replay"),
         }
     }
-    // Other builds supply geometry, but the engine would stamp its own rules on their stats.
+    // Older builds have no engine of their own. The private corpus projects their boards under
+    // the current rules, like tournament boards. Uploads keep only the recorded geometry.
     if !native && snapshot.meta.mode == tb_domain::MatchMode::OneVsOne {
+        let seed = tb_combat::recorded_seed(bytes);
         for round in &snapshot.rounds {
+            if private && project_round(tables, &id, &snapshot, round, seed)? {
+                continue;
+            }
             for (side, player) in snapshot.meta.players.iter().take(2).enumerate() {
                 let Some(state) = round.players.get(&player.id) else {
                     continue;
@@ -168,6 +176,42 @@ fn convert(bytes: &[u8], tables: &mut Tables, private: bool) -> Result<u64> {
     }
     writer::annotate(tables, "local", build);
     Ok(build)
+}
+
+/// Adds the board of an older round under the simulator's rules and the layout that
+/// `relabel` fights. Returns false if the round cannot be projected.
+fn project_round(
+    tables: &mut Tables,
+    id: &str,
+    snapshot: &tb_domain::MatchSnapshot,
+    round: &tb_domain::RoundSnapshot,
+    seed: Option<i32>,
+) -> Result<bool> {
+    let [blue, red] = snapshot.meta.players.as_slice() else {
+        return Ok(false);
+    };
+    let map = snapshot
+        .meta
+        .map_id
+        .as_deref()
+        .and_then(|id| id.parse().ok());
+    let Ok(layout) = tb_combat::recorded_round(round, &blue.id, &red.id, map, seed) else {
+        return Ok(false);
+    };
+    // A layout the engine refuses must not leave partial rows behind.
+    let mut projected = Tables::default();
+    let Ok(rows) = crate::pilot::recorded(id, &layout, &mut projected) else {
+        return Ok(false);
+    };
+    projected[3].extend(rows);
+    projected[2].push(serde_json::json!({
+        "match_id":id, "round":round.round_number, "key":PROJECTED_ROUND,
+        "value":hex::encode(serde_json::to_vec(&serde_json::json!({"layout":layout}))?),
+    }));
+    for (table, rows) in tables.iter_mut().zip(projected.iter_mut()) {
+        table.append(rows);
+    }
+    Ok(true)
 }
 
 pub fn pack(bytes: &[u8], path: &Path, overwrite: bool) -> Result<Tables> {
@@ -322,6 +366,24 @@ mod tests {
             assert!(rows[1].iter().all(|row| row["payload_json"].is_null()));
             assert!(rows[2].is_empty());
             assert!(!encode_upload_archive(&rows)?.is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn older_local_boards_carry_current_rules_and_a_layout() -> Result<()> {
+        let bytes = include_bytes!("../../../../fixtures/replays/overconfidence-2386.grbr");
+        let mut tables = Tables::default();
+        assert_eq!(replay(bytes, &mut tables)?, 2386);
+        let layouts: std::collections::BTreeSet<_> = tables[2]
+            .iter()
+            .filter(|row| row["key"] == PROJECTED_ROUND)
+            .map(|row| row["round"].as_u64())
+            .collect();
+        assert!(!layouts.is_empty());
+        for row in &tables[3] {
+            let projected = layouts.contains(&row["round"].as_u64());
+            assert_eq!(row["eff_total_hp"].is_number(), projected, "{row}");
         }
         Ok(())
     }

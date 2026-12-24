@@ -66,6 +66,35 @@ pub fn from_snapshot(
     adapter::from_snapshot(round, blue, red, map_id).map(Deployment)
 }
 
+/// Projects a recorded round of any build under the simulator's rules. The error names why the
+/// round has no fight to simulate.
+pub fn recorded_round(
+    round: &RoundSnapshot,
+    blue: &str,
+    red: &str,
+    map_id: Option<i32>,
+    seed: Option<i32>,
+) -> Result<Deployment, &'static str> {
+    let players = [blue, red].map(|id| round.players.get(id));
+    if players
+        .iter()
+        .flatten()
+        .flat_map(|player| &player.actions)
+        .any(|action| action.kind == tb_domain::ActionKind::Concede)
+    {
+        return Err("concession");
+    }
+    if players
+        .iter()
+        .any(|player| player.is_none_or(|player| player.units.is_empty()))
+    {
+        return Err("missing_army");
+    }
+    let mut layout = from_snapshot(round, blue, red, map_id).map_err(|_| "unavailable")?;
+    layout.apply_recorded_seed(seed);
+    Ok(layout)
+}
+
 /// A missing deployment is a concession or a projection failure, never a draw.
 pub type Deployments = BTreeMap<u32, Result<Deployment, String>>;
 

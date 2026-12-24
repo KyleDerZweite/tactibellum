@@ -133,7 +133,10 @@ fn load_layouts(
     let rows = corpus::read_table_rows(&matches_dir, "raw_extensions")?;
     let mut layouts = BTreeMap::new();
     for row in rows {
-        if row["key"].as_str() != Some("tournament_round") {
+        if !matches!(
+            row["key"].as_str(),
+            Some("tournament_round" | crate::pack::PROJECTED_ROUND)
+        ) {
             continue;
         }
         let round = row["round"].as_i64().and_then(|r| i32::try_from(r).ok());
@@ -302,7 +305,7 @@ fn relabel(options: &Options) -> Result<()> {
     }
     let layouts = load_layouts(&build_dir, &rounds)?;
     if options.limit.is_none() && layouts.is_empty() {
-        return Err("no tournament_round layouts found".into());
+        return Err("no round layouts found".into());
     }
     let total_boards = options
         .limit
