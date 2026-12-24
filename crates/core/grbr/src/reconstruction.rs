@@ -215,7 +215,7 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
     if let Some(build) = raw.build().filter(|build| *build != CURRENT_BUILD) {
         warnings.push(ReplayWarning {
             message: format!(
-                "Build {build} is deprecated. Names, costs and fight estimates use build {CURRENT_BUILD}."
+                "This replay is from build {build}. Names, costs and fight estimates use build {CURRENT_BUILD}."
             ),
             player_id: None,
             round_number: None,

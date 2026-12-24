@@ -294,7 +294,7 @@ pub fn tech_effects(
             let first = change(ranks.first()? * scale);
             Some(match ranks.len() {
                 1 => format!("{first:+}{label}"),
-                _ => format!("{first:+}{label} per level"),
+                _ => format!("{first:+}{label} per rank"),
             })
         })
         .chain(
@@ -432,7 +432,7 @@ mod tests {
                 "+300% damage",
                 "-0.3 s attack interval",
                 "-20 m range",
-                "+60 armor per level",
+                "+60 armor per rank",
                 "adds anti-air role",
             ]
         );

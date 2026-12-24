@@ -44,8 +44,8 @@ pub(crate) fn render(
             h2 { "Which " (name) " techs to pick" }
             p {
                 "The right pick depends on the enemy board, so these are in alphabetical "
-                "order. Notes and rules are "
-                a href="#data" { "project heuristics" }
+                "order. Notes and counter rules are "
+                a href="#data" { "written by hand" }
                 ", not win rates."
             }
             div.picks { @for tech in &unit.techs { (pick(unit, tech, &text)) } }
@@ -65,7 +65,7 @@ pub(crate) fn render(
         section #strengths {
             h2 { "What " (name) " counters" }
             @if unit.counters.is_empty() {
-                p { "The counter matrix lists no unit that " (name) " answers." }
+                p { "No units are listed that " (name) " counters." }
             } @else {
                 (matchup_table(&unit.counters, &text))
             }
@@ -140,7 +140,7 @@ fn pick(unit: &UnitGuideReport<'_>, tech: &TechGuide<'_>, text: &impl Fn(&str) -
                 @if let Some(note) = tech.note {
                     dt { "Pick note" }
                     dd { (text(&note.best_when)) }
-                    dt { "Tradeoff" }
+                    dt { "Trade-off" }
                     dd { (text(&note.tradeoff)) }
                 }
                 @for rule in &tech.rules {
@@ -285,7 +285,7 @@ fn stats(report: &UnitGuideReport<'_>) -> Html {
     html! {
         section #stats {
             h2 { (unit.name) " base stats" }
-            p.muted { "Level 1, without techs." }
+            p.muted { "Rank 1, without techs." }
             dl.stats {
                 @for (label, value) in rows {
                     div { dt { (label) } dd { (value) } }

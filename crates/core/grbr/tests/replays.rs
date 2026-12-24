@@ -168,7 +168,7 @@ fn other_warnings(snapshot: &MatchSnapshot) -> Vec<&str> {
         .warnings
         .iter()
         .map(|warning| warning.message.as_str())
-        .filter(|message| !message.contains("is deprecated"))
+        .filter(|message| !message.contains("This replay is from build"))
         .collect()
 }
 
@@ -188,7 +188,7 @@ mod format {
                 .meta
                 .warnings
                 .iter()
-                .any(|w| w.message.contains("Build 2340 is deprecated"))
+                .any(|w| w.message.contains("from build 2340"))
         );
     }
 
