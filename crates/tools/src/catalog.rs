@@ -705,13 +705,17 @@ mod tests {
             json!({"damage": 3000, "hits": 1, "splashRadius": 40})
         );
         assert_eq!(
-            effect(json!({"effectRangeType": 1, "effectRange": 180, "subEffectRange": 20,
-                "subEffectDamage": 2400, "subEffectCount": 60})),
+            effect(
+                json!({"effectRangeType": 1, "effectRange": 180, "subEffectRange": 20,
+                "subEffectDamage": 2400, "subEffectCount": 60})
+            ),
             json!({"damage": 2400, "hits": 60, "effectRadius": 180, "lineWidth": 20})
         );
         assert_eq!(
-            effect(json!({"effectRangeType": 1, "effectRange": 105, "subEffectRange": 30,
-                "effectDuration": 2})),
+            effect(
+                json!({"effectRangeType": 1, "effectRange": 105, "subEffectRange": 30,
+                "effectDuration": 2})
+            ),
             json!({"lineWidth": 30, "effectDuration": 2})
         );
         assert_eq!(
