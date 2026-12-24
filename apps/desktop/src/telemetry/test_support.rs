@@ -62,6 +62,11 @@ impl MockServer {
             while !thread_stop.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        // Windows hands the listener's non-blocking mode to accepted sockets.
+                        // A request that has not arrived yet would then fail the read.
+                        stream
+                            .set_nonblocking(false)
+                            .expect("blocking mock connection");
                         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                         let Some(request) = read_request(&mut stream) else {
                             continue;
