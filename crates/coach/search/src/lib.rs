@@ -484,7 +484,7 @@ fn build_enemy_scenarios(
         .into_iter()
         .skip(1)
         .map(|play| {
-            let score = tb_inference::opponent_priority(&enemy_decision, &play);
+            let score = priority(&enemy_decision, &play);
             let score = if score.is_finite() {
                 score
             } else {

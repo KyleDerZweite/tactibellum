@@ -69,13 +69,28 @@ Next slices:
 3. **Local pattern evidence.** Aggregate recurring responses from local replays on device and show counts with a minimum sample. Keep the result out of live ranking until it beats the recorded baseline, per the calibration gate below.
 4. **Explanation tests.** Snapshot the notes for fixed boards, and assert that every purchase row names a matchup and a worst opposing response.
 
+## Purchase model
+
+The [bundled weights](../../models/purchase/v1/) hold one logistic model per unit: how likely a player buys it, given the round, HP difference, both armies and unlocks. They come from 83 local 1v1 matches of builds 2386 and 2409 (1,074 round transitions). Both seats use the same table.
+
+Five-fold cross-validation by match on the 15 matches of build 2409 (209 transitions):
+
+| Trained on | Top-1 | Recall@3 | Recall@5 | MRR | Brier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2386 only (previous weights) | 0.292 | 0.410 | 0.551 | 0.486 | 0.0450 |
+| 2409 only | 0.359 | 0.430 | 0.558 | 0.528 | 0.0444 |
+| 2386 and 2409 (bundled) | 0.340 | 0.436 | 0.581 | 0.520 | 0.0441 |
+| Purchase frequency alone | 0.330 | 0.328 | 0.455 | 0.475 | 0.0473 |
+
+The sample is small, so differences between the first three rows are weak evidence. The model only breaks close calls in the shortlist. Retrain it when more 2409 matches are available.
+
 ## Phase 7 · Opponent and value models
 
 In `tactibellum-cloud`, compare next purchases, no-purchase activity, placement conditional on unit choice and match value on held-out battles. A successful offline gate alone does not qualify a model for live use.
 
 The paired episode export in `tactibellum-cloud` provides paired observations and next-deployment labels. Previous deployments are fully revealed in this dataset. Validate on live observations before using it to predict hidden moves.
 
-- Collect paired deployment observations and final boards. Record when information became visible. Keep 2340 separate and split 2386 by battle before creating either perspective. Reserve a fresh event for the final test.
+- Collect paired deployment observations and final boards. Record when information became visible. Keep deprecated builds separate and split 2409 by battle before creating either perspective. Reserve a fresh event for the final test.
 - Predict saving, purchases and placement zones from the visible state. Mask unavailable actions. Compare recall@3 and Brier score against the current purchase prior. Test whether weighting responses improves decisions over equal weights on the same boards.
 - Predict eventual match wins from HP, supply, army and unlocks. Compare Brier score, log loss and calibration against HP alone. The offline experiment has only eight test battles and loses to HP on Brier score. Keep value out of live ranking until it wins on fresh matches.
 - Ship weights only with build and feature versions, reproducible evaluation and a fallback. Offline MLP training experiments on Mechcore board variations are research-only with no deployment.

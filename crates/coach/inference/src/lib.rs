@@ -11,17 +11,11 @@ struct Logistic {
     bias: f64,
 }
 
-#[derive(Default, Deserialize)]
-struct Context {
-    policy: BTreeMap<String, Logistic>,
-    opponent: BTreeMap<String, Logistic>,
-}
-
+/// Purchase likelihoods by unit ID. The global `prior` stands in when a round lacks reactor HP.
 #[derive(Default, Deserialize)]
 struct Priors {
-    contextual: Context,
-    policy: BTreeMap<String, f64>,
-    opponent: BTreeMap<String, f64>,
+    contextual: BTreeMap<String, Logistic>,
+    prior: BTreeMap<String, f64>,
 }
 
 const MODEL: &[u8] = include_bytes!("../../../../models/purchase/v1/model.json");
@@ -36,7 +30,7 @@ fn load(manifest: &[u8], model: &[u8]) -> Option<Priors> {
         sha256: String,
     }
     let metadata: Manifest = serde_json::from_slice(manifest).ok()?;
-    if metadata.build != "2386"
+    if metadata.build != "2409"
         || metadata.feature_version != 1
         || metadata.sha256 != hex::encode(Sha256::digest(model))
     {
@@ -54,19 +48,7 @@ fn priors() -> &'static Priors {
 /// Prefer answers to repeated threats. Purchase frequency only breaks close
 /// calls. The final score always comes from detailed paired fights.
 pub fn priority(d: &Decision, p: &Play) -> f64 {
-    rank(d, p, &priors().policy, &priors().contextual.policy)
-}
-
-pub fn opponent_priority(d: &Decision, p: &Play) -> f64 {
-    rank(d, p, &priors().opponent, &priors().contextual.opponent)
-}
-
-fn rank(
-    d: &Decision,
-    p: &Play,
-    prior: &BTreeMap<String, f64>,
-    models: &BTreeMap<String, Logistic>,
-) -> f64 {
+    let Priors { contextual, prior } = priors();
     let (own, enemy) = if d.own_blue {
         (&d.blue, &d.red)
     } else {
@@ -112,7 +94,7 @@ fn rank(
                 / 4.
         };
         let likelihood = if let (Some(model), Some(hp), Some(other)) =
-            (models.get(id), before.reactor_hp, foe.reactor_hp)
+            (contextual.get(id), before.reactor_hp, foe.reactor_hp)
         {
             let features = [
                 f64::from(round <= 3),
@@ -153,13 +135,13 @@ mod tests {
     #[test]
     fn purchase_priors_are_bounded() {
         let model = super::priors();
-        for table in [&model.policy, &model.opponent] {
-            assert!(!table.is_empty());
-            assert!(
-                table
-                    .iter()
-                    .all(|(id, p)| id.parse::<u32>().is_ok() && (0.0..=1.0).contains(p))
-            );
-        }
+        assert!(!model.prior.is_empty());
+        assert!(model.prior.keys().eq(model.contextual.keys()));
+        assert!(
+            model
+                .prior
+                .iter()
+                .all(|(id, p)| id.parse::<u32>().is_ok() && (0.0..=1.0).contains(p))
+        );
     }
 }
