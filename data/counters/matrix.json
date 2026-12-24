@@ -20,13 +20,6 @@
           "timing": "EarlySnowball"
         },
         {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam out-trades a Giant",
-          "placement": "Midline",
-          "timing": "Late"
-        },
-        {
           "unit": "2002",
           "score": 5,
           "reason": "Titan HP and damage overpower it",
@@ -147,13 +140,6 @@
           "reason": "Outranges and melts the Giant",
           "placement": "Backline",
           "timing": "Mid"
-        },
-        {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam kills it from range",
-          "placement": "Midline",
-          "timing": "Late"
         },
         {
           "unit": "8",
@@ -703,13 +689,6 @@
           "timing": "Mid"
         },
         {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam reaches air",
-          "placement": "Midline",
-          "timing": "Late"
-        },
-        {
           "unit": "16",
           "score": 4,
           "reason": "Air focus fire on a slow Giant",
@@ -1131,13 +1110,6 @@
           "timing": "Mid"
         },
         {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam out-trades it",
-          "placement": "Midline",
-          "timing": "Late"
-        },
-        {
           "unit": "14",
           "score": 4,
           "reason": "Steals the Titan",
@@ -1513,13 +1485,6 @@
           "timing": "Mid"
         },
         {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam out-trades it",
-          "placement": "Midline",
-          "timing": "Late"
-        },
-        {
           "unit": "8",
           "score": 4,
           "reason": "Ramping beam shreds high HP",
@@ -1804,13 +1769,6 @@
           "timing": "Mid"
         },
         {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam reaches air",
-          "placement": "Midline",
-          "timing": "Late"
-        },
-        {
           "unit": "16",
           "score": 4,
           "reason": "Air focus fire",
@@ -1932,13 +1890,6 @@
           "reason": "Ramping beam melts Titans",
           "placement": "Backline",
           "timing": "Mid"
-        },
-        {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam reaches air",
-          "placement": "Midline",
-          "timing": "Late"
         },
         {
           "unit": "16",
@@ -2249,13 +2200,6 @@
           "reason": "Ramping beam melts Titans",
           "placement": "Backline",
           "timing": "Mid"
-        },
-        {
-          "unit": "2001",
-          "score": 5,
-          "reason": "Titan beam out-trades it",
-          "placement": "Midline",
-          "timing": "Late"
         },
         {
           "unit": "8",
