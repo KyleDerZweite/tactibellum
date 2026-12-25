@@ -9,7 +9,7 @@ Fresh session entry path: `AGENTS.md` → [docs/README.md](docs/README.md).
 ### Repository boundaries
 - **`tactibellum` (this public repo):** Tauri desktop app (`apps/desktop`), public WASM web client (`apps/web`), framework-free core/combat/coach crates (`crates/`), and checked-in runtime `models/`.
 - **`tactibellum-cloud` (private repo):** Backend APIs/telemetry, ML training and offline experiments (`ml/`), and the separate public website/guides (see [docs/internals/05_boundaries.md](docs/internals/05_boundaries.md)).
-- **Local `tactibellum-cloud` lookup:** If a local checkout of `tactibellum-cloud` is present at the sibling path (`../tactibellum-cloud`), inspect it when cross-repo context is needed. If that directory does not exist locally, skip it silently—do not notify or ask the user about it.
+- **Local `tactibellum-cloud` lookup:** If a local checkout of `tactibellum-cloud` is present (check `~/code/k4-garden/plots/plot/tactibellum-cloud` or sibling `../tactibellum-cloud`), inspect it when cross-repo context is needed. If neither directory exists locally, skip it silently—do not notify or ask the user about it.
 
 - **No version-number zoo.** Update versions only for an explicit release commit, and avoid multiplying parallel v1/v2/v3 names when one canonical contract suffices.
 
