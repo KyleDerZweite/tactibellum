@@ -6,7 +6,7 @@
 )]
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use tb_ui::{Icon, IconKind};
+use tb_ui::{Icon, IconKind, tr};
 
 use crate::desktop::{DesktopRuntime, UpdateState};
 use crate::navigation::{ActiveView, Navigation};
@@ -41,20 +41,20 @@ pub(crate) fn Topbar(
                 <button
                     type="button"
                     class="brand-btn"
-                    aria-label="Tactibellum Dashboard"
+                    aria-label=tr!("Tactibellum Dashboard")
                     on:click=move |_| navigation.open(ActiveView::Dashboard)
                 >
                     <img class="brand-mark" src="art/icon.png" width="22" height="22" alt="" />
                     <span class="brand-name">"TACTIBELLUM"</span>
                 </button>
 
-                <nav class="primary-nav" aria-label="Primary">
+                <nav class="primary-nav" aria-label=tr!("Primary")>
                     <button
                         type="button"
                         class="nav-tab"
                         aria-current=move || (navigation.active_view.get() == ActiveView::Dashboard).then_some("page")
                         on:click=move |_| navigation.open(ActiveView::Dashboard)
-                    >"Dashboard"</button>
+                    >{tr!("Dashboard")}</button>
                     {is_desktop.then(|| view! {
                         <button
                             type="button"
@@ -62,14 +62,14 @@ pub(crate) fn Topbar(
                             aria-current=move || (navigation.active_view.get() == ActiveView::Live).then_some("page")
                             on:click=move |_| navigation.open(ActiveView::Live)
                         >
-                            <span>"Live"</span>
+                            <span>{tr!("Live")}</span>
                             {move || live_pulse.get().then(|| view! { <span class="live-dot" aria-hidden="true"></span> })}
                         </button>
                     })}
                     {[
-                        (ActiveView::Counter, "Counter"),
-                        (ActiveView::Analytics, "Analytics"),
-                        (ActiveView::Armory, "Armory"),
+                        (ActiveView::Counter, tr!("Counter")),
+                        (ActiveView::Analytics, tr!("Analytics")),
+                        (ActiveView::Armory, tr!("Armory")),
                     ]
                         .into_iter()
                         .map(|(target, label)| view! {
@@ -83,9 +83,9 @@ pub(crate) fn Topbar(
                 </nav>
 
                 {move || (navigation.active_view.get() == ActiveView::Match).then(|| {
-                    let label = breadcrumb_match.get().unwrap_or_else(|| "Match".to_owned());
+                    let label = breadcrumb_match.get().unwrap_or_else(|| tr!("Match").to_owned());
                     view! {
-                        <div class="topbar-breadcrumb" aria-label="Current match">
+                        <div class="topbar-breadcrumb" aria-label=tr!("Current match")>
                             <span class="crumb-sep" aria-hidden="true">"/"</span>
                             <span class="crumb-label">{label}</span>
                         </div>
@@ -109,7 +109,7 @@ pub(crate) fn Topbar(
                                     class=move || if runtime.watching.get() { "status-dot is-ok" } else { "status-dot" }
                                     aria-hidden="true"
                                 ></span>
-                                <span>{move || if runtime.watching.get() { "Watcher Active" } else { "Watcher Paused" }}</span>
+                                <span>{move || if runtime.watching.get() { tr!("Watcher Active") } else { tr!("Watcher Paused") }}</span>
                             </button>
                             {move || watcher_popover_open.get().then(|| view! {
                                 <div class="watcher-popover" role="menu">
@@ -124,12 +124,12 @@ pub(crate) fn Topbar(
                                                 preferences.auto_watch.get_untracked(),
                                             );
                                         }
-                                    >"Rescan Replays"</button>
+                                    >{tr!("Rescan Replays")}</button>
                                     <button
                                         type="button"
                                         class="popover-item"
                                         on:click=move |_| trigger_import()
-                                    >"Import Replay File"</button>
+                                    >{tr!("Import Replay File")}</button>
                                     <button
                                         type="button"
                                         class="popover-item"
@@ -137,7 +137,7 @@ pub(crate) fn Topbar(
                                             watcher_popover_open.set(false);
                                             runtime.toggle_watching();
                                         }
-                                    >{move || if runtime.watching.get() { "Pause Watcher" } else { "Resume Watcher" }}</button>
+                                    >{move || if runtime.watching.get() { tr!("Pause Watcher") } else { tr!("Resume Watcher") }}</button>
                                 </div>
                             })}
                         </div>
@@ -148,7 +148,7 @@ pub(crate) fn Topbar(
                             type="button"
                             class="utility-btn"
                             on:click=move |_| trigger_import()
-                        >"Import"</button>
+                        >{tr!("Import")}</button>
                     }.into_any()
                 }}
 
@@ -158,22 +158,22 @@ pub(crate) fn Topbar(
                     <button
                         type="button"
                         class="utility-btn"
-                        title="Update ready. Restart to use it"
+                        title=tr!("Update ready. Restart to use it")
                         on:click=move |_| runtime.restart_app()
-                    >"Restart"</button>
+                    >{tr!("Restart")}</button>
                 })}
                 {(!is_desktop).then(|| view! {
                     <a
                         class="utility-btn"
                         href="https://tactibellum.de/"
-                        title="Back to tactibellum.de"
+                        title=tr!("Back to tactibellum.de")
                     >"tactibellum.de"</a>
                 })}
                 <button
                     type="button"
                     class="icon-btn"
-                    title="Settings"
-                    aria-label="Open Settings"
+                    title=tr!("Settings")
+                    aria-label=tr!("Open Settings")
                     aria-expanded=move || settings_open.get().to_string()
                     node_ref=settings_button
                     on:click=move |_| {
@@ -181,22 +181,22 @@ pub(crate) fn Topbar(
                     }
                 ><Icon kind=IconKind::Settings /></button>
                 {is_desktop.then(|| view! {
-                    <div class="window-controls" role="group" aria-label="Window controls">
-                        <button type="button" aria-label="Minimize" title="Minimize"
+                    <div class="window-controls" role="group" aria-label=tr!("Window controls")>
+                        <button type="button" aria-label=tr!("Minimize") title=tr!("Minimize")
                             on:click=move |_| spawn_local(async move {
                                 if let Err(message) = tauri_bridge::minimize_window().await {
                                     runtime.error.set(Some(message));
                                 }
                             })
                         ><Icon kind=IconKind::Minimize /></button>
-                        <button type="button" aria-label="Maximize or restore" title="Maximize or restore"
+                        <button type="button" aria-label=tr!("Maximize or restore") title=tr!("Maximize or restore")
                             on:click=move |_| spawn_local(async move {
                                 if let Err(message) = tauri_bridge::toggle_maximize_window().await {
                                     runtime.error.set(Some(message));
                                 }
                             })
                         ><Icon kind=IconKind::Maximize /></button>
-                        <button type="button" class="window-close" aria-label="Close window" title="Close window"
+                        <button type="button" class="window-close" aria-label=tr!("Close window") title=tr!("Close window")
                             on:click=move |_| spawn_local(async move {
                                 if let Err(message) = tauri_bridge::close_window().await {
                                     runtime.error.set(Some(message));

@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tb_domain::{Catalog, CatalogKind, MatchSnapshot, PatchData};
 
+use crate::tr;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BoardMarkerKind {
     Device,
@@ -13,12 +15,12 @@ pub(crate) enum BoardMarkerKind {
 }
 
 impl BoardMarkerKind {
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Device => "Device",
-            Self::Construction => "Building",
-            Self::Zone => "Active area",
-            Self::Spell => "Spell target",
+            Self::Device => tr!("Device"),
+            Self::Construction => tr!("Building"),
+            Self::Zone => tr!("Active area"),
+            Self::Spell => tr!("Spell target"),
         }
     }
 }
@@ -76,7 +78,7 @@ fn one_shot_labels(damage: f64, targets: &[(String, u8)]) -> Vec<String> {
             }
             let name = patch
                 .unit(unit_id)
-                .map_or_else(|| format!("Unit #{unit_id}"), |unit| unit.name.clone());
+                .map_or_else(|| tr!("Unit #{}", unit_id), |unit| unit.name.clone());
             Some(format!("{name} L{level} ({} HP)", fmt_stat(hp)))
         })
         .collect()
@@ -91,53 +93,50 @@ pub(crate) fn catalog_effect_details(
     if let Some(damage) = entry.damage {
         let hits = entry.hits.unwrap_or(1);
         if hits > 1 {
-            lines.push(format!(
-                "Damage: {} per hit × {hits} hits",
-                fmt_stat(damage)
-            ));
+            lines.push(tr!("Damage: {} per hit × {} hits", fmt_stat(damage), hits));
         } else {
-            lines.push(format!("Damage: {}", fmt_stat(damage)));
+            lines.push(tr!("Damage: {}", fmt_stat(damage)));
         }
         if let Some(radius) = entry.splash_radius {
-            lines.push(format!("Splash radius: {} m", fmt_stat(radius)));
+            lines.push(tr!("Splash radius: {} m", fmt_stat(radius)));
         }
         let kills = one_shot_labels(damage, targets);
         if !kills.is_empty() {
-            lines.push(format!("Can one-shot: {}", kills.join(", ")));
+            lines.push(tr!("Can one-shot: {}", kills.join(", ")));
         }
     } else if let Some(radius) = entry.splash_radius {
-        lines.push(format!("Splash radius: {} m", fmt_stat(radius)));
+        lines.push(tr!("Splash radius: {} m", fmt_stat(radius)));
     }
     if let Some(range) = entry.trigger_range {
-        lines.push(format!("Trigger range: {} m", fmt_stat(range)));
+        lines.push(tr!("Trigger range: {} m", fmt_stat(range)));
     }
     if let Some(min) = entry.range_min {
         if let Some(max) = entry.range_max {
-            lines.push(format!(
+            lines.push(tr!(
                 "Intercept range: {}–{} m",
                 fmt_stat(min),
                 fmt_stat(max)
             ));
         } else {
-            lines.push(format!("Minimum range: {} m", fmt_stat(min)));
+            lines.push(tr!("Minimum range: {} m", fmt_stat(min)));
         }
     } else if let Some(max) = entry.range_max {
-        lines.push(format!("Range: {} m", fmt_stat(max)));
+        lines.push(tr!("Range: {} m", fmt_stat(max)));
     }
     if let Some(radius) = entry.effect_radius {
-        lines.push(format!("Area radius: {} m", fmt_stat(radius)));
+        lines.push(tr!("Area radius: {} m", fmt_stat(radius)));
     }
     if let Some(energy) = entry.energy {
-        lines.push(format!("Shield energy: {}", fmt_stat(energy)));
+        lines.push(tr!("Shield energy: {}", fmt_stat(energy)));
     }
     if let Some(width) = entry.line_width {
-        lines.push(format!("Line width: {} m", fmt_stat(width)));
+        lines.push(tr!("Line width: {} m", fmt_stat(width)));
     }
     if let Some(rounds) = entry.effect_duration.filter(|rounds| *rounds > 0) {
-        lines.push(format!("Duration: {rounds} round(s)"));
+        lines.push(tr!("Duration: {} round(s)", rounds));
     }
     if let Some(life) = entry.max_life {
-        lines.push(format!("Max life: {}", fmt_stat(life)));
+        lines.push(tr!("Max life: {}", fmt_stat(life)));
     }
     lines
 }
@@ -162,7 +161,7 @@ fn construction_meta(id: i32) -> (&'static str, &'static str, &'static str, f64,
         2 | 7 => ("Anti-Armor Cannon", "cannon", "CANNON", 18.0, 18.0),
         3 | 8 => ("Rapid-Fire Cannon", "cannon", "CANNON", 18.0, 18.0),
         4 => ("Magnetic Barricade", "barricade", "BARR", 48.0, 8.0),
-        _ => ("Building", "construction", "BLDG", 16.0, 16.0),
+        _ => (tr!("Building"), "construction", tr!("BLDG"), 16.0, 16.0),
     }
 }
 
@@ -237,15 +236,18 @@ pub(crate) fn build_board_markers(
             .unwrap_or(&state.checkpoint.constructions);
         for construction in constructions {
             let (name, variant, short, width, height) = construction_meta(construction.id);
-            let mut details = vec![format!("Structure #{}, {name}", construction.index)];
+            let mut details = vec![tr!("Structure #{}, {}", construction.index, name)];
             if !construction.durability.is_empty() {
                 if construction.durability.iter().all(|d| *d < 0) {
-                    details.push(format!(
+                    details.push(tr!(
                         "Durability: intact ({} segments)",
                         construction.durability.len()
                     ));
                 } else {
-                    details.push(format!("Durability: {:?}", construction.durability));
+                    details.push(tr!(
+                        "Durability: {}",
+                        format!("{:?}", construction.durability)
+                    ));
                 }
             }
             let tooltip = format!("{player_name} · {name}\n{}", details.join("\n"));
@@ -365,8 +367,8 @@ pub(crate) fn build_board_markers(
                 .get(&id)
                 .map(|entry| catalog_effect_details(entry, &targets))
                 .unwrap_or_default();
-            details.push(format!("{} active point(s)", pts.len()));
-            details.push(format!("{} round(s) left", zone.remaining_rounds));
+            details.push(tr!("{} active point(s)", pts.len()));
+            details.push(tr!("{} round(s) left", zone.remaining_rounds));
             let tooltip = format!("{player_name} · {name}\n{}", details.join("\n"));
             let key = format!(
                 "{}:zone:{}:{:.1}:{:.1}",
@@ -404,7 +406,11 @@ pub(crate) fn build_board_markers(
                 .map(|entry| catalog_effect_details(entry, &targets))
                 .unwrap_or_default();
             let mut detail_lines = details;
-            detail_lines.push(format!("Target: ({:.0}, {:.0})", first.0, first.1));
+            detail_lines.push(tr!(
+                "Target: ({}, {})",
+                format!("{:.0}", first.0),
+                format!("{:.0}", first.1)
+            ));
             let tooltip = format!(
                 "{player_name} · {}\n{}",
                 spell.name,

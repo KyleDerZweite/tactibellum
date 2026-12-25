@@ -9,7 +9,9 @@ use tb_analysis::CounterAction;
 use tb_domain::MatchSnapshot;
 
 use crate::components::{SegmentedFilter, SegmentedLook, UnitPortrait};
+use crate::i18n::{render, translate};
 use crate::player_names::PlayerNames;
+use crate::tr;
 use crate::viewmodel::{HangarLoadout, build_tactics_vm};
 
 #[component]
@@ -44,8 +46,8 @@ pub(crate) fn TacticsPanel(
     view! {
         <div class="tactics-panel">
             <SegmentedFilter
-                label="Tactical focus"
-                options=[(false, "Counter Enemy"), (true, "Own Weaknesses")]
+                label=tr!("Tactical focus")
+                options=[(false, tr!("Counter Enemy")), (true, tr!("Own Weaknesses"))]
                 selected=inspect_own
                 look=SegmentedLook::Switch
             />
@@ -53,7 +55,7 @@ pub(crate) fn TacticsPanel(
             {move || match tactics.get() {
                 None => view! {
                     <p class="panel-muted">
-                        "Counter analysis requires a 2-player round with deployed units."
+                        {tr!("Counter analysis requires a 2-player round with deployed units.")}
                     </p>
                 }.into_any(),
                 Some(vm) => view! {
@@ -61,20 +63,20 @@ pub(crate) fn TacticsPanel(
                     <section class="tactics-section">
                         <h3 class="section-heading">
                             {if inspect_own.get() {
-                                format!("Your Threats ({})", vm.opponent_name)
+                                tr!("Your Threats ({})", vm.opponent_name)
                             } else {
-                                format!("Enemy Threats ({})", vm.opponent_name)
+                                tr!("Enemy Threats ({})", vm.opponent_name)
                             }}
                         </h3>
                         {if vm.threats.is_empty() {
-                            view! { <p class="panel-muted">"No dominant tech threats detected this round."</p> }.into_any()
+                            view! { <p class="panel-muted">{tr!("No dominant tech threats detected this round.")}</p> }.into_any()
                         } else {
                             view! {
                                 <ul class="threat-chips">
                                     {vm.threats.into_iter().map(|t| view! {
-                                        <li class=format!("threat-chip is-{}", t.severity) title=t.summary>
+                                        <li class=format!("threat-chip is-{}", t.severity) title=translate(t.summary)>
                                             <span class="threat-dot" aria-hidden="true"></span>
-                                            <span>{t.label}</span>
+                                            <span>{translate(t.label)}</span>
                                         </li>
                                     }).collect_view()}
                                 </ul>
@@ -84,17 +86,17 @@ pub(crate) fn TacticsPanel(
 
                     // Stage 2: Best Counters (max 4 scan-friendly cards)
                     <section class="tactics-section">
-                        <h3 class="section-heading">"Best Counters"</h3>
+                        <h3 class="section-heading">{tr!("Best Counters")}</h3>
                         {if vm.counters.is_empty() {
-                            view! { <p class="panel-muted">"No specific counter pivot needed for this board."</p> }.into_any()
+                            view! { <p class="panel-muted">{tr!("No specific counter pivot needed for this board.")}</p> }.into_any()
                         } else {
                             view! {
                                 <ul class="counter-cards">
                                     {vm.counters.into_iter().map(|c| {
                                         let id = c.unit_id.clone();
                                         let (action_label, upgrade) = match c.action {
-                                            CounterAction::Buy => ("BUY", false),
-                                            CounterAction::OnBoardTech => ("UPGRADE", true),
+                                            CounterAction::Buy => (tr!("BUY"), false),
+                                            CounterAction::OnBoardTech => (tr!("UPGRADE"), true),
                                         };
                                         view! {
                                             <li>
@@ -113,7 +115,7 @@ pub(crate) fn TacticsPanel(
                                                             <span class="tech-pill">{tech}</span>
                                                         })}
                                                     </div>
-                                                    <p class="counter-reason">{c.reason}</p>
+                                                    <p class="counter-reason">{render(&c.reason)}</p>
                                                 </button>
                                             </li>
                                         }
@@ -126,13 +128,13 @@ pub(crate) fn TacticsPanel(
                     // Stage 3: Deduplicated Enemy Pivot Risks
                     {(!vm.pivot_risks.is_empty() || !vm.suppressed_notes.is_empty()).then(|| view! {
                         <section class="tactics-section tactics-risks">
-                            <h3 class="section-heading">"Watch Out · Pivot Risks"</h3>
+                            <h3 class="section-heading">{tr!("Watch Out · Pivot Risks")}</h3>
                             <ul class="risk-list">
                                 {vm.pivot_risks.into_iter().map(|risk| view! {
-                                    <li class="risk-item">{risk}</li>
+                                    <li class="risk-item">{render(&risk)}</li>
                                 }).collect_view()}
                                 {vm.suppressed_notes.into_iter().map(|note| view! {
-                                    <li class="risk-item is-suppressed">{note}</li>
+                                    <li class="risk-item is-suppressed">{render(&note)}</li>
                                 }).collect_view()}
                             </ul>
                         </section>

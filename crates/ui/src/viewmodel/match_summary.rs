@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use tb_domain::{Catalog, CatalogKind, MatchMode, MatchSnapshot};
+use tb_domain::{Catalog, CatalogKind, MatchMode, MatchSnapshot, Text, msg, text};
+
+use crate::i18n::translate;
 
 use super::players::{find_own_player_index, opposing_players};
 
@@ -17,8 +19,8 @@ pub struct MatchSummaryVM {
     pub player_mmr_delta: Option<i32>,
     pub opponent_mmr: Option<i32>,
     pub outcome: MatchOutcome,
-    pub played_label: String,
-    pub played_tooltip: String,
+    pub played_label: Text,
+    pub played_tooltip: Text,
     pub played_unix: Option<u64>,
     pub rounds_count: Option<usize>,
     pub player_end_hp: Option<i64>,
@@ -49,18 +51,18 @@ pub enum MatchOutcome {
 impl MatchOutcome {
     pub fn badge(self) -> &'static str {
         match self {
-            Self::Win => "WIN",
-            Self::Loss => "LOSS",
-            Self::Draw => "DRAW",
-            Self::Unknown => "UNKNOWN",
+            Self::Win => msg!("WIN"),
+            Self::Loss => msg!("LOSS"),
+            Self::Draw => msg!("DRAW"),
+            Self::Unknown => msg!("UNKNOWN"),
         }
     }
 
     pub fn short(self) -> &'static str {
         match self {
-            Self::Win => "W",
-            Self::Loss => "L",
-            Self::Draw => "D",
+            Self::Win => msg!("W"),
+            Self::Loss => msg!("L"),
+            Self::Draw => msg!("D"),
             Self::Unknown => "·",
         }
     }
@@ -96,31 +98,45 @@ pub fn parse_players_from_filename(file_name: &str) -> (String, String) {
             return (p1.to_owned(), p2.to_owned());
         }
     }
-    ("Commander".to_owned(), "Opponent".to_owned())
+    (msg!("Commander").to_owned(), msg!("Opponent").to_owned())
 }
 
 /// Format a unix timestamp as a relative label (`Just now`, `2h ago`, `3d ago`, etc.).
-fn format_relative_time(modified_unix: Option<u64>, now_unix: u64) -> (String, String) {
+fn format_relative_time(modified_unix: Option<u64>, now_unix: u64) -> (Text, Text) {
     let Some(ts) = modified_unix else {
-        return ("Recent".to_owned(), "Local replay".to_owned());
+        return (text!("Recent"), text!("Local replay"));
     };
-    let tooltip = format!("Recorded {ts}");
+    let tooltip = text!("Recorded {}", ts);
     if now_unix <= ts {
-        return ("Just now".to_owned(), tooltip);
+        return (text!("Just now"), tooltip);
     }
     let diff = now_unix - ts;
     let label = if diff < 60 {
-        "Just now".to_owned()
+        text!("Just now")
     } else if diff < 3600 {
-        format!("{}m ago", diff / 60)
+        text!("{}m ago", diff / 60)
     } else if diff < 86_400 {
-        format!("{}h ago", diff / 3600)
+        text!("{}h ago", diff / 3600)
     } else if diff < 86_400 * 30 {
-        format!("{}d ago", diff / 86_400)
+        text!("{}d ago", diff / 86_400)
     } else {
-        format!("{}mo ago", diff / (86_400 * 30))
+        text!("{}mo ago", diff / (86_400 * 30))
     };
     (label, tooltip)
+}
+
+/// A recorded value that reads the same in every language.
+fn verbatim(value: &str) -> Text {
+    Text::new("{}", vec![value.into()])
+}
+
+/// Player name for display. The placeholder names stay English in the data, where the player
+/// lookup compares them.
+pub(crate) fn shown_player_name(name: &str) -> &str {
+    match name {
+        "Commander" | "Opponent" => translate(name),
+        _ => name,
+    }
 }
 
 /// Order the match list by recording time. Matches without a time go last.
@@ -132,7 +148,7 @@ impl MatchSummaryVM {
     /// Outcome label. "SPECTATE" is reserved for matches without the local player.
     pub(crate) fn badge(&self) -> &'static str {
         if self.is_spectated && self.outcome == MatchOutcome::Unknown {
-            "SPECTATE"
+            msg!("SPECTATE")
         } else {
             self.outcome.badge()
         }
@@ -173,7 +189,7 @@ impl MatchSummaryVM {
             all_player_unit_ids: Vec::new(),
             all_opponent_unit_ids: Vec::new(),
             player_specialist: None,
-            mode_label: "Match".to_owned(),
+            mode_label: msg!("Match").to_owned(),
             mode: MatchMode::Unknown,
             is_ranked: None,
             is_spectated: false,
@@ -195,8 +211,8 @@ impl MatchSummaryVM {
         let participant_own = own.filter(|_| participant.is_some());
         let opp = opposing_players(snapshot, own_idx).into_iter().next();
 
-        let player_name = own.map_or_else(|| "Commander".to_owned(), |p| p.name.clone());
-        let opponent_name = opp.map_or_else(|| "Opponent".to_owned(), |p| p.name.clone());
+        let player_name = own.map_or_else(|| msg!("Commander").to_owned(), |p| p.name.clone());
+        let opponent_name = opp.map_or_else(|| msg!("Opponent").to_owned(), |p| p.name.clone());
 
         let outcome = match participant_own {
             Some(p) if snapshot.meta.result.winner_player_ids.contains(&p.id) => MatchOutcome::Win,
@@ -207,9 +223,9 @@ impl MatchSummaryVM {
         let (played_label, played_tooltip) = if let Some(ts) = modified_unix {
             format_relative_time(Some(ts), now_unix)
         } else if let Some(played_at) = &snapshot.meta.played_at {
-            (played_at.clone(), played_at.clone())
+            (verbatim(played_at), verbatim(played_at))
         } else {
-            ("Loaded".to_owned(), "Loaded replay".to_owned())
+            (text!("Loaded"), text!("Loaded replay"))
         };
 
         let last_round = snapshot.rounds.last();
@@ -241,8 +257,8 @@ impl MatchSummaryVM {
         let mode_label = match snapshot.meta.mode {
             MatchMode::OneVsOne => "1v1",
             MatchMode::TwoVsTwo => "2v2",
-            MatchMode::Ffa => "4 Player",
-            MatchMode::Unknown => "Match",
+            MatchMode::Ffa => msg!("4 Player"),
+            MatchMode::Unknown => msg!("Match"),
         }
         .to_owned();
 

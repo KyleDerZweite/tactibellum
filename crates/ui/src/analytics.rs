@@ -8,9 +8,11 @@ use std::sync::Arc;
 )]
 use leptos::prelude::*;
 use tb_board::{SOUTH_FLANKS, SOUTH_MAIN, Side, TOWERS, TowerKind};
-use tb_domain::{MatchSnapshot, PatchData};
+use tb_domain::{MatchSnapshot, PatchData, text};
 
 use crate::components::{DropdownOption, ThemeSelect, UnitPortrait};
+use crate::i18n::translate;
+use crate::tr;
 use crate::viewmodel::{
     MatchSummaryVM, TIER_MIN_DECIDED, Tier, compute_opening_heatmap, compute_specialist_stats,
     compute_unit_stats, compute_unit_tiers, is_chaff, opening_placement_units,
@@ -42,10 +44,10 @@ pub fn AnalyticsView(
     view! {
         <div class="dashboard-scroll" hidden=move || !visible.get()>
             <div class="analytics-container">
-                <h1 class="section-heading">"Analytics"</h1>
+                <h1 class="section-heading">{tr!("Analytics")}</h1>
 
                 <section class="kpi-card analytics-card" aria-labelledby="unit-tiers">
-                    <h2 class="section-heading" id="unit-tiers">"Unit Tier List"</h2>
+                    <h2 class="section-heading" id="unit-tiers">{tr!("Unit Tier List")}</h2>
                     {move || {
                         let stats: Vec<_> = units.get().into_iter()
                             .filter(|unit| show_chaff.get() || !is_chaff(&unit.unit_id))
@@ -53,25 +55,25 @@ pub fn AnalyticsView(
                         let tiers = compute_unit_tiers(&stats);
                         if tiers.is_empty() {
                             return view! {
-                                <p class="panel-muted">{format!("Units need {TIER_MIN_DECIDED} decided matches to be ranked.")}</p>
+                                <p class="panel-muted">{tr!("Units need {} decided matches to be ranked.", TIER_MIN_DECIDED)}</p>
                             }.into_any();
                         }
                         view! {
-                            <p class="panel-muted">"Smoothed win rate with a small pick-rate bonus. Units with fewer than 2 decided matches are not ranked."</p>
+                            <p class="panel-muted">{tr!("Smoothed win rate with a small pick-rate bonus. Units with fewer than 2 decided matches are not ranked.")}</p>
                             <ul class="tier-list">
                                 {Tier::ALL.into_iter().map(|tier| {
                                     let entries: Vec<_> = tiers.iter().filter(|e| e.tier == tier).cloned().collect();
                                     view! {
                                         <li class="tier-row">
-                                            <span class="tier-badge" data-tier=tier.label() aria-label=format!("Tier {}", tier.label())>{tier.label()}</span>
+                                            <span class="tier-badge" data-tier=tier.label() aria-label=tr!("Tier {}", tier.label())>{tier.label()}</span>
                                             <div class="tier-units">
                                                 {if entries.is_empty() {
-                                                    view! { <span class="panel-muted">"n/a"</span> }.into_any()
+                                                    view! { <span class="panel-muted">{tr!("n/a")}</span> }.into_any()
                                                 } else {
                                                     entries.into_iter().map(|entry| {
                                                         let id = entry.unit_id;
                                                         let name = entry.name;
-                                                        let label = format!("Inspect {name}");
+                                                        let label = tr!("Inspect {}", &name);
                                                         let title = name.clone();
                                                         let portrait_id = id.clone();
                                                         if PatchData::bundled().unit(&id).is_some() {
@@ -101,11 +103,11 @@ pub fn AnalyticsView(
 
                 <section class="kpi-card analytics-card" aria-labelledby="unit-performance">
                     <header class="analytics-header">
-                        <h2 class="section-heading" id="unit-performance">"Unit Performance"</h2>
+                        <h2 class="section-heading" id="unit-performance">{tr!("Unit Performance")}</h2>
                         <label class="analytics-toggle">
                             <input type="checkbox" prop:checked=move || show_chaff.get()
                                 on:change=move |ev| show_chaff.set(event_target_checked(&ev)) />
-                            "Show Chaff"
+                            {tr!("Show Chaff")}
                         </label>
                     </header>
                     {move || {
@@ -114,9 +116,9 @@ pub fn AnalyticsView(
                             .collect();
                         if rows.is_empty() {
                             let text = if units.with(|units| !units.is_empty()) {
-                                "No core units played yet."
+                                tr!("No core units played yet.")
                             } else {
-                                "No units played in loaded replays."
+                                tr!("No units played in loaded replays.")
                             };
                             return view! { <p class="panel-muted">{text}</p> }.into_any();
                         }
@@ -125,10 +127,10 @@ pub fn AnalyticsView(
                             <table aria-labelledby="unit-performance">
                                 <thead>
                                     <tr>
-                                        <th scope="col">"Unit"</th>
-                                        <th scope="col" aria-sort="descending">"Picks"</th>
-                                        <th scope="col">"Pick Rate"</th>
-                                        <th scope="col">"Win Rate"</th>
+                                        <th scope="col">{tr!("Unit")}</th>
+                                        <th scope="col" aria-sort="descending">{tr!("Picks")}</th>
+                                        <th scope="col">{tr!("Pick Rate")}</th>
+                                        <th scope="col">{tr!("Win Rate")}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -170,20 +172,20 @@ pub fn AnalyticsView(
                 </section>
 
                 <section class="kpi-card analytics-card" aria-labelledby="specialist-performance">
-                    <h2 class="section-heading" id="specialist-performance">"Specialist Performance"</h2>
+                    <h2 class="section-heading" id="specialist-performance">{tr!("Specialist Performance")}</h2>
                     {move || {
                         let rows = specialists.get();
                         if rows.is_empty() {
-                            return view! { <p class="panel-muted">"No starting specialists recorded in loaded replays."</p> }.into_any();
+                            return view! { <p class="panel-muted">{tr!("No starting specialists recorded in loaded replays.")}</p> }.into_any();
                         }
 
                         view! {
                             <table aria-labelledby="specialist-performance">
                                 <thead>
                                     <tr>
-                                        <th scope="col">"Starting Specialist"</th>
-                                        <th scope="col" aria-sort="descending">"Picks"</th>
-                                        <th scope="col">"Win Rate"</th>
+                                        <th scope="col">{tr!("Starting Specialist")}</th>
+                                        <th scope="col" aria-sort="descending">{tr!("Picks")}</th>
+                                        <th scope="col">{tr!("Win Rate")}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -233,12 +235,12 @@ fn OpeningPlacements(
     view! {
         <section class="kpi-card analytics-card" aria-labelledby="opening-placements">
             <header class="analytics-header">
-                <h2 class="section-heading" id="opening-placements">"Opening Placements (R1–R3)"</h2>
+                <h2 class="section-heading" id="opening-placements">{tr!("Opening Placements (R1–R3)")}</h2>
                 <div class="heatmap-filters">
                     <ThemeSelect
                         value=Signal::derive(move || unit_filter.get())
                         options=Signal::derive(move || {
-                            let mut list = vec![DropdownOption::new("", "All Units")];
+                            let mut list = vec![DropdownOption::new("", tr!("All Units"))];
                             list.extend(
                                 units
                                     .get()
@@ -248,25 +250,25 @@ fn OpeningPlacements(
                             list
                         })
                         on_change=Callback::new(move |value: String| unit_filter.set(value))
-                        aria_label="Filter placements by unit".to_owned()
+                        aria_label=tr!("Filter placements by unit").to_owned()
                         class="analytics-unit-filter".to_owned()
                     />
                     <label class="analytics-toggle">
                         <input type="checkbox" prop:checked=move || winners_only.get()
                             on:change=move |ev| winners_only.set(event_target_checked(&ev)) />
-                        "Winners only"
+                        {tr!("Winners only")}
                     </label>
                 </div>
             </header>
             {move || {
                 let map = heatmap.get();
                 if map.total_samples == 0 {
-                    return view! { <p class="panel-muted">"No opening placements in loaded 1v1 replays."</p> }.into_any();
+                    return view! { <p class="panel-muted">{tr!("No opening placements in loaded 1v1 replays.")}</p> }.into_any();
                 }
                 let cell_w = bounds.width / f64::from(map.cols);
                 let cell_h = bounds.height / f64::from(map.rows);
                 let top = bounds.y + bounds.height;
-                let summary = format!(
+                let summary = text!(
                     "{} placements, busiest cell {}",
                     map.total_samples, map.max_count
                 );
@@ -278,7 +280,7 @@ fn OpeningPlacements(
                         class="placement-heatmap"
                         viewBox=format!("{} {} {} {}", bounds.x, -top, bounds.width, bounds.height)
                         role="img"
-                        aria-label=format!("Opening placement heatmap: {summary}")
+                        aria-label=tr!("Opening placement heatmap: {}", &summary)
                     >
                         <rect class="heatmap-board" x=bounds.x y=-top width=bounds.width height=bounds.height />
                         {zones.map(|(x, y, w, h)| view! {
@@ -295,7 +297,7 @@ fn OpeningPlacements(
                                     height=cell_h
                                     fill-opacity=format!("{:.2}", 0.15 + 0.7 * cell.intensity)
                                 >
-                                    <title>{format!("{} placements", cell.count)}</title>
+                                    <title>{tr!("{} placements", cell.count)}</title>
                                 </rect>
                             }
                         }).collect_view()}
@@ -306,14 +308,14 @@ fn OpeningPlacements(
                             };
                             view! {
                                 <g class="heatmap-tower">
-                                    <title>{t.kind.label()}</title>
+                                    <title>{translate(t.kind.label())}</title>
                                     <circle cx=t.at.x cy=-t.at.y r=tb_board::TOWER_FOOTPRINT />
                                     <text x=t.at.x y=-t.at.y>{label}</text>
                                 </g>
                             }
                         }).collect_view()}
                     </svg>
-                    <p class="panel-muted">{format!("{summary}. North players are mirrored to South.")}</p>
+                    <p class="panel-muted">{tr!("{}. North players are mirrored to South.", &summary)}</p>
                 }.into_any()
             }}
         </section>
@@ -321,5 +323,5 @@ fn OpeningPlacements(
 }
 
 fn percentage(rate: Option<u32>) -> String {
-    rate.map_or_else(|| "n/a".to_owned(), |rate| format!("{rate}%"))
+    rate.map_or_else(|| tr!("n/a").to_owned(), |rate| format!("{rate}%"))
 }

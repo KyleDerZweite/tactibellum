@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use tb_domain::{MatchMode, MatchSnapshot, PlayerMeta};
 
+use crate::tr;
+
 /// Infer the local player's name by finding the most frequent player across matches.
 /// Returns `None` if fewer than 2 matches are available or there is a tie.
 pub fn infer_local_player_name<'a>(
@@ -154,7 +156,7 @@ pub fn format_matchup_title(
 ) -> String {
     let players = &snapshot.meta.players;
     if players.is_empty() {
-        return "Match".to_owned();
+        return tr!("Match").to_owned();
     }
     if players.len() == 2 {
         let names: Vec<String> = players.iter().map(|p| display_name(&p.name)).collect();
@@ -167,7 +169,7 @@ pub fn format_matchup_title(
                     .map(|(_, name)| name)
                     .collect();
                 if opponents.is_empty() {
-                    "Match".to_owned()
+                    tr!("Match").to_owned()
                 } else {
                     format!("vs. {}", opponents.join(", "))
                 }

@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use tb_domain::MatchSnapshot;
 
 use crate::player_names::PlayerNames;
+use crate::tr;
 use crate::viewmodel::{UnitKindKey, build_match_context, build_round_changes};
 
 #[component]
@@ -42,7 +43,7 @@ pub(crate) fn ActivityPanel(
                 <section class="activity-player">
                     <h3 class="section-heading">{player.heading}</h3>
                     {if player.entries.is_empty() {
-                        view! { <p class="panel-muted">"No recorded activity."</p> }.into_any()
+                        view! { <p class="panel-muted">{tr!("No recorded activity.")}</p> }.into_any()
                     } else {
                         view! {
                             <ul class="activity-list">
@@ -84,7 +85,7 @@ pub(crate) fn ActivityPanel(
                     aria-expanded=move || context_open.get().to_string()
                     on:click=move |_| context_open.update(|v| *v = !*v)
                 >
-                    <span class="section-heading">"Match Context & Findings"</span>
+                    <span class="section-heading">{tr!("Match Context & Findings")}</span>
                     <span class="accordion-caret mono">{move || if context_open.get() { "−" } else { "+" }}</span>
                 </button>
                 {move || context_open.get().then(|| {
@@ -92,8 +93,8 @@ pub(crate) fn ActivityPanel(
                     view! {
                         <div class="context-body">
                             <div class="context-meta mono">
-                                <span>{format!("{} · {} · {} rounds", ctx.mode, ctx.map_label, ctx.round_count)}</span>
-                                <span>{format!("Build {}", ctx.game_version)}</span>
+                                <span>{tr!("{} · {} · {} rounds", ctx.mode, ctx.map_label, ctx.round_count)}</span>
+                                <span>{tr!("Build {}", ctx.game_version)}</span>
                             </div>
                             {ctx.round_supply_summary.map(|s| view! {
                                 <p class="context-supply mono">{s}</p>
@@ -106,13 +107,13 @@ pub(crate) fn ActivityPanel(
                                 </ul>
                             })}
                             {if ctx.findings.is_empty() {
-                                view! { <p class="panel-muted">"No notable economy or positioning flags."</p> }.into_any()
+                                view! { <p class="panel-muted">{tr!("No notable economy or positioning flags.")}</p> }.into_any()
                             } else {
                                 view! {
                                     <ul class="findings-compact">
                                         {ctx.findings.into_iter().map(|f| view! {
                                             <li>
-                                                <span class="finding-round mono">{format!("R{}", f.round_number)}</span>
+                                                <span class="finding-round mono">{tr!("R{}", f.round_number)}</span>
                                                 <div>
                                                     <span class="finding-who">{f.player_name}</span>
                                                     " · "

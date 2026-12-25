@@ -176,7 +176,7 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
             .filter(|p| !players.contains_key(&p.id))
         {
             warnings.push(ReplayWarning {
-                message: "Player round is missing from the replay.".into(),
+                message: tb_domain::msg!("Player round is missing from the replay.").into(),
                 player_id: Some(player.id.clone()),
                 round_number: Some(*round_number),
             });
@@ -206,24 +206,24 @@ pub fn reconstruct(raw: &RawReplay, patch: Option<&PatchData>) -> MatchSnapshot 
     };
     if !verified {
         warnings.push(ReplayWarning {
-            message: "Only 1v1, 2v2, and 4-player FFA replay reconstruction has been verified."
-                .into(),
+            message: tb_domain::msg!(
+                "Only 1v1, 2v2, and 4-player FFA replay reconstruction has been verified."
+            )
+            .into(),
             player_id: None,
             round_number: None,
         });
     }
-    if let Some(build) = raw.build().filter(|build| *build != CURRENT_BUILD) {
+    if raw.build().is_some_and(|build| build != CURRENT_BUILD) {
         warnings.push(ReplayWarning {
-            message: format!(
-                "This replay is from build {build}. Names, costs and fight estimates use build {CURRENT_BUILD}."
-            ),
+            message: tb_domain::msg!("This replay is from another build. Names, costs and fight estimates use the current one.").into(),
             player_id: None,
             round_number: None,
         });
     }
     if rounds.is_empty() {
         warnings.push(ReplayWarning {
-            message: "The replay contains no deployment rounds.".into(),
+            message: tb_domain::msg!("The replay contains no deployment rounds.").into(),
             player_id: None,
             round_number: None,
         });

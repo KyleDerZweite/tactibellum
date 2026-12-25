@@ -7,6 +7,7 @@ pub mod coach;
 mod components;
 pub mod counter;
 pub mod dashboard;
+pub mod i18n;
 pub mod live;
 pub mod player_names;
 mod replay_workspace;

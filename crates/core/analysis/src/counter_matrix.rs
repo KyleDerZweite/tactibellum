@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
+use tb_domain::msg;
 
 static BUNDLED: &str = include_str!("../../../../data/counters/matrix.json");
 
@@ -25,10 +26,10 @@ pub enum Placement {
 impl Placement {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Frontline => "Frontline",
-            Self::Midline => "Midline",
-            Self::Backline => "Backline",
-            Self::Flank => "Flank",
+            Self::Frontline => msg!("Frontline"),
+            Self::Midline => msg!("Midline"),
+            Self::Backline => msg!("Backline"),
+            Self::Flank => msg!("Flank"),
         }
     }
 }
@@ -44,9 +45,9 @@ pub enum Timing {
 impl Timing {
     pub fn label(self) -> &'static str {
         match self {
-            Self::EarlySnowball => "Early snowball",
-            Self::Mid => "Mid game",
-            Self::Late => "Late game",
+            Self::EarlySnowball => msg!("Early snowball"),
+            Self::Mid => msg!("Mid game"),
+            Self::Late => msg!("Late game"),
         }
     }
 }

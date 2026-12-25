@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
-use tb_domain::MatchSnapshot;
 use tb_domain::live::LivePredictionRecord;
+use tb_domain::{MatchSnapshot, msg};
 
 use crate::IngestError;
 use crate::replays::load_replay;
@@ -69,16 +69,16 @@ impl StoreError {
     pub fn sanitized_message(&self) -> String {
         match self {
             Self::MissingPath => {
-                "Local database location is unavailable. Set HOME, XDG_DATA_HOME, or LOCALAPPDATA and retry."
+                msg!("Local database location is unavailable. Set HOME, XDG_DATA_HOME, or LOCALAPPDATA and retry.")
                     .to_owned()
             }
             Self::CreateDir { source, .. } => match source.kind() {
                 std::io::ErrorKind::PermissionDenied => {
-                    "Permission denied creating the local database directory. Check folder permissions and retry."
+                    msg!("Permission denied creating the local database directory. Check folder permissions and retry.")
                         .to_owned()
                 }
                 _ => {
-                    "Could not create the local database directory. Check disk space and permissions, then retry."
+                    msg!("Could not create the local database directory. Check disk space and permissions, then retry.")
                         .to_owned()
                 }
             },
@@ -94,22 +94,30 @@ fn sanitized_sqlite_message(error: &rusqlite::Error) -> &'static str {
     if let rusqlite::Error::SqliteFailure(ffi_err, _) = error {
         return match ffi_err.code {
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => {
-                "Local database is temporarily locked by another process. Wait a moment and retry."
+                msg!(
+                    "Local database is temporarily locked by another process. Wait a moment and retry."
+                )
             }
-            ErrorCode::ReadOnly => "Local database is read-only. Check file permissions and retry.",
+            ErrorCode::ReadOnly => {
+                msg!("Local database is read-only. Check file permissions and retry.")
+            }
             ErrorCode::DiskFull => {
-                "Disk is full while accessing the local database. Free up space and retry."
+                msg!("Disk is full while accessing the local database. Free up space and retry.")
             }
             ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => {
-                "Local database file appears corrupted. Back up or remove the database file and retry."
+                msg!(
+                    "Local database file appears corrupted. Back up or remove the database file and retry."
+                )
             }
             ErrorCode::CannotOpen | ErrorCode::PermissionDenied => {
-                "Could not open the local database. Check folder and file permissions, then retry."
+                msg!(
+                    "Could not open the local database. Check folder and file permissions, then retry."
+                )
             }
-            _ => "Local database operation failed. Check disk permissions and retry.",
+            _ => msg!("Local database operation failed. Check disk permissions and retry."),
         };
     }
-    "Local database operation failed. Check disk permissions and retry."
+    msg!("Local database operation failed. Check disk permissions and retry.")
 }
 
 const SCHEMA: &str = r#"

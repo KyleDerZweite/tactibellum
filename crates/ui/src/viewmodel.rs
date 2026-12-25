@@ -34,6 +34,7 @@ pub(crate) use board_markers::{
 pub(crate) use filters::{ModeFilter, OutcomeFilter, QueueFilter};
 pub(crate) use loadout::{MAX_EQUIPPED_TECHS, toggle_loadout_tech};
 pub(crate) use match_context::build_match_context;
+pub(crate) use match_summary::shown_player_name;
 pub(crate) use placement_heatmap::{compute_opening_heatmap, opening_placement_units};
 pub(crate) use players::normalized_team;
 pub(crate) use rounds::{UnitKindKey, build_round_changes, build_round_vms};
