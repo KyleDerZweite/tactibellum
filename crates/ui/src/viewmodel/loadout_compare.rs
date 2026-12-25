@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use tb_domain::PatchData;
 use tb_domain::live::LiveHangar;
 
-use super::loadout::{HangarLoadout, loadout_changes, tech_slots};
+use super::{HangarLoadout, LoadoutChange, loadout_changes, tech_slots};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UnitComparisonVM {
@@ -44,7 +44,7 @@ pub(crate) fn compare_loadouts(
     };
     let changes: Vec<_> = loadout_changes(saved, hangar)
         .into_iter()
-        .map(|change| {
+        .map(|change: LoadoutChange| {
             let used = equipped(&change.unit_id).map_or(0, Vec::len);
             let take_out_count = (used + change.add.len())
                 .saturating_sub(tech_slots(&change.unit_id))

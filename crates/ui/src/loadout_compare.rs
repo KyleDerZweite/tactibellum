@@ -62,10 +62,6 @@ fn tech_names(unit_id: &str, techs: &[String]) -> String {
 
 /// Overview above the unit library.
 #[component]
-#[expect(
-    unreachable_pub,
-    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
-)]
 pub(crate) fn LoadoutCompare(
     game: GameLoadout,
     loadout: RwSignal<HangarLoadout>,
@@ -140,10 +136,6 @@ pub(crate) fn LoadoutCompare(
 
 /// The same comparison for the unit open in the inspector.
 #[component]
-#[expect(
-    unreachable_pub,
-    reason = "leptos #[component] expands to pub; pub(crate) is the intended visibility"
-)]
 pub(crate) fn UnitLoadoutCompare(
     unit_id: String,
     game: GameLoadout,
