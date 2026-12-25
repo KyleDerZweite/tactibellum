@@ -11,6 +11,7 @@ pub mod i18n;
 pub mod live;
 pub mod loadout_checklist;
 pub mod loadout_compare;
+mod loadout_share;
 pub mod player_names;
 mod replay_workspace;
 mod tactics;

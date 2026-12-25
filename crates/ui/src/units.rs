@@ -13,6 +13,7 @@ use tb_domain::{MatchSnapshot, PatchData};
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
 use crate::loadout_checklist::{LoadoutChecklist, LoadoutChecklistView};
 use crate::loadout_compare::{GameLoadout, LoadoutCompare, UnitLoadoutCompare};
+use crate::loadout_share::LoadoutShare;
 use crate::tr;
 use crate::viewmodel::{
     HangarLoadout, UnitRoleFilter, build_unit_detail, compute_unit_tech_history, tech_slots,
@@ -33,6 +34,9 @@ pub fn UnitsPanel(
     /// Only where a game log can confirm changes.
     #[prop(optional_no_strip)]
     checklist: Option<LoadoutChecklist>,
+    /// Text in the paste field for shared loadouts. Without it, sharing is hidden.
+    #[prop(optional)]
+    shared_loadout: Option<RwSignal<String>>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -269,6 +273,9 @@ pub fn UnitsPanel(
                         <div class="unit-library">
                             {game.map(|game| view! {
                                 <LoadoutCompare game=game loadout=loadout on_select=on_select checklist=checklist />
+                            })}
+                            {shared_loadout.map(|shared| view! {
+                                <LoadoutShare loadout=loadout shared=shared />
                             })}
                             <input
                                 type="search"

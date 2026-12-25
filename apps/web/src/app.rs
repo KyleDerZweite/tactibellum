@@ -27,7 +27,7 @@ use tb_ui::{EmptyState, Icon, IconKind, ReplayWorkspace, RightDrawerMode, tr};
 
 use crate::desktop::{DesktopRuntime, LibraryStatus};
 use crate::errors::{STORAGE_ERROR, sanitize_error};
-use crate::navigation::{ActiveView, Navigation};
+use crate::navigation::{ActiveView, Navigation, take_shared_loadout};
 use crate::replay_store::{DEMO_KEY, ReplayStore};
 use crate::settings::{Preferences, SettingsModal};
 use crate::storage::{
@@ -341,6 +341,18 @@ pub(crate) fn App() -> impl IntoView {
             }),
         )
     });
+    let shared_loadout = RwSignal::new(String::new());
+    if !is_desktop {
+        let open_shared_link = move || {
+            if let Some(text) = take_shared_loadout() {
+                shared_loadout.set(text);
+                navigation.open(ActiveView::Armory);
+            }
+        };
+        open_shared_link();
+        // A link pasted into the address bar of the open app does not reload the page.
+        window_event_listener(leptos::ev::hashchange, move |_| open_shared_link());
+    }
     let replay_matchups = Memo::new(move |_| {
         snapshots
             .with(|map| ReplayMatchupIndex::from_snapshots(map.values().map(|(_, s)| s.as_ref())))
@@ -517,6 +529,7 @@ pub(crate) fn App() -> impl IntoView {
                                         preferred_player=effective_player.into()
                                         game=game_loadout
                                         checklist=checklist
+                                        shared_loadout=shared_loadout
                                     />
                                 </div>
                             </section>

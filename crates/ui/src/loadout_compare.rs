@@ -95,7 +95,7 @@ pub(crate) fn LoadoutCompare(
                     } else if compared > 0 {
                         tr!("Every compared unit carries your saved techs ({}).", compared)
                     } else if result.unreported.is_empty() {
-                        tr!("You have no saved loadout yet. Equip techs on a unit here or take over your selection from the game.").to_owned()
+                        tr!("You have no saved loadout yet. Equip techs on a unit here or import your selection from the game.").to_owned()
                     } else {
                         tr!("The game did not report any unit from your saved loadout.").to_owned()
                     };
@@ -339,13 +339,13 @@ fn TakeOver(
                         type="button"
                         class="btn-secondary loadout-takeover"
                         on:click=on_start
-                    >{tr!("Take over from the game")}</button>
+                    >{tr!("Import from the game")}</button>
                 }
             >
                 <div
                     class="loadout-takeover-confirm"
                     role="group"
-                    aria-label=tr!("Take over from the game")
+                    aria-label=tr!("Import from the game")
                     on:keydown=move |event: ev::KeyboardEvent| {
                         if event.key() == "Escape" {
                             event.stop_propagation();
@@ -371,9 +371,9 @@ fn TakeOver(
         <Show when=move || applied.get() && !pending.get()>
             <p node_ref=status class="loadout-compare-note is-done" role="status" tabindex="-1">
                 {if single {
-                    tr!("Taken over. The saved techs of this unit now match the game.")
+                    tr!("Imported. The saved techs of this unit now match the game.")
                 } else {
-                    tr!("Taken over. Your saved loadout now matches the game.")
+                    tr!("Imported. Your saved loadout now matches the game.")
                 }}
             </p>
         </Show>
