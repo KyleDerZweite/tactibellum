@@ -6,6 +6,8 @@
 )]
 use leptos::prelude::*;
 
+use crate::tr;
+
 /// `inline` places the card in the document flow instead of over the board.
 #[component]
 #[expect(
@@ -34,7 +36,7 @@ pub(crate) fn MarkerCard(
                 <button
                     type="button"
                     class="board-marker-card-close"
-                    aria-label="Close marker details"
+                    aria-label=tr!("Close marker details")
                     on:click=move |_| on_close.run(())
                 >"×"</button>
             </header>

@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
+use tb_domain::msg;
 
 use crate::commands::AppStoreState;
 
@@ -122,7 +123,9 @@ pub(crate) fn set_update_channel(
         // Held until the channel changed, so no check can start on the old feed in between.
         let status = state.status.lock().expect("update status lock");
         if !status.can_check() {
-            return Err("Wait for the current update to finish before switching channels.".into());
+            return Err(
+                msg!("Wait for the current update to finish before switching channels.").into(),
+            );
         }
         let raw = serde_json::to_string(&channel).map_err(|error| error.to_string())?;
         app.state::<AppStoreState>().with_store(|store| {
@@ -177,6 +180,7 @@ mod linux {
     use tauri::utils::{config::BundleType, platform::bundle_type};
     use tauri::{Emitter, Url};
     use tauri_plugin_updater::{Config, UpdaterExt};
+    use tb_domain::msg;
     use tempfile::NamedTempFile;
     use xattr::FileExt as XattrFileExt;
 
@@ -184,7 +188,9 @@ mod linux {
 
     const TARGET: &str = "linux-x86_64";
     const INSTALLED_VERSION: &str = "user.tactibellum.version";
-    const INSTALL_ERROR: &str = "Could not write the update. Move the AppImage to a writable folder and reopen it, or try again.";
+    const INSTALL_ERROR: &str = msg!(
+        "Could not write the update. Move the AppImage to a writable folder and reopen it, or try again."
+    );
 
     impl UpdateState {
         fn set(&self, app: &AppHandle, status: Status) {
@@ -269,9 +275,9 @@ mod linux {
                 eprintln!("could not open the running AppImage: {error:?}");
                 state.set(
                     app,
-                    Status::Reopen(
-                        "Could not open the AppImage. Reopen it from a readable folder.",
-                    ),
+                    Status::Reopen(msg!(
+                        "Could not open the AppImage. Reopen it from a readable folder."
+                    )),
                 );
                 return;
             }
@@ -280,7 +286,9 @@ mod linux {
             eprintln!("could not initialize the updater: {error}");
             state.set(
                 app,
-                Status::Reopen("Could not initialize automatic updates. Reopen the AppImage."),
+                Status::Reopen(msg!(
+                    "Could not initialize automatic updates. Reopen the AppImage."
+                )),
             );
             return;
         }
@@ -350,7 +358,7 @@ mod linux {
             Ok(None) => return Status::UpToDate,
             Err(error) => {
                 eprintln!("could not check for an update: {error}");
-                return Status::Failed("Could not check for updates. Try again.");
+                return Status::Failed(msg!("Could not check for updates. Try again."));
             }
         };
         let temp = match image.prepare() {
@@ -362,7 +370,7 @@ mod linux {
             Ok(bytes) => bytes,
             Err(error) => {
                 eprintln!("could not download or verify the update: {error}");
-                return Status::Failed("Could not download or verify the update. Try again.");
+                return Status::Failed(msg!("Could not download or verify the update. Try again."));
             }
         };
         let app = app.clone();
@@ -401,12 +409,12 @@ mod linux {
 
     fn install_status(error: InstallError) -> Status {
         match error {
-            InstallError::Changed => {
-                Status::Reopen("The AppImage changed on disk. Reopen it to check for updates.")
-            }
-            InstallError::InvalidImage => Status::Failed(
-                "The downloaded update is not an AppImage. Try again when a new release is available.",
-            ),
+            InstallError::Changed => Status::Reopen(msg!(
+                "The AppImage changed on disk. Reopen it to check for updates."
+            )),
+            InstallError::InvalidImage => Status::Failed(msg!(
+                "The downloaded update is not an AppImage. Try again when a new release is available."
+            )),
             InstallError::Io(error) => {
                 eprintln!("could not replace the AppImage: {error}");
                 Status::Failed(INSTALL_ERROR)

@@ -29,6 +29,7 @@ use crate::coach::build_live_decision;
 use crate::components::{DropdownOption, ThemeSelect, UnitPortrait};
 use crate::counter::{CounterCalculator, TacticalOutput};
 use crate::player_names::PlayerNames;
+use crate::tr;
 
 /// Request to run the native desktop detailed combat simulator on a round's board.
 #[derive(Debug, Clone)]
@@ -207,7 +208,7 @@ pub fn LiveView(
         <section class="live-stage" aria-labelledby="live-heading">
             <div class="live-content">
                 <div class="live-page-heading">
-                    <h1 class="section-heading" id="live-heading">"Live battle"</h1>
+                    <h1 class="section-heading" id="live-heading">{tr!("Live battle")}</h1>
                 </div>
                 <Show
                     when=move || multiplayer.get()
@@ -240,7 +241,7 @@ pub fn LiveView(
                                     <LiveBoard controls=controls session=session calculator=calculator />
                                 </div>
                                 <details class="live-card live-board-panel live-board-context" open>
-                                    <summary><h2>"Counter and opponent context"</h2></summary>
+                                    <summary><h2>{tr!("Counter and opponent context")}</h2></summary>
                                     {on_detailed_fight.map(|callback| view! {
                                         <LiveDuelCheck
                                             on_detailed_fight=callback
@@ -255,9 +256,9 @@ pub fn LiveView(
                                         let budget = session.with(|s| {
                                             let player = s.players.iter().find(|p| p.is_local)?;
                                             let supply = player.round_supply.get(&s.round?)?;
-                                            supply.remaining.map(|n| format!("{n} remaining")).or_else(|| supply.opening.map(|n| format!("{n} opening · remaining unknown")))
-                                        }).unwrap_or_else(|| "unknown".to_owned());
-                                        format!("Supply: {budget} · Estimated positions: {estimated} of {}", own.len()+enemy.len())
+                                            supply.remaining.map(|n| tr!("{} remaining", n)).or_else(|| supply.opening.map(|n| tr!("{} opening · remaining unknown", n)))
+                                        }).unwrap_or_else(|| tr!("unknown").to_owned());
+                                        tr!("Supply: {} · Estimated positions: {} of {}", budget, estimated, own.len() + enemy.len())
                                     }}</p>
                                     <TacticalOutput calculator=calculator on_preview=Callback::new(move |id| controls.preview_counter(id)) />
                                     <OpponentContext session=session player_names=player_names />
@@ -295,7 +296,7 @@ fn LiveHud(
     // while waiting for a match.
     view! {
         <Show when=move || has_players.get()>
-        <section class="live-card live-hud" aria-label="Players">
+        <section class="live-card live-hud" aria-label=tr!("Players")>
                 <div class="live-player-grid">
                     {move || session.with(|session| {
                         let brawl = session.mode == Some(MatchMode::Ffa);
@@ -323,24 +324,24 @@ fn LiveHud(
                             view! {
                                 <div class="live-player" class:live-player-own=player.is_local>
                                     <div class="live-panel-heading">
-                                        <strong>{name}{player.is_local.then_some(" (you)")}</strong>
+                                        <strong>{if player.is_local { tr!("{} (you)", name) } else { name }}</strong>
                                         <span class="mono panel-muted">
-                                            {player.mmr.map(|mmr| format!("{mmr} MMR")).unwrap_or_else(|| "MMR unavailable".to_owned())}
+                                            {player.mmr.map(|mmr| format!("{mmr} MMR")).unwrap_or_else(|| tr!("MMR unavailable").to_owned())}
                                         </span>
                                     </div>
                                     {match (player.unadjusted_reactor_hp, player.reactor_hp.or(player.starting_reactor_hp)) {
                                         (_, Some(score)) if brawl =>
-                                            view! { <span class="mono">{format!("{score} score")}</span> }.into_any(),
+                                            view! { <span class="mono">{tr!("{} score", score)}</span> }.into_any(),
                                         (Some(base), None) => {
                                             let pack_modifier = player.starter_pack.as_ref()
                                                 .map(|pack| pack.pack.reactor_hp_modifier);
                                             let confirmed_specialist = player.specialist_id.clone();
-                                            let estimate_label = Memo::new(move |_| {
-                                                if pack_modifier.is_some() && effective_specialist.with(|id| {
+                                            let confirmed = Memo::new(move |_| {
+                                                pack_modifier.is_some() && effective_specialist.with(|id| {
                                                     confirmed_specialist.as_ref() == Some(id)
                                                         && PatchData::bundled().specialists.get(id)
                                                             .is_some_and(|entry| entry.reactor_hp_modifier.is_some())
-                                                }) { "reactor HP" } else { "estimated reactor HP" }
+                                                })
                                             });
                                             let modifier = Memo::new(move |_| {
                                                 effective_specialist.with(|id| {
@@ -349,43 +350,51 @@ fn LiveHud(
                                                         .unwrap_or_default()
                                                 }) + pack_modifier.unwrap_or_default()
                                             });
+                                            let hp_label = move |subject: &str| {
+                                                if confirmed.get() {
+                                                    tr!("{} reactor HP", subject)
+                                                } else {
+                                                    tr!("{} estimated reactor HP", subject)
+                                                }
+                                            };
                                             view! {
                                                 <meter min="0"
                                                     max=move || adjusted_reactor_hp(i64::from(max_hp), modifier.get()).max(1)
                                                     value=move || adjusted_reactor_hp(base, modifier.get())
-                                                    aria-label=move || format!("{name_for_meter} {}", estimate_label.get())></meter>
+                                                    aria-label=move || hp_label(&name_for_meter)></meter>
                                                 <span class="mono panel-muted">
-                                                    {move || format!("{} {}", adjusted_reactor_hp(base, modifier.get()), estimate_label.get())}
+                                                    {move || hp_label(&adjusted_reactor_hp(base, modifier.get()).to_string())}
                                                 </span>
                                             }.into_any()
                                         }
                                         (_, Some(hp)) => view! {
                                             <meter min="0" max=max_hp.max(hp) value=hp
-                                                aria-label=format!("{name_for_meter} reactor HP")
-                                                title="Relative to highest observed reactor HP"></meter>
+                                                aria-label=tr!("{} reactor HP", name_for_meter)
+                                                title=tr!("Relative to highest observed reactor HP")></meter>
                                             <span class="mono panel-muted">
-                                                {format!("{hp} reactor HP")}
-                                                {player.starting_reactor_hp.filter(|&start| start != hp)
-                                                    .map(|start| format!(" · {start} starting"))}
+                                                {match player.starting_reactor_hp.filter(|&start| start != hp) {
+                                                    Some(start) => tr!("{} reactor HP · {} starting", hp, start),
+                                                    None => tr!("{} reactor HP", hp),
+                                                }}
                                             </span>
                                         }.into_any(),
-                                        (None, None) => view! { <span class="panel-muted">"Reactor HP unavailable"</span> }.into_any(),
+                                        (None, None) => view! { <span class="panel-muted">{tr!("Reactor HP unavailable")}</span> }.into_any(),
                                     }}
                                     <small class="panel-muted">
                                         {player.starter_pack.as_ref().map_or_else(
-                                            || "Starter pack unconfirmed".to_owned(),
+                                            || tr!("Starter pack unconfirmed").to_owned(),
                                             |pack| {
                                                 let units = pack.pack.units.iter().copied().map(unit_name).collect::<Vec<_>>().join(", ");
-                                                format!("Pack #{} · {units} · {:+} HP", pack.id, pack.pack.reactor_hp_modifier)
+                                                tr!("Pack #{} · {} · {} HP", pack.id, units, format!("{:+}", pack.pack.reactor_hp_modifier))
                                             }
                                         )}
                                     </small>
                                     <label class="live-specialist-row">
-                                        <span class="panel-muted">"Specialist"</span>
+                                        <span class="panel-muted">{tr!("Specialist")}</span>
                                         <ThemeSelect
                                             value=Signal::derive(move || effective_specialist.get())
                                             options=Signal::derive(move || {
-                                                let mut list = vec![DropdownOption::new("", "Unselected")];
+                                                let mut list = vec![DropdownOption::new("", tr!("Unselected"))];
                                                 list.extend(
                                                     options
                                                         .iter()
@@ -407,7 +416,7 @@ fn LiveHud(
                                                 save_specialists(current_battle.as_deref(), &next);
                                                 specialists.set((current_battle, next));
                                             })
-                                            aria_label=format!("{name_for_spec} specialist")
+                                            aria_label=tr!("{} specialist", name_for_spec)
                                             class="live-specialist-select".to_owned()
                                         />
                                     </label>
@@ -423,7 +432,7 @@ fn LiveHud(
 
 fn player_name(player: &LivePlayerInfo, index: usize, player_names: PlayerNames) -> String {
     if player.name.trim().is_empty() {
-        player_names.display(&format!("Player {}", index + 1))
+        player_names.display(&tr!("Player {}", index + 1))
     } else {
         player_names.display(&player.name)
     }
@@ -432,13 +441,13 @@ fn player_name(player: &LivePlayerInfo, index: usize, player_names: PlayerNames)
 fn unit_name(id: u32) -> String {
     PatchData::bundled()
         .unit(&id.to_string())
-        .map_or_else(|| format!("Unknown unit #{id}"), |unit| unit.name.clone())
+        .map_or_else(|| tr!("Unknown unit #{}", id), |unit| unit.name.clone())
 }
 
-fn entry_name(table: &BTreeMap<String, CatalogEntry>, id: u32, kind: &str) -> String {
+fn entry_name(table: &BTreeMap<String, CatalogEntry>, id: u32, fallback: String) -> String {
     table
         .get(&id.to_string())
-        .map_or_else(|| format!("{kind} #{id}"), |entry| entry.name.clone())
+        .map_or(fallback, |entry| entry.name.clone())
 }
 
 fn reinforcement_name(round: u32, id: u32) -> String {
@@ -446,14 +455,14 @@ fn reinforcement_name(round: u32, id: u32) -> String {
     if let Some((count, level, unit)) = unit_drop(&key, round) {
         let unit = unit
             .parse()
-            .map_or_else(|_| format!("Unit #{unit}"), unit_name);
+            .map_or_else(|_| tr!("Unit #{}", unit), unit_name);
         return format!("{count}× {unit} L{level}");
     }
     let patch = PatchData::bundled();
     [&patch.items, &patch.spells, &patch.specialists]
         .into_iter()
         .find_map(|table| table.get(&key))
-        .map_or_else(|| format!("Card #{id}"), |entry| entry.name.clone())
+        .map_or_else(|| tr!("Card #{}", id), |entry| entry.name.clone())
 }
 
 /// One opponent purchase as a chip: text plus the portrait unit when known.
@@ -482,7 +491,7 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<PurchaseChip>
             techs.iter().map(move |&tech| {
                 let name = patch
                     .tech(&unit.to_string(), &tech.to_string())
-                    .map_or_else(|| format!("Tech #{tech}"), |tech| tech.name.clone());
+                    .map_or_else(|| tr!("Tech #{}", tech), |tech| tech.name.clone());
                 PurchaseChip {
                     text: format!("{} · {name}", unit_name(unit)),
                     unit_id: Some(unit),
@@ -520,10 +529,14 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<PurchaseChip>
                 .squads
                 .get(item.card_index as usize)
                 .and_then(|squad| squad.unit_id);
-            let target = target_id.map_or_else(|| format!("squad {}", item.card_index), unit_name);
-            let name = entry_name(&patch.items, item.equipment_id, "Item");
+            let target = target_id.map_or_else(|| tr!("squad {}", item.card_index), unit_name);
+            let name = entry_name(
+                &patch.items,
+                item.equipment_id,
+                tr!("Item #{}", item.equipment_id),
+            );
             PurchaseChip {
-                text: format!("R{} · {name} on {target}", item.round),
+                text: tr!("R{} · {} on {}", item.round, name, target),
                 unit_id: target_id,
             }
         })
@@ -533,7 +546,7 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<PurchaseChip>
         .iter()
         .rev()
         .map(|device| {
-            let name = entry_name(&patch.devices, device.id, "Device");
+            let name = entry_name(&patch.devices, device.id, tr!("Device #{}", device.id));
             let at = device
                 .positions
                 .iter()
@@ -551,26 +564,26 @@ fn opponent_purchases(board: &LiveBoard) -> Vec<(&'static str, Vec<PurchaseChip>
             .collect::<Vec<_>>()
     };
     vec![
-        ("Bought unit techs", techs),
-        ("Unlocked units", units),
-        ("Reinforcements", reinforcements),
-        ("Equipment", equipment),
-        ("Devices", devices),
+        (tr!("Bought unit techs"), techs),
+        (tr!("Unlocked units"), units),
+        (tr!("Reinforcements"), reinforcements),
+        (tr!("Equipment"), equipment),
+        (tr!("Devices"), devices),
         (
-            "Research",
+            tr!("Research"),
             picks(&board.research, &|id| {
-                entry_name(&patch.blueprints, id, "Blueprint")
+                entry_name(&patch.blueprints, id, tr!("Blueprint #{}", id))
             }),
         ),
         (
-            "Build skills",
+            tr!("Build skills"),
             picks(&board.build_skills, &|id| {
-                entry_name(&patch.towers, id, "Skill")
+                entry_name(&patch.towers, id, tr!("Skill #{}", id))
             }),
         ),
         (
-            "Tower upgrades",
-            picks(&board.tower_upgrades, &|id| format!("Tower {}", id + 1)),
+            tr!("Tower upgrades"),
+            picks(&board.tower_upgrades, &|id| tr!("Tower {}", id + 1)),
         ),
     ]
 }
@@ -596,12 +609,12 @@ fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> i
     });
     view! {
         <section class="live-opponent-context">
-            <h3>"Opponent context"</h3>
+            <h3>{tr!("Opponent context")}</h3>
             <div class="op-block">
-                <h4>"Opponent purchases"</h4>
+                <h4>{tr!("Opponent purchases")}</h4>
                 {move || purchases.with(|sections| {
                     if sections.iter().all(|(_, items)| items.is_empty()) {
-                        return view! { <p class="panel-muted">"No opponent purchases observed."</p> }.into_any();
+                        return view! { <p class="panel-muted">{tr!("No opponent purchases observed.")}</p> }.into_any();
                     }
                     view! {
                         <div class="op-purchases">
@@ -624,26 +637,28 @@ fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> i
                 })}
             </div>
             <div class="op-block">
-                <h4>"Equipped unit techs"</h4>
+                <h4>{tr!("Equipped unit techs")}</h4>
                 <LoadoutComparison session=session player_names=player_names />
             </div>
             <div class="op-block">
-                <h4>"Commander skills"</h4>
+                <h4>{tr!("Commander skills")}</h4>
                 {move || skills.with(|rounds| {
                     if rounds.is_empty() {
-                        return view! { <p class="panel-muted">"No releases observed."</p> }.into_any();
+                        return view! { <p class="panel-muted">{tr!("No releases observed.")}</p> }.into_any();
                     }
                     view! {
                         <div class="op-rows">
                             {rounds.iter().rev().flat_map(|(&round, skills)| skills.iter().map(move |skill| {
                                 let positions = skill.positions.iter().map(|pos| format!("({}, {})", pos.x, pos.y))
                                     .collect::<Vec<_>>().join(", ");
-                                let mut label = format!("Skill slot {}", skill.skill_index);
+                                let mut label = tr!("Skill slot {}", skill.skill_index);
                                 if skill.card_index >= 0 {
-                                    label.push_str(&format!(" · card {}", skill.card_index));
+                                    label.push_str(" · ");
+                                    label.push_str(&tr!("card {}", skill.card_index));
                                 }
                                 if skill.construction_index >= 0 {
-                                    label.push_str(&format!(" · construction {}", skill.construction_index));
+                                    label.push_str(" · ");
+                                    label.push_str(&tr!("construction {}", skill.construction_index));
                                 }
                                 view! {
                                     <div class="op-row">
@@ -660,10 +675,10 @@ fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> i
                 })}
             </div>
             <div class="op-block">
-                <h4>"Round supply"</h4>
+                <h4>{tr!("Round supply")}</h4>
                 {move || supply.with(|players| {
                     if players.iter().all(|(_, rounds)| rounds.is_empty()) {
-                        return view! { <p class="panel-muted">"No opponent supply observed."</p> }.into_any();
+                        return view! { <p class="panel-muted">{tr!("No opponent supply observed.")}</p> }.into_any();
                     }
                     view! {
                         <div class="op-rows">
@@ -672,9 +687,9 @@ fn OpponentContext(session: Signal<LiveSession>, player_names: PlayerNames) -> i
                                     (Some(opening), Some(remaining)) => {
                                         format!("{opening} → {remaining}")
                                     }
-                                    (Some(opening), None) => format!("{opening} opening"),
-                                    (None, Some(remaining)) => format!("{remaining} left"),
-                                    (None, None) => "n/a".to_owned(),
+                                    (Some(opening), None) => tr!("{} opening", opening),
+                                    (None, Some(remaining)) => tr!("{} left", remaining),
+                                    (None, None) => tr!("n/a").to_owned(),
                                 };
                                 let spent = match (supply.opening, supply.remaining) {
                                     (Some(opening), Some(remaining)) => {
@@ -724,33 +739,33 @@ fn LoadoutComparison(session: Signal<LiveSession>, player_names: PlayerNames) ->
     });
     view! {
         <div class="op-loadouts">
-            <p class="panel-muted" hidden=move || !players.with(Vec::is_empty)>"No opponent loadouts observed."</p>
+            <p class="panel-muted" hidden=move || !players.with(Vec::is_empty)>{tr!("No opponent loadouts observed.")}</p>
             {move || players.with(|players| players.iter().map(|(name, local, techs)| {
                 view! {
                     <div class="live-loadout-player">
-                        <h4>{name.clone()}{local.then_some(" (you)")}</h4>
-                        {techs.is_empty().then(|| view! { <p class="panel-muted">"Loadout unavailable"</p> })}
+                        <h4>{if *local { tr!("{} (you)", name) } else { name.clone() }}</h4>
+                        {techs.is_empty().then(|| view! { <p class="panel-muted">{tr!("Loadout unavailable")}</p> })}
                         <ul class="op-loadout-rows">
                             {techs.iter().map(|(id, equipped)| {
                                 let key = id.to_string();
                                 let unit = patch.unit(&key);
-                                let unit_name = unit.map_or_else(|| format!("Unknown unit #{id}"), |u| u.name.clone());
+                                let unit_name = unit.map_or_else(|| tr!("Unknown unit #{}", *id), |u| u.name.clone());
                                 let mut labels: Vec<_> = equipped.iter().map(|tid| {
                                     let tech = patch.tech(&key, &tid.to_string());
                                     let key_tech = !local && tech.is_some_and(is_air_counter_tech);
-                                    (tech.map_or_else(|| format!("Unknown tech #{tid}"), |t| t.name.clone()), key_tech, false)
+                                    (tech.map_or_else(|| tr!("Unknown tech #{}", *tid), |t| t.name.clone()), key_tech, false)
                                 }).collect();
                                 if !local && let Some(unit) = unit {
                                     labels.extend(unit.techs.iter().filter(|(tid, tech)| {
                                         is_air_counter_tech(tech) && tid.parse().is_ok_and(|tid| !equipped.contains(&tid))
-                                    }).map(|(_, tech)| (format!("Missing {}", tech.name), false, true)));
+                                    }).map(|(_, tech)| (tr!("Missing {}", &tech.name), false, true)));
                                 }
                                 view! {
                                     <li class="op-loadout-row">
                                         <UnitPortrait id=key.clone() />
                                         <span class="op-loadout-unit">{unit_name}</span>
                                         <span class="op-chips">
-                                            {labels.is_empty().then_some(view! { <span class="panel-muted">"No equipped techs"</span> })}
+                                            {labels.is_empty().then_some(view! { <span class="panel-muted">{tr!("No equipped techs")}</span> })}
                                             {labels.into_iter().map(|(label, key_tech, missing)| view! {
                                                 <span class="op-tech-chip" class:live-tech-key=key_tech class:live-tech-gap=missing>{label}</span>
                                             }).collect_view()}

@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::msg;
 /// Highest unit level the game allows (levels are 1-based in snapshots).
 pub const MAX_UNIT_LEVEL: u8 = 9;
 
@@ -307,15 +308,15 @@ impl CatalogKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Unit => "Unit",
-            Self::Tech => "Tech",
-            Self::Item => "Item",
-            Self::Device => "Device",
-            Self::Spell => "Spell",
-            Self::Specialist => "Specialist",
-            Self::Tower => "Tower Skill",
-            Self::Blueprint => "Blueprint",
-            Self::Reinforcement => "Reinforcement",
+            Self::Unit => msg!("Unit"),
+            Self::Tech => msg!("Tech"),
+            Self::Item => msg!("Item"),
+            Self::Device => msg!("Device"),
+            Self::Spell => msg!("Spell"),
+            Self::Specialist => msg!("Specialist"),
+            Self::Tower => msg!("Tower Skill"),
+            Self::Blueprint => msg!("Blueprint"),
+            Self::Reinforcement => msg!("Reinforcement"),
         }
     }
 }

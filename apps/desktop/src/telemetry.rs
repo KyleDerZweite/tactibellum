@@ -172,7 +172,7 @@ fn publish(app: &AppHandle, change: impl FnOnce(&mut Option<SyncStatus>)) -> Res
         sync: *status,
     };
     app.emit(STATUS_EVENT, contribution)
-        .map_err(|_| "The sharing status could not be updated.".to_owned())
+        .map_err(|_| tb_domain::msg!("The sharing status could not be updated.").to_owned())
 }
 
 /// Like [`publish`] for a background sync, which has nobody to report an error to.
@@ -221,7 +221,7 @@ async fn run_sync(app: AppHandle) {
 pub(crate) async fn request_contribution_status(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || publish(&app, |_| {}))
         .await
-        .map_err(|_| "Local storage worker failed. Please try again.".to_owned())?
+        .map_err(|_| tb_domain::msg!("Local storage worker failed. Please try again.").to_owned())?
 }
 
 /// Store the user's answer. Turning sharing off stops a running sync before its next request.

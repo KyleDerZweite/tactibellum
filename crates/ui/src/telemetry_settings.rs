@@ -39,15 +39,17 @@ pub enum SyncStatus {
 impl SyncStatus {
     fn text(self) -> &'static str {
         match self {
-            Self::Syncing => "Sharing your matches…",
-            Self::UpToDate => "No matches are waiting to be shared.",
+            Self::Syncing => tr!("Sharing your matches…"),
+            Self::UpToDate => tr!("No matches are waiting to be shared."),
             Self::Incomplete => {
-                "Some matches could not be shared yet. Tactibellum will try again later."
+                tr!("Some matches could not be shared yet. Tactibellum will try again later.")
             }
-            Self::Offline => "The server is not available. Tactibellum will try again later.",
-            Self::Unavailable => {
+            Self::Offline => {
+                tr!("The server is not available. Tactibellum will try again later.")
+            }
+            Self::Unavailable => tr!(
                 "The server does not accept matches from this version right now. Nothing was sent."
-            }
+            ),
         }
     }
 }
@@ -59,6 +61,8 @@ pub struct ContributionStatus {
     pub contributed_matches: u64,
     pub sync: Option<SyncStatus>,
 }
+
+use crate::tr;
 
 #[component]
 pub fn TelemetrySettings(
@@ -75,15 +79,14 @@ pub fn TelemetrySettings(
                     prop:checked=move || shares.get()
                     on:change=move |ev| on_answer.run(event_target_checked(&ev))
                 />
-                <span>"Share pseudonymized matches to improve meta stats and models"</span>
+                <span>{tr!("Share pseudonymized matches to improve meta stats and models")}</span>
             </label>
             <p id="match-sharing-hint" class="setting-hint">
-                "Uploads your existing and new matches to the Tactibellum server. "
-                "Player names and account IDs are removed first."
+                {tr!("Uploads your existing and new matches to the Tactibellum server. Player names and account IDs are removed first.")}
             </p>
             {move || shares.get().then(|| view! {
                 <p class="setting-hint">
-                    {move || format!("Matches shared: {}", status.get().contributed_matches)}
+                    {move || tr!("Matches shared: {}", status.get().contributed_matches)}
                 </p>
                 <p class="setting-hint" role="status">
                     {move || status.get().sync.map(SyncStatus::text)}
@@ -106,24 +109,23 @@ pub fn ContributionPrompt(
             view! {
                 <section
                     class="consent-bar"
-                    aria-label="Match sharing"
+                    aria-label=tr!("Match sharing")
                     inert=move || inert.get()
                 >
                     <p>
-                        "You turned on match sharing before Tactibellum could send anything. "
-                        "Do you still want to share your existing and new matches, without player names?"
+                        {tr!("You turned on match sharing before Tactibellum could send anything. Do you still want to share your existing and new matches, without player names?")}
                     </p>
                     <div class="consent-actions">
                         <button
                             type="button"
                             class="btn-secondary"
                             on:click=move |_| on_answer.run(false)
-                        >"Don't share"</button>
+                        >{tr!("Don't share")}</button>
                         <button
                             type="button"
                             class="btn-secondary"
                             on:click=move |_| on_answer.run(true)
-                        >"Share matches"</button>
+                        >{tr!("Share matches")}</button>
                     </div>
                 </section>
             }

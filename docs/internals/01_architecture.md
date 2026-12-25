@@ -49,6 +49,7 @@ Use `cargo metadata --no-deps --format-version 1` for crate descriptions and `ca
 | `crates/ui/src/<surface>.rs` | One surface each: `dashboard`, `replay_workspace` (with `activity`, `tactics` and `board`), `live`, `counter`, `analytics`, `units` (armory) and `coach` |
 | `crates/ui/src/viewmodel/` | Formatting and aggregation without Leptos, split by feature, tests next to the code |
 | `crates/ui/src/components/` | Primitives used by several surfaces, such as `SegmentedFilter`, `EmptyState`, `UnitPortrait` and `ThemeSelect` |
+| `crates/ui/src/i18n.rs` | Current language, `tr!` and the translation lookup |
 | `apps/web/src/app.rs` | Wires stores and callbacks to the surfaces |
 | `apps/web/src/replay_store.rs`, `navigation.rs`, `settings.rs`, `topbar.rs` | Loaded replays, the open surface, preferences and the page frame |
 | `apps/web/styles/` | One stylesheet per surface plus `tokens`, `base`, `components` and `shell` |
@@ -60,6 +61,16 @@ Where something new belongs:
 - **Surface:** a module in `crates/ui/src`, its view model in `viewmodel/`, an `ActiveView` variant in `navigation.rs`, a match arm in `app.rs`, a tab in `topbar.rs`, and a stylesheet linked after `components.css`.
 - **Style:** the stylesheet of the surface that renders the markup, including its breakpoints. Colors, spacing and type come from `tokens.css`.
 - **Shared component:** `components/` once three call sites render the same markup, with its rules in `components.css`. Until then, keep it in the surface's module.
+
+## Languages
+
+The interface is available in English and German. It follows the system language on first start, and Settings can override that. Unit, tech and item names stay English.
+
+- Messages are written in English in the code. The English text is the lookup key, so a changed text loses its translation instead of showing an outdated one.
+- `crates/ui` and `apps/web` use `tr!("Round {}", number)`.
+- Core crates and the desktop shell stay English. They mark fixed strings with `tb_domain::msg!` and return `tb_domain::Text` (built with `text!`) for messages with arguments. The interface shows them with `i18n::translate` and `i18n::render`.
+- `data/i18n/de/app.json` holds the messages from the code, `data/i18n/de/game.json` the translated tech notes, placement notes and counter reasons from `data/wiki` and `data/counters`.
+- `cargo test -p tb-ui i18n` fails when a message has no translation, a translation is no longer used, or placeholders differ.
 
 ## Interface design
 

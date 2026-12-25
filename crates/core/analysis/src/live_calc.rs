@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{
     ActionRef, BoardUnit, FightResult, MatchSnapshot, PatchData, PatchTech, PlayerRoundState,
-    Position, UnitStatus,
+    Position, Text, UnitStatus, text,
 };
 
 use crate::armory::{ArmoryUnit, roster};
@@ -94,7 +94,7 @@ pub struct TargetAnswer {
     pub target_name: String,
     /// Curated/heuristic score for this pair, 0 to 5.
     pub score: f64,
-    pub reason: String,
+    pub reason: Text,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,7 +117,7 @@ pub struct LiveCounter {
     pub timing: Option<Timing>,
     /// Enemy unit this answers best.
     pub target_name: String,
-    pub reason: String,
+    pub reason: Text,
     /// Every enemy unit this candidate answers, strongest first.
     pub answers: Vec<TargetAnswer>,
     /// Enemy units that punish this candidate, by enemy supply descending.
@@ -141,7 +141,7 @@ pub struct AvoidRecommendation {
     pub unit_id: UnitId,
     pub unit_name: String,
     /// Reason against the enemy unit with the most supply.
-    pub reason: String,
+    pub reason: Text,
     /// Enemy units that punish it, most supply first.
     pub enemy_names: Vec<String>,
     /// Percent of enemy supply that punishes it.
@@ -170,13 +170,13 @@ pub struct EnemyCounterTech {
 }
 
 impl EnemyCounterTech {
-    pub fn note(&self) -> String {
+    pub fn note(&self) -> Text {
         if self.bought {
-            format!("Enemy {} bought {}", self.unit_name, self.tech_name)
+            text!("Enemy {} bought {}", &self.unit_name, &self.tech_name)
         } else if self.equipped {
-            format!("Enemy {} can buy {}", self.unit_name, self.tech_name)
+            text!("Enemy {} can buy {}", &self.unit_name, &self.tech_name)
         } else {
-            format!("Enemy {} has no {}", self.unit_name, self.tech_name)
+            text!("Enemy {} has no {}", &self.unit_name, &self.tech_name)
         }
     }
 }
@@ -400,7 +400,7 @@ enum Answer {
     Avoid,
     Counter {
         score: f64,
-        reason: String,
+        reason: Text,
         placement: Option<Placement>,
         timing: Option<Timing>,
     },
@@ -410,7 +410,7 @@ enum Answer {
 struct BestTarget<'a> {
     weight: f64,
     name: &'a str,
-    reason: String,
+    reason: Text,
     placement: Option<Placement>,
     timing: Option<Timing>,
 }
@@ -441,7 +441,7 @@ pub fn rank_counters(
     }
 
     // Enemy unit ID -> score change for air candidates that reach it.
-    let mut air_adjustment = BTreeMap::<&str, (i16, String)>::new();
+    let mut air_adjustment = BTreeMap::<&str, (i16, Text)>::new();
     for (&id, (_, _, bought)) in &army {
         let unit = &patch.units[id];
         for (tech_id, tech) in unit
@@ -465,10 +465,12 @@ pub fn rank_counters(
                 (false, true) => -1,
                 (false, false) => 1,
             };
-            let current = air_adjustment.entry(id).or_insert((0, String::new()));
             // A bought or equipped upgrade outweighs a missing one on the same unit.
-            if current.1.is_empty() || adjustment < current.0 {
-                *current = (adjustment, tech_note.note());
+            if air_adjustment
+                .get(id)
+                .is_none_or(|current| adjustment < current.0)
+            {
+                air_adjustment.insert(id, (adjustment, tech_note.note()));
             }
             ranking.enemy_techs.push(tech_note);
         }
@@ -496,36 +498,38 @@ pub fn rank_counters(
             match matrix.counter(target_id, &candidate.unit.id) {
                 Some(c) => (
                     i16::from(c.score),
-                    c.reason.clone(),
+                    Some(Text::new(&c.reason, Vec::new())),
                     Some(c.placement),
                     Some(c.timing),
                 ),
-                None => (0, String::new(), None, None),
+                None => (0, None, None, None),
             }
         } else {
             let m = matchup(candidate, target);
-            (i16::from(m.fit.max(0)), m.reason, None, None)
+            (i16::from(m.fit.max(0)), Some(m.reason), None, None)
         };
         if candidate.unit.is_air
             && candidate.reaches(target)
             && let Some((adjustment, note)) = air_adjustment.get(target_id)
         {
             score += adjustment;
-            if reason.is_empty() || *adjustment < 0 {
-                reason = if reason.is_empty() {
-                    note.clone()
-                } else {
-                    format!("{reason}. {note}")
-                };
-            }
+            reason = match reason {
+                Some(reason) if *adjustment < 0 => {
+                    Some(Text::new("{}. {}", vec![reason.into(), note.into()]))
+                }
+                Some(reason) => Some(reason),
+                None => Some(note.clone()),
+            };
         }
         let score = f64::from(score.clamp(0, i16::from(MAX_SCORE)));
-        (score > 0.0).then_some(Answer::Counter {
-            score,
-            reason,
-            placement,
-            timing,
-        })
+        reason
+            .filter(|_| score > 0.0)
+            .map(|reason| Answer::Counter {
+                score,
+                reason,
+                placement,
+                timing,
+            })
     };
 
     // Own unit ID -> level-scaled value on the board.
@@ -802,13 +806,13 @@ fn evaluate_live_catalog(
 fn avoid_recommendations(
     enemies: &[(&ArmoryUnit<'_>, f64)],
     supply: f64,
-    matrix: &CounterMatrix,
+    matrix: &'static CounterMatrix,
     patch: &PatchData,
 ) -> Vec<AvoidRecommendation> {
     let mut by_enemy: Vec<_> = enemies.to_vec();
     by_enemy.sort_by(|a, b| b.1.total_cmp(&a.1));
     // Unit ID -> (punishing spend, reason, enemy names).
-    let mut grouped = BTreeMap::<&str, (f64, &str, Vec<String>)>::new();
+    let mut grouped = BTreeMap::<&str, (f64, &'static str, Vec<String>)>::new();
     for (enemy, spend) in by_enemy {
         let Some(entry) = matrix.units.get(&enemy.unit.id) else {
             continue;
@@ -829,7 +833,7 @@ fn avoid_recommendations(
             Some(AvoidRecommendation {
                 unit_id: id.parse().ok()?,
                 unit_name: patch.unit(id)?.name.clone(),
-                reason: reason.to_owned(),
+                reason: Text::new(reason, Vec::new()),
                 enemy_names,
                 share_pct: spend / supply * 100.0,
             })

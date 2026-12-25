@@ -1,20 +1,20 @@
 //! Stat changes of a tech in plain text.
 
-use tb_domain::PatchTech;
 use tb_domain::catalog::UnitReference;
+use tb_domain::{PatchTech, Text, msg, text};
 
 /// Stats of [`UnitReference::tech_effects`] in display order. Rates add to a base of 1 and are
 /// shown in percent.
 const EFFECT_STATS: [(&str, f64, &str); 9] = [
-    ("hpRate", 100.0, "% HP"),
-    ("damageRate", 100.0, "% damage"),
-    ("intervalRate", 100.0, "% attack interval"),
-    ("intervalSeconds", 1.0, " s attack interval"),
-    ("projectiles", 1.0, " projectiles"),
-    ("range", 1.0, " m range"),
-    ("splashRadius", 1.0, " m splash radius"),
-    ("speed", 1.0, " m/s speed"),
-    ("armor", 1.0, " armor"),
+    ("hpRate", 100.0, msg!("{}% HP")),
+    ("damageRate", 100.0, msg!("{}% damage")),
+    ("intervalRate", 100.0, msg!("{}% attack interval")),
+    ("intervalSeconds", 1.0, msg!("{} s attack interval")),
+    ("projectiles", 1.0, msg!("{} projectiles")),
+    ("range", 1.0, msg!("{} m range")),
+    ("splashRadius", 1.0, msg!("{} m splash radius")),
+    ("speed", 1.0, msg!("{} m/s speed")),
+    ("armor", 1.0, msg!("{} armor")),
 ];
 
 /// The stat changes of one tech in plain text, e.g. `+40 m range`. Empty when the game data
@@ -23,24 +23,26 @@ pub fn tech_effects(
     reference: Option<&UnitReference>,
     tech_id: &str,
     tech: &PatchTech,
-) -> Vec<String> {
+) -> Vec<Text> {
     let stats = reference.and_then(|reference| reference.tech_effects.get(tech_id));
     let change = |value: f64| (value * 100.0).round() / 100.0;
     EFFECT_STATS
         .iter()
-        .filter_map(|(stat, scale, label)| {
-            let ranks = stats?.get(*stat)?;
+        .filter_map(|&(stat, scale, template)| {
+            let ranks = stats?.get(stat)?;
             let first = change(ranks.first()? * scale);
+            let effect = Text::new(template, vec![format!("{first:+}").into()]);
             Some(match ranks.len() {
-                1 => format!("{first:+}{label}"),
-                _ => format!("{first:+}{label} per rank"),
+                1 => effect,
+                _ => text!("{} per rank", effect),
             })
         })
-        .chain(
-            tech.added_roles
-                .iter()
-                .map(|role| format!("adds {role} role")),
-        )
+        .chain(tech.added_roles.iter().map(|role| match role.as_str() {
+            "anti-air" => text!("adds anti-air role"),
+            "missile-interception" => text!("adds missile-interception role"),
+            "siege" => text!("adds siege role"),
+            _ => text!("adds {} role", role),
+        }))
         .collect()
 }
 
@@ -90,8 +92,14 @@ mod tests {
             stat_modifiers: BTreeMap::new(),
             added_roles: vec!["anti-air".to_owned()],
         };
+        let effects = |tech_id: &str| -> Vec<String> {
+            tech_effects(Some(&reference), tech_id, &tech)
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
         assert_eq!(
-            tech_effects(Some(&reference), "7", &tech),
+            effects("7"),
             [
                 "+35% HP",
                 "+300% damage",
@@ -101,9 +109,6 @@ mod tests {
                 "adds anti-air role",
             ]
         );
-        assert_eq!(
-            tech_effects(Some(&reference), "8", &tech),
-            ["adds anti-air role"]
-        );
+        assert_eq!(effects("8"), ["adds anti-air role"]);
     }
 }

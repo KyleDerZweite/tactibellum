@@ -13,12 +13,14 @@ use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
 use crate::coach::{CoachCallbacks, ReplayCoach};
 use crate::components::{DropdownOption, Icon, IconKind, ThemeSelect, UnitChip};
+use crate::i18n::{render, translate};
 use crate::player_names::PlayerNames;
 use crate::tactics::TacticsPanel;
+use crate::tr;
 use crate::units::UnitsPanel;
 use crate::viewmodel::{
     HangarLoadout, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter, QueueFilter,
-    build_round_vms, resolve_own_player_index,
+    build_round_vms, resolve_own_player_index, shown_player_name,
 };
 
 fn has_tactical_board(snapshot: &MatchSnapshot) -> bool {
@@ -168,12 +170,12 @@ pub fn ReplayWorkspace(
             class:right-open=move || right_drawer_open.get()
         >
             // Left Drawer: Quick-Replay-Switcher (default collapsed)
-            <aside class="left-drawer" aria-label="Quick Replay Switcher">
+            <aside class="left-drawer" aria-label=tr!("Quick Replay Switcher")>
                 <button
                     type="button"
                     class="drawer-edge-tab drawer-edge-tab--left"
                     aria-expanded=move || left_open.get().to_string()
-                    title="Toggle Quick Replay Switcher"
+                    title=tr!("Toggle Quick Replay Switcher")
                     on:click=move |_| left_open.update(|v| *v = !*v)
                 >
                     {move || {
@@ -183,12 +185,12 @@ pub fn ReplayWorkspace(
                 </button>
                 <div class="left-drawer-inner" hidden=move || !left_open.get()>
                     <div class="drawer-header">
-                        <h2 class="section-heading">"Matches"</h2>
+                        <h2 class="section-heading">{tr!("Matches")}</h2>
                         <input
                             type="search"
                             class="switcher-search"
-                            placeholder="Search player or opponent…"
-                            aria-label="Search matches by player or opponent"
+                            placeholder=tr!("Search player or opponent…")
+                            aria-label=tr!("Search matches by player or opponent")
                             prop:value=move || switcher_query.get()
                             on:input=move |ev| switcher_query.set(event_target_value(&ev))
                         />
@@ -196,9 +198,9 @@ pub fn ReplayWorkspace(
                             <ThemeSelect
                                 value=Signal::derive(move || format!("{:?}", switcher_queue.get()))
                                 options=Signal::derive(|| vec![
-                                    DropdownOption::new("All", "All Queues"),
-                                    DropdownOption::new("Ranked", "Ranked"),
-                                    DropdownOption::new("Casual", "Casual"),
+                                    DropdownOption::new("All", tr!("All Queues")),
+                                    DropdownOption::new("Ranked", tr!("Ranked")),
+                                    DropdownOption::new("Casual", tr!("Casual")),
                                 ])
                                 on_change=Callback::new(move |value: String| {
                                     switcher_queue.set(match value.as_str() {
@@ -207,16 +209,16 @@ pub fn ReplayWorkspace(
                                         _ => QueueFilter::All,
                                     });
                                 })
-                                aria_label="Filter replay list by queue".to_owned()
+                                aria_label=tr!("Filter replay list by queue").to_owned()
                                 class="switcher-filter-select".to_owned()
                             />
                             <ThemeSelect
                                 value=Signal::derive(move || format!("{:?}", switcher_mode.get()))
                                 options=Signal::derive(|| vec![
-                                    DropdownOption::new("All", "All Modes"),
+                                    DropdownOption::new("All", tr!("All Modes")),
                                     DropdownOption::new("OneVsOne", "1v1"),
                                     DropdownOption::new("TwoVsTwo", "2v2"),
-                                    DropdownOption::new("FourPlayer", "4 Player"),
+                                    DropdownOption::new("FourPlayer", tr!("4 Player")),
                                 ])
                                 on_change=Callback::new(move |value: String| {
                                     switcher_mode.set(match value.as_str() {
@@ -226,16 +228,16 @@ pub fn ReplayWorkspace(
                                         _ => ModeFilter::All,
                                     });
                                 })
-                                aria_label="Filter replay list by mode".to_owned()
+                                aria_label=tr!("Filter replay list by mode").to_owned()
                                 class="switcher-filter-select".to_owned()
                             />
                             <ThemeSelect
                                 value=Signal::derive(move || format!("{:?}", switcher_outcome.get()))
                                 options=Signal::derive(|| vec![
-                                    DropdownOption::new("All", "All Outcomes"),
-                                    DropdownOption::new("Wins", "Win"),
-                                    DropdownOption::new("Losses", "Loss"),
-                                    DropdownOption::new("Spectated", "Spectate"),
+                                    DropdownOption::new("All", tr!("All Outcomes")),
+                                    DropdownOption::new("Wins", tr!("Win")),
+                                    DropdownOption::new("Losses", tr!("Loss")),
+                                    DropdownOption::new("Spectated", tr!("Spectate")),
                                 ])
                                 on_change=Callback::new(move |value: String| {
                                     switcher_outcome.set(match value.as_str() {
@@ -245,7 +247,7 @@ pub fn ReplayWorkspace(
                                         _ => OutcomeFilter::All,
                                     });
                                 })
-                                aria_label="Filter replay list by outcome".to_owned()
+                                aria_label=tr!("Filter replay list by outcome").to_owned()
                                 class="switcher-filter-select".to_owned()
                             />
                         </div>
@@ -275,7 +277,7 @@ pub fn ReplayWorkspace(
                                             _ => "switcher-row",
                                         };
                                         let rounds_txt = m.rounds_count.map_or_else(
-                                            || m.mode_label.clone(),
+                                            || translate(&m.mode_label).to_owned(),
                                             |r| format!("{r}R"),
                                         );
                                         view! {
@@ -286,9 +288,9 @@ pub fn ReplayWorkspace(
                                                     aria-current=is_active.to_string()
                                                     on:click=move |_| on_open_match.run(key.clone())
                                                 >
-                                                    <span class="switcher-opp">{format!("vs. {}", m.opponent_name)}</span>
+                                                    <span class="switcher-opp">{format!("vs. {}", shown_player_name(&m.opponent_name))}</span>
                                                     <span class="switcher-meta mono">
-                                                        {format!("{} · {} · {}", m.played_label, rounds_txt, m.badge())}
+                                                        {format!("{} · {} · {}", render(&m.played_label), rounds_txt, translate(m.badge()))}
                                                     </span>
                                                 </button>
                                             </li>
@@ -302,10 +304,10 @@ pub fn ReplayWorkspace(
             </aside>
 
             // Center Canvas: True-Grid Board + Round Timeline
-            <section class="center-canvas" aria-label="Tactical Board Workspace">
+            <section class="center-canvas" aria-label=tr!("Tactical Board Workspace")>
                 <div class="board-stage">
                     {if round_count == 0 {
-                        view! { <p class="panel-muted">"This replay contains no deployment rounds."</p> }.into_any()
+                        view! { <p class="panel-muted">{tr!("This replay contains no deployment rounds.")}</p> }.into_any()
                     } else if tactical_board {
                         view! {
                             <TacticalBoard
@@ -324,14 +326,14 @@ pub fn ReplayWorkspace(
                         view! {
                             <div class="roster-fallback">
                                 <p class="panel-muted">
-                                    "2D board is available for standard 1v1, 2v2, and 4-player FFA matches. Deployed roster for this round:"
+                                    {tr!("2D board is available for standard 1v1, 2v2, and 4-player FFA matches. Deployed roster for this round:")}
                                 </p>
                                 {move || {
                                     let r_idx = round_index.get();
                                     let catalog = tb_domain::Catalog::bundled();
                                     snapshot.with_value(|snap| {
                                         let Some(r) = snap.rounds.get(r_idx) else {
-                                            return view! { <p class="panel-muted">"No round data."</p> }.into_any();
+                                            return view! { <p class="panel-muted">{tr!("No round data.")}</p> }.into_any();
                                         };
                                         snap.meta.players.iter().map(|p| {
                                             let units = r.players.get(&p.id).map(|s| s.units.clone()).unwrap_or_default();
@@ -363,15 +365,15 @@ pub fn ReplayWorkspace(
 
                 // Compact Round Timeline (with architectural hook for P2 Playback)
                 {(round_count > 0).then(|| view! {
-                    <nav class="round-timeline" aria-label="Round Timeline">
+                    <nav class="round-timeline" aria-label=tr!("Round Timeline")>
                         <button
                             type="button"
                             class="timeline-nav-btn"
                             disabled={move || round_index.get() == 0}
                             on:click={move |_| select_round(round_index.get_untracked().saturating_sub(1))}
-                        ><Icon kind=IconKind::ChevronLeft /> "Prev"</button>
+                        ><Icon kind=IconKind::ChevronLeft /> {tr!("Prev")}</button>
 
-                        <div class="timeline-strip" node_ref=timeline_strip role="tablist" aria-label="Rounds">
+                        <div class="timeline-strip" node_ref=timeline_strip role="tablist" aria-label=tr!("Rounds")>
                             {move || rounds.get().into_iter().map(|r| {
                                 let idx = r.index;
                                 let outcome_cls = match r.outcome {
@@ -387,7 +389,7 @@ pub fn ReplayWorkspace(
                                         class=outcome_cls
                                         aria-selected=move || (round_index.get() == idx).to_string()
                                         aria-label=r.aria_label
-                                        title=r.is_turning_point.then_some("Key turning point")
+                                        title=r.is_turning_point.then_some(tr!("Key turning point"))
                                         on:click=move |_| select_round(idx)
                                     >
                                         <span class="pill-round mono">
@@ -407,18 +409,18 @@ pub fn ReplayWorkspace(
                             class="timeline-nav-btn"
                             disabled={move || round_index.get() + 1 >= round_count}
                             on:click={move |_| select_round(round_index.get_untracked() + 1)}
-                        >"Next" <Icon kind=IconKind::ChevronRight /></button>
+                        >{tr!("Next")} <Icon kind=IconKind::ChevronRight /></button>
                     </nav>
                 })}
             </section>
 
             // Right drawer starts open.
-            <aside class="right-drawer" aria-label="Match Details">
+            <aside class="right-drawer" aria-label=tr!("Match Details")>
                 <button
                     type="button"
                     class="drawer-edge-tab drawer-edge-tab--right"
                     aria-expanded=move || right_drawer_open.get().to_string()
-                    title="Toggle Match Details Drawer"
+                    title=tr!("Toggle Match Details Drawer")
                     on:click=move |_| right_drawer_open.update(|v| *v = !*v)
                 >
                     {move || {
@@ -427,11 +429,11 @@ pub fn ReplayWorkspace(
                     }}
                 </button>
                 <div class="right-drawer-inner" hidden=move || !right_drawer_open.get()>
-                    <div class="drawer-mode-tabs" role="tablist" aria-label="Inspector Mode">
+                    <div class="drawer-mode-tabs" role="tablist" aria-label=tr!("Inspector Mode")>
                         {[
-                            (RightDrawerMode::Activity, "Activity"),
-                            (RightDrawerMode::Counters, "Counters"),
-                            (RightDrawerMode::Units, "Units"),
+                            (RightDrawerMode::Activity, tr!("Activity")),
+                            (RightDrawerMode::Counters, tr!("Counters")),
+                            (RightDrawerMode::Units, tr!("Units")),
                         ].into_iter().map(|(mode, label)| view! {
                             <button
                                 type="button"

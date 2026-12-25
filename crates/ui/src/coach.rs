@@ -15,11 +15,13 @@ use leptos::prelude::*;
 use tb_actions::{AREA_SKILLS, Availability, Decision};
 use tb_analysis::live_calc::LiveSquadInput;
 use tb_analysis::live_calc::{LiveDeviceInput, LiveSide};
-use tb_domain::PatchData;
 use tb_domain::live::LiveSession;
+use tb_domain::{PatchData, msg};
 use tb_search::{Recommendation, Report};
 
 use crate::components::{DropdownOption, ThemeSelect};
+use crate::i18n::{render, translate};
+use crate::tr;
 
 /// Request to run the native desktop coach on a sanitized decision snapshot.
 #[derive(Debug, Clone)]
@@ -221,8 +223,8 @@ pub(crate) fn CoachPanel(
     invalidate_key: Signal<u64>,
     default_supply: Signal<u32>,
     #[prop(default = 2)] default_slots: u8,
-    #[prop(default = "Add units on the board to run coaching.")] empty_hint: &'static str,
-    #[prop(default = "Projected board · Estimates only")] projected_label: &'static str,
+    #[prop(default = msg!("Add units on the board to run coaching."))] empty_hint: &'static str,
+    #[prop(default = msg!("Projected board · Estimates only"))] projected_label: &'static str,
 ) -> impl IntoView {
     let supply = RwSignal::new(default_supply.get_untracked());
     let slots = RwSignal::new(default_slots.min(6));
@@ -245,7 +247,7 @@ pub(crate) fn CoachPanel(
                 let name = PatchData::bundled()
                     .unit(&u.unit_id)
                     .map_or(u.unit_id.as_str(), |p| p.name.as_str());
-                format!("#{} {name} Lv {} ({}, {})", i + 1, u.level, u.x, u.y)
+                tr!("#{} {} Lv {} ({}, {})", i + 1, name, u.level, u.x, u.y)
             })
             .collect::<Vec<_>>()
     });
@@ -317,7 +319,7 @@ pub(crate) fn CoachPanel(
             "900001" => {
                 let Some(pair) = target.get_untracked().zip(refund.get_untracked()) else {
                     state.set(CoachState::Error(
-                        "Choose a squad and enter its recovery refund.".into(),
+                        msg!("Choose a squad and enter its recovery refund.").into(),
                     ));
                     return;
                 };
@@ -325,7 +327,9 @@ pub(crate) fn CoachPanel(
             }
             "1000001" => {
                 let Some(index) = target.get_untracked() else {
-                    state.set(CoachState::Error("Choose a squad to redeploy.".into()));
+                    state.set(CoachState::Error(
+                        msg!("Choose a squad to redeploy.").into(),
+                    ));
                     return;
                 };
                 availability.redeploy = Some(index);
@@ -357,14 +361,14 @@ pub(crate) fn CoachPanel(
     };
 
     view! {
-        <section class="coach-panel" aria-label="Coaching estimates">
+        <section class="coach-panel" aria-label=tr!("Coaching estimates")>
             <div class="live-panel-heading">
-                <h3>"Coach"</h3>
-                <span class="coach-badge">{projected_label}</span>
+                <h3>{tr!("Coach")}</h3>
+                <span class="coach-badge">{translate(projected_label)}</span>
             </div>
             <details class="coach-availability">
-                <summary>"Available actions"</summary>
-                <label class="coach-field">"Remaining unlocks"
+                <summary>{tr!("Available actions")}</summary>
+                <label class="coach-field">{tr!("Remaining unlocks")}
                     <ThemeSelect
                         value=Signal::derive(move || unlocks.get().to_string())
                         options=Signal::derive(|| (0..=2u8).map(|value| {
@@ -373,20 +377,20 @@ pub(crate) fn CoachPanel(
                         on_change=Callback::new(move |value: String| {
                             unlocks.set(value.parse().unwrap_or(0));
                         })
-                        aria_label="Remaining unlocks".to_owned()
+                        aria_label=tr!("Remaining unlocks").to_owned()
                         class="live-control".to_owned()
                     />
                 </label>
-                <label class="coach-field">"Ready commander skill"
+                <label class="coach-field">{tr!("Ready commander skill")}
                     <ThemeSelect
                         value=Signal::derive(move || ready.get())
                         options=Signal::derive(|| {
-                            let mut list = vec![DropdownOption::new("", "None confirmed")];
+                            let mut list = vec![DropdownOption::new("", tr!("None confirmed"))];
                             for id in ["900001", "1000001"].into_iter().chain(AREA_SKILLS.iter().copied()) {
                                 let Some(entry) = PatchData::bundled().spells.get(id) else { continue };
                                 let label = match id {
-                                    "1500001" => "Mobile Beacon (blueprint)",
-                                    "1500002" => "Mobile Beacon (card)",
+                                    "1500001" => tr!("Mobile Beacon (blueprint)"),
+                                    "1500002" => tr!("Mobile Beacon (card)"),
                                     _ => entry.name.as_str(),
                                 };
                                 list.push(DropdownOption::new(id, label));
@@ -398,16 +402,16 @@ pub(crate) fn CoachPanel(
                             target.set(None);
                             refund.set(None);
                         })
-                        aria_label="Ready commander skill".to_owned()
+                        aria_label=tr!("Ready commander skill").to_owned()
                         class="live-control".to_owned()
                     />
                 </label>
                 {move ||matches!(ready.get().as_str(),"900001"|"1000001").then(||view!{
-                    <label class="coach-field">"Target squad"
+                    <label class="coach-field">{tr!("Target squad")}
                         <ThemeSelect
                             value=Signal::derive(move || target.get().map(|i| i.to_string()).unwrap_or_default())
                             options=Signal::derive(move || {
-                                let mut list = vec![DropdownOption::new("", "Choose squad")];
+                                let mut list = vec![DropdownOption::new("", tr!("Choose squad"))];
                                 list.extend(
                                     squads.get().into_iter().enumerate().map(|(i, label)| {
                                         DropdownOption::new(i.to_string(), label)
@@ -419,21 +423,21 @@ pub(crate) fn CoachPanel(
                                 target.set(value.parse().ok());
                                 refund.set(None);
                             })
-                            aria_label="Target squad".to_owned()
+                            aria_label=tr!("Target squad").to_owned()
                             class="live-control".to_owned()
                         />
                     </label>
                 })}
                 {move ||(ready.get()=="900001").then(||view!{
-                    <label class="coach-field">"Displayed refund"
+                    <label class="coach-field">{tr!("Displayed refund")}
                         <input type="number" min="0" max="10000" class="live-control"
                             prop:value=move ||refund.get().map(|n|n.to_string()).unwrap_or_default()
                             on:input=move |ev|refund.set(event_target_value(&ev).parse().ok().filter(|n|*n<=10000))/>
                     </label>
                 })}
                 <label><input type="checkbox" prop:checked=move ||hypothetical.get()
-                    on:change=move |ev|hypothetical.set(event_target_checked(&ev))/>" Allow hypothetical XP and unknown replay techs"</label>
-                <details><summary>"Squads with full XP"</summary>
+                    on:change=move |ev|hypothetical.set(event_target_checked(&ev))/>" "{tr!("Allow hypothetical XP and unknown replay techs")}</label>
+                <details><summary>{tr!("Squads with full XP")}</summary>
                     {move ||squads.get().into_iter().enumerate().map(|(i,label)|view!{
                         <label><input type="checkbox" prop:checked=move ||xp.with(|v|v.contains(&i))
                             on:change=move |ev|xp.update(|v|{v.retain(|n|*n!=i);if event_target_checked(&ev){v.push(i);}})/>{label}</label>
@@ -442,7 +446,7 @@ pub(crate) fn CoachPanel(
             </details>
             <div class="coach-controls">
                 <label class="coach-field">
-                    <span>"Extra supply"</span>
+                    <span>{tr!("Extra supply")}</span>
                     <input
                         class="live-control mono"
                         type="number"
@@ -457,7 +461,7 @@ pub(crate) fn CoachPanel(
                     />
                 </label>
                 <label class="coach-field">
-                    <span>"Slots"</span>
+                    <span>{tr!("Slots")}</span>
                     <ThemeSelect
                         value=Signal::derive(move || slots.get().to_string())
                         options=Signal::derive(|| (0..=6u8).map(|count| {
@@ -468,7 +472,7 @@ pub(crate) fn CoachPanel(
                                 slots.set(value.min(6));
                             }
                         })
-                        aria_label="Coach slots".to_owned()
+                        aria_label=tr!("Coach slots").to_owned()
                         class="live-control mono".to_owned()
                     />
                 </label>
@@ -481,9 +485,9 @@ pub(crate) fn CoachPanel(
                         on:click=run_coach
                     >
                         {move || if matches!(state.get(), CoachState::Running) {
-                            "Coaching…"
+                            tr!("Coaching…")
                         } else {
-                            "Coach"
+                            tr!("Coach")
                         }}
                     </button>
                     {move || matches!(state.get(), CoachState::Running).then(|| view! {
@@ -492,7 +496,7 @@ pub(crate) fn CoachPanel(
                             type="button"
                             on:click=cancel_coach
                         >
-                            "Cancel"
+                            {tr!("Cancel")}
                         </button>
                     })}
                 </div>
@@ -500,45 +504,45 @@ pub(crate) fn CoachPanel(
             {move || match state.get() {
                 CoachState::Idle => view! {
                     <p class="panel-muted small">
-                        "Compare extra plays against saving. Set the extra supply and slots to test on this recorded board."
+                        {tr!("Compare extra plays against saving. Set the extra supply and slots to test on this recorded board.")}
                     </p>
                 }.into_any(),
                 CoachState::Running => view! {
                     <p class="panel-muted small" role="status" aria-live="polite">
-                        "Evaluating candidate plays on the projected board…"
+                        {tr!("Evaluating candidate plays on the projected board…")}
                     </p>
                 }.into_any(),
                 CoachState::Error(message) => view! {
                     <p class="coach-error" role="alert">
-                        {format!("Coach unavailable: {message}")}
+                        {tr!("Coach unavailable: {}", translate(&message))}
                     </p>
                 }.into_any(),
                 CoachState::Done(report) => {
                     let meta = if report.refused > 0 {
-                        format!(
+                        tr!(
                             "{} ms · {} evaluated · {} refused",
                             report.elapsed_ms, report.evaluated, report.refused
                         )
                     } else {
-                        format!("{} ms · {} evaluated", report.elapsed_ms, report.evaluated)
+                        tr!("{} ms · {} evaluated", report.elapsed_ms, report.evaluated)
                     };
                     view! {
                         <div class="coach-results" role="status" aria-live="polite">
                             <div class="coach-meta">
                                 <span class="mono panel-muted">{meta}</span>
-                                {(report.cache_hits>0).then(||view!{<span class="coach-flag">{format!("{} cached",report.cache_hits)}</span>})}
-                                {report.refusal.map(|reason|view!{<p class="coach-downside">{reason}</p>})}
+                                {(report.cache_hits>0).then(||view!{<span class="coach-flag">{tr!("{} cached", report.cache_hits)}</span>})}
+                                {report.refusal.map(|reason|view!{<p class="coach-downside">{translate(&reason).to_owned()}</p>})}
                                 {report.inferred.then(|| view! {
-                                    <span class="coach-flag">"Inferred board"</span>
+                                    <span class="coach-flag">{tr!("Inferred board")}</span>
                                 })}
                                 {report.timed_out.then(|| view! {
-                                    <span class="coach-flag coach-flag-warn">"Timed out"</span>
+                                    <span class="coach-flag coach-flag-warn">{tr!("Timed out")}</span>
                                 })}
                             </div>
                             {if report.rows.is_empty() {
                                 view! {
                                     <p class="panel-muted small">
-                                        "No paired fights completed. Check the board or try again."
+                                        {tr!("No paired fights completed. Check the board or try again.")}
                                     </p>
                                 }.into_any()
                             } else {
@@ -557,46 +561,48 @@ pub(crate) fn CoachPanel(
 }
 
 fn render_row(top: bool, row: Recommendation) -> impl IntoView {
-    let alternative = row.label != "Save";
+    let alternative = !row.is_save;
     let worst_positive = row.worst_margin > 0;
     let worst_negative = row.worst_margin < 0;
     view! {
         <li class="coach-row" class:is-top=top>
             <div class="coach-row-head">
                 <span class="coach-row-label">
-                    {row.label}
-                    {top.then(|| view! { <span class="coach-flag coach-top-flag">"Top pick"</span> })}
+                    {render(&row.label)}
+                    {top.then(|| view! { <span class="coach-flag coach-top-flag">{tr!("Top pick")}</span> })}
                 </span>
-                <span class="mono coach-row-cost">{format!("{} supply", row.cost)}</span>
+                <span class="mono coach-row-cost">{tr!("{} supply", row.cost)}</span>
             </div>
             <div class="coach-row-metrics mono">
                 <span class="coach-metric">
-                    {format!("Avg margin {:+.0}", row.mean_margin)}
+                    {tr!("Avg margin {}", format!("{:+.0}", row.mean_margin))}
                 </span>
                 <span
                     class="coach-metric coach-worst"
                     class:is-positive=worst_positive
                     class:is-negative=worst_negative
                 >
-                    {format!("Worst {:+.0}", row.worst_margin)}
+                    {tr!("Worst {}", format!("{:+.0}", row.worst_margin))}
                 </span>
                 <span class="panel-muted">
-                    {format!("{} of {} fights won", row.wins, row.trials)}
+                    {tr!("{} of {} fights won", row.wins, row.trials)}
                 </span>
             </div>
             {alternative.then(|| view! {
-                <p class="coach-downside">{format!("Vs saving · average {:+.1} · worst {:+}", row.gain_vs_save, row.worst_gain_vs_save)}</p>
+                <p class="coach-downside">{tr!(
+                    "Vs saving · average {} · worst {}",
+                    format!("{:+.1}", row.gain_vs_save),
+                    format!("{:+}", row.worst_gain_vs_save)
+                )}</p>
             })}
             {row.matchup.map(|text| view! {
                 <p class="coach-downside">
-                    <span class="coach-note-kind">"Matchup"</span>{text}
+                    <span class="coach-note-kind">{tr!("Matchup")}</span>{render(&text)}
                 </p>
             })}
-            {(!row.downside.is_empty()).then(|| view! {
-                <p class="coach-downside">
-                    <span class="coach-note-kind">"Worst opposing response"</span>{row.downside}
-                </p>
-            })}
+            <p class="coach-downside">
+                <span class="coach-note-kind">{tr!("Worst opposing response")}</span>{render(&row.downside)}
+            </p>
         </li>
     }
 }
@@ -623,8 +629,8 @@ pub(crate) fn ReplayCoach(
     let build = Callback::new(move |(supply, slots)| decision(Some(supply), Some(slots)));
     view! {
         <CoachPanel callbacks=callbacks build_decision=build invalidate_key=key default_supply=default_supply
-            empty_hint="This round has no usable 1v1 decision. Check the board and supply."
-            projected_label="Recorded deployment · What-if estimates" />
+            empty_hint=msg!("This round has no usable 1v1 decision. Check the board and supply.")
+            projected_label=msg!("Recorded deployment · What-if estimates") />
     }
 }
 

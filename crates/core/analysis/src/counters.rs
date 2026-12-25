@@ -1,5 +1,7 @@
 //! Matchups between two units from the curated matrix and base stats.
 
+use tb_domain::{Text, text};
+
 use crate::armory::ArmoryUnit;
 use crate::counter_matrix::CounterMatrix;
 
@@ -10,14 +12,11 @@ pub const MAX_SQUADS: u32 = 99;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Matchup {
     pub fit: i8,
-    pub reason: String,
+    pub reason: Text,
 }
 
-fn result(fit: i8, reason: impl Into<String>) -> Matchup {
-    Matchup {
-        fit,
-        reason: reason.into(),
-    }
+fn result(fit: i8, reason: Text) -> Matchup {
+    Matchup { fit, reason }
 }
 
 /// Beam units whose damage ramps on one target.
@@ -28,14 +27,15 @@ pub fn matchup(candidate: &ArmoryUnit<'_>, enemy: &ArmoryUnit<'_>) -> Matchup {
     if !candidate.reaches(enemy) {
         return result(
             -3,
-            format!(
-                "Base attack cannot target {}",
-                if e.is_air { "air" } else { "ground" }
-            ),
+            if e.is_air {
+                text!("Base attack cannot target air")
+            } else {
+                text!("Base attack cannot target ground")
+            },
         );
     }
     if c.id == e.id {
-        return result(0, "Mirror matchup");
+        return result(0, text!("Mirror matchup"));
     }
     let swarm = enemy.has_role("chaff") || enemy.reference.is_some_and(|r| r.members >= 8);
     let clear = candidate.has_role("chaff-clear");
@@ -46,62 +46,65 @@ pub fn matchup(candidate: &ArmoryUnit<'_>, enemy: &ArmoryUnit<'_>) -> Matchup {
     let range = c.range.unwrap_or(0.0) - e.range.unwrap_or(0.0);
     let unanswered = !enemy.reaches(candidate);
     if swarm && clear {
-        return result(3, "Clears groups of small units");
+        return result(3, text!("Clears groups of small units"));
     }
     if swarm && concentrated {
         let reason = if control {
-            "Many targets can tie up the control beam"
+            text!("Many targets can tie up the control beam")
         } else {
-            "Many targets can absorb single-target fire"
+            text!("Many targets can absorb single-target fire")
         };
         return result(if unanswered { 0 } else { -2 }, reason);
     }
     if unanswered {
-        return result(3, "Enemy base attack cannot return fire");
+        return result(3, text!("Enemy base attack cannot return fire"));
     }
     if candidate.has_role("chaff") && enemy.has_role("chaff-clear") {
-        return result(-2, "Enemy is equipped to clear groups");
+        return result(-2, text!("Enemy is equipped to clear groups"));
     }
     if heavy && control {
         return if enemy_hp > 20_000 {
             result(
                 1,
-                "Needs protection while the control beam builds on a high-HP target",
+                text!("Needs protection while the control beam builds on a high-HP target"),
             )
         } else {
             result(
                 3,
-                "Can take control of a valuable target after chaff clears",
+                text!("Can take control of a valuable target after chaff clears"),
             )
         };
     }
     if heavy && concentrated {
         if enemy_hp > 20_000 {
             if RAMPING_BEAMS.contains(&c.id.as_str()) && range >= -35.0 {
-                return result(3, "Ramping beam damage rewards staying on one large target");
+                return result(
+                    3,
+                    text!("Ramping beam damage rewards staying on one large target"),
+                );
             }
             return result(
                 if range >= 0.0 { 2 } else { 1 },
-                "Needs a screen to sustain fire against a high-HP target",
+                text!("Needs a screen to sustain fire against a high-HP target"),
             );
         }
         if candidate.hp() < 3_000 && range < 25.0 {
-            return result(1, "Needs a screen to keep firing at a heavy target");
+            return result(1, text!("Needs a screen to keep firing at a heavy target"));
         }
-        return result(3, "Concentrates fire on high-HP targets");
+        return result(3, text!("Concentrates fire on high-HP targets"));
     }
     if heavy && clear && !concentrated {
-        return result(-2, "Group damage can struggle against high HP");
+        return result(-2, text!("Group damage can struggle against high HP"));
     }
     let (c_speed, e_speed) = (c.speed.unwrap_or(0.0), e.speed.unwrap_or(0.0));
     let ranged = c.range.is_some() && e.range.is_some();
     if ranged && range >= 25.0 && e_speed <= c_speed + 3.0 {
-        return result(2, format!("Opens fire {range} m earlier at base range"));
+        return result(2, text!("Opens fire {} m earlier at base range", range));
     }
     if ranged && range <= -30.0 && c_speed <= e_speed + 3.0 {
-        return result(-1, format!("Enemy outranges this unit by {} m", -range));
+        return result(-1, text!("Enemy outranges this unit by {} m", -range));
     }
-    result(0, "No clear base-stat advantage")
+    result(0, text!("No clear base-stat advantage"))
 }
 
 /// Most entries in each Armory matchup list.

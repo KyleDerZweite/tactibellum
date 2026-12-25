@@ -6,7 +6,7 @@ use tb_board::{
     FLANK_OPENS_IN_ROUND, Rect, Side, TOWER_DEFENSE_RADIUS, TOWERS, board_side, flank_zones,
     has_standard_board,
 };
-use tb_domain::{ActionKind, BoardUnit, MatchSnapshot, PatchData, PlayerRoundState};
+use tb_domain::{ActionKind, BoardUnit, MatchSnapshot, PatchData, PlayerRoundState, Text, text};
 
 use crate::metrics::{
     Lane, composition, flank_lane, has_role, lane_region, positioned_units, spatial, unit_value,
@@ -30,8 +30,8 @@ pub const RULES: [Rule; 6] = [
 struct Details<'a> {
     rule_id: RuleId,
     severity: Severity,
-    title: String,
-    message: &'a str,
+    title: Text,
+    message: Text,
     formula: &'a str,
     evidence: &'a [(&'a str, f64)],
     highlight: Highlight,
@@ -54,7 +54,7 @@ fn finding(
         round_number,
         player_id: player_id.to_owned(),
         title: details.title,
-        message: details.message.to_owned(),
+        message: details.message,
         formula: details.formula.to_owned(),
         evidence: details
             .evidence
@@ -126,8 +126,8 @@ pub fn anti_air_gap(
             Details {
                 rule_id: RuleId::AntiAirGap,
                 severity: Severity::Warning,
-                title: "Low anti-air coverage".into(),
-                message: "The opponent has substantial air value while few of your units can target air.",
+                title: text!("Low anti-air coverage"),
+                message: text!("The opponent has substantial air value while few of your units can target air."),
                 formula: "Enemy air value ≥ 300 and ≥ 25% of their board value, with friendly anti-air below 20% of friendly board value.",
                 evidence: &[
                     ("enemyAirValue", enemy_air_value),
@@ -169,15 +169,14 @@ pub fn chaff_ratio(
                 rule_id: RuleId::ChaffRatio,
                 severity: Severity::Info,
                 title: if low {
-                    "Low chaff share"
+                    text!("Low chaff share")
                 } else {
-                    "High chaff share"
-                }
-                .into(),
+                    text!("High chaff share")
+                },
                 message: if low {
-                    "Chaff makes up less than 15% of your board value."
+                    text!("Chaff makes up less than 15% of your board value.")
                 } else {
-                    "Chaff makes up more than half of your board value."
+                    text!("Chaff makes up more than half of your board value.")
                 },
                 formula: "From round 3, chaff value ÷ board value is below 15% or above 50%.",
                 evidence: &[
@@ -235,8 +234,8 @@ pub fn deployment_waste(
             Details {
                 rule_id: RuleId::DeploymentWaste,
                 severity: Severity::Info,
-                title: "Estimated unused deployment slot".into(),
-                message: "The next ordinary checkpoint recorded at least 200 supply carried over after this round.",
+                title: text!("Estimated unused deployment slot"),
+                message: text!("The next ordinary checkpoint recorded at least 200 supply carried over after this round."),
                 formula: "Two-slot capacity estimate − deployments used ≥ 1, and next adjacent ordinary checkpoint supply ≥ 200. Each live buy must match a counted deployment with a unit type and instance.",
                 evidence: &[
                     ("carryoverAfterRound", carryover),
@@ -316,19 +315,25 @@ pub fn tech_overcommit(
                 &opponent.player_id,
                 with_role(opponent, patch, counter),
             ));
-            let message = format!(
-                "Tech spending is concentrated on {}. The opposing board has substantial {} value.",
-                definition.name,
-                counter.key()
-            );
+            let message = if counter == CompositionRole::AntiAir {
+                text!(
+                    "Tech spending is concentrated on {}. The opposing board has substantial anti-air value.",
+                    &definition.name
+                )
+            } else {
+                text!(
+                    "Tech spending is concentrated on {}. The opposing board has substantial chaff value.",
+                    &definition.name
+                )
+            };
             findings.push(finding(
                 round.round_number,
                 round.player_id,
                 Details {
                     rule_id: RuleId::TechOvercommit,
                     severity: Severity::Warning,
-                    title: "Concentrated tech investment".into(),
-                    message: &message,
+                    title: text!("Concentrated tech investment"),
+                    message,
                     formula: "One deployed unit type has ≥ 400 tech value and ≥ 60% of researched tech value. Tech is ≥ 20% of army plus tech value. Enemy anti-air against air, or chaff against single-target units without chaff-clear, is ≥ 20% of enemy board value.",
                     evidence: &[
                         ("unitTechValue", unit_tech_value),
@@ -455,6 +460,7 @@ pub fn flank_exposure(
             if !flank_threat && !tower_gap {
                 continue;
             }
+            let tower_name = Text::new(tower.kind.label(), Vec::new());
             let radius = TOWER_DEFENSE_RADIUS;
             let region = if flank_threat {
                 flank_zones(enemy_side)[usize::from(lane == Lane::Right)]
@@ -477,11 +483,14 @@ pub fn flank_exposure(
                 Details {
                     rule_id: RuleId::FlankExposure,
                     severity: Severity::Warning,
-                    title: format!("{} exposed on the world {}", tower.kind.label(), lane.label()),
+                    title: match lane {
+                        Lane::Left => text!("{} exposed on the world left", tower_name),
+                        Lane::Right => text!("{} exposed on the world right", tower_name),
+                    },
                     message: if flank_threat {
-                        "Enemy flank value exceeds twice the friendly value near this tower."
+                        text!("Enemy flank value exceeds twice the friendly value near this tower.")
                     } else {
-                        "The opponent has value on this half, while nearby friendly value is concentrated around your other tower."
+                        text!("The opponent has value on this half, while nearby friendly value is concentrated around your other tower.")
                     },
                     formula: if flank_threat {
                         "Enemy flank value on this world half ≥ 300 and friendly value within 100 m of the tower < half that value."
@@ -549,8 +558,11 @@ pub fn lane_imbalance(
                 Details {
                     rule_id: RuleId::LaneImbalance,
                     severity: Severity::Warning,
-                    title: format!("Open world {} lane", lane.label()),
-                    message: "Most of your non-flank value is on the other half, while the opponent has a value advantage here.",
+                    title: match lane {
+                        Lane::Left => text!("Open world left lane"),
+                        Lane::Right => text!("Open world right lane"),
+                    },
+                    message: text!("Most of your non-flank value is on the other half, while the opponent has a value advantage here."),
                     formula: "Friendly non-flank value ≥ 400, ≥ 80% of it on the opposite world half, and enemy non-flank value exceeds friendly value here by ≥ 300.",
                     evidence: &[
                         ("otherLaneShare", other_lane_share),

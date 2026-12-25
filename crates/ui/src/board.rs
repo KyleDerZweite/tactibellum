@@ -23,7 +23,9 @@ use tb_domain::{ActionKind, Catalog, CatalogKind, MatchSnapshot};
 use wasm_bindgen::JsCast;
 
 use crate::components::{Icon, IconKind, MarkerCard, UnitPortrait};
+use crate::i18n::translate;
 use crate::player_names::PlayerNames;
+use crate::tr;
 use crate::viewmodel::{
     BoardMarkerKind, BoardMarkerShape, BoardMarkerVM, BoardUnitVM, UnitKindKey,
     build_board_markers, build_board_units, default_flip_for_own_south,
@@ -162,7 +164,7 @@ fn unit_token(
     let label = if live {
         vm.tooltip.clone()
     } else {
-        format!("{}: {}, level {}", vm.player_name, vm.name, vm.level)
+        tr!("{}: {}, level {}", &vm.player_name, &vm.name, vm.level)
     };
 
     view! {
@@ -369,8 +371,8 @@ fn roster_rows(
         .collect_view();
 
     view! {
-        {empty.then(|| view! { <p class="board-roster-empty">"No on-board units"</p> })}
-        <ul class="board-roster-list" aria-label="On-board units">{rows}</ul>
+        {empty.then(|| view! { <p class="board-roster-empty">{tr!("No on-board units")}</p> })}
+        <ul class="board-roster-list" aria-label=tr!("On-board units")>{rows}</ul>
     }
 }
 
@@ -487,7 +489,7 @@ pub(crate) fn TacticalBoard(
                     let name = Catalog::bundled()
                         .lookup(CatalogKind::Specialist, id, None)
                         .name;
-                    ("Specialist", name)
+                    (tr!("Specialist"), name)
                 });
                 let picks = state
                     .actions
@@ -495,11 +497,11 @@ pub(crate) fn TacticalBoard(
                     .filter(|action| action.kind == ActionKind::Reinforcement && !action.undone)
                     .filter_map(|action| action.reference.as_ref())
                     .filter(|reference| reference.id != "0")
-                    .map(|reference| ("Pick", reference.name.clone()));
+                    .map(|reference| (tr!("Pick"), reference.name.clone()));
                 let spells = state
                     .active_spells
                     .iter()
-                    .map(|spell| ("Spell", spell.name.clone()));
+                    .map(|spell| (tr!("Spell"), spell.name.clone()));
                 (
                     state.reactor_hp,
                     specialist.into_iter().chain(picks).chain(spells).collect(),
@@ -522,7 +524,7 @@ pub(crate) fn TacticalBoard(
             } else {
                 "board-player-bar is-enemy"
             };
-            let role_tag = if is_own { "YOU" } else { "OPPONENT" };
+            let role_tag = if is_own { tr!("YOU") } else { tr!("OPPONENT") };
             let roster = units.with(|units| roster_rows(units, &id, on_inspect_unit));
             let player_name = name.clone();
             Some(view! {
@@ -532,15 +534,15 @@ pub(crate) fn TacticalBoard(
                         <strong class="player-bar-name" title=name>{player_name}</strong>
                         {player.mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}
                     </div>
-                    <div class="player-bar-hp" aria-label="Commander HP">
+                    <div class="player-bar-hp" aria-label=tr!("Commander HP")>
                         <div class="hp-track" aria-hidden="true">
                             <div class="hp-fill" style=format!("width: {hp_pct:.1}%")></div>
                         </div>
                         <span class="hp-value mono">
-                            {hp.map_or_else(|| "n/a".to_owned(), |v| format!("{v} HP"))}
+                            {hp.map_or_else(|| tr!("n/a").to_owned(), |v| format!("{v} HP"))}
                         </span>
                     </div>
-                    <div class="player-bar-towers mono" title="Energy Tower & Research Center">
+                    <div class="player-bar-towers mono" title=tr!("Energy Tower & Research Center")>
                         <span class="tower-chip">"E"</span>
                         <span class="tower-chip">"R"</span>
                     </div>
@@ -598,14 +600,14 @@ pub(crate) fn TacticalBoard(
                         disabled=move || changed_count.get() == 0
                         aria-pressed=move || changes_active().to_string()
                         on:click=move |_| show_changed.update(|value| *value = !*value)
-                    >{move || format!("New this round ({})", changed_count.get())}</button>
+                    >{move || tr!("New this round ({})", changed_count.get())}</button>
                     <button
                         type="button"
                         class="board-control-btn"
-                        title="Flip Board Orientation"
-                        aria-label="Flip Board Orientation"
+                        title=tr!("Flip Board Orientation")
+                        aria-label=tr!("Flip Board Orientation")
                         on:click=move |_| manual_flip.update(|f| *f = !*f)
-                    ><Icon kind=IconKind::Flip /> "Flip"</button>
+                    ><Icon kind=IconKind::Flip /> {tr!("Flip")}</button>
                 </div>
                 {render_player(Side::North)}
             </div>
@@ -676,7 +678,7 @@ pub(crate) fn BoardSurface(
         <svg
             class="tactical-board-svg"
             class:show-round-changes=move || changes_active.get()
-            aria-label=if live { "Live tactical board" } else { "Mechabellum Tactical Board" }
+            aria-label=if live { tr!("Live tactical board") } else { tr!("Mechabellum Tactical Board") }
             on:click=handle_place
             viewBox=format!("0 0 {} {}", BOUNDS.width, BOUNDS.height)
             role="group"
@@ -719,7 +721,7 @@ pub(crate) fn BoardSurface(
                         };
                         view! {
                             <g class="board-tower">
-                                {leptos::svg::title().child(tower.kind.label())}
+                                {leptos::svg::title().child(translate(tower.kind.label()))}
                                 <rect x=cx - half y=cy - half width=TOWER_FOOTPRINT height=TOWER_FOOTPRINT rx="2" />
                                 <text x=cx y=cy + 4.0>{mark}</text>
                             </g>
@@ -746,10 +748,10 @@ pub(crate) fn BoardSurface(
                     {flank_rects}
                     <line class="board-centre" x1="0" y1=centre x2=BOUNDS.width y2=centre />
                     <text class="board-flank-label" x="30" y="18">
-                        {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
+                        {if closed { tr!("FLANK LOCKED") } else { tr!("FLANK OPEN") }}
                     </text>
                     <text class="board-flank-label" x=BOUNDS.width - 30.0 y="18">
-                        {if closed { "FLANK LOCKED" } else { "FLANK OPEN" }}
+                        {if closed { tr!("FLANK LOCKED") } else { tr!("FLANK OPEN") }}
                     </text>
                     {tower_nodes}
                     {overlay_nodes}
