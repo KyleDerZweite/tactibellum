@@ -8,9 +8,12 @@ use std::time::Duration;
 )]
 use leptos::prelude::*;
 use tb_actions::Decision;
+use tb_domain::msg;
 
 use super::DetailedFightRequest;
 use crate::coach::sanitize_decision;
+use crate::i18n::translate;
+use crate::tr;
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(600);
 
@@ -39,10 +42,10 @@ impl DuelCheckOutcome {
             (red_damage_taken, blue_damage_taken)
         };
         let winner = match (own_damage_taken, enemy_damage_taken) {
-            (0, 0) => "Neither reactor took damage",
-            (0, _) => "Your army wins",
-            (_, 0) => "Enemy army wins",
-            _ => "Both reactors took damage",
+            (0, 0) => msg!("Neither reactor took damage"),
+            (0, _) => msg!("Your army wins"),
+            (_, 0) => msg!("Enemy army wins"),
+            _ => msg!("Both reactors took damage"),
         };
         Self {
             own_damage_taken,
@@ -324,7 +327,8 @@ pub(super) fn LiveDuelCheck(
         flight.update_value(DuelFlightState::clear_debounce);
         let Some(raw_decision) = build_decision.run((0, 0)) else {
             state.set(DuelCheckState::Error(
-                "Add units on both sides in a 1v1 match to run the Mechcore duel check.".to_owned(),
+                msg!("Add units on both sides in a 1v1 match to run the Mechcore duel check.")
+                    .to_owned(),
             ));
             return;
         };
@@ -344,8 +348,8 @@ pub(super) fn LiveDuelCheck(
     view! {
         <section class="tg-detailed" aria-labelledby="live-duel-check-heading">
             <div class="live-panel-heading">
-                <h3 id="live-duel-check-heading">"Mechcore duel check"</h3>
-                <span class="coach-badge">"Projected positions · Estimate"</span>
+                <h3 id="live-duel-check-heading">{tr!("Mechcore duel check")}</h3>
+                <span class="coach-badge">{tr!("Projected positions · Estimate")}</span>
             </div>
             <div class="coach-actions">
                 <button
@@ -356,10 +360,10 @@ pub(super) fn LiveDuelCheck(
                     on:click=run_check
                 >
                     {move || match state.get() {
-                        DuelCheckState::Running => "Checking duel…",
-                        DuelCheckState::Error(_) => "Retry duel check",
-                        DuelCheckState::Done(_) => "Re-run duel check",
-                        DuelCheckState::Idle => "Run duel check",
+                        DuelCheckState::Running => tr!("Checking duel…"),
+                        DuelCheckState::Error(_) => tr!("Retry duel check"),
+                        DuelCheckState::Done(_) => tr!("Re-run duel check"),
+                        DuelCheckState::Idle => tr!("Run duel check"),
                     }}
                 </button>
                 {move || match state.get() {
@@ -372,37 +376,37 @@ pub(super) fn LiveDuelCheck(
             {move || match state.get() {
                 DuelCheckState::Idle => view! {
                     <p class="panel-muted small">
-                        "Runs Mechcore automatically on valid projected 1v1 boards."
+                        {tr!("Runs Mechcore automatically on valid projected 1v1 boards.")}
                     </p>
                 }.into_any(),
                 DuelCheckState::Running => view! {
                     <p class="panel-muted small" role="status" aria-live="polite">
-                        "Running Mechcore duel simulation on the projected board…"
+                        {tr!("Running Mechcore duel simulation on the projected board…")}
                     </p>
                 }.into_any(),
                 DuelCheckState::Error(message) => view! {
                     <p class="tg-detailed-error" role="alert">
-                        {format!("Duel check failed: {message}")}
+                        {tr!("Duel check failed: {}", translate(&message))}
                     </p>
                 }.into_any(),
                 DuelCheckState::Done(outcome) => view! {
                     <div role="status" aria-live="polite">
-                        <p><strong>{outcome.winner}</strong></p>
+                        <p><strong>{translate(outcome.winner)}</strong></p>
                         {let margin = outcome.margin(); move || baseline.get().map(|saved| view! {
-                            <p class="mono">{format!("Margin vs saved board: {:+} HP",margin-saved.margin())}</p>
+                            <p class="mono">{tr!("Margin vs saved board: {} HP", format!("{:+}", margin - saved.margin()))}</p>
                         })}
                         <button class="live-control" type="button" on:click=move |_| {
                             if let DuelCheckState::Done(result) = state.get_untracked() { baseline.set(Some(result)); }
-                        }>{move || if baseline.get().is_some() {"Replace baseline"} else {"Save as baseline"}}</button>
+                        }>{move || if baseline.get().is_some() {tr!("Replace baseline")} else {tr!("Save as baseline")}}</button>
                         <p class="mono">
-                            {format!(
+                            {tr!(
                                 "Your reactor: {} damage · Enemy reactor: {} damage",
                                 outcome.own_damage_taken,
                                 outcome.enemy_damage_taken,
                             )}
                         </p>
                         <p class="panel-muted small">
-                            "Projected board positions and missing seed or unconfirmed effects can shift the actual fight."
+                            {tr!("Projected board positions and missing seed or unconfirmed effects can shift the actual fight.")}
                         </p>
                     </div>
                 }.into_any(),

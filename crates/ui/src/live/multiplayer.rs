@@ -12,11 +12,13 @@ use tb_domain::live::{
     LiveBoard, LiveBoardSquad, LivePhase, LivePlayerInfo, LiveRoundSupply, LiveSession,
     LiveSquadSource,
 };
-use tb_domain::{MatchMode, PatchData};
+use tb_domain::{MatchMode, PatchData, msg};
 
 use crate::board::{abbreviation, project_point};
 use crate::components::UnitPortrait;
+use crate::i18n::translate;
 use crate::player_names::PlayerNames;
+use crate::tr;
 
 use super::{adjusted_reactor_hp, player_name, unit_name};
 
@@ -51,10 +53,10 @@ pub(super) enum SeatRelation {
 impl SeatRelation {
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Local => "You",
-            Self::Ally => "Ally",
-            Self::Opponent => "Opponent",
-            Self::Unknown => "Team unknown",
+            Self::Local => msg!("You"),
+            Self::Ally => msg!("Ally"),
+            Self::Opponent => msg!("Opponent"),
+            Self::Unknown => msg!("Team unknown"),
         }
     }
 
@@ -197,29 +199,29 @@ pub(super) fn partition_board_squads(
 
 fn phase_label(phase: LivePhase) -> &'static str {
     match phase {
-        LivePhase::Idle => "Idle",
-        LivePhase::Starting => "Starting",
-        LivePhase::Deploying => "Deploying",
-        LivePhase::Fighting => "Fighting",
-        LivePhase::Finished => "Finished",
+        LivePhase::Idle => msg!("Idle"),
+        LivePhase::Starting => msg!("Starting"),
+        LivePhase::Deploying => msg!("Deploying"),
+        LivePhase::Fighting => msg!("Fighting"),
+        LivePhase::Finished => msg!("Finished"),
     }
 }
 
 fn source_label(source: LiveSquadSource) -> &'static str {
     match source {
-        LiveSquadSource::Starter => "Starter",
-        LiveSquadSource::Bought => "Bought",
-        LiveSquadSource::Reinforcement => "Drop",
-        LiveSquadSource::Extra => "Extra",
+        LiveSquadSource::Starter => msg!("Starter"),
+        LiveSquadSource::Bought => msg!("Bought"),
+        LiveSquadSource::Reinforcement => msg!("Drop"),
+        LiveSquadSource::Extra => msg!("Extra"),
     }
 }
 
 fn latest_supply_text(round_supply: &BTreeMap<u32, LiveRoundSupply>) -> Option<String> {
     let (&round, supply) = round_supply.iter().next_back()?;
     let detail = match (supply.opening, supply.remaining) {
-        (Some(opening), Some(remaining)) => format!("{remaining}/{opening} supply"),
-        (Some(opening), None) => format!("{opening} opening supply"),
-        (None, Some(remaining)) => format!("{remaining} supply left"),
+        (Some(opening), Some(remaining)) => tr!("{}/{} supply", remaining, opening),
+        (Some(opening), None) => tr!("{} opening supply", opening),
+        (None, Some(remaining)) => tr!("{} supply left", remaining),
         (None, None) => return None,
     };
     Some(format!("R{round} · {detail}"))
@@ -228,7 +230,7 @@ fn latest_supply_text(round_supply: &BTreeMap<u32, LiveRoundSupply>) -> Option<S
 fn squad_label(squad: &LiveBoardSquad) -> String {
     match squad.unit_id {
         Some(id) => unit_name(id),
-        None => format!("Unknown squad #{}", squad.card_index + 1),
+        None => tr!("Unknown squad #{}", squad.card_index + 1),
     }
 }
 
@@ -246,27 +248,27 @@ pub(super) fn MultiplayerLiveView(
     let kind = Memo::new(move |_| session.with(multiplayer_kind));
 
     view! {
-        <section class="live-mp-stage" aria-label="Multiplayer live match">
+        <section class="live-mp-stage" aria-label=tr!("Multiplayer live match")>
             <header class="live-card live-mp-header">
                 <div class="live-mp-header-main">
                     <span class="live-mp-mode-badge mono">
                         {move || match kind.get() {
-                            MultiplayerKind::TwoVsTwo => "2v2 Live",
-                            MultiplayerKind::Ffa => "4-Player FFA Live",
+                            MultiplayerKind::TwoVsTwo => tr!("2v2 Live"),
+                            MultiplayerKind::Ffa => tr!("4-Player FFA Live"),
                         }}
                     </span>
                     <span class="mono panel-muted">
                         {move || session.with(|s| {
-                            let round = s.round.map_or_else(|| "Round n/a".to_owned(), |r| format!("Round {r}"));
-                            format!("{round} · {}", phase_label(s.phase))
+                            let round = s.round.map_or_else(|| tr!("Round n/a").to_owned(), |r| tr!("Round {}", r));
+                            format!("{round} · {}", translate(phase_label(s.phase)))
                         })}
                     </span>
                     <Show when=move || !watching.get()>
-                        <span class="live-mp-unknown-pill">"Watcher paused"</span>
+                        <span class="live-mp-unknown-pill">{tr!("Watcher paused")}</span>
                     </Show>
                 </div>
                 <p class="live-mp-note panel-muted">
-                    "Mechcore duel checks and counter previews require a 1v1 board."
+                    {tr!("Mechcore duel checks and counter previews require a 1v1 board.")}
                 </p>
             </header>
 
@@ -274,7 +276,7 @@ pub(super) fn MultiplayerLiveView(
                 if s.players.is_empty() {
                     return view! {
                         <div class="live-card live-mp-empty">
-                            <p class="panel-muted">"Waiting for multiplayer seats and board telemetry…"</p>
+                            <p class="panel-muted">{tr!("Waiting for multiplayer seats and board telemetry…")}</p>
                         </div>
                     }.into_any();
                 }
@@ -295,14 +297,14 @@ fn render_two_vs_two(
 ) -> impl IntoView + use<> {
     let layout = seat_two_vs_two(&session.players);
     let top_heading = if layout.teams_confirmed {
-        "Opponent team"
+        tr!("Opponent team")
     } else {
-        "Other players · team unconfirmed"
+        tr!("Other players · team unconfirmed")
     };
     let bottom_heading = if layout.teams_confirmed {
-        "Your team"
+        tr!("Your team")
     } else {
-        "Your side · team unconfirmed"
+        tr!("Your side · team unconfirmed")
     };
 
     let top_cards = layout
@@ -367,23 +369,23 @@ fn render_player_board_card(
     let active_count = placed.len() + unplaced.len();
     let seat_badge = seated
         .seat
-        .map_or_else(|| "Seat ?".to_owned(), |seat| format!("Seat {}", seat + 1));
+        .map_or_else(|| tr!("Seat ?").to_owned(), |seat| tr!("Seat {}", seat + 1));
     let team_badge = (!is_ffa).then(|| {
         seated
             .team
-            .map_or_else(|| "Team ?".to_owned(), |team| format!("Team {team}"))
+            .map_or_else(|| tr!("Team ?").to_owned(), |team| tr!("Team {}", team))
     });
     let supply_text = latest_supply_text(&player.round_supply);
     let relation_class = seated.relation.css_class();
     let card_class = format!("live-card live-mp-board-card {relation_class}");
 
     view! {
-        <article class=card_class aria-label=format!("{name} tactical board")>
+        <article class=card_class aria-label=tr!("{} tactical board", &name)>
             <header class="live-mp-card-head">
                 <div class="live-mp-player-ident">
                     <strong class="live-mp-player-name">{name.clone()}</strong>
                     <span class=format!("live-mp-role-badge {relation_class}")>
-                        {seated.relation.label()}
+                        {translate(seated.relation.label())}
                     </span>
                     <span class="live-mp-meta-chip mono" class:is-unknown=seated.seat.is_none()>
                         {seat_badge}
@@ -395,7 +397,7 @@ fn render_player_board_card(
                     })}
                 </div>
                 <span class="mono panel-muted live-mp-mmr">
-                    {player.mmr.map_or_else(|| "MMR n/a".to_owned(), |mmr| format!("{mmr} MMR"))}
+                    {player.mmr.map_or_else(|| tr!("MMR n/a").to_owned(), |mmr| format!("{mmr} MMR"))}
                 </span>
             </header>
 
@@ -405,19 +407,19 @@ fn render_player_board_card(
                 </div>
                 <div class="live-mp-supply mono">
                     {supply_text.map_or_else(
-                        || view! { <span class="panel-muted">"Supply unavailable"</span> }.into_any(),
+                        || view! { <span class="panel-muted">{tr!("Supply unavailable")}</span> }.into_any(),
                         |text| view! { <span>{text}</span> }.into_any(),
                     )}
                 </div>
             </div>
 
-            {render_mini_board_svg(&placed, &player.board, session.round.unwrap_or(1), relation_class, &format!("{name} mini board"))}
+            {render_mini_board_svg(&placed, &player.board, session.round.unwrap_or(1), relation_class, &tr!("{} mini board", &name))}
 
             <footer class="live-mp-card-foot">
                 <div class="live-mp-foot-summary mono panel-muted">
-                    <span>{format!("{active_count} active")}</span>
-                    <span>{format!("{} placed", placed.len())}</span>
-                    <span>{format!("{} unplaced", unplaced.len())}</span>
+                    <span>{tr!("{} active", active_count)}</span>
+                    <span>{tr!("{} placed", placed.len())}</span>
+                    <span>{tr!("{} unplaced", unplaced.len())}</span>
                 </div>
                 {render_unplaced_squads(&unplaced)}
             </footer>
@@ -452,20 +454,20 @@ pub(super) fn player_hp_display(player: &LivePlayerInfo, is_ffa: bool) -> Player
 
 pub(super) fn hp_label_text(display: PlayerHpDisplay, is_ffa: bool) -> String {
     match display {
-        PlayerHpDisplay::FfaScore(score) => format!("{score} score"),
+        PlayerHpDisplay::FfaScore(score) => tr!("{} score", score),
         PlayerHpDisplay::TeamHp {
             value,
             estimated: true,
-        } => format!("{value} est. team HP"),
+        } => tr!("{} est. team HP", value),
         PlayerHpDisplay::TeamHp {
             value,
             estimated: false,
-        } => format!("{value} team HP"),
+        } => tr!("{} team HP", value),
         PlayerHpDisplay::Unavailable => {
             if is_ffa {
-                "Score unavailable".to_owned()
+                tr!("Score unavailable").to_owned()
             } else {
-                "Team HP unavailable".to_owned()
+                tr!("Team HP unavailable").to_owned()
             }
         }
     }
@@ -483,9 +485,9 @@ fn render_player_hp(
         PlayerHpDisplay::FfaScore(_) => view! { <span class="mono">{label}</span> }.into_any(),
         PlayerHpDisplay::TeamHp { value, estimated } => {
             let aria_label = if estimated {
-                format!("{name} estimated team HP")
+                tr!("{} estimated team HP", name)
             } else {
-                format!("{name} team HP")
+                tr!("{} team HP", name)
             };
             view! {
                 <meter
@@ -509,17 +511,17 @@ fn render_center_ai_board(center_board: &LiveBoard, round: u32) -> impl IntoView
     let empty = placed.is_empty() && unplaced.is_empty();
 
     view! {
-        <section class="live-card live-mp-center-card" aria-label="Central AI area">
+        <section class="live-card live-mp-center-card" aria-label=tr!("Central AI area")>
             <header class="live-mp-card-head">
                 <div class="live-mp-player-ident">
-                    <strong class="live-mp-player-name">"Central AI Arena"</strong>
-                    <span class="live-mp-role-badge is-neutral">"Neutral / AI"</span>
+                    <strong class="live-mp-player-name">{tr!("Central AI Arena")}</strong>
+                    <span class="live-mp-role-badge is-neutral">{tr!("Neutral / AI")}</span>
                 </div>
                 <span class="mono panel-muted">
                     {if empty {
-                        "No AI units observed".to_owned()
+                        tr!("No AI units observed").to_owned()
                     } else {
-                        format!("{} placed · {} unplaced", placed.len(), unplaced.len())
+                        tr!("{} placed · {} unplaced", placed.len(), unplaced.len())
                     }}
                 </span>
             </header>
@@ -528,13 +530,13 @@ fn render_center_ai_board(center_board: &LiveBoard, round: u32) -> impl IntoView
                 view! {
                     <div class="live-mp-center-empty">
                         <p class="panel-muted">
-                            "No central AI squads reported yet. Unknown AI waves are not estimated."
+                            {tr!("No central AI squads reported yet. Unknown AI waves are not estimated.")}
                         </p>
                     </div>
                 }.into_any()
             } else {
                 view! {
-                    {render_mini_board_svg(&placed, center_board, round, "is-neutral", "Central AI mini board")}
+                    {render_mini_board_svg(&placed, center_board, round, "is-neutral", tr!("Central AI mini board"))}
                     {render_unplaced_squads(&unplaced)}
                 }.into_any()
             }}
@@ -588,19 +590,19 @@ fn render_mini_board_svg(
     let mut markers = Vec::new();
     for device in &board.contraptions {
         let (variant, short, radius) = match device.id {
-            10001 => ("shield", "SHIELD", Some(70.0)),
-            20001 => ("missile", "MISSILE", Some(120.0)),
-            30001 => ("interceptor", "INTERCEPT", Some(150.0)),
-            _ => ("device", "DEVICE", None),
+            10001 => ("shield", tr!("SHIELD"), Some(70.0)),
+            20001 => ("missile", tr!("MISSILE"), Some(120.0)),
+            30001 => ("interceptor", tr!("INTERCEPT"), Some(150.0)),
+            _ => ("device", tr!("DEVICE"), None),
         };
         for at in &device.positions {
             markers.push((*at, variant, short, radius, None::<String>));
         }
     }
     for skill in board.commander_skills.get(&round).into_iter().flatten() {
-        let label = format!("Commander skill slot {}", skill.skill_index);
+        let label = tr!("Commander skill slot {}", skill.skill_index);
         for at in &skill.positions {
-            markers.push((*at, "skill", "SKILL", None, Some(label.clone())));
+            markers.push((*at, "skill", tr!("SKILL"), None, Some(label.clone())));
         }
     }
     let marker_nodes = markers
@@ -637,7 +639,7 @@ fn render_mini_board_svg(
                 squad.level,
                 pos.x,
                 pos.y,
-                source_label(squad.source)
+                translate(source_label(squad.source))
             );
             let has_art = squad
                 .unit_id
@@ -711,7 +713,7 @@ fn render_mini_board_svg(
                 {tokens}
                 {empty.then(|| view! {
                     <text class="live-mp-empty-label" x=w / 2.0 y=h / 2.0 + 6.0>
-                        "No positioned squads"
+                        {tr!("No positioned squads")}
                     </text>
                 })}
             </svg>
@@ -721,7 +723,7 @@ fn render_mini_board_svg(
 
 fn render_unplaced_squads(unplaced: &[&LiveBoardSquad]) -> impl IntoView + use<> {
     if unplaced.is_empty() {
-        return view! { <div class="live-mp-unplaced-empty panel-muted">"No unplaced squads"</div> }
+        return view! { <div class="live-mp-unplaced-empty panel-muted">{tr!("No unplaced squads")}</div> }
             .into_any();
     }
 
@@ -741,8 +743,8 @@ fn render_unplaced_squads(unplaced: &[&LiveBoardSquad]) -> impl IntoView + use<>
         .collect_view();
 
     view! {
-        <div class="live-mp-unplaced" aria-label="Unplaced squads">
-            <span class="live-mp-unplaced-label panel-muted">"Unplaced"</span>
+        <div class="live-mp-unplaced" aria-label=tr!("Unplaced squads")>
+            <span class="live-mp-unplaced-label panel-muted">{tr!("Unplaced")}</span>
             <div class="live-mp-unplaced-chips">{chips}</div>
         </div>
     }

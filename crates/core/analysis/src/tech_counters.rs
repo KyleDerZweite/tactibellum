@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use tb_domain::{BoardUnit, PatchData, PlayerRoundState};
+use tb_domain::{BoardUnit, PatchData, PlayerRoundState, Text, msg, text};
 
 /// One mechanic the opponent's board relies on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -24,23 +24,27 @@ pub enum TechThreatTag {
 impl TechThreatTag {
     pub fn label(self) -> &'static str {
         match self {
-            Self::SwarmAndShields => "Swarm & shields",
-            Self::AntiChaffSplash => "Anti-chaff splash",
-            Self::MultiHitLowAtk => "Multi-hit, low attack",
-            Self::ArmorOrRegen => "Armor or regen",
-            Self::DebuffHeavy => "Debuff heavy",
-            Self::HiddenAntiAir => "Hidden anti-air",
+            Self::SwarmAndShields => msg!("Swarm & shields"),
+            Self::AntiChaffSplash => msg!("Anti-chaff splash"),
+            Self::MultiHitLowAtk => msg!("Multi-hit, low attack"),
+            Self::ArmorOrRegen => msg!("Armor or regen"),
+            Self::DebuffHeavy => msg!("Debuff heavy"),
+            Self::HiddenAntiAir => msg!("Hidden anti-air"),
         }
     }
 
     pub fn summary(self) -> &'static str {
         match self {
-            Self::SwarmAndShields => "Many bodies or shields absorb single-target damage.",
-            Self::AntiChaffSplash => "Splash or burn damage clears cheap chaff.",
-            Self::MultiHitLowAtk => "Many small hits per attack lose most damage to flat armor.",
-            Self::ArmorOrRegen => "Armor, damage sharing or repair blunts sustained damage.",
-            Self::DebuffHeavy => "EMP, ignite, acid or degeneration effects weaken units.",
-            Self::HiddenAntiAir => "Ground units that can buy anti-air tech threaten air units.",
+            Self::SwarmAndShields => msg!("Many bodies or shields absorb single-target damage."),
+            Self::AntiChaffSplash => msg!("Splash or burn damage clears cheap chaff."),
+            Self::MultiHitLowAtk => {
+                msg!("Many small hits per attack lose most damage to flat armor.")
+            }
+            Self::ArmorOrRegen => msg!("Armor, damage sharing or repair blunts sustained damage."),
+            Self::DebuffHeavy => msg!("EMP, ignite, acid or degeneration effects weaken units."),
+            Self::HiddenAntiAir => {
+                msg!("Ground units that can buy anti-air tech threaten air units.")
+            }
         }
     }
 }
@@ -63,8 +67,8 @@ pub struct CounterRecommendation {
     #[serde(default)]
     pub action: CounterAction,
     pub tags: Vec<TechThreatTag>,
-    pub reason: String,
-    pub pivot_warning: Option<String>,
+    pub reason: Text,
+    pub pivot_warning: Option<Text>,
     /// Enemy squads carrying the answered threats, e.g. "Sledgehammer ×2".
     #[serde(default)]
     pub threat_units: Vec<String>,
@@ -74,7 +78,7 @@ pub struct CounterRecommendation {
 pub struct TechCounterReport {
     pub threats: Vec<TechThreatTag>,
     /// `(unit_id, note)` for units left out because the opponent punishes them.
-    pub suppressed_units: Vec<(String, String)>,
+    pub suppressed_units: Vec<(String, Text)>,
     pub recommendations: Vec<CounterRecommendation>,
 }
 
@@ -127,126 +131,136 @@ const ANSWERS: [Answer; 18] = [
         tech: Some("10603"),
         threat: TechThreatTag::SwarmAndShields,
         weight: 3,
-        reason: "Sustained flame splash hits every body in a swarm and burns through shields.",
+        reason: msg!(
+            "Sustained flame splash hits every body in a swarm and burns through shields."
+        ),
     },
     Answer {
         unit: "20",
         tech: Some("820"),
         threat: TechThreatTag::SwarmAndShields,
         weight: 3,
-        reason: "Napalm leaves burning ground that clears massed small units.",
+        reason: msg!("Napalm leaves burning ground that clears massed small units."),
     },
     Answer {
         unit: "12",
         tech: Some("412"),
         threat: TechThreatTag::SwarmAndShields,
         weight: 2,
-        reason: "High-explosive missiles splash across clustered squads from range.",
+        reason: msg!("High-explosive missiles splash across clustered squads from range."),
     },
     Answer {
         unit: "18",
         tech: None,
         threat: TechThreatTag::SwarmAndShields,
         weight: 2,
-        reason: "Air splash reaches swarms that cannot shoot back at air.",
+        reason: msg!("Air splash reaches swarms that cannot shoot back at air."),
     },
     Answer {
         unit: MUSTANG,
         tech: Some("407"),
         threat: TechThreatTag::SwarmAndShields,
         weight: 2,
-        reason: "High-Explosive Ammo splashes rapid fire across ground and air swarms.",
+        reason: msg!("High-Explosive Ammo splashes rapid fire across ground and air swarms."),
     },
     Answer {
         unit: "26",
         tech: None,
         threat: TechThreatTag::SwarmAndShields,
         weight: 2,
-        reason: "Long-range splash that also hits air thins out swarms before they arrive.",
+        reason: msg!("Long-range splash that also hits air thins out swarms before they arrive."),
     },
     Answer {
         unit: "1",
         tech: Some("1105"),
         threat: TechThreatTag::SwarmAndShields,
         weight: 1,
-        reason: "Anti-Air Barrage turns heavy splash against massed air units.",
+        reason: msg!("Anti-Air Barrage turns heavy splash against massed air units."),
     },
     Answer {
         unit: "2",
         tech: None,
         threat: TechThreatTag::AntiChaffSplash,
         weight: 2,
-        reason: "Few high-damage shots that reach air pick off splash units without feeding them chaff.",
+        reason: msg!(
+            "Few high-damage shots that reach air pick off splash units without feeding them chaff."
+        ),
     },
     Answer {
         unit: "16",
         tech: None,
         threat: TechThreatTag::AntiChaffSplash,
         weight: 2,
-        reason: "A single heavy air unit gives splash nothing to clear and snipes splash carriers.",
+        reason: msg!(
+            "A single heavy air unit gives splash nothing to clear and snipes splash carriers."
+        ),
     },
     Answer {
         unit: "5",
         tech: Some("3005"),
         threat: TechThreatTag::MultiHitLowAtk,
         weight: 3,
-        reason: "Flat armor subtracts from every hit, so many small hits deal little damage.",
+        reason: msg!("Flat armor subtracts from every hit, so many small hits deal little damage."),
     },
     Answer {
         unit: "13",
         tech: Some("3013"),
         threat: TechThreatTag::MultiHitLowAtk,
         weight: 2,
-        reason: "Armor Enhancement shrugs off low per-hit damage while its heavy shots trade up.",
+        reason: msg!(
+            "Armor Enhancement shrugs off low per-hit damage while its heavy shots trade up."
+        ),
     },
     Answer {
         unit: "11",
         tech: Some("3011"),
         threat: TechThreatTag::MultiHitLowAtk,
         weight: 2,
-        reason: "An armored air carrier ignores ground-only small-hit damage.",
+        reason: msg!("An armored air carrier ignores ground-only small-hit damage."),
     },
     Answer {
         unit: "15",
         tech: Some("10915"),
         threat: TechThreatTag::ArmorOrRegen,
         weight: 3,
-        reason: "Charged Shot lands one huge hit that armor barely reduces.",
+        reason: msg!("Charged Shot lands one huge hit that armor barely reduces."),
     },
     Answer {
         unit: "13",
         tech: Some("10613"),
         threat: TechThreatTag::ArmorOrRegen,
         weight: 3,
-        reason: "Armor-Piercing Bullets raise per-hit damage above the armor and repair rate.",
+        reason: msg!(
+            "Armor-Piercing Bullets raise per-hit damage above the armor and repair rate."
+        ),
     },
     Answer {
         unit: "4",
         tech: None,
         threat: TechThreatTag::ArmorOrRegen,
         weight: 2,
-        reason: "The ramping beam outpaces regeneration on a single tanky target.",
+        reason: msg!("The ramping beam outpaces regeneration on a single tanky target."),
     },
     Answer {
         unit: CRAWLER,
         tech: None,
         threat: TechThreatTag::ArmorOrRegen,
         weight: 1,
-        reason: "Cheap chaff wastes slow, heavy shots from armored units.",
+        reason: msg!("Cheap chaff wastes slow, heavy shots from armored units."),
     },
     Answer {
         unit: "5",
         tech: Some("180305"),
         threat: TechThreatTag::DebuffHeavy,
         weight: 3,
-        reason: "Photon Coating protects a frontline that EMP and burn effects target first.",
+        reason: msg!("Photon Coating protects a frontline that EMP and burn effects target first."),
     },
     Answer {
         unit: "17",
         tech: Some("180317"),
         threat: TechThreatTag::DebuffHeavy,
         weight: 2,
-        reason: "Photon Coating keeps the War Factory producing under debuff pressure.",
+        reason: msg!("Photon Coating keeps the War Factory producing under debuff pressure."),
     },
 ];
 
@@ -435,38 +449,42 @@ fn analyze_tech(
 
     let mut suppressed_units = Vec::new();
     if threats.contains_key(&TechThreatTag::AntiChaffSplash) || culling_mustang {
-        let why = if culling_mustang {
-            "Mustang with High-Explosive Ammo and Culling Rounds"
-        } else {
-            "splash damage"
-        };
         let name = patch.unit(CRAWLER).map_or(CRAWLER, |u| u.name.as_str());
-        suppressed_units.push((
-            CRAWLER.to_owned(),
-            format!("{name} skipped: the opponent's {why} clears cheap chaff."),
-        ));
+        let note = if culling_mustang {
+            text!(
+                "{} skipped: the opponent's Mustang with High-Explosive Ammo and Culling Rounds clears cheap chaff.",
+                name
+            )
+        } else {
+            text!(
+                "{} skipped: the opponent's splash damage clears cheap chaff.",
+                name
+            )
+        };
+        suppressed_units.push((CRAWLER.to_owned(), note));
     }
 
-    let list = |bought: bool, verb: &str| -> Vec<String> {
+    // Notes for hidden anti-air that is bought or still open, joined into one message.
+    let list = |bought: bool| -> Option<Text> {
         hidden_aa
             .iter()
             .filter(|(_, (_, b))| *b == bought)
-            .map(|(unit, (tech, _))| format!("{unit} {verb} {tech}"))
-            .collect()
+            .map(|(unit, (tech, _))| {
+                if bought {
+                    text!("{} has {}", unit, tech)
+                } else {
+                    text!("{} can unlock {}", unit, tech)
+                }
+            })
+            .reduce(|a, b| Text::new("{}; {}", vec![a.into(), b.into()]))
     };
-    let active = list(true, "has");
-    let potential = list(false, "can unlock");
-    let mut warning_parts = Vec::new();
-    if !active.is_empty() {
-        warning_parts.push(format!("Active AA threat: {}.", active.join("; ")));
-    }
-    if !potential.is_empty() {
-        warning_parts.push(format!(
-            "AA pivot risk: next round {}.",
-            potential.join("; ")
-        ));
-    }
-    let warning = (!warning_parts.is_empty()).then(|| warning_parts.join(" "));
+    let active = list(true).map(|units| text!("Active AA threat: {}.", units));
+    let potential = list(false).map(|units| text!("AA pivot risk: next round {}.", units));
+    let has_active_aa = active.is_some();
+    let warning = active
+        .into_iter()
+        .chain(potential)
+        .reduce(|a, b| Text::new("{} {}", vec![a.into(), b.into()]));
 
     let air_only =
         |threat| threat != TechThreatTag::DebuffHeavy && !ground_threats.contains(&threat);
@@ -561,7 +579,7 @@ fn analyze_tech(
             draft.reason = answer.reason;
         }
     }
-    if !active.is_empty() {
+    if has_active_aa {
         let penalty = ACTIVE_AA_PENALTY * if own.is_some() { 2 } else { 1 };
         for ((id, _), draft) in &mut drafts {
             if patch.unit(id).is_some_and(|u| u.is_air) {
@@ -582,7 +600,7 @@ fn analyze_tech(
                 suggested_tech: tech.and_then(|t| unit.techs.get(t)).map(|t| t.name.clone()),
                 action: draft.action,
                 tags: draft.tags.into_iter().collect(),
-                reason: draft.reason.to_owned(),
+                reason: Text::new(draft.reason, Vec::new()),
                 pivot_warning: warning.clone().filter(|_| unit.is_air),
                 threat_units: draft.threat_units.into_iter().collect(),
             })
@@ -764,14 +782,19 @@ mod tests {
         assert!(report.threats.contains(&TechThreatTag::HiddenAntiAir));
         assert_eq!(report.suppressed_units.len(), 1);
         assert_eq!(report.suppressed_units[0].0, CRAWLER);
-        assert!(report.suppressed_units[0].1.contains("Culling Rounds"));
+        assert!(
+            report.suppressed_units[0]
+                .1
+                .to_string()
+                .contains("Culling Rounds")
+        );
         assert!(rec(&report, CRAWLER).is_none());
 
         let rhino = rec(&report, "5").unwrap();
         assert_eq!(rhino.suggested_tech.as_deref(), Some("Armor Enhancement"));
         assert!(rhino.pivot_warning.is_none());
         let overlord = rec(&report, "11").unwrap();
-        let warning = overlord.pivot_warning.as_deref().unwrap();
+        let warning = overlord.pivot_warning.as_ref().unwrap().to_string();
         assert!(
             warning.starts_with("AA pivot risk:")
                 && warning.contains("Sabertooth can unlock Anti-Air Missile"),
@@ -799,7 +822,7 @@ mod tests {
             "air answers rank below ground answers of equal weight"
         );
         let wraith = &report.recommendations[wraith];
-        let warning = wraith.pivot_warning.as_deref().unwrap();
+        let warning = wraith.pivot_warning.as_ref().unwrap().to_string();
         assert!(
             warning.starts_with("Active AA threat: Fortress has Anti-Air Barrage"),
             "{warning}"

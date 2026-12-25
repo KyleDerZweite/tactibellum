@@ -12,6 +12,7 @@ use tb_domain::live::LiveSession;
 
 use crate::live::LiveBoardState;
 use crate::player_names::PlayerNames;
+use crate::tr;
 use tb_actions::Decision;
 
 const MIN_INSIGHT_ROUND: u32 = 2;
@@ -102,12 +103,12 @@ pub(super) fn LiveInsightsPanel(
                 _ => return None,
             };
             let left_name = if left_player.name.is_empty() {
-                "Player 1".to_owned()
+                tr!("Player {}", 1)
             } else {
                 player_names.display(&left_player.name)
             };
             let right_name = if right_player.name.is_empty() {
-                "Player 2".to_owned()
+                tr!("Player {}", 2)
             } else {
                 player_names.display(&right_player.name)
             };
@@ -133,20 +134,20 @@ pub(super) fn LiveInsightsPanel(
         <aside
             class="live-card live-board-panel live-unit-drawer live-insights-drawer"
             class:is-collapsed=move || !open.get()
-            aria-label="Match insights"
+            aria-label=tr!("Match insights")
         >
             <button
                 type="button"
                 class="live-unit-drawer-toggle"
                 aria-expanded=move || open.get().to_string()
                 aria-controls="live-insights-body"
-                title=move || if open.get() { "Collapse insights" } else { "Expand insights" }
+                title=move || if open.get() { tr!("Collapse insights") } else { tr!("Expand insights") }
                 on:click=move |_| open.update(|is_open| *is_open = !*is_open)
             >
                 <span class="live-unit-drawer-chevron" aria-hidden="true">
                     {move || if open.get() { "◂" } else { "▸" }}
                 </span>
-                <span class="live-unit-drawer-label">"Insights"</span>
+                <span class="live-unit-drawer-label">{tr!("Insights")}</span>
             </button>
             <div id="live-insights-body" class="live-insights-body" hidden=move || !open.get()>
                 {move || match insight.get() {
@@ -154,9 +155,9 @@ pub(super) fn LiveInsightsPanel(
                         let current_round = session.with(|s| s.round);
                         let hint = match current_round {
                             Some(r) if r < MIN_INSIGHT_ROUND => {
-                                format!("Insights unlock from Round {MIN_INSIGHT_ROUND} (currently Round {r}).")
+                                tr!("Insights unlock from Round {} (currently Round {}).", MIN_INSIGHT_ROUND, r)
                             }
-                            _ => "Waiting for a 1v1 match (Round 2+) for board insights.".to_owned(),
+                            _ => tr!("Waiting for a 1v1 match (Round 2+) for board insights.").to_owned(),
                         };
                         view! {
                             <p class="live-insights-hint">{hint}</p>
@@ -164,41 +165,42 @@ pub(super) fn LiveInsightsPanel(
                     }
                     Some(snap) => {
                         let hp_summary = match (snap.left_hp, snap.right_hp) {
-                            (Some(l), Some(r)) => format!("{l} vs {r}"),
-                            _ => "n/a".to_owned(),
+                            (Some(l), Some(r)) => tr!("{} vs {}", l, r),
+                            _ => tr!("n/a").to_owned(),
                         };
                         let stats = view! {
                             <dl class="live-insights-stats">
                                 <div>
-                                    <dt>"Squads"</dt>
-                                    <dd class="mono">{snap.left_squads}" vs "{snap.right_squads}</dd>
+                                    <dt>{tr!("Squads")}</dt>
+                                    <dd class="mono">{tr!("{} vs {}", snap.left_squads, snap.right_squads)}</dd>
                                 </div>
                                 <div>
-                                    <dt>"Techs"</dt>
-                                    <dd class="mono">{snap.left_techs}" vs "{snap.right_techs}</dd>
+                                    <dt>{tr!("Techs")}</dt>
+                                    <dd class="mono">{tr!("{} vs {}", snap.left_techs, snap.right_techs)}</dd>
                                 </div>
                                 <div>
-                                    <dt>"HP"</dt>
+                                    <dt>{tr!("HP")}</dt>
                                     <dd class="mono">{hp_summary}</dd>
                                 </div>
                             </dl>
                         };
                         let army_values = match snap.army_values {
-                            Some((left, right)) => format!(
-                                "{} {left:.0} vs {} {right:.0}",
-                                snap.left_name, snap.right_name
+                            Some((left, right)) => tr!(
+                                "{} vs {}",
+                                format!("{} {left:.0}", snap.left_name),
+                                format!("{} {right:.0}", snap.right_name)
                             ),
-                            None => "No army value: none of these units are in the catalog.".to_owned(),
+                            None => tr!("No army value: none of these units are in the catalog.").to_owned(),
                         };
                         view! {
                             <div class="live-insights-content">
                                 <div class="live-insights-header">
                                     <span class="live-insights-badge">
-                                        {if snap.is_spectating { "Spectate" } else { "Live" }}
+                                        {if snap.is_spectating { tr!("Spectate") } else { tr!("Live") }}
                                         {" · R"}{snap.round}
                                     </span>
                                 </div>
-                                <p class="live-insights-hint">"Army value"</p>
+                                <p class="live-insights-hint">{tr!("Army value")}</p>
                                 <p class="mono">{army_values}</p>
                                 {stats}
                             </div>

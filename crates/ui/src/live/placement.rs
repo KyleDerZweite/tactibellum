@@ -9,14 +9,16 @@ use std::collections::BTreeMap;
 use tb_analysis::counter_matrix::Placement;
 use tb_board::{FLANK_OPENS_IN_ROUND, Rect, Side, flank_zones, main_zone};
 
-use tb_domain::PatchData;
 use tb_domain::live::{LivePosition, LiveSession, LiveSquadSource};
+use tb_domain::{PatchData, msg};
 
 use crate::board::{BoardSurface, UnitSelection, project_point, project_rect};
 use crate::components::{
     DropdownOption, MarkerCard, SegmentedFilter, SegmentedLook, ThemeSelect, UnitPortrait,
 };
 use crate::counter::{Category, CounterCalculator, picker_units};
+use crate::i18n::translate;
+use crate::tr;
 use crate::viewmodel::{BoardUnitVM, TechBadgeVM, catalog_effect_details, tech_short_code};
 
 use super::board_state::{LiveBoardState, Squad, SquadId};
@@ -146,28 +148,28 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) 
         <aside
             class="live-card live-board-panel live-unit-drawer"
             class:is-collapsed=move || !open.get()
-            aria-label="Unit selection"
+            aria-label=tr!("Unit selection")
         >
             <button
                 type="button"
                 class="live-unit-drawer-toggle"
                 aria-expanded=move || open.get().to_string()
                 aria-controls="live-unit-editor"
-                title=move || if open.get() { "Collapse unit selection" } else { "Expand unit selection" }
+                title=move || if open.get() { tr!("Collapse unit selection") } else { tr!("Expand unit selection") }
                 on:click=move |_| open.update(|is_open| *is_open = !*is_open)
             >
                 <span class="live-unit-drawer-chevron" aria-hidden="true">
                     {move || if open.get() { "◂" } else { "▸" }}
                 </span>
-                <span class="live-unit-drawer-label">"Unit selection"</span>
+                <span class="live-unit-drawer-label">{tr!("Unit selection")}</span>
             </button>
             <div id="live-unit-editor" class="live-unit-editor" hidden=move || !open.get()>
-                <div class="live-board-actions" role="group" aria-label="Placement side and level">
+                <div class="live-board-actions" role="group" aria-label=tr!("Placement side and level")>
                     <button class="live-control" type="button" aria-pressed=move || own.get().to_string()
-                        on:click=move |_| own.set(true)>"Own"</button>
+                        on:click=move |_| own.set(true)>{tr!("Own")}</button>
                     <button class="live-control" type="button" aria-pressed=move || (!own.get()).to_string()
-                        on:click=move |_| own.set(false)>"Enemy"</button>
-                    <label class="live-level-field">"Level"
+                        on:click=move |_| own.set(false)>{tr!("Enemy")}</button>
+                    <label class="live-level-field">{tr!("Level")}
                         <ThemeSelect
                             value=Signal::derive(move || level.get().to_string())
                             options=Signal::derive(|| (1..=9u8).map(|level| {
@@ -176,14 +178,14 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) 
                             on_change=Callback::new(move |value: String| {
                                 level.set(value.parse().unwrap_or(1));
                             })
-                            aria_label="New squad level".to_owned()
+                            aria_label=tr!("New squad level").to_owned()
                             class="live-level-select".to_owned()
                         />
                     </label>
                 </div>
                 <SegmentedFilter
-                    label="Filter units"
-                    options=Category::FILTERS
+                    label=tr!("Filter units")
+                    options=Category::filters()
                     selected=active
                     look=SegmentedLook::Controls
                 />
@@ -211,33 +213,33 @@ pub(super) fn UnitSelectionPanel(controls: BoardControls, open: RwSignal<bool>) 
                 <SquadList controls=controls placed=true />
                 <div class="live-board-edit" hidden=move || selected.get().is_none()>
                     <h3>{move || selected.get().map(|(_, squad)| format!("{} · L{}", unit_name(squad.unit), squad.level))}</h3>
-                    <div class="live-board-actions" role="group" aria-label="Edit selected squad">
+                    <div class="live-board-actions" role="group" aria-label=tr!("Edit selected squad")>
                         <button class="live-control" type="button" on:click=move |_| {
                             if let Some((id, squad)) = selected.get_untracked() {
                                 controls.start(PlacementTarget::Existing(id, squad.own), squad.position);
                             }
-                        }>{move || if selected.get().is_some_and(|(_, squad)| squad.position.is_some()) { "Move" } else { "Place" }}</button>
-                        <button class="live-control" type="button" aria-label="Decrease squad level"
+                        }>{move || if selected.get().is_some_and(|(_, squad)| squad.position.is_some()) { tr!("Move") } else { tr!("Place") }}</button>
+                        <button class="live-control" type="button" aria-label=tr!("Decrease squad level")
                             disabled=move || selected.get().is_none_or(|(_, squad)| squad.level <= 1)
                             on:click=move |_| {
                                 if let Some((id, squad)) = selected.get_untracked() {
                                     board.edit(id, |edit| edit.level = Some(squad.level.saturating_sub(1).max(1)));
                                 }
-                            }>"− level"</button>
-                        <button class="live-control" type="button" aria-label="Increase squad level"
+                            }>{tr!("− level")}</button>
+                        <button class="live-control" type="button" aria-label=tr!("Increase squad level")
                             disabled=move || selected.get().is_none_or(|(_, squad)| squad.level >= 9)
                             on:click=move |_| {
                                 if let Some((id, squad)) = selected.get_untracked() {
                                     board.edit(id, |edit| edit.level = Some((squad.level + 1).min(9)));
                                 }
-                            }>"+ level"</button>
+                            }>{tr!("+ level")}</button>
                         <button class="live-control" type="button" on:click=move |_| {
                             if let Some((id, _)) = selected.get_untracked() {
                                 board.edit(id, |edit| edit.removed = true);
                                 controls.selected.set(None);
                                 controls.target.set(None);
                             }
-                        }>"Remove"</button>
+                        }>{tr!("Remove")}</button>
                     </div>
                 </div>
             </div>
@@ -259,11 +261,11 @@ fn SquadList(controls: BoardControls, placed: bool) -> impl IntoView {
     });
     view! {
         <section>
-            <h3>{if placed { "On board" } else { "Estimated positions" }}</h3>
+            <h3>{if placed { tr!("On board") } else { tr!("Estimated positions") }}</h3>
             {(!placed).then(|| view! {
-                <p class="panel-muted">"Spread evenly until the log or you place them. Select one to move it."</p>
+                <p class="panel-muted">{tr!("Spread evenly until the log or you place them. Select one to move it.")}</p>
             })}
-            <p class="panel-muted" hidden=move || !ids.with(Vec::is_empty)>"No squads"</p>
+            <p class="panel-muted" hidden=move || !ids.with(Vec::is_empty)>{tr!("No squads")}</p>
             <ul class="live-squad-list">
                 <For each=move || ids.get() key=|id| id.token() children=move |id| {
                     let squad = Memo::new(move |_| board.squads.with(|squads| squads.get(&id).copied()));
@@ -277,17 +279,17 @@ fn SquadList(controls: BoardControls, placed: bool) -> impl IntoView {
                                     }
                                 }>
                                 {move || squad.get().map(|squad| {
-                                    let side = if squad.own { "Own" } else { "Enemy" };
+                                    let unit = side_name(squad.own, &unit_name(squad.unit));
                                     let source = match (id, squad.source) {
-                                        (SquadId::Manual(_), _) => "Manual",
-                                        (_, Some(LiveSquadSource::Starter)) => "Starter pack",
-                                        (_, Some(LiveSquadSource::Bought)) => "Logged buy",
-                                        (_, Some(LiveSquadSource::Reinforcement)) => "Reinforcement",
-                                        _ => "Tracked",
+                                        (SquadId::Manual(_), _) => tr!("Manual"),
+                                        (_, Some(LiveSquadSource::Starter)) => tr!("Starter pack"),
+                                        (_, Some(LiveSquadSource::Bought)) => tr!("Logged buy"),
+                                        (_, Some(LiveSquadSource::Reinforcement)) => tr!("Reinforcement"),
+                                        _ => tr!("Tracked"),
                                     };
                                     let round = squad.round.map(|round| format!(" R{round}")).unwrap_or_default();
                                     let xp = squad.xp.map(|xp| format!(" · {xp} XP")).unwrap_or_default();
-                                    format!("{side} {} · L{} · {source}{round}{xp}", unit_name(squad.unit), squad.level)
+                                    format!("{unit} · L{} · {source}{round}{xp}", squad.level)
                                 })}
                             </button>
                         </li>
@@ -361,24 +363,22 @@ pub(super) fn LiveBoard(
                 for device in &board.contraptions {
                     let id = device.id.to_string();
                     let entry = patch.devices.get(&id);
-                    let name = entry.map_or_else(
-                        || format!("Device #{}", device.id),
-                        |entry| entry.name.clone(),
-                    );
+                    let name = entry
+                        .map_or_else(|| tr!("Device #{}", device.id), |entry| entry.name.clone());
                     let (variant, short, radius) = match device.id {
-                        10001 => ("device-shield", "SHIELD", Some(70.0)),
-                        20001 => ("device-missile", "MISSILE", Some(120.0)),
-                        30001 => ("device-interceptor", "INTERCEPT", Some(150.0)),
-                        _ => ("device", "DEVICE", None),
+                        10001 => ("device-shield", tr!("SHIELD"), Some(70.0)),
+                        20001 => ("device-missile", tr!("MISSILE"), Some(120.0)),
+                        30001 => ("device-interceptor", tr!("INTERCEPT"), Some(150.0)),
+                        _ => ("device", tr!("DEVICE"), None),
                     };
                     let details = entry
                         .map(|entry| catalog_effect_details(entry, targets))
                         .unwrap_or_default();
-                    let side = if own { "Own" } else { "Enemy" };
+                    let heading = side_name(own, &name);
                     let tooltip = if details.is_empty() {
-                        format!("{side} {name}")
+                        heading
                     } else {
-                        format!("{side} {name}\n{}", details.join("\n"))
+                        format!("{heading}\n{}", details.join("\n"))
                     };
                     for at in &device.positions {
                         let key = format!(
@@ -402,7 +402,7 @@ pub(super) fn LiveBoard(
                     }
                 }
                 for skill in board.commander_skills.get(&round).into_iter().flatten() {
-                    let label = format!("Commander skill slot {}", skill.skill_index);
+                    let label = tr!("Commander skill slot {}", skill.skill_index);
                     for at in &skill.positions {
                         let key = format!(
                             "{}:skill:{}:{:.0}:{:.0}",
@@ -411,12 +411,12 @@ pub(super) fn LiveBoard(
                             at.x,
                             at.y
                         );
-                        let tooltip = format!("{} {label}", if own { "Own" } else { "Enemy" });
+                        let tooltip = side_name(own, &label);
                         markers.push(LiveMarker {
                             key,
                             at: *at,
                             label: label.clone(),
-                            short: "SKILL".to_owned(),
+                            short: tr!("SKILL").to_owned(),
                             variant: "skill",
                             own,
                             radius: None,
@@ -535,7 +535,9 @@ pub(super) fn LiveBoard(
             for placement in bands {
                 match placement {
                     Placement::Flank if !flanks_closed.get() => {
-                        overlays.extend(flank_zones(side).map(|rect| (rect, "Flank", "unit")));
+                        overlays.extend(
+                            flank_zones(side).map(|rect| (rect, placement.label(), "unit")),
+                        );
                     }
                     Placement::Flank => (),
                     _ => {
@@ -567,7 +569,11 @@ pub(super) fn LiveBoard(
                         .is_some_and(|range| range >= 60.0)
                 })
             {
-                zones.push((zone_band(side, 0), "Shield: cover your frontline", "device"));
+                zones.push((
+                    zone_band(side, 0),
+                    msg!("Shield: cover your frontline"),
+                    "device",
+                ));
             }
             let positions: Vec<_> = enemy.iter().filter_map(|squad| squad.position).collect();
             if let Some(at) = positions.iter().copied().max_by_key(|at| {
@@ -578,9 +584,9 @@ pub(super) fn LiveBoard(
             }) {
                 let clustered = positions.iter().filter(|&&other| nearby(at, other)).count() >= 3;
                 let label = if clustered {
-                    "Bomb: enemy cluster"
+                    msg!("Bomb: enemy cluster")
                 } else {
-                    "Missile: visible enemy"
+                    msg!("Missile: visible enemy")
                 };
                 zones.push((
                     Rect {
@@ -600,6 +606,7 @@ pub(super) fn LiveBoard(
         view! {
             {move || show_zones.get().then(|| recommendations.with(|zones| devices.with(|devices| {
                 zones.iter().chain(devices).map(|&(rect, label, kind)| {
+                    let label = translate(label);
                     let (x, y, width, height) = project_rect(rect, flipped);
                     view! {
                         <g class=format!("live-zone live-zone-{kind}")>
@@ -685,24 +692,24 @@ pub(super) fn LiveBoard(
     });
 
     view! {
-        <section class="live-card live-board" aria-label="Live board">
+        <section class="live-card live-board" aria-label=tr!("Live board")>
             <div class="live-panel-heading">
-                <h2>"Board"</h2>
+                <h2>{tr!("Board")}</h2>
                 <div class="live-board-actions">
-                    <button class="live-control" type="button" on:click=move |_| manual_flip.update(|value| *value = !*value)>"Flip"</button>
+                    <button class="live-control" type="button" on:click=move |_| manual_flip.update(|value| *value = !*value)>{tr!("Flip")}</button>
                     <button class="live-control" type="button" aria-pressed=move || show_zones.get().to_string()
-                        on:click=move |_| show_zones.update(|value| *value = !*value)>"Zones"</button>
+                        on:click=move |_| show_zones.update(|value| *value = !*value)>{tr!("Zones")}</button>
                 </div>
             </div>
             <p class="panel-muted" id="live-placement-help" aria-live="polite">
                 {move || if controls.target.get().is_some() {
-                    "Tap the board or aim with the arrow keys. Press Enter to place or Escape to cancel."
+                    tr!("Tap the board or aim with the arrow keys. Press Enter to place or Escape to cancel.")
                 } else {
-                    "Select a unit to place it. Solid outlines show logged positions, dashed outlines manual ones and dotted outlines estimated ones."
+                    tr!("Select a unit to place it. Solid outlines show logged positions, dashed outlines manual ones and dotted outlines estimated ones.")
                 }}
             </p>
             <div class="live-board-surface" class:is-placing=move || controls.target.get().is_some()
-                tabindex="0" aria-label="Board placement" aria-describedby="live-placement-help"
+                tabindex="0" aria-label=tr!("Board placement") aria-describedby="live-placement-help"
                 node_ref=controls.surface on:keydown=on_key>
                 <BoardSurface units=units.into() flipped=flipped flanks_closed=flanks_closed
                     selected_instance=selected_instance highlighted_unit=highlighted_unit on_select=on_select
@@ -710,7 +717,7 @@ pub(super) fn LiveBoard(
             </div>
             {move || selected_marker_vm.get().map(|marker| view! {
                 <MarkerCard
-                    kind=if marker.own { "Own device" } else { "Enemy device" }
+                    kind=if marker.own { tr!("Own device") } else { tr!("Enemy device") }
                     name=marker.label
                     details=marker.details
                     inline=true
@@ -718,7 +725,7 @@ pub(super) fn LiveBoard(
                 />
             })}
             <p class="panel-muted" hidden=move || !show_zones.get() || devices.with(Vec::is_empty)>
-                "Device zones are suggestions. Check availability in-game."
+                {tr!("Device zones are suggestions. Check availability in-game.")}
             </p>
         </section>
     }
@@ -756,8 +763,17 @@ fn zone_band(side: Side, index: u8) -> Rect {
     }
 }
 
+/// Identifies a side in unit selections. Not shown.
 fn side_key(own: bool) -> &'static str {
     if own { "Own" } else { "Enemy" }
+}
+
+fn side_name(own: bool, name: &str) -> String {
+    if own {
+        tr!("Own {}", name)
+    } else {
+        tr!("Enemy {}", name)
+    }
 }
 
 fn board_unit(id: SquadId, squad: Squad, bought: &BTreeMap<u32, Vec<u32>>) -> Option<BoardUnitVM> {
@@ -769,18 +785,6 @@ fn board_unit(id: SquadId, squad: Squad, bought: &BTreeMap<u32, Vec<u32>>) -> Op
     });
     let name = unit_name(squad.unit);
     let side = side_key(squad.own);
-    let source = if let (Some(round), Some(xp)) = (squad.round, squad.xp) {
-        format!(" · {xp} XP · tracked R{round}")
-    } else {
-        String::new()
-    };
-    let manual = if squad.manually_positioned {
-        " · manually positioned"
-    } else if squad.estimated {
-        " · estimated position"
-    } else {
-        ""
-    };
     let techs: Vec<TechBadgeVM> = bought
         .get(&squad.unit)
         .into_iter()
@@ -789,7 +793,7 @@ fn board_unit(id: SquadId, squad: Squad, bought: &BTreeMap<u32, Vec<u32>>) -> Op
             let tech_id = tech.to_string();
             let name = PatchData::bundled()
                 .tech(&unit_id, &tech_id)
-                .map_or_else(|| format!("Tech #{tech}"), |tech| tech.name.clone());
+                .map_or_else(|| tr!("Tech #{}", *tech), |tech| tech.name.clone());
             TechBadgeVM {
                 short_code: tech_short_code(&name),
                 tech_id,
@@ -802,16 +806,23 @@ fn board_unit(id: SquadId, squad: Squad, bought: &BTreeMap<u32, Vec<u32>>) -> Op
         .map(|tech| tech.name.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let tech_note = if tech_names.is_empty() {
-        String::new()
-    } else {
-        format!(" · bought {tech_names}")
-    };
+    let mut tooltip = vec![side_name(squad.own, &name), format!("L{}", squad.level)];
+    if let (Some(round), Some(xp)) = (squad.round, squad.xp) {
+        tooltip.push(tr!("{} XP · tracked R{}", xp, round));
+    }
+    if squad.manually_positioned {
+        tooltip.push(tr!("manually positioned").to_owned());
+    } else if squad.estimated {
+        tooltip.push(tr!("estimated position").to_owned());
+    }
+    if !tech_names.is_empty() {
+        tooltip.push(tr!("bought {}", tech_names));
+    }
     Some(BoardUnitVM {
         player_id: side.to_owned(),
         instance_id: id.token(),
         unit_id,
-        player_name: side.to_owned(),
+        player_name: if squad.own { tr!("Own") } else { tr!("Enemy") }.to_owned(),
         is_own: squad.own,
         name: name.clone(),
         level: squad.level.min(u32::from(u8::MAX)) as u8,
@@ -823,10 +834,7 @@ fn board_unit(id: SquadId, squad: Squad, bought: &BTreeMap<u32, Vec<u32>>) -> Op
         is_changed_this_round: squad.manually_positioned,
         is_estimated: squad.estimated,
         techs,
-        tooltip: format!(
-            "{side} {name} · L{}{source}{manual}{tech_note}",
-            squad.level
-        ),
+        tooltip: tooltip.join(" · "),
         has_art: unit.is_some(),
     })
 }
