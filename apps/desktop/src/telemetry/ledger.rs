@@ -1,6 +1,6 @@
-//! Local telemetry ledger: uploaded canonical hashes and contribution counter.
+//! Local telemetry ledger: stored and refused matches and the contribution counter.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,6 +14,10 @@ pub(crate) const LEDGER_FILE: &str = "telemetry-state.json";
 pub(crate) struct UploadLedger {
     #[serde(default)]
     pub uploaded_hashes: BTreeSet<String>,
+    /// Matches the server refused, with the app version that sent them. Only another
+    /// version can produce different data, so the same one does not send them again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub rejected_hashes: BTreeMap<String, String>,
     #[serde(default)]
     pub contributed_matches: u64,
     #[serde(default)]
@@ -62,15 +66,23 @@ impl UploadLedger {
         self.uploaded_hashes.contains(&hex::encode(hash))
     }
 
-    pub(crate) fn record_success(&mut self, hashes: &[[u8; 32]], accepted: usize) {
-        for hash in hashes {
-            self.uploaded_hashes.insert(hex::encode(hash));
-        }
-        self.contributed_matches = self
-            .contributed_matches
-            .saturating_add(u64::try_from(accepted).unwrap_or(u64::MAX));
-        self.last_sync_status = Some("synced".to_owned());
-        self.last_sync_unix = Some(now_unix());
+    pub(crate) fn is_rejected(&self, hash: &[u8; 32], app_version: &str) -> bool {
+        self.rejected_hashes
+            .get(&hex::encode(hash))
+            .is_some_and(|version| version == app_version)
+    }
+
+    /// The server confirmed that it has the match. `new` is false for a duplicate.
+    pub(crate) fn record_stored(&mut self, hash: &[u8; 32], new: bool) {
+        let hash = hex::encode(hash);
+        self.rejected_hashes.remove(&hash);
+        self.uploaded_hashes.insert(hash);
+        self.contributed_matches = self.contributed_matches.saturating_add(u64::from(new));
+    }
+
+    pub(crate) fn record_rejected(&mut self, hash: &[u8; 32], app_version: &str) {
+        self.rejected_hashes
+            .insert(hex::encode(hash), app_version.to_owned());
     }
 
     pub(crate) fn set_status(&mut self, status: &str) {
@@ -91,14 +103,28 @@ mod tests {
         assert!(!ledger.is_uploaded(&[7; 32]));
         assert_eq!(ledger.contributed_matches, 0);
 
-        ledger.record_success(&[[7; 32]], 1);
+        ledger.record_rejected(&[7; 32], "1.0.0");
+        ledger.record_stored(&[7; 32], true);
+        ledger.record_stored(&[8; 32], false);
+        ledger.set_status("synced");
         assert!(ledger.is_uploaded(&[7; 32]));
+        assert!(!ledger.is_rejected(&[7; 32], "1.0.0"));
         ledger.save(&path).unwrap();
 
         let restored = UploadLedger::load(&path);
         assert_eq!(restored.contributed_matches, 1);
         assert!(restored.is_uploaded(&[7; 32]));
         assert_eq!(restored.last_sync_status.as_deref(), Some("synced"));
+    }
+
+    #[test]
+    fn rejected_matches_wait_for_another_app_version() {
+        let mut ledger = UploadLedger::default();
+        ledger.record_rejected(&[7; 32], "1.0.0");
+        assert!(!ledger.is_uploaded(&[7; 32]));
+        assert!(ledger.is_rejected(&[7; 32], "1.0.0"));
+        assert!(!ledger.is_rejected(&[7; 32], "1.0.1"));
+        assert_eq!(ledger.contributed_matches, 0);
     }
 
     #[test]

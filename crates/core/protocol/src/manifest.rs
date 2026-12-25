@@ -10,6 +10,9 @@ pub const MANIFEST_VERSION: u32 = 1;
 /// Current TMF corpus format accepted by the service.
 pub const TMF_VERSION: &str = "0.4";
 
+/// Format of the match boards in a contribution. Raise it when their JSON changes shape.
+pub const BOARDS_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub manifest_version: u32,
@@ -23,6 +26,9 @@ pub struct Telemetry {
     pub min_build: u32,
     pub tmf_version: String,
     pub max_batch_size: u32,
+    /// [`BOARDS_VERSION`] the server reads. Clients upload only when it matches theirs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boards_version: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -71,6 +77,7 @@ mod tests {
                 min_build: 2386,
                 tmf_version: TMF_VERSION.to_owned(),
                 max_batch_size: 32,
+                boards_version: Some(BOARDS_VERSION),
             },
             builds: BTreeMap::from([
                 (2386, BuildAssets::default()),
@@ -101,5 +108,14 @@ mod tests {
         assert!(json["builds"]["2379"]["models"]["surrogate"]["reported_accuracy"].is_number());
         let decoded: Manifest = serde_json::from_value(json).unwrap();
         assert_eq!(decoded, manifest);
+    }
+
+    #[test]
+    fn older_manifests_announce_no_boards() {
+        let telemetry: Telemetry = serde_json::from_str(
+            r#"{"uploads_enabled":true,"min_build":2379,"tmf_version":"0.4","max_batch_size":32}"#,
+        )
+        .unwrap();
+        assert_eq!(telemetry.boards_version, None);
     }
 }
