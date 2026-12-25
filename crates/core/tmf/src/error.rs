@@ -6,6 +6,8 @@ use thiserror::Error;
 pub enum Error {
     #[error("{0}")]
     Message(String),
+    #[error("invalid match boards: {0}")]
+    Boards(&'static str),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
