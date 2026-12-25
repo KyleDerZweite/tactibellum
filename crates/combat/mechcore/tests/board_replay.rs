@@ -141,7 +141,7 @@ fn the_engine_reads_the_same_fight_from_the_file() {
                 scope.spawn(move || {
                     let layout = tb_combat::read_board_replay(&file).unwrap();
                     let damage = tb_combat::fight(layout, &AtomicBool::new(false)).unwrap();
-                    let same = damage.map(i64::from) == recorded.map(|hp| hp as i64);
+                    let same = damage.map(i64::from) == recorded;
                     if !same {
                         println!("round {round}: recorded {recorded:?}, file {damage:?}");
                     }
