@@ -6,7 +6,7 @@
 )]
 use leptos::prelude::*;
 use tb_domain::PatchData;
-use tb_ui::i18n::{Language, set_language, translate};
+use tb_ui::i18n::{Language, set_language};
 use tb_ui::telemetry_settings::TelemetrySettings;
 use tb_ui::{Icon, IconKind, tr};
 use wasm_bindgen::JsCast;
@@ -386,7 +386,7 @@ pub(crate) fn SettingsModal(
                                     {is_desktop.then(|| view! {
                                         <p>{move || runtime.install.get().map_or_else(
                                             || tr!("Install: Not detected").to_owned(),
-                                            |i| tr!("Install: {} ({})", translate(&i.source), &i.data_dir),
+                                            |i| tr!("Install: {} ({})", &i.source, &i.data_dir),
                                         )}</p>
                                     })}
                                 </div>
