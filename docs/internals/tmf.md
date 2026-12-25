@@ -28,6 +28,18 @@ Each contribution contains one zstd frame wrapping a ZIP of Parquet files. Decod
 
 The v2 identity cannot be reconstructed from anonymous rows alone. Do not equate historical keys with new keys without a trusted mapping. Recompute derived features and labels from source when the reconstruction changes, including purchases following Elite Recruitment. A redacted archive may lack the action details required for this repair.
 
+## Match boards
+
+A TMF archive has no techs, officers, walls or spells for older builds, so its fights cannot be simulated again. For a 1v1, `ContributePayload.boards` carries them next to the archive. `tb_tmf::MatchBoards` is the only writer and reader, shared by the desktop client and the server: `from_replay` anonymizes a replay, `encode` writes zstd-compressed JSON, `decode` reads it.
+
+- **Contents:** match seed, map ID and one `RoundSnapshot` per round with a recorded result. Each side holds its squads, officers, tower upgrades, devices, spells, standing constructions and zones, unlocked units, supply figures and reactor HP. The outcome holds result, reactor HP, damage dealt and surviving mechs. The sides are called `blue` and `red`.
+- **Left out:** player IDs, names, MMR, match ID, start time, actions, removed units, fight report details and the rest of the checkpoint (loadout, inventory, shop offers). Display names are cleared. A blueprint is named `blueprint:<id>`, because blueprints and tower skills share numeric IDs and the simulator tells them apart by name.
+- **IDs:** 1 to 64 ASCII letters, digits or `_ : . -`. Unknown IDs stay as recorded. A replay with other text in an ID yields no boards.
+- **Version:** `tb_protocol::BOARDS_VERSION`, stored in the JSON. Raise it when a written field is added, removed, renamed or reordered. `decode` refuses every other version.
+- **Limits in `decode`:** one zstd frame, 8 MiB of JSON, 1 to 64 rounds in ascending order, 256 entries per list. The largest army in the local corpus has 51 squads. Anything the anonymizer would not have written, including unknown fields, is refused.
+
+Boards that decode can still be invented. A simulation that reproduces the recorded damage proves that a match is consistent in itself, not that it was played.
+
 ## Tables
 
 - `match_meta`: one row per match with `parent_match_id`, `variant_id`, `source_build`, `event`, `format_version`, `schema_hash`, `source`, `game_build`, `catalog_hash`, `match_seed`, `mode`, `total_rounds`, `winner`, MMR, specialist IDs.

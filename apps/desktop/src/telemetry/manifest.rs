@@ -78,6 +78,7 @@ mod tests {
                 min_build,
                 tmf_version: "0.4".to_owned(),
                 max_batch_size: 8,
+                boards_version: Some(1),
             },
             builds: BTreeMap::new(),
         }

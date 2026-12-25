@@ -9,9 +9,10 @@ mod manifest;
 
 pub use contribute::{
     ContributePayload, ContributeRejection, ContributeRequest, ContributeResponse,
+    ContributeResult, ContributeStatus, MAX_CONTRIBUTE_BODY_BYTES, MAX_CONTRIBUTE_FIELD_BYTES,
 };
 pub use hash::{canonical_match_hash, contribution_id};
 pub use manifest::{
-    BuildAssets, MANIFEST_VERSION, Manifest, ModelAsset, ModelAssets, StatsAsset, TMF_VERSION,
-    Telemetry,
+    BOARDS_VERSION, BuildAssets, MANIFEST_VERSION, Manifest, ModelAsset, ModelAssets, StatsAsset,
+    TMF_VERSION, Telemetry,
 };

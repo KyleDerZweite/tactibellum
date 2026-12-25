@@ -20,19 +20,19 @@ num_cpus = { workspace = true, optional = true }
 parquet.workspace = true
 rayon.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# Exact floats, so that decoded boards fight like the recorded ones.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 tar = { workspace = true, optional = true }
 tb-actions.workspace = true
 tb-analysis.workspace = true
 tb-combat.workspace = true
 tb-domain.workspace = true
 tb-grbr.workspace = true
+tb-protocol.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 zip.workspace = true
-
-[dev-dependencies]
-regex = "1"
+zstd.workspace = true
 
 [lints]
 workspace = true
