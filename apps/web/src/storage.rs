@@ -9,6 +9,7 @@ pub(crate) fn decode_dashboard_kpis(json: Option<&str>) -> Option<DashboardKpisV
 }
 
 const HANGAR_LOADOUT_KEY: &str = "tactibellum.hangar_loadout.v1";
+pub(crate) const LANGUAGE_KEY: &str = "tactibellum.language.v1";
 pub(crate) const STREAMER_MODE_KEY: &str = "tactibellum.streamer_mode.v1";
 
 pub(crate) fn local_storage() -> Option<web_sys::Storage> {

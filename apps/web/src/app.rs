@@ -20,7 +20,7 @@ use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
 use tb_ui::player_names::PlayerNames;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{HangarLoadout, compute_dashboard_kpis, format_matchup_title};
-use tb_ui::{EmptyState, Icon, IconKind, ReplayWorkspace, RightDrawerMode};
+use tb_ui::{EmptyState, Icon, IconKind, ReplayWorkspace, RightDrawerMode, tr};
 
 use crate::desktop::{DesktopRuntime, LibraryStatus};
 use crate::errors::{STORAGE_ERROR, sanitize_error};
@@ -128,6 +128,7 @@ pub(crate) fn App() -> impl IntoView {
     let active_snapshot = store.active_snapshot(runtime);
 
     let breadcrumb_match = Memo::new(move |_| {
+        preferences.language.track();
         let snap = active_snapshot.get()?;
         let pref = effective_player.get();
         Some(format_matchup_title(&snap, &pref, |name| {
@@ -374,150 +375,154 @@ pub(crate) fn App() -> impl IntoView {
         })
     });
 
-    view! {
-        <div class="app-shell">
-            <input
-                type="file"
-                accept=".grbr,.xml"
-                hidden=true
-                node_ref=file_input
-                on:change=on_file_change
-            />
+    // Built again when the language changes. The state above stays.
+    move || {
+        preferences.language.track();
+        view! {
+            <div class="app-shell">
+                <input
+                    type="file"
+                    accept=".grbr,.xml"
+                    hidden=true
+                    node_ref=file_input
+                    on:change=on_file_change
+                />
 
-            <Topbar
-                runtime=runtime
-                is_desktop=is_desktop
-                navigation=navigation
-                preferences=preferences
-                live_pulse=live_pulse
-                breadcrumb_match=breadcrumb_match
-                settings_open=settings_open
-                settings_button=settings_button
-                on_import=trigger_import
-            />
+                <Topbar
+                    runtime=runtime
+                    is_desktop=is_desktop
+                    navigation=navigation
+                    preferences=preferences
+                    live_pulse=live_pulse
+                    breadcrumb_match=breadcrumb_match
+                    settings_open=settings_open
+                    settings_button=settings_button
+                    on_import=trigger_import
+                />
 
-            // Persistent error banner if any error occurred
-            {move || {
-                let err = load_error
-                    .get()
-                    .or_else(|| if is_desktop { runtime.error.get() } else { None })
-                    .or_else(|| if is_desktop { runtime.listen_error.get() } else { None });
-                err.map(|msg| view! {
-                    <div class="alert-bar" role="alert" inert=move || settings_open.get()>
-                        <span>{sanitize_error(&msg)}</span>
-                        <button
-                            type="button"
-                            class="alert-dismiss"
-                            aria-label="Dismiss error"
-                            on:click=move |_| {
-                                load_error.set(None);
-                                if is_desktop {
-                                    runtime.error.set(None);
+                // Persistent error banner if any error occurred
+                {move || {
+                    let err = load_error
+                        .get()
+                        .or_else(|| if is_desktop { runtime.error.get() } else { None })
+                        .or_else(|| if is_desktop { runtime.listen_error.get() } else { None });
+                    err.map(|msg| view! {
+                        <div class="alert-bar" role="alert" inert=move || settings_open.get()>
+                            <span>{sanitize_error(&msg)}</span>
+                            <button
+                                type="button"
+                                class="alert-dismiss"
+                                aria-label=tr!("Dismiss error")
+                                on:click=move |_| {
+                                    load_error.set(None);
+                                    if is_desktop {
+                                        runtime.error.set(None);
+                                    }
                                 }
-                            }
-                        ><Icon kind=IconKind::Close /></button>
-                    </div>
-                })
-            }}
-
-            // Main Stage
-            <main class="app-stage" inert=move || settings_open.get()>
-                <Show when=move || analytics_opened.get()>
-                    <AnalyticsView
-                        matches=matches.into()
-                        snapshots=loaded_snapshots.into()
-                        visible=analytics_visible
-                        on_inspect_unit=on_inspect_unit_global
-                    />
-                </Show>
-                {move || match active_view.get() {
-                    ActiveView::Dashboard => view! {
-                        <DashboardView
-                            matches=matches.into()
-                            kpis=dashboard_kpis.read_only().into()
-                            on_open_match=open_match
-                            on_inspect_unit=on_inspect_unit_global
-                            on_load_demo=load_demo
-                            on_import_file=trigger_import
-                            library_state=dashboard_library_state
-                            on_rescan=on_dashboard_rescan
-                        />
-                    }.into_any(),
-                    ActiveView::Match => match active_snapshot.get() {
-                        Some(snap) => view! {
-                            <ReplayWorkspace
-                                on_coach=coach_callbacks
-                                snapshot=snap
-                                matches=matches.into()
-                                active_match_key=active_key.read_only().into()
-                                preferred_player=effective_player.into()
-                                player_names=player_names
-                                default_flipped=preferences.default_flipped.read_only().into()
-                                right_drawer_open=right_drawer_open
-                                right_drawer_mode=right_drawer_mode
-                                inspected_unit_id=inspected_unit_id
-                                loadout=loadout
-                                on_open_match=open_match
-                            />
-                        }.into_any(),
-                        None => view! {
-                            <EmptyState title="No match selected.">
-                                <button
-                                    type="button"
-                                    class="btn-primary"
-                                    on:click=move |_| active_view.set(ActiveView::Dashboard)
-                                >"Back to Dashboard"</button>
-                            </EmptyState>
-                        }.into_any(),
-                    },
-                    ActiveView::Analytics => ().into_any(),
-                    ActiveView::Armory => view! {
-                        <section class="armory-stage" aria-labelledby="armory-heading">
-                            <div class="armory-content">
-                                <h1 id="armory-heading" class="section-heading">"Armory"</h1>
-                                <UnitsPanel
-                                    selected_unit_id=inspected_unit_id
-                                    active_tech_ids=empty_techs
-                                    loadout=loadout
-                                    last_match_equipped=last_match_equipped
-                                    snapshots=loaded_snapshots.into()
-                                    preferred_player=effective_player.into()
-                                />
-                            </div>
-                        </section>
-                    }.into_any(),
-                    ActiveView::Live => {
-                        if let (Some(live_calculator), Some(peak_hp)) = (live_calculator, peak_hp) {
-                            view! {
-                                <LiveView
-                                    session=runtime.live_session.into()
-                                    player_names=player_names
-                                    peak_hp=peak_hp
-                                    watching=runtime.watching.into()
-                                    is_desktop=is_desktop
-                                    calculator=live_calculator
-                                    on_detailed_fight=run_live_detailed_fight
-                                />
-                            }
-                            .into_any()
-                        } else {
-                            ().into_any()
-                        }
-                    }
-                    ActiveView::Counter => view! {
-                        <CounterView calculator=calculator />
-                    }.into_any(),
+                            ><Icon kind=IconKind::Close /></button>
+                        </div>
+                    })
                 }}
 
-            </main>
+                // Main Stage
+                <main class="app-stage" inert=move || settings_open.get()>
+                    <Show when=move || analytics_opened.get()>
+                        <AnalyticsView
+                            matches=matches.into()
+                            snapshots=loaded_snapshots.into()
+                            visible=analytics_visible
+                            on_inspect_unit=on_inspect_unit_global
+                        />
+                    </Show>
+                    {move || match active_view.get() {
+                        ActiveView::Dashboard => view! {
+                            <DashboardView
+                                matches=matches.into()
+                                kpis=dashboard_kpis.read_only().into()
+                                on_open_match=open_match
+                                on_inspect_unit=on_inspect_unit_global
+                                on_load_demo=load_demo
+                                on_import_file=trigger_import
+                                library_state=dashboard_library_state
+                                on_rescan=on_dashboard_rescan
+                            />
+                        }.into_any(),
+                        ActiveView::Match => match active_snapshot.get() {
+                            Some(snap) => view! {
+                                <ReplayWorkspace
+                                    on_coach=coach_callbacks
+                                    snapshot=snap
+                                    matches=matches.into()
+                                    active_match_key=active_key.read_only().into()
+                                    preferred_player=effective_player.into()
+                                    player_names=player_names
+                                    default_flipped=preferences.default_flipped.read_only().into()
+                                    right_drawer_open=right_drawer_open
+                                    right_drawer_mode=right_drawer_mode
+                                    inspected_unit_id=inspected_unit_id
+                                    loadout=loadout
+                                    on_open_match=open_match
+                                />
+                            }.into_any(),
+                            None => view! {
+                                <EmptyState title=tr!("No match selected.")>
+                                    <button
+                                        type="button"
+                                        class="btn-primary"
+                                        on:click=move |_| active_view.set(ActiveView::Dashboard)
+                                    >{tr!("Back to Dashboard")}</button>
+                                </EmptyState>
+                            }.into_any(),
+                        },
+                        ActiveView::Analytics => ().into_any(),
+                        ActiveView::Armory => view! {
+                            <section class="armory-stage" aria-labelledby="armory-heading">
+                                <div class="armory-content">
+                                    <h1 id="armory-heading" class="section-heading">{tr!("Armory")}</h1>
+                                    <UnitsPanel
+                                        selected_unit_id=inspected_unit_id
+                                        active_tech_ids=empty_techs
+                                        loadout=loadout
+                                        last_match_equipped=last_match_equipped
+                                        snapshots=loaded_snapshots.into()
+                                        preferred_player=effective_player.into()
+                                    />
+                                </div>
+                            </section>
+                        }.into_any(),
+                        ActiveView::Live => {
+                            if let (Some(live_calculator), Some(peak_hp)) = (live_calculator, peak_hp) {
+                                view! {
+                                    <LiveView
+                                        session=runtime.live_session.into()
+                                        player_names=player_names
+                                        peak_hp=peak_hp
+                                        watching=runtime.watching.into()
+                                        is_desktop=is_desktop
+                                        calculator=live_calculator
+                                        on_detailed_fight=run_live_detailed_fight
+                                    />
+                                }
+                                .into_any()
+                            } else {
+                                ().into_any()
+                            }
+                        }
+                        ActiveView::Counter => view! {
+                            <CounterView calculator=calculator />
+                        }.into_any(),
+                    }}
 
-            <SettingsModal
-                runtime=runtime
-                is_desktop=is_desktop
-                preferences=preferences
-                open=settings_open
-                trigger=settings_button
-            />
-        </div>
+                </main>
+
+                <SettingsModal
+                    runtime=runtime
+                    is_desktop=is_desktop
+                    preferences=preferences
+                    open=settings_open
+                    trigger=settings_button
+                />
+            </div>
+        }
     }
 }
