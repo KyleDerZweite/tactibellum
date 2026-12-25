@@ -13,13 +13,14 @@ use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
 use crate::coach::{CoachCallbacks, ReplayCoach};
 use crate::components::{DropdownOption, Icon, IconKind, ThemeSelect, UnitChip};
+use crate::i18n::{render, translate};
 use crate::player_names::PlayerNames;
 use crate::tactics::TacticsPanel;
 use crate::tr;
 use crate::units::UnitsPanel;
 use crate::viewmodel::{
     HangarLoadout, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter, QueueFilter,
-    build_round_vms, resolve_own_player_index,
+    build_round_vms, resolve_own_player_index, shown_player_name,
 };
 
 fn has_tactical_board(snapshot: &MatchSnapshot) -> bool {
@@ -276,7 +277,7 @@ pub fn ReplayWorkspace(
                                             _ => "switcher-row",
                                         };
                                         let rounds_txt = m.rounds_count.map_or_else(
-                                            || m.mode_label.clone(),
+                                            || translate(&m.mode_label).to_owned(),
                                             |r| format!("{r}R"),
                                         );
                                         view! {
@@ -287,9 +288,9 @@ pub fn ReplayWorkspace(
                                                     aria-current=is_active.to_string()
                                                     on:click=move |_| on_open_match.run(key.clone())
                                                 >
-                                                    <span class="switcher-opp">{format!("vs. {}", m.opponent_name)}</span>
+                                                    <span class="switcher-opp">{format!("vs. {}", shown_player_name(&m.opponent_name))}</span>
                                                     <span class="switcher-meta mono">
-                                                        {format!("{} · {} · {}", m.played_label, rounds_txt, m.badge())}
+                                                        {format!("{} · {} · {}", render(&m.played_label), rounds_txt, translate(m.badge()))}
                                                     </span>
                                                 </button>
                                             </li>
