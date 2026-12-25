@@ -55,9 +55,8 @@ pub fn run() {
             updates::retry_update,
             updates::set_update_channel,
             updates::restart_app,
-            telemetry::get_telemetry_opt_in,
-            telemetry::set_telemetry_opt_in,
-            telemetry::telemetry_contributed_matches,
+            telemetry::request_contribution_status,
+            telemetry::set_contribution_consent,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");

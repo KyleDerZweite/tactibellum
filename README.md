@@ -29,7 +29,7 @@ Tactibellum reads Mechabellum `.grbr` replays from your game folder, reconstruct
 
 ## Why Tactibellum
 
-Tactibellum answers one question: what to buy or place next against this army. It rebuilds your boards from the replay or the live log, then ranks legal plays with the pinned Mechcore engine instead of a static counter table. Everything runs on your machine, without an account or upload.
+Tactibellum answers one question: what to buy or place next against this army. It rebuilds your boards from the replay or the live log, then ranks legal plays with the pinned Mechcore engine instead of a static counter table. Everything runs on your machine, without an account. Your matches stay there unless you turn on match sharing in the desktop settings.
 
 ## Download
 
