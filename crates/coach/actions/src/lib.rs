@@ -34,7 +34,7 @@ use tb_board::{
 use tb_domain::catalog::MAX_UNIT_LEVEL;
 use tb_domain::{
     ActionRef, BoardUnit, MatchMode, MatchSnapshot, PatchData, PatchUnit, PlayerRoundState,
-    Position, RoundSnapshot, UnitStatus,
+    Position, RoundSnapshot, Text, UnitStatus, msg, text,
 };
 
 use tb_analysis::armory::id_order;
@@ -74,7 +74,7 @@ pub struct Decision {
 /// One candidate play from a [`Decision`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Play {
-    pub label: String,
+    pub label: Text,
     pub cost: u32,
     pub round: RoundSnapshot,
 }
@@ -363,7 +363,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
 
     let mut plays = Vec::new();
     plays.push(Play {
-        label: "Save".to_owned(),
+        label: text!("Save"),
         cost: 0,
         round: base_round.clone(),
     });
@@ -420,15 +420,23 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             moved.x = pos.x;
             moved.y = pos.y;
             plays.push(Play {
-                label: format!(
-                    "{} {} ({}, {}) to {zone} ({}, {})",
-                    if free { "Move" } else { "Redeploy" },
-                    unit.name,
-                    squad.x,
-                    squad.y,
-                    pos.x,
-                    pos.y
-                ),
+                label: if free {
+                    text!(
+                        "Move {} ({}, {}) to {}",
+                        &unit.name,
+                        squad.x,
+                        squad.y,
+                        placement(zone, pos, false)
+                    )
+                } else {
+                    text!(
+                        "Redeploy {} ({}, {}) to {}",
+                        &unit.name,
+                        squad.x,
+                        squad.y,
+                        placement(zone, pos, false)
+                    )
+                },
                 cost: 0,
                 round,
             });
@@ -457,8 +465,8 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                 let sign = if own_side == Side::South { -1. } else { 1. };
                 let (w, h) = effective_dimensions(raw, rotated, false);
                 for (name, y) in [
-                    ("Front edge", 10. + h / 2.),
-                    ("Behind tower", 180. + h / 2.),
+                    (msg!("Front edge"), 10. + h / 2.),
+                    (msg!("Behind tower"), 180. + h / 2.),
                 ] {
                     if let Some(pos) = [-140., 140.]
                         .into_iter()
@@ -488,15 +496,14 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                         .expect("buy appended the new squad")
                         .orientation = Some(90.);
                 }
-                let suffix = if rotated { " rotated" } else { "" };
-                let label = format!(
-                    "Buy {} @ {zone_label} ({}, {}){suffix}",
-                    unit.name, pos.x, pos.y
+                let label = text!(
+                    "Buy {} @ {}",
+                    &unit.name,
+                    placement(zone_label, pos, rotated)
                 );
                 single_buys.push(SingleBuy {
                     unit_id: unit.id.clone(),
-                    unit_name: unit.name.clone(),
-                    zone_label: format!("{zone_label} ({}, {}){suffix}", pos.x, pos.y),
+                    label: label.clone(),
                     cost,
                     round: next_round.clone(),
                 });
@@ -589,9 +596,10 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
                 {
                     let total_cost = first.cost + cost2;
                     plays.push(Play {
-                        label: format!(
-                            "Buy {} @ {} + Buy {} @ {zone2} ({}, {})",
-                            first.unit_name, first.zone_label, unit2.name, pos2.x, pos2.y
+                        label: text!(
+                            "{} + {}",
+                            &first.label,
+                            text!("Buy {} @ {}", &unit2.name, placement(zone2, pos2, false))
                         ),
                         cost: total_cost,
                         round: combo_round,
@@ -615,10 +623,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             let follow_techs = generate_techs(&buy.round, d, remaining, patch, loadout);
             if let Some(tech) = follow_techs.into_iter().next() {
                 plays.push(Play {
-                    label: format!(
-                        "Buy {} @ {} + {}",
-                        buy.unit_name, buy.zone_label, tech.label
-                    ),
+                    label: text!("{} + {}", &buy.label, tech.label),
                     cost: buy.cost + tech.cost,
                     round: tech.round,
                 });
@@ -640,7 +645,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             let follow_ups = generate_upgrades(&buy.round, d, remaining, patch);
             if let Some(up) = follow_ups.into_iter().next() {
                 plays.push(Play {
-                    label: format!("Buy {} @ {} + {}", buy.unit_name, buy.zone_label, up.label),
+                    label: text!("{} + {}", &buy.label, up.label),
                     cost: buy.cost + up.cost,
                     round: up.round,
                 });
@@ -662,7 +667,7 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
             let follow_techs = generate_techs(&up.round, d, remaining, patch, loadout);
             if let Some(tech) = follow_techs.into_iter().next() {
                 plays.push(Play {
-                    label: format!("{} + {}", up.label, tech.label),
+                    label: text!("{} + {}", &up.label, tech.label),
                     cost: up.cost + tech.cost,
                     round: tech.round,
                 });
@@ -672,6 +677,16 @@ pub fn generate(d: &Decision, patch: &PatchData) -> Result<Vec<Play>, String> {
     }
 
     Ok(plays)
+}
+
+/// A zone label from [`find_varied_placements`] with its position.
+fn placement(zone: &'static str, pos: Position, rotated: bool) -> Text {
+    let zone = Text::new(zone, Vec::new());
+    if rotated {
+        text!("{} ({}, {}) rotated", zone, pos.x, pos.y)
+    } else {
+        text!("{} ({}, {})", zone, pos.x, pos.y)
+    }
 }
 
 fn validate_decision(d: &Decision) -> Result<(), String> {
@@ -739,14 +754,13 @@ fn infer_own_side(d: &Decision) -> Side {
 
 struct SingleBuy {
     unit_id: String,
-    unit_name: String,
-    zone_label: String,
+    label: Text,
     cost: u32,
     round: RoundSnapshot,
 }
 
 struct SimplePlay {
-    label: String,
+    label: Text,
     cost: u32,
     round: RoundSnapshot,
 }
@@ -981,7 +995,9 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
             if u.position_known {
                 continue;
             }
-            patch.unit(&u.unit_id).ok_or("Unknown unit footprint")?;
+            patch
+                .unit(&u.unit_id)
+                .ok_or(msg!("Unknown unit footprint"))?;
             let flank = flank_zones(side).into_iter().find(|zone| {
                 d.round.round_number >= FLANK_OPENS_IN_ROUND
                     && zone.contains(Position { x: u.x, y: u.y })
@@ -1006,7 +1022,7 @@ pub fn project_positions(d: &mut Decision, patch: &PatchData) -> Result<(), Stri
                 })
                 .filter(|&p| fits(&d.round, zone, p, (w, h), patch))
                 .min_by_key(|p| ((near.x - p.x).powi(2) + (near.y - p.y).powi(2)) as u64)
-                .ok_or("No room to project this board")?;
+                .ok_or(msg!("No room to project this board"))?;
             let target = &mut d
                 .round
                 .players
@@ -1044,14 +1060,21 @@ fn find_varied_placements(
     };
     let main = main_zone(own_side);
     let mut anchors = vec![];
-    for (name, y) in [("Frontline", 50.), ("Midline", 140.), ("Backline", 240.)] {
+    for (name, y) in [
+        (msg!("Frontline"), 50.),
+        (msg!("Midline"), 140.),
+        (msg!("Backline"), 240.),
+    ] {
         let positions =
             [0., -80., 80., -160., 160., -220., 220.].map(|x| Position { x, y: dir * y });
         anchors.push((name, main, positions.to_vec(), false));
     }
     if round_number >= FLANK_OPENS_IN_ROUND {
         let [left, right] = flank_zones(own_side);
-        for (name, x, zone) in [("Flank left", -330., left), ("Flank right", 330., right)] {
+        for (name, x, zone) in [
+            (msg!("Flank left"), -330., left),
+            (msg!("Flank right"), 330., right),
+        ] {
             anchors.push((
                 name,
                 zone,
@@ -1194,9 +1217,12 @@ fn generate_upgrades(
                 *avail = (*avail - f64::from(upgrade_cost)).max(0.0);
             }
             out.push(SimplePlay {
-                label: format!(
+                label: text!(
                     "Upgrade {} (Lv {} at {}, {} · check XP)",
-                    unit.name, target.level, target.x, target.y
+                    &unit.name,
+                    target.level,
+                    target.x,
+                    target.y
                 ),
                 cost: upgrade_cost,
                 round: next,
@@ -1270,7 +1296,7 @@ fn generate_techs(
                     *avail = (*avail - f64::from(cost)).max(0.0);
                 }
                 out.push(SimplePlay {
-                    label: format!("Tech {}: {}", unit.name, tech.name),
+                    label: text!("Tech {}: {}", &unit.name, &tech.name),
                     cost,
                     round: next,
                 });
@@ -1351,7 +1377,7 @@ mod tests {
         let d = base_decision(1, 200, 2);
         let plays = generate(&d, patch).expect("valid decision");
         assert!(!plays.is_empty());
-        assert_eq!(plays[0].label, "Save");
+        assert_eq!(plays[0].label.to_string(), "Save");
         assert_eq!(plays[0].cost, 0);
         assert_eq!(plays[0].round.players, d.round.players);
         assert!(plays.iter().all(|p| p.round.outcome.is_none()));
@@ -1426,7 +1452,7 @@ mod tests {
         let plays = generate(&d, patch).expect("valid decision");
         // No units on board and 0 slots -> only Save is legal.
         assert_eq!(plays.len(), 1);
-        assert_eq!(plays[0].label, "Save");
+        assert_eq!(plays[0].label.to_string(), "Save");
 
         let d2 = base_decision(2, 300, 2);
         let plays2 = generate(&d2, patch).expect("valid decision");
@@ -1440,7 +1466,9 @@ mod tests {
         let d1 = base_decision(1, 2000, 2);
         let plays1 = generate(&d1, patch).expect("round 1");
         assert!(
-            plays1.iter().all(|p| !p.label.contains("Flank")),
+            plays1
+                .iter()
+                .all(|p| !p.label.to_string().contains("Flank")),
             "flanks must not be generated in round 1"
         );
         for p in &plays1 {
@@ -1456,7 +1484,7 @@ mod tests {
         let d2 = base_decision(2, 2000, 2);
         let plays2 = generate(&d2, patch).expect("round 2");
         assert!(
-            plays2.iter().any(|p| p.label.contains("Flank")),
+            plays2.iter().any(|p| p.label.to_string().contains("Flank")),
             "flanks should be available in round 2"
         );
     }
@@ -1492,11 +1520,15 @@ mod tests {
             });
         let plays1 = generate(&d1, patch).expect("round 1");
         assert!(
-            plays1.iter().all(|p| !p.label.starts_with("Upgrade ")),
+            plays1
+                .iter()
+                .all(|p| !p.label.to_string().starts_with("Upgrade ")),
             "no upgrades in round 1"
         );
         assert!(
-            plays1.iter().any(|p| p.label.starts_with("Tech ")),
+            plays1
+                .iter()
+                .any(|p| p.label.to_string().starts_with("Tech ")),
             "techs should be legal on deployed units"
         );
 
@@ -1504,7 +1536,9 @@ mod tests {
         d2.round.round_number = 2;
         let plays2 = generate(&d2, patch).expect("round 2");
         assert!(
-            plays2.iter().any(|p| p.label.starts_with("Upgrade ")),
+            plays2
+                .iter()
+                .any(|p| p.label.to_string().starts_with("Upgrade ")),
             "upgrades should be legal in round 2"
         );
     }
@@ -1522,7 +1556,7 @@ mod tests {
         assert!(units.iter().all(|u| u.position_known));
         assert_ne!((units[0].x, units[0].y), (units[1].x, units[1].y));
         for p in generate(&d, patch).unwrap() {
-            assert!(!p.label.contains("Tech "));
+            assert!(!p.label.to_string().contains("Tech "));
             for u in &p.round.players["blue"].units {
                 let (w, h) = dimensions(u, patch);
                 assert_eq!((u.x - w / 2.) % 10., 0.);
@@ -1591,7 +1625,11 @@ mod tests {
         let plays = generate(&d, patch).expect("valid decision");
         assert!(plays.len() > 64);
         for label in ["Front edge", "Behind tower", "rotated"] {
-            assert!(plays.iter().any(|play| play.label.contains(label)));
+            assert!(
+                plays
+                    .iter()
+                    .any(|play| play.label.to_string().contains(label))
+            );
         }
         let expected = |u: &tb_domain::BoardUnit| {
             let raw = footprint_of(&u.unit_id, patch);
@@ -1643,12 +1681,12 @@ mod tests {
         let plays = generate(&d, patch).unwrap();
         assert!(plays.iter().all(
             |p| p.round.players["p1"].unlocked_units == own.unlocked_units
-                && !p.label.contains("Upgrade ")
+                && !p.label.to_string().contains("Upgrade ")
         ));
         assert_eq!(
             plays
                 .iter()
-                .filter(|p| p.label.starts_with("Deploy "))
+                .filter(|p| p.label.to_string().starts_with("Deploy "))
                 .count(),
             3
         );
@@ -1657,7 +1695,7 @@ mod tests {
             generate(&d, patch)
                 .unwrap()
                 .iter()
-                .any(|p| p.label.starts_with("Upgrade "))
+                .any(|p| p.label.to_string().starts_with("Upgrade "))
         );
         d.availability.recovery = Some((0, 400));
         d.supply = 0;
@@ -1665,12 +1703,13 @@ mod tests {
         assert!(
             plays
                 .iter()
-                .any(|p| p.label.starts_with("Recover ") && p.round.players["p1"].units.is_empty())
+                .any(|p| p.label.to_string().starts_with("Recover ")
+                    && p.round.players["p1"].units.is_empty())
         );
         assert!(
             plays
                 .iter()
-                .any(|p| p.label.contains("+ Buy") && p.cost == 0)
+                .any(|p| p.label.to_string().contains("+ Buy") && p.cost == 0)
         );
         assert!(
             plays
@@ -1685,7 +1724,7 @@ mod tests {
             generate(&d, patch)
                 .unwrap()
                 .iter()
-                .any(|p| p.label.starts_with("Redeploy "))
+                .any(|p| p.label.to_string().starts_with("Redeploy "))
         );
         for id in ["100002", "1500001", "300001"] {
             d.availability = Availability {
@@ -1714,7 +1753,7 @@ mod tests {
         let device = generate(&d, patch)
             .unwrap()
             .into_iter()
-            .find(|p| p.label.contains("Missile Interceptor"))
+            .find(|p| p.label.to_string().contains("Missile Interceptor"))
             .unwrap()
             .round
             .players["p1"]
@@ -1732,7 +1771,7 @@ mod tests {
             !generate(&d, patch)
                 .unwrap()
                 .iter()
-                .any(|p| p.label.starts_with("Deploy "))
+                .any(|p| p.label.to_string().starts_with("Deploy "))
         );
     }
 

@@ -174,7 +174,7 @@ pub(crate) fn run(
         times.push(report.elapsed_ms);
         expired += usize::from(report.timed_out);
         refused += report.refused;
-        if let Some(save) = report.rows.iter().find(|r| r.label == "Save")
+        if let Some(save) = report.rows.iter().find(|r| r.is_save)
             && report.rows.len() > 1
         {
             paired += 1;
@@ -186,7 +186,10 @@ pub(crate) fn run(
             report.elapsed_ms,
             report.evaluated,
             report.rows.len(),
-            report.rows.first().map(|r| (&r.label, r.mean_margin))
+            report
+                .rows
+                .first()
+                .map(|r| (r.label.to_string(), r.mean_margin))
         );
         if self_play && let Err(reason) = duel(d, patch) {
             return Err(format!("Restricted game unavailable: {reason}").into());
@@ -253,8 +256,8 @@ fn duel(mut d: Decision, patch: &PatchData) -> Result<serde_json::Value> {
     );
     Ok(serde_json::json!({
         "matrix": matrix,
-        "own_actions": us.iter().map(|p| &p.label).collect::<Vec<_>>(),
-        "enemy_actions": them.iter().map(|p| &p.label).collect::<Vec<_>>(),
+        "own_actions": us.iter().map(|p| p.label.to_string()).collect::<Vec<_>>(),
+        "enemy_actions": them.iter().map(|p| p.label.to_string()).collect::<Vec<_>>(),
         "extra_supply": d.supply,
         "slots": d.slots,
     }))

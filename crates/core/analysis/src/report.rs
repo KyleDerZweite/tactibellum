@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use tb_board::Rect;
 
 pub use tb_domain::CompositionRole;
+use tb_domain::Text;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EconomyMetrics {
@@ -105,8 +106,8 @@ pub struct RuleFinding {
     pub severity: Severity,
     pub round_number: u32,
     pub player_id: String,
-    pub title: String,
-    pub message: String,
+    pub title: Text,
+    pub message: Text,
     pub formula: String,
     pub evidence: BTreeMap<String, f64>,
     pub highlight: Highlight,
