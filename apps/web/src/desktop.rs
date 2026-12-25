@@ -12,6 +12,7 @@ use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
 use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
+use tb_ui::telemetry_settings::{Consent, ContributionStatus};
 
 use crate::tauri_bridge::{self as bridge, invoke};
 
@@ -173,8 +174,7 @@ pub(crate) struct DesktopRuntime {
     pub generation: RwSignal<u64>,
     pub library_status: RwSignal<LibraryStatus>,
     pub update_status: RwSignal<Option<UpdateStatus>>,
-    pub telemetry_opt_in: RwSignal<bool>,
-    pub telemetry_contributed_matches: RwSignal<u64>,
+    pub contribution: RwSignal<ContributionStatus>,
 }
 
 impl DesktopRuntime {
@@ -194,13 +194,12 @@ impl DesktopRuntime {
             generation: RwSignal::new(0),
             library_status: RwSignal::new(LibraryStatus::Loading),
             update_status: RwSignal::new(None),
-            telemetry_opt_in: RwSignal::new(false),
-            telemetry_contributed_matches: RwSignal::new(0),
+            contribution: RwSignal::new(ContributionStatus::default()),
         }
     }
 
     pub(crate) fn boot(self) {
-        self.refresh_telemetry();
+        self.follow_contribution();
         let initial_generation = self.generation.get_untracked();
         self.arm_library_timeout(initial_generation);
         spawn_local(async move {
@@ -272,32 +271,33 @@ impl DesktopRuntime {
         spawn_local(self.discover(override_path, auto_watch));
     }
 
-    pub(crate) fn refresh_telemetry(self) {
+    /// Follow the match sharing status. The app answers the request with the same event.
+    fn follow_contribution(self) {
         spawn_local(async move {
-            if let Ok(enabled) = invoke::<bool, _>("get_telemetry_opt_in", &NoArgs {}).await {
-                self.telemetry_opt_in.set(enabled);
-            }
-            if let Ok(count) = invoke::<u64, _>("telemetry_contributed_matches", &NoArgs {}).await {
-                self.telemetry_contributed_matches.set(count);
-            }
+            let _ = bridge::listen(
+                "desktop://contribution-status",
+                move |status: ContributionStatus| self.contribution.set(status),
+            )
+            .await;
+            let _ = invoke::<(), _>("request_contribution_status", &NoArgs {}).await;
         });
     }
 
-    pub(crate) fn set_telemetry_opt_in(self, enabled: bool) {
-        self.telemetry_opt_in.set(enabled);
+    pub(crate) fn set_contribution_consent(self, enabled: bool) {
+        #[derive(Serialize)]
+        struct ConsentArgs {
+            enabled: bool,
+        }
+        let previous = self.contribution.with_untracked(|status| status.consent);
+        self.contribution
+            .update(|status| status.consent = Consent::from_answer(enabled));
         spawn_local(async move {
-            #[derive(Serialize)]
-            struct OptInArgs {
-                enabled: bool,
-            }
-            if invoke::<(), _>("set_telemetry_opt_in", &OptInArgs { enabled })
-                .await
-                .is_err()
+            if let Err(message) =
+                invoke::<(), _>("set_contribution_consent", &ConsentArgs { enabled }).await
             {
-                self.telemetry_opt_in.set(!enabled);
-                return;
+                self.contribution.update(|status| status.consent = previous);
+                self.error.set(Some(message));
             }
-            set_timeout(move || self.refresh_telemetry(), Duration::from_secs(2));
         });
     }
 

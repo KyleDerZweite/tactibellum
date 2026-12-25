@@ -139,15 +139,12 @@ pub(crate) fn SettingsModal(
     });
     on_cleanup(move || escape.remove());
     Effect::new(move |_| {
-        if open.get() {
-            if is_desktop {
-                runtime.refresh_telemetry();
-            }
-            if let Some(button) = close_settings_button.get() {
-                request_animation_frame(move || {
-                    let _ = button.focus();
-                });
-            }
+        if open.get()
+            && let Some(button) = close_settings_button.get()
+        {
+            request_animation_frame(move || {
+                let _ = button.focus();
+            });
         }
     });
 
@@ -274,9 +271,8 @@ pub(crate) fn SettingsModal(
 
                         {is_desktop.then(|| view! {
                             <TelemetrySettings
-                                enabled=runtime.telemetry_opt_in.read_only().into()
-                                contributed_matches=runtime.telemetry_contributed_matches.read_only().into()
-                                on_toggle=Callback::new(move |enabled| runtime.set_telemetry_opt_in(enabled))
+                                status=runtime.contribution.read_only().into()
+                                on_answer=Callback::new(move |enabled| runtime.set_contribution_consent(enabled))
                             />
                         })}
 
