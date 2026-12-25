@@ -30,7 +30,7 @@ impl GameLoadout {
             tr!("No data from the game yet. Your techs appear here once you log in to Mechabellum.")
         } else {
             tr!(
-                "The log watcher is paused. Resume it at the top right to see your techs from the game."
+                "The watcher is paused. Resume it at the top right to see your techs from the game."
             )
         }
     }
@@ -118,7 +118,7 @@ pub(crate) fn LoadoutCompare(
                         })}
                         {(result.without_saved > 0 && compared > 0).then(|| view! {
                             <p class="loadout-compare-note">
-                                {tr!("Not compared, no saved techs: {} units", result.without_saved)}
+                                {tr!("Not compared because they have no saved techs: {}", result.without_saved)}
                             </p>
                         })}
                     }.into_any()

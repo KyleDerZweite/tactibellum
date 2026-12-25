@@ -266,6 +266,24 @@ mod tests {
     }
 
     #[test]
+    fn watcher_sends_the_log_written_before_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let data_dir = dir.path().to_path_buf();
+        let paths = MechabellumPaths {
+            player_log: data_dir.join("Player.log"),
+            replays_dir: None,
+            data_dir,
+            source: crate::DiscoverySource::Override,
+        };
+        append(&paths.player_log, "login\n");
+        let (_watcher, rx) = IngestWatcher::start(&paths).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            IngestEvent::PlayerLogLines(vec!["login".to_owned()])
+        );
+    }
+
+    #[test]
     fn watcher_reports_replays_and_log_lines() {
         let dir = tempfile::tempdir().unwrap();
         let data_dir = dir.path().to_path_buf();

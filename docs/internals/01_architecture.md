@@ -118,6 +118,8 @@ The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered thre
 
 The desktop client keeps MMR and queue type per battle and player from `Player.log` and `Player-prev.log` in `match-ratings.json`, so ranked and casual labels survive log rotation and restarts. Replays without a known queue appear only under the All queue filter and stay out of the ranked and casual win rates.
 
+The Armory compares the saved loadout with the techs equipped in the game (`LiveSession.hangar`). The watcher reads the current `Player.log` from the start, so this data returns after an app restart. It is empty between a game start and the next login. The saved loadout changes only when the player edits it or takes the game's selection over.
+
 `Player.log` parsing also records:
 
 - Your squads per completed round from fight reports, with board position, level, XP, buy cost and facing.
