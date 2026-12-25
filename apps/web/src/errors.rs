@@ -13,8 +13,14 @@ pub(crate) const STORAGE_ERROR: &str =
 /// when a view renders and keep the raw error in signals.
 pub(crate) fn sanitize_error(raw: &str) -> String {
     let lower = raw.to_lowercase();
-    if raw == STORAGE_ERROR {
-        return translate(STORAGE_ERROR).to_owned();
+    if raw == STORAGE_ERROR
+        || matches!(
+            raw,
+            "The sharing status could not be updated."
+                | "Local storage worker failed. Please try again."
+        )
+    {
+        return translate(raw).to_owned();
     }
     if lower.contains("database") || lower.contains("sqlite") {
         return if lower.contains("locked") || lower.contains("busy") {

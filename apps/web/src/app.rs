@@ -19,6 +19,7 @@ use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
 use tb_ui::loadout_checklist::{KeepOnTopRequest, LoadoutChecklist};
 use tb_ui::player_names::PlayerNames;
+use tb_ui::telemetry_settings::ContributionPrompt;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{HangarLoadout, compute_dashboard_kpis, format_matchup_title};
 use tb_ui::{EmptyState, Icon, IconKind, ReplayWorkspace, RightDrawerMode, tr};
@@ -437,6 +438,14 @@ pub(crate) fn App() -> impl IntoView {
                         </div>
                     })
                 }}
+
+                {is_desktop.then(|| view! {
+                    <ContributionPrompt
+                        status=runtime.contribution.read_only().into()
+                        on_answer=Callback::new(move |enabled| runtime.set_contribution_consent(enabled))
+                        inert=Signal::derive(move || settings_open.get())
+                    />
+                })}
 
                 // Main Stage
                 <main class="app-stage" inert=move || settings_open.get()>

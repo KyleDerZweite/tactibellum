@@ -6,9 +6,8 @@ pub(crate) const CLOUD_BASE_URL_ENV: &str = "TACTIBELLUM_CLOUD_BASE_URL";
 /// Persistent key-value key for an explicit cloud base URL.
 pub(crate) const CLOUD_BASE_URL_KEY: &str = "cloud_base_url";
 
-/// Release default. Kept unset until the public cloud endpoint is configured;
-/// development and tests set the environment variable or app key explicitly.
-pub(crate) const DEFAULT_CLOUD_BASE_URL: Option<&str> = None;
+/// Production endpoint. Nothing is sent there without the user's consent.
+pub(crate) const DEFAULT_CLOUD_BASE_URL: &str = "https://api.tactibellum.de";
 
 /// Trim a base URL and reject values that are not HTTP(S) URLs.
 pub(crate) fn normalize_base_url(raw: &str) -> Option<String> {
@@ -21,10 +20,10 @@ pub(crate) fn normalize_base_url(raw: &str) -> Option<String> {
 }
 
 /// Resolve the active base URL from environment, stored config, or default.
-pub(crate) fn resolve_base_url(env: Option<&str>, stored: Option<&str>) -> Option<String> {
+pub(crate) fn resolve_base_url(env: Option<&str>, stored: Option<&str>) -> String {
     env.and_then(normalize_base_url)
         .or_else(|| stored.and_then(normalize_base_url))
-        .or_else(|| DEFAULT_CLOUD_BASE_URL.and_then(normalize_base_url))
+        .unwrap_or_else(|| DEFAULT_CLOUD_BASE_URL.to_owned())
 }
 
 #[cfg(test)]
@@ -48,13 +47,13 @@ mod tests {
     #[test]
     fn environment_overrides_stored_config() {
         assert_eq!(
-            resolve_base_url(Some("http://127.0.0.1:1234"), Some("https://stored.test")).as_deref(),
-            Some("http://127.0.0.1:1234")
+            resolve_base_url(Some("http://127.0.0.1:1234"), Some("https://stored.test")),
+            "http://127.0.0.1:1234"
         );
         assert_eq!(
-            resolve_base_url(Some("not a url"), Some("https://stored.test")).as_deref(),
-            Some("https://stored.test")
+            resolve_base_url(Some("not a url"), Some("https://stored.test")),
+            "https://stored.test"
         );
-        assert_eq!(resolve_base_url(None, None), None);
+        assert_eq!(resolve_base_url(None, None), DEFAULT_CLOUD_BASE_URL);
     }
 }

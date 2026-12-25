@@ -285,6 +285,29 @@
   color: var(--text-muted);
 }
 
+.consent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.55rem 1rem;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.consent-bar p {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+
+.consent-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .app-stage {
   position: relative;
   flex: 1 1 auto;
