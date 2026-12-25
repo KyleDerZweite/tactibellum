@@ -5,7 +5,7 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis (no fight engine). Replays stay on the device. Local snapshots contain player names and IDs. Opt-in contributions use the [TMF upload projection](tmf.md). Local corpus archives can contain the entire original file and must stay private.
-- **Desktop client:** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam, Proton, Flatpak and Windows registry path discovery, live match status, a live board, Mechcore combat simulation and coaching, and a local replay cache.
+- **Desktop client:** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam, Proton, Flatpak and Windows registry path discovery, live match status, a live board, Mechcore combat simulation and coaching, a local replay cache, and an experimental [board export](03_mechcore.md#boards-for-the-game) that creates new replay files on request.
 
 ### Combat simulation and coaching
 

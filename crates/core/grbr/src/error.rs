@@ -25,6 +25,8 @@ pub enum ReplayError {
     Round(&'static str),
     #[error("A player identifier would remain in the anonymized replay.")]
     IdentifierRemains,
+    #[error("This file is a board exported for the game, not a recorded match.")]
+    Generated,
     #[error("The replay has no readable game version.")]
     MissingVersion,
     #[error(

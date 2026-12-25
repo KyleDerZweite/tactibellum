@@ -1,6 +1,6 @@
 //! Trial counts describe scenarios, not calibrated odds.
 use serde::{Deserialize, Serialize};
-use tb_domain::Text;
+use tb_domain::{RoundSnapshot, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Report {
@@ -30,4 +30,6 @@ pub struct Recommendation {
     pub wins: u32,
     pub trials: u32,
     pub downside: Text,
+    /// The board after this play, against the opponent as it stands.
+    pub board: RoundSnapshot,
 }

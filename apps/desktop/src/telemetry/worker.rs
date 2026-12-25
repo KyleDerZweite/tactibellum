@@ -95,7 +95,9 @@ fn legacy_hash(raw: &tb_grbr::RawReplay) -> Option<[u8; 32]> {
 
 fn inspect_replay(path: &Path) -> Option<Candidate> {
     let bytes = read_replay(path)?;
-    let doc = tb_grbr::ReplayDocument::parse(&bytes).ok()?;
+    let doc = tb_grbr::ReplayDocument::parse(&bytes)
+        .ok()
+        .filter(|doc| !doc.is_generated())?;
     let build = u32::try_from(doc.format().build()).ok()?;
     let info = doc.root().child("BattleInfo")?;
     let seeds = doc
@@ -452,6 +454,25 @@ mod tests {
             .filter(|request| request.method == "POST")
             .map(sent_matches)
             .collect()
+    }
+
+    /// A renamed export passes the scan, so the content has to stop it.
+    #[test]
+    fn a_board_exported_for_the_game_is_never_uploaded() {
+        let bytes = include_bytes!("../../../../fixtures/replays/2409/match-clean-2409.grbr");
+        let game = tb_grbr::parse_replay(bytes, "", None).unwrap();
+        let [blue, red] = game.meta.players.as_slice() else {
+            panic!("fixture is not a duel");
+        };
+        let file = tb_combat::board_replay(&game.rounds[1], &blue.id, &red.id, None).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("match.grbr");
+        fs::write(&path, bytes).unwrap();
+        assert!(inspect_replay(&path).is_some());
+        fs::write(&path, &file).unwrap();
+        assert!(inspect_replay(&path).is_none());
+        assert!(encode_replay(&file, [0; 32]).is_none());
+        assert!(tb_tmf::MatchBoards::from_replay(&file).is_none());
     }
 
     #[test]

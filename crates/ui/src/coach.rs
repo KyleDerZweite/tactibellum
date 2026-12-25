@@ -19,6 +19,7 @@ use tb_domain::live::LiveSession;
 use tb_domain::{PatchData, msg};
 use tb_search::{Recommendation, Report};
 
+use crate::board_export::{BoardExport, BoardExportCallbacks, ExportBoard};
 use crate::components::{DropdownOption, ThemeSelect};
 use crate::i18n::{render, translate};
 use crate::tr;
@@ -222,6 +223,7 @@ pub(crate) fn CoachPanel(
     build_decision: Callback<(u32, u8), Option<Decision>>,
     invalidate_key: Signal<u64>,
     default_supply: Signal<u32>,
+    #[prop(optional_no_strip)] on_export: Option<BoardExportCallbacks>,
     #[prop(default = 2)] default_slots: u8,
     #[prop(default = msg!("Add units on the board to run coaching."))] empty_hint: &'static str,
     #[prop(default = msg!("Projected board · Estimates only"))] projected_label: &'static str,
@@ -518,6 +520,7 @@ pub(crate) fn CoachPanel(
                     </p>
                 }.into_any(),
                 CoachState::Done(report) => {
+                    let map_id = build_decision.run((0, 0)).and_then(|d| d.map_id);
                     let meta = if report.refused > 0 {
                         tr!(
                             "{} ms · {} evaluated · {} refused",
@@ -548,7 +551,7 @@ pub(crate) fn CoachPanel(
                             } else {
                                 view! {
                                     <ul class="coach-list">
-                                        {report.rows.into_iter().enumerate().map(|(index, row)| render_row(index == 0, row)).collect_view()}
+                                        {report.rows.into_iter().enumerate().map(|(index, row)| render_row(index == 0, row, on_export, map_id)).collect_view()}
                                     </ul>
                                 }.into_any()
                             }}
@@ -560,7 +563,13 @@ pub(crate) fn CoachPanel(
     }
 }
 
-fn render_row(top: bool, row: Recommendation) -> impl IntoView {
+fn render_row(
+    top: bool,
+    row: Recommendation,
+    on_export: Option<BoardExportCallbacks>,
+    map_id: Option<i32>,
+) -> impl IntoView {
+    let board = StoredValue::new(row.board);
     let alternative = !row.is_save;
     let worst_positive = row.worst_margin > 0;
     let worst_negative = row.worst_margin < 0;
@@ -603,6 +612,14 @@ fn render_row(top: bool, row: Recommendation) -> impl IntoView {
             <p class="coach-downside">
                 <span class="coach-note-kind">{tr!("Worst opposing response")}</span>{render(&row.downside)}
             </p>
+            {on_export.map(|callbacks| view! {
+                <BoardExport callbacks=callbacks board=Callback::new(move |()| Some(ExportBoard {
+                    round: board.get_value(),
+                    blue: "blue".to_owned(),
+                    red: "red".to_owned(),
+                    map_id,
+                })) />
+            })}
         </li>
     }
 }
@@ -613,6 +630,7 @@ pub(crate) fn ReplayCoach(
     snapshot: StoredValue<tb_domain::MatchSnapshot>,
     round: ReadSignal<usize>,
     player: Memo<usize>,
+    on_export: Option<BoardExportCallbacks>,
 ) -> impl IntoView {
     let key = Signal::derive(move || (round.get() as u64) << 32 | player.get() as u64);
     let decision = move |supply, slots| {
@@ -629,6 +647,7 @@ pub(crate) fn ReplayCoach(
     let build = Callback::new(move |(supply, slots)| decision(Some(supply), Some(slots)));
     view! {
         <CoachPanel callbacks=callbacks build_decision=build invalidate_key=key default_supply=default_supply
+            on_export=on_export
             empty_hint=msg!("This round has no usable 1v1 decision. Check the board and supply.")
             projected_label=msg!("Recorded deployment · What-if estimates") />
     }

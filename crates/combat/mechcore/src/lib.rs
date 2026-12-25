@@ -6,9 +6,11 @@ use mechcore_document::{
 };
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
 mod adapter;
+mod board_replay;
 pub mod planning;
 pub mod shop;
 mod standing;
+pub use board_replay::{BoardReplayError, board_replay, read_board_replay};
 pub use mechcore_document::game_build;
 
 /// Provenance of offline reference fights.

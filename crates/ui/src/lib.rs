@@ -3,6 +3,7 @@
 mod activity;
 pub mod analytics;
 mod board;
+pub mod board_export;
 pub mod coach;
 mod components;
 pub mod counter;

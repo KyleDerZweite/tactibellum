@@ -11,6 +11,7 @@ use tb_domain::{MatchMode, MatchSnapshot};
 
 use crate::activity::ActivityPanel;
 use crate::board::{TacticalBoard, UnitSelection};
+use crate::board_export::{BoardExport, BoardExportCallbacks, ExportBoard};
 use crate::coach::{CoachCallbacks, ReplayCoach};
 use crate::components::{DropdownOption, Icon, IconKind, ThemeSelect, UnitChip};
 use crate::i18n::{render, translate};
@@ -46,6 +47,7 @@ pub enum RightDrawerMode {
 )]
 pub fn ReplayWorkspace(
     #[prop(optional_no_strip)] on_coach: Option<CoachCallbacks>,
+    #[prop(optional_no_strip)] on_export: Option<BoardExportCallbacks>,
     snapshot: MatchSnapshot,
     matches: Signal<Vec<MatchSummaryVM>>,
     active_match_key: Signal<Option<String>>,
@@ -82,6 +84,21 @@ pub fn ReplayWorkspace(
     let rounds = Memo::new(move |_| {
         let own_idx = own_player_idx.get();
         snapshot.with_value(|s| build_round_vms(s, own_idx))
+    });
+
+    let export_board = Callback::new(move |()| {
+        snapshot.with_value(|s| {
+            let number = s.rounds.get(round_index.get_untracked())?.round_number;
+            let own = &s.meta.players.first()?.id;
+            let decision =
+                tb_actions::Decision::from_replay_round(s, number, own, Some(0), Some(0)).ok()?;
+            Some(ExportBoard {
+                round: decision.round,
+                blue: decision.blue,
+                red: decision.red,
+                map_id: decision.map_id,
+            })
+        })
     });
 
     let tactical_board = snapshot.with_value(has_tactical_board);
@@ -363,6 +380,10 @@ pub fn ReplayWorkspace(
                     }}
                 </div>
 
+                {on_export.filter(|_| round_count > 0 && snapshot.with_value(MatchSnapshot::is_one_vs_one)).map(|callbacks| view! {
+                    <BoardExport callbacks=callbacks board=export_board reset=round_index />
+                })}
+
                 // Compact Round Timeline (with architectural hook for P2 Playback)
                 {(round_count > 0).then(|| view! {
                     <nav class="round-timeline" aria-label=tr!("Round Timeline")>
@@ -457,7 +478,7 @@ pub fn ReplayWorkspace(
                             }.into_any(),
                             RightDrawerMode::Counters => view! {
                                 {on_coach.filter(|_| snapshot.with_value(|s| s.meta.mode == MatchMode::OneVsOne)).map(|callbacks| view! {
-                                    <ReplayCoach callbacks=callbacks snapshot=snapshot round=round_index.read_only() player=own_player_idx />
+                                    <ReplayCoach callbacks=callbacks snapshot=snapshot round=round_index.read_only() player=own_player_idx on_export=on_export />
                                 })}
                                 <TacticsPanel
                                     snapshot=snapshot

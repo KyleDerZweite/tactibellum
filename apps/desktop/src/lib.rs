@@ -1,7 +1,8 @@
 //! Linux desktop shell for Tactibellum. The Leptos frontend from `apps/web`
 //! runs in the webview; these commands give it native, read-only access to
-//! the local game data through `tb-ingest`.
+//! the local game data through `tb-ingest`. Only `board_export` creates files for the game.
 
+mod board_export;
 mod coach;
 pub mod commands;
 mod restart;
@@ -43,6 +44,7 @@ pub fn run() {
             commands::detailed_fight,
             coach::coach,
             coach::cancel_coach,
+            board_export::export_board,
             commands::kv_get,
             commands::kv_set,
             commands::record_live_prediction,
