@@ -17,6 +17,7 @@ use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
+use tb_ui::loadout_compare::GameLoadout;
 use tb_ui::player_names::PlayerNames;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{HangarLoadout, compute_dashboard_kpis, format_matchup_title};
@@ -283,7 +284,7 @@ pub(crate) fn App() -> impl IntoView {
                 )
             })
     });
-    let last_match_equipped = Signal::derive(move || {
+    let last_match_equipped = Memo::new(move |_| {
         if is_desktop {
             let from_live = runtime.live_session.with(|session| {
                 let Some(local) = session.players.iter().find(|player| player.is_local) else {
@@ -342,6 +343,11 @@ pub(crate) fn App() -> impl IntoView {
             loadout.read_only(),
             replay_matchups,
         )
+    });
+    let game_hangar = Memo::new(move |_| runtime.live_session.with(|s| s.hangar.clone()));
+    let game_loadout = is_desktop.then(|| GameLoadout {
+        hangar: game_hangar.into(),
+        watching: runtime.watching.into(),
     });
     let peak_hp = is_desktop.then(|| reactor_hp_peaks(runtime.live_session.into()));
     Effect::new(move |_| {
@@ -483,9 +489,10 @@ pub(crate) fn App() -> impl IntoView {
                                         selected_unit_id=inspected_unit_id
                                         active_tech_ids=empty_techs
                                         loadout=loadout
-                                        last_match_equipped=last_match_equipped
+                                        last_match_equipped=last_match_equipped.into()
                                         snapshots=loaded_snapshots.into()
                                         preferred_player=effective_player.into()
+                                        game=game_loadout
                                     />
                                 </div>
                             </section>

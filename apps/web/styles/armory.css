@@ -253,6 +253,117 @@
   color: var(--accent-ember);
 }
 
+/* Saved loadout against the game (crates/ui/src/loadout_compare.rs) */
+.loadout-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.loadout-compare p,
+.unit-detail-section .loadout-compare-summary,
+.loadout-takeover-confirm p {
+  margin: 0;
+}
+
+.loadout-compare-summary {
+  font-size: 0.88rem;
+}
+
+summary.loadout-compare-summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.loadout-compare-rows {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.loadout-compare-row {
+  display: grid;
+  grid-template-columns: 11rem repeat(3, minmax(0, 1fr));
+  gap: 0.3rem 1rem;
+  align-items: start;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.loadout-compare-row .matchup-chip {
+  justify-self: start;
+}
+
+.loadout-compare-group {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.loadout-compare-group .tech-note-label {
+  display: block;
+  color: var(--text-muted);
+}
+
+.loadout-compare-group.is-equip {
+  grid-column: 2;
+}
+
+.loadout-compare-group.is-equip .tech-note-label {
+  color: var(--status-ok);
+}
+
+.loadout-compare-group.is-take-out {
+  grid-column: 3;
+}
+
+.loadout-compare-group.is-unlock {
+  grid-column: 4;
+}
+
+.loadout-compare-group.is-unlock .tech-note-label {
+  color: var(--accent-ember);
+}
+
+.loadout-compare-row.is-single {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding: 0;
+  border-top: 0;
+}
+
+.loadout-compare-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.loadout-compare-note.is-done {
+  color: var(--status-ok);
+}
+
+.loadout-takeover {
+  align-self: flex-start;
+}
+
+.loadout-takeover-confirm {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+}
+
+.loadout-takeover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
 .armory-stage {
   flex: 1 1 auto;
   min-width: 0;

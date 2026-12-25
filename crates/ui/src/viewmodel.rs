@@ -8,6 +8,7 @@ mod board_markers;
 mod dashboard;
 mod filters;
 mod loadout;
+mod loadout_compare;
 mod match_context;
 mod match_summary;
 mod placement_heatmap;
@@ -33,6 +34,9 @@ pub(crate) use board_markers::{
 };
 pub(crate) use filters::{ModeFilter, OutcomeFilter, QueueFilter};
 pub(crate) use loadout::{LoadoutChange, loadout_changes, tech_slots, toggle_loadout_tech};
+pub(crate) use loadout_compare::{
+    LoadoutTakeover, UnitComparisonVM, compare_loadouts, take_over_loadout,
+};
 pub(crate) use match_context::build_match_context;
 pub(crate) use match_summary::shown_player_name;
 pub(crate) use placement_heatmap::{compute_opening_heatmap, opening_placement_units};

@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
+use crate::loadout_compare::{GameLoadout, LoadoutCompare, UnitLoadoutCompare};
 use crate::tr;
 use crate::viewmodel::{
     HangarLoadout, UnitRoleFilter, build_unit_detail, compute_unit_tech_history, tech_slots,
@@ -25,6 +26,9 @@ pub fn UnitsPanel(
     #[prop(optional)] last_match_equipped: Option<Signal<BTreeMap<String, Vec<String>>>>,
     #[prop(optional)] snapshots: Option<Signal<Vec<Arc<MatchSnapshot>>>>,
     #[prop(optional)] preferred_player: Option<Signal<String>>,
+    /// Techs equipped in the game, where a log is available.
+    #[prop(optional_no_strip)]
+    game: Option<GameLoadout>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -115,6 +119,10 @@ pub fn UnitsPanel(
                                         <dd>{detail.speed.map_or_else(|| tr!("n/a").to_owned(), |v| format!("{v}m/s"))}</dd>
                                     </div>
                                 </dl>
+
+                                {game.map(|game| view! {
+                                    <UnitLoadoutCompare unit_id=unit_id.clone() game=game loadout=loadout />
+                                })}
 
                                 <section class="unit-detail-section">
                                     <div class="tech-upgrades-head">
@@ -252,6 +260,9 @@ pub fn UnitsPanel(
                     let units = all_units.clone();
                     view! {
                         <div class="unit-library">
+                            {game.map(|game| view! {
+                                <LoadoutCompare game=game loadout=loadout on_select=on_select />
+                            })}
                             <input
                                 type="search"
                                 class="unit-search"
