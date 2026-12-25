@@ -79,7 +79,9 @@ fn legacy_hash(raw: &tb_grbr::RawReplay) -> Option<[u8; 32]> {
 
 fn inspect_replay(path: &Path) -> Option<Candidate> {
     let bytes = read_replay(path)?;
-    let doc = tb_grbr::ReplayDocument::parse(&bytes).ok()?;
+    let doc = tb_grbr::ReplayDocument::parse(&bytes)
+        .ok()
+        .filter(|doc| !doc.is_generated())?;
     let build = u32::try_from(doc.format().build()).ok()?;
     let info = doc.root().child("BattleInfo")?;
     let seeds = doc

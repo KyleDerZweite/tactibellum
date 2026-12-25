@@ -13,6 +13,7 @@ use tb_analysis::live_calc::ReplayMatchupIndex;
 use tb_domain::live::LivePhase;
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
+use tb_ui::board_export::{BoardExportCallbacks, BoardExportRequest};
 use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
@@ -202,6 +203,24 @@ pub(crate) fn App() -> impl IntoView {
             spawn_local(async move {
                 let _ = DesktopRuntime::cancel_coach().await;
             });
+        }),
+    });
+
+    let export_callbacks = is_desktop.then(|| BoardExportCallbacks {
+        on_export: Callback::new(move |req: BoardExportRequest| {
+            let folder = req
+                .to_game
+                .then(|| runtime.install.get_untracked()?.replays_dir)
+                .flatten();
+            spawn_local(async move {
+                let result = DesktopRuntime::export_board(&req.board, folder).await;
+                let _ = req.on_complete.try_run(result);
+            });
+        }),
+        has_game_folder: Signal::derive(move || {
+            runtime
+                .install
+                .with(|install| install.as_ref().is_some_and(|i| i.replays_dir.is_some()))
         }),
     });
 
@@ -451,6 +470,7 @@ pub(crate) fn App() -> impl IntoView {
                             Some(snap) => view! {
                                 <ReplayWorkspace
                                     on_coach=coach_callbacks
+                                    on_export=export_callbacks
                                     snapshot=snap
                                     matches=matches.into()
                                     active_match_key=active_key.read_only().into()

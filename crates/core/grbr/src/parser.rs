@@ -109,9 +109,17 @@ impl VersionFormat {
     }
 }
 
-/// Normalize without keeping a second copy of the source tree.
+/// File name prefix of boards exported for the game.
+pub const BOARD_FILE_PREFIX: &str = "tactibellum-board-";
+
+/// Normalize without keeping a second copy of the source tree. Refuses boards written for the
+/// game, so that they never count as played matches. Use [`ReplayDocument`] to inspect one.
 pub fn parse_raw_replay(input: &[u8], file_name: &str) -> Result<RawReplay, ReplayError> {
-    ReplayDocument::parse(input)?.into_normalized(file_name)
+    let document = ReplayDocument::parse(input)?;
+    if document.is_generated() {
+        return Err(ReplayError::Generated);
+    }
+    document.into_normalized(file_name)
 }
 
 /// Local-only source. Deliberately neither serializable nor part of the upload identity.
@@ -161,6 +169,21 @@ impl<'a> ReplayDocument<'a> {
     }
     pub fn format(&self) -> VersionFormat {
         self.format
+    }
+    /// Whether a program wrote this file instead of the game: the engine's fixed battle IDs, or
+    /// a placeholder player, which remains if the game saves a continued board under a new ID.
+    pub fn is_generated(&self) -> bool {
+        let battle_id = self
+            .root
+            .child("BattleInfo")
+            .and_then(|info| info.field("BattleID"));
+        matches!(battle_id, Some("layout" | "battle"))
+            || self.players().any(|player| {
+                matches!(
+                    (player.field("id"), player.field("name")),
+                    (Some("1"), Some("blue")) | (Some("2"), Some("red"))
+                )
+            })
     }
     pub fn seat(&self) -> Result<Option<u32>, std::num::ParseIntError> {
         self.root

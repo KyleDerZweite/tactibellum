@@ -24,7 +24,8 @@ pub struct ReplayEntry {
 }
 
 /// List `.grbr` files in `root` and up to three folder levels below it,
-/// newest first. Symlinks are skipped; unreadable subfolders are ignored.
+/// newest first. Symlinks are skipped; unreadable subfolders are ignored. Boards exported for
+/// the game are left out.
 pub fn scan_replays(root: &Path) -> Result<Vec<ReplayEntry>, IngestError> {
     let mut entries = Vec::new();
     scan_dir(root, 0, &mut entries).map_err(|e| IngestError::io(root, e))?;
@@ -70,6 +71,10 @@ fn scan_dir(dir: &Path, depth: usize, out: &mut Vec<ReplayEntry>) -> std::io::Re
 fn is_replay(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("grbr"))
+        && !path.file_name().is_some_and(|name| {
+            name.to_string_lossy()
+                .starts_with(tb_grbr::BOARD_FILE_PREFIX)
+        })
 }
 
 fn open_nonblocking(path: &Path) -> io::Result<File> {
@@ -152,6 +157,7 @@ mod tests {
         touch(&root.join("user/match/new.grbr"), 3_000);
         touch(&root.join("1/2/3/deepest.grbr"), 500);
         touch(&root.join("1/2/3/4/too-deep.grbr"), 9_000);
+        touch(&root.join("tactibellum-board-r7.grbr"), 9_000);
         touch(&root.join("Player.log"), 9_000);
         touch(&root.join("notes.grbr.txt"), 9_000);
         #[cfg(unix)]

@@ -660,6 +660,7 @@ fn aggregate_and_rank(
             wins,
             trials,
             downside,
+            board: play.round.clone(),
         });
     }
 
