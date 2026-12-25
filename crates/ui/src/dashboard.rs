@@ -10,9 +10,11 @@
 use leptos::prelude::*;
 
 use crate::components::{EmptyState, PortraitSize, SegmentedFilter, UnitPortrait};
+use crate::i18n::{render, translate};
+use crate::tr;
 use crate::viewmodel::{
     CoreUnitBadge, DashboardKpisVM, MatchOutcome, MatchSummaryVM, ModeFilter, OutcomeFilter,
-    QueueFilter,
+    QueueFilter, shown_player_name,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -98,37 +100,37 @@ pub fn DashboardView(
                     type="button"
                     class="btn-primary"
                     on:click=move |_| rescan.run(())
-                >"Rescan"</button>
+                >{tr!("Rescan")}</button>
             })}
             <button
                 type="button"
                 class="btn-secondary"
                 on:click=move |_| on_import_file.run(())
-            >"Import Replay File"</button>
+            >{tr!("Import Replay File")}</button>
             <button
                 type="button"
                 class="btn-secondary"
                 on:click=move |_| on_load_demo.run(())
-            >"Load Demo Replay"</button>
+            >{tr!("Load Demo Replay")}</button>
         }
     };
 
     view! {
         <div class="dashboard-scroll">
             <div class="dashboard-container">
-                <section class="kpi-grid" aria-label="Match statistics">
+                <section class="kpi-grid" aria-label=tr!("Match statistics")>
                     // KPI 1: Ranked MMR & Progression + compact Total Replays
                     <article class="kpi-card">
                         <header class="kpi-header kpi-header--split">
-                            <span class="kpi-label">"Ranked MMR"</span>
-                            <span class="kpi-sub mono">{move || format!("{} replays", kpis.get().total_replays)}</span>
+                            <span class="kpi-label">{tr!("Ranked MMR")}</span>
+                            <span class="kpi-sub mono">{move || tr!("{} replays", kpis.get().total_replays)}</span>
                         </header>
                         <div class="kpi-body kpi-body--spark">
                             {move || {
                                 let k = kpis.get();
                                 let mmr_label = k
                                     .current_ranked_mmr
-                                    .map_or_else(|| "n/a".to_owned(), |m| m.to_string());
+                                    .map_or_else(|| tr!("n/a").to_owned(), |m| m.to_string());
                                 let delta_view = k.ranked_mmr_delta.map(|d| {
                                     let cls = if d > 0 {
                                         "kpi-delta is-up mono"
@@ -138,9 +140,9 @@ pub fn DashboardView(
                                         "kpi-delta mono"
                                     };
                                     let text = if d > 0 {
-                                        format!("+{d} (7d)")
+                                        tr!("+{} (7d)", d)
                                     } else {
-                                        format!("{d} (7d)")
+                                        tr!("{} (7d)", d)
                                     };
                                     view! { <span class=cls>{text}</span> }
                                 });
@@ -168,8 +170,8 @@ pub fn DashboardView(
                                     let week = k.peak_ranked_mmr_7d;
                                     view! {
                                         <div class="kpi-mmr-peaks mono">
-                                            <span>{format!("Peak {all}")}</span>
-                                            {week.map(|w| view! { <span>{format!("7d Peak {w}")}</span> })}
+                                            <span>{tr!("Peak {}", all)}</span>
+                                            {week.map(|w| view! { <span>{tr!("7d Peak {}", w)}</span> })}
                                         </div>
                                     }
                                 });
@@ -183,7 +185,7 @@ pub fn DashboardView(
                                             class="kpi-sparkline"
                                             viewBox="0 0 100 28"
                                             preserveAspectRatio="none"
-                                            aria-label="Ranked MMR progression"
+                                            aria-label=tr!("Ranked MMR progression")
                                         >
                                             <polyline
                                                 points=points
@@ -203,30 +205,30 @@ pub fn DashboardView(
                     // KPI 2: Win / Loss Ratio (with Ranked vs Casual split)
                     <article class="kpi-card">
                         <header class="kpi-header">
-                            <span class="kpi-label">"Win / Loss Ratio"</span>
+                            <span class="kpi-label">{tr!("Win / Loss Ratio")}</span>
                         </header>
                         <div class="kpi-body">
                             {move || {
                                 let k = kpis.get();
-                                let pct = k.win_rate_pct.map_or_else(|| "n/a".to_owned(), |p| format!("{p}%"));
+                                let pct = k.win_rate_pct.map_or_else(|| tr!("n/a").to_owned(), |p| format!("{p}%"));
                                 let bar_w = k.win_rate_pct.unwrap_or(0);
                                 let ranked_pct = k
                                     .ranked_win_rate_pct
-                                    .map_or_else(|| "n/a".to_owned(), |p| format!("{p}%"));
+                                    .map_or_else(|| tr!("n/a").to_owned(), |p| format!("{p}%"));
                                 let casual_pct = k
                                     .casual_win_rate_pct
-                                    .map_or_else(|| "n/a".to_owned(), |p| format!("{p}%"));
+                                    .map_or_else(|| tr!("n/a").to_owned(), |p| format!("{p}%"));
                                 view! {
                                     <div class="kpi-wl-row">
                                         <span class="kpi-value mono">{pct}</span>
-                                        <span class="kpi-sub mono">{format!("{}W – {}L", k.wins, k.losses)}</span>
+                                        <span class="kpi-sub mono">{tr!("{}W – {}L", k.wins, k.losses)}</span>
                                     </div>
                                     <div class="wl-bar" aria-hidden="true">
                                         <div class="wl-bar-win" style=format!("width: {bar_w}%")></div>
                                     </div>
                                     <div class="kpi-queue-split mono">
-                                        <span>{format!("Ranked {ranked_pct} ({}W–{}L)", k.ranked_wins, k.ranked_losses)}</span>
-                                        <span>{format!("Casual {casual_pct} ({}W–{}L)", k.casual_wins, k.casual_losses)}</span>
+                                        <span>{tr!("Ranked {} ({}W–{}L)", ranked_pct, k.ranked_wins, k.ranked_losses)}</span>
+                                        <span>{tr!("Casual {} ({}W–{}L)", casual_pct, k.casual_wins, k.casual_losses)}</span>
                                     </div>
                                 }
                             }}
@@ -236,18 +238,18 @@ pub fn DashboardView(
                     // KPI 3: Unit picks
                     <article class="kpi-card">
                         <header class="kpi-header">
-                            <span class="kpi-label">"Most Played Core Units"</span>
+                            <span class="kpi-label">{tr!("Most Played Core Units")}</span>
                         </header>
                         <div class="kpi-body">
                             {move || {
                                 let k = kpis.get();
                                 let units = k.most_played_units;
                                 view! {
-                                    {units.is_empty().then(|| view! { <p class="kpi-empty">"No core units played yet."</p> })}
+                                    {units.is_empty().then(|| view! { <p class="kpi-empty">{tr!("No core units played yet.")}</p> })}
                                     <ul class="kpi-unit-list">
                                         {units.into_iter().map(|u| {
                                             let id = u.unit_id.clone();
-                                            let wr = u.win_rate_pct.map_or_else(|| "n/a".to_owned(), |w| format!("{w}% WR"));
+                                            let wr = u.win_rate_pct.map_or_else(|| tr!("n/a").to_owned(), |w| tr!("{}% WR", w));
                                             view! {
                                                 <li>
                                                     <button
@@ -265,11 +267,11 @@ pub fn DashboardView(
                                     </ul>
                                     {(!k.chaff_stats.is_empty()).then(|| view! {
                                         <details class="kpi-chaff">
-                                            <summary>{format!("Chaff (Crawler / Fang) · {}% of matches", k.chaff_pick_rate_pct)}</summary>
+                                            <summary>{tr!("Chaff (Crawler / Fang) · {}% of matches", k.chaff_pick_rate_pct)}</summary>
                                             <ul class="kpi-unit-list">
                                                 {k.chaff_stats.into_iter().map(|u| {
-                                                    let win_rate = u.win_rate_pct.map_or_else(|| "n/a".to_owned(), |rate| format!("{rate}%"));
-                                                    view! { <li>{format!("{} · {}% picks · {win_rate} WR", u.name, u.pick_rate_pct)}</li> }
+                                                    let win_rate = u.win_rate_pct.map_or_else(|| tr!("n/a").to_owned(), |rate| format!("{rate}%"));
+                                                    view! { <li>{tr!("{} · {}% picks · {} WR", u.name, u.pick_rate_pct, win_rate)}</li> }
                                                 }).collect_view()}
                                             </ul>
                                         </details>
@@ -282,19 +284,19 @@ pub fn DashboardView(
                     // KPI 4: Recent Form & Avg Rounds
                     <article class="kpi-card">
                         <header class="kpi-header">
-                            <span class="kpi-label">"Recent Form"</span>
+                            <span class="kpi-label">{tr!("Recent Form")}</span>
                         </header>
                         <div class="kpi-body">
                             {move || {
                                 let k = kpis.get();
                                 let avg = k.avg_rounds.map_or_else(
-                                    || "Avg rounds: n/a".to_owned(),
-                                    |r| format!("Avg {r:.1} rounds"),
+                                    || tr!("Avg rounds: n/a").to_owned(),
+                                    |r| tr!("Avg {} rounds", format!("{r:.1}")),
                                 );
                                 view! {
-                                    <div class="form-strip" aria-label="Recent match results">
+                                    <div class="form-strip" aria-label=tr!("Recent match results")>
                                         {if k.recent_form.is_empty() {
-                                            view! { <span class="kpi-empty">"No decided matches yet"</span> }.into_any()
+                                            view! { <span class="kpi-empty">{tr!("No decided matches yet")}</span> }.into_any()
                                         } else {
                                             k.recent_form.into_iter().map(|o| {
                                                 let cls = match o {
@@ -302,7 +304,7 @@ pub fn DashboardView(
                                                     MatchOutcome::Loss => "form-block is-loss",
                                                     _ => "form-block",
                                                 };
-                                                view! { <span class=cls>{o.short()}</span> }
+                                                view! { <span class=cls>{translate(o.short())}</span> }
                                             }).collect_view().into_any()
                                         }}
                                     </div>
@@ -313,29 +315,29 @@ pub fn DashboardView(
                     </article>
                 </section>
 
-                <section class="history-section" aria-label="Match History">
+                <section class="history-section" aria-label=tr!("Match History")>
                     <div class="history-toolbar">
                         <input
                             type="search"
                             class="history-search"
-                            placeholder="Search opponent or unit…"
-                            aria-label="Search matches by opponent or unit"
+                            placeholder=tr!("Search opponent or unit…")
+                            aria-label=tr!("Search matches by opponent or unit")
                             prop:value=move || query.get()
                             on:input=move |ev| query.set(event_target_value(&ev))
                         />
                         <SegmentedFilter
-                            label="Filter by queue"
-                            options=QueueFilter::ALL.map(|f| (f, f.label()))
+                            label=tr!("Filter by queue")
+                            options=QueueFilter::ALL.map(|f| (f, translate(f.label())))
                             selected=queue_filter
                         />
                         <SegmentedFilter
-                            label="Filter by mode"
-                            options=ModeFilter::ALL.map(|f| (f, f.label()))
+                            label=tr!("Filter by mode")
+                            options=ModeFilter::ALL.map(|f| (f, translate(f.label())))
                             selected=mode_filter
                         />
                         <SegmentedFilter
-                            label="Filter by outcome"
-                            options=OutcomeFilter::ALL.map(|f| (f, f.label()))
+                            label=tr!("Filter by outcome")
+                            options=OutcomeFilter::ALL.map(|f| (f, translate(f.label())))
                             selected=outcome_filter
                         />
                     </div>
@@ -347,7 +349,7 @@ pub fn DashboardView(
                             let state = library_state.get();
                             return match resolve_empty_view(has_any, &state, on_rescan.is_some()) {
                                 EmptyViewKind::FilteredOut => view! {
-                                    <EmptyState title="No matches match the current filter.">
+                                    <EmptyState title=tr!("No matches match the current filter.")>
                                         <button
                                             type="button"
                                             class="btn-secondary"
@@ -357,44 +359,44 @@ pub fn DashboardView(
                                                 queue_filter.set(QueueFilter::All);
                                                 mode_filter.set(ModeFilter::All);
                                             }
-                                        >"Reset Filters"</button>
+                                        >{tr!("Reset Filters")}</button>
                                     </EmptyState>
                                 }.into_any(),
                                 EmptyViewKind::Loading => view! {
                                     <EmptyState
                                         role="status"
-                                        title="Scanning Replays…"
-                                        copy="Looking for your Mechabellum install and local replay files."
+                                        title=tr!("Scanning Replays…")
+                                        copy=tr!("Looking for your Mechabellum install and local replay files.")
                                     />
                                 }.into_any(),
                                 EmptyViewKind::Error(message) => view! {
-                                    <EmptyState role="alert" title="Could Not Load Replays" copy=message>
+                                    <EmptyState role="alert" title=tr!("Could Not Load Replays") copy=message>
                                         {replay_sources()}
                                     </EmptyState>
                                 }.into_any(),
                                 EmptyViewKind::EmptyDesktop => view! {
                                     <EmptyState
-                                        title="No Replays Found"
-                                        copy="No local Mechabellum replays were found yet. Rescan after playing a match, import a replay file, or load the bundled demo."
+                                        title=tr!("No Replays Found")
+                                        copy=tr!("No local Mechabellum replays were found yet. Rescan after playing a match, import a replay file, or load the bundled demo.")
                                     >
                                         {replay_sources()}
                                     </EmptyState>
                                 }.into_any(),
                                 EmptyViewKind::EmptyWeb => view! {
                                     <EmptyState
-                                        title="No Replays Loaded"
-                                        copy="Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters."
+                                        title=tr!("No Replays Loaded")
+                                        copy=tr!("Import a local Mechabellum replay file or load the bundled demo match to inspect rounds, board positions, and counters.")
                                     >
                                         <button
                                             type="button"
                                             class="btn-primary"
                                             on:click=move |_| on_load_demo.run(())
-                                        >"Load Demo Replay"</button>
+                                        >{tr!("Load Demo Replay")}</button>
                                         <button
                                             type="button"
                                             class="btn-secondary"
                                             on:click=move |_| on_import_file.run(())
-                                        >"Import Replay File"</button>
+                                        >{tr!("Import Replay File")}</button>
                                     </EmptyState>
                                 }.into_any(),
                             };
@@ -417,11 +419,11 @@ pub fn DashboardView(
                                         _ => "outcome-badge",
                                     };
                                     let rounds_txt = m.rounds_count.map_or_else(
-                                        || m.mode_label.clone(),
-                                        |r| format!("{r} Rounds"),
+                                        || translate(&m.mode_label).to_owned(),
+                                        |r| tr!("{} Rounds", r),
                                     );
                                     let hp_txt = match (m.player_end_hp, m.opponent_end_hp) {
-                                        (Some(p), Some(o)) => Some(format!("{p} vs {o} HP")),
+                                        (Some(p), Some(o)) => Some(tr!("{} vs {} HP", p, o)),
                                         _ => None,
                                     };
                                     view! {
@@ -432,28 +434,28 @@ pub fn DashboardView(
                                                 on:click=move |_| on_open_match.run(key.clone())
                                             >
                                                 <div class="match-col-matchup">
-                                                    <span class=badge_cls>{m.badge()}</span>
+                                                    <span class=badge_cls>{translate(m.badge())}</span>
                                                     <div class="match-names">
-                                                        <strong class="match-opponent">{format!("vs. {}", m.opponent_name)}</strong>
+                                                        <strong class="match-opponent">{tr!("vs. {}", shown_player_name(&m.opponent_name))}</strong>
                                                         {m.opponent_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}
-                                                        {m.player_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{} · {mmr} MMR", m.player_name)}</span> })}
+                                                        {m.player_mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{} · {mmr} MMR", shown_player_name(&m.player_name))}</span> })}
                                                         <span class="match-tags mono">
                                                             {match m.is_ranked {
-                                                                Some(true) => "Ranked",
-                                                                Some(false) => "Casual",
-                                                                None => "Unknown queue",
+                                                                Some(true) => tr!("Ranked"),
+                                                                Some(false) => tr!("Casual"),
+                                                                None => tr!("Unknown queue"),
                                                             }}
                                                             " · "
-                                                            {m.mode_label.clone()}
+                                                            {translate(&m.mode_label).to_owned()}
                                                         </span>
-                                                        <span class="match-date" title=m.played_tooltip>{m.played_label}</span>
+                                                        <span class="match-date" title=render(&m.played_tooltip)>{render(&m.played_label)}</span>
                                                     </div>
                                                 </div>
                                                 <div class="match-col-comps">
                                                     {(!m.player_core_units.is_empty()).then(|| view! {
                                                         <div class="comp-row">
                                                             {m.player_core_units.into_iter().map(comp_chip).collect_view()}
-                                                            <span class="comp-vs">"vs"</span>
+                                                            <span class="comp-vs">{tr!("vs")}</span>
                                                             {m.opponent_core_units.into_iter().map(comp_chip).collect_view()}
                                                         </div>
                                                     })}
@@ -476,11 +478,11 @@ pub fn DashboardView(
 }
 
 fn comp_chip(unit: CoreUnitBadge) -> impl IntoView {
-    let title = format!("{} (L{})", unit.name, unit.max_level);
+    let title = tr!("{} (L{})", &unit.name, unit.max_level);
     view! {
         <span class="comp-chip" title=title>
             <UnitPortrait id=unit.unit_id size=PortraitSize::Parent alt=unit.name />
-            <span class="comp-lvl mono">{format!("L{}", unit.max_level)}</span>
+            <span class="comp-lvl mono">{tr!("L{}", unit.max_level)}</span>
         </span>
     }
 }

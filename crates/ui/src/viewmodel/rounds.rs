@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tb_domain::{ActionKind, Catalog, CatalogKind, FightResult, MatchSnapshot};
 
+use crate::tr;
+
 use super::match_summary::MatchOutcome;
 
 /// Formatted round pill for the Round Timeline.
@@ -51,9 +53,9 @@ pub(crate) fn build_round_changes(
 
     for (index, player) in players.iter().enumerate() {
         let heading = if index == own_player_idx {
-            "You".to_owned()
+            tr!("You").to_owned()
         } else if players.len() == 2 {
-            "Opponent".to_owned()
+            tr!("Opponent").to_owned()
         } else {
             display_name(&player.name)
         };
@@ -93,16 +95,16 @@ pub(crate) fn build_round_changes(
                 *sold.entry((unit.unit_id.as_str(), unit.level)).or_insert(0) += 1;
             }
             for (kind, badge, counts) in [
-                ("Buy", "+", buys),
-                ("Upgrade", "↑", upgraded),
-                ("Sell", "−", sold),
+                (tr!("Buy"), "+", buys),
+                (tr!("Upgrade"), "↑", upgraded),
+                (tr!("Sell"), "−", sold),
             ] {
                 entries.extend(counts.into_iter().map(|((id, level), count)| {
                     let name = unit_name(id);
                     let label = if count > 1 {
-                        format!("{count}× {name} L{level}")
+                        tr!("{}× {} L{}", count, name, level)
                     } else {
-                        format!("{name} L{level}")
+                        tr!("{} L{}", name, level)
                     };
                     RoundChangeVM {
                         kind,
@@ -121,7 +123,7 @@ pub(crate) fn build_round_changes(
                 match (action.kind, action.unit_id.as_deref()) {
                     (ActionKind::Tech, Some(id)) if techs.insert((id, &reference.id)) => {
                         entries.push(RoundChangeVM {
-                            kind: "Tech unlock",
+                            kind: tr!("Tech unlock"),
                             badge: "⚡",
                             label: format!("{} · {}", unit_name(id), reference.name),
                             unit_key: Some((player.id.clone(), id.to_owned())),
@@ -129,8 +131,8 @@ pub(crate) fn build_round_changes(
                     }
                     (ActionKind::Reinforcement, _) if reference.id != "0" => {
                         entries.push(RoundChangeVM {
-                            kind: "Reinforcement",
-                            badge: "Drop",
+                            kind: tr!("Reinforcement"),
+                            badge: tr!("Drop"),
                             label: reference.name.clone(),
                             unit_key: action
                                 .unit_id
@@ -139,8 +141,8 @@ pub(crate) fn build_round_changes(
                         });
                     }
                     (ActionKind::Specialist, _) => entries.push(RoundChangeVM {
-                        kind: "Specialist",
-                        badge: "Specialist",
+                        kind: tr!("Specialist"),
+                        badge: tr!("Specialist"),
                         label: reference.name.clone(),
                         unit_key: None,
                     }),
@@ -148,8 +150,8 @@ pub(crate) fn build_round_changes(
                 }
             }
             entries.extend(state.active_spells.iter().map(|spell| RoundChangeVM {
-                kind: "Active spell",
-                badge: "Spell",
+                kind: tr!("Active spell"),
+                badge: tr!("Spell"),
                 label: spell.name.clone(),
                 unit_key: None,
             }));
@@ -233,31 +235,36 @@ pub(crate) fn build_round_vms(snapshot: &MatchSnapshot, own_player_idx: usize) -
             let delta_label = match outcome {
                 MatchOutcome::Win => {
                     if damage_dealt > 0 {
-                        format!("W · +{damage_dealt} DMG")
+                        tr!("W · +{} DMG", damage_dealt)
                     } else {
-                        "W · 0 DMG taken".to_owned()
+                        tr!("W · 0 DMG taken").to_owned()
                     }
                 }
                 MatchOutcome::Loss => {
                     if let Some(delta) = hp_delta
                         && delta < 0
                     {
-                        format!("L · {delta} HP")
+                        tr!("L · {} HP", delta)
                     } else if is_last && snapshot.meta.result.conceded_by.as_deref() == own_id {
-                        "L · Conceded".to_owned()
+                        tr!("L · Conceded").to_owned()
                     } else {
-                        "L".to_owned()
+                        tr!("L").to_owned()
                     }
                 }
-                MatchOutcome::Draw => "D · Draw".to_owned(),
-                MatchOutcome::Unknown => format!("R{}", round.round_number),
+                MatchOutcome::Draw => tr!("D · Draw").to_owned(),
+                MatchOutcome::Unknown => tr!("R{}", round.round_number),
             };
 
             let is_turning_point = turning_point == Some(round.round_number);
-            let mut aria_label = format!("Round {}: {}", round.round_number, delta_label);
-            if is_turning_point {
-                aria_label.push_str(", Key turning point");
-            }
+            let aria_label = if is_turning_point {
+                tr!(
+                    "Round {}: {}, Key turning point",
+                    round.round_number,
+                    &delta_label
+                )
+            } else {
+                tr!("Round {}: {}", round.round_number, &delta_label)
+            };
 
             RoundVM {
                 index,

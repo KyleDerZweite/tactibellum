@@ -5,6 +5,7 @@
 use js_sys::{Function, JSON, Promise, Reflect};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tb_domain::msg;
 #[cfg_attr(
     not(test),
     expect(clippy::wildcard_imports, reason = "framework prelude (wasm-bindgen)")
@@ -24,7 +25,7 @@ fn tauri_global() -> Option<JsValue> {
 }
 
 fn tauri_function(module: &str, name: &str) -> Result<Function, String> {
-    let global = tauri_global().ok_or("The desktop shell is not available.")?;
+    let global = tauri_global().ok_or(msg!("The desktop shell is not available."))?;
     Reflect::get(&global, &JsValue::from_str(module))
         .and_then(|module| Reflect::get(&module, &JsValue::from_str(name)))
         .ok()
@@ -66,12 +67,12 @@ async fn call_window_method(name: &str) -> Result<(), String> {
 
 fn to_js<A: Serialize>(value: &A) -> Result<JsValue, String> {
     let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
-    JSON::parse(&json).map_err(|_| "The command arguments could not be encoded.".to_owned())
+    JSON::parse(&json).map_err(|_| msg!("The command arguments could not be encoded.").to_owned())
 }
 
 fn from_js<T: DeserializeOwned>(value: &JsValue) -> Result<T, String> {
     let json: String = JSON::stringify(value)
-        .map_err(|_| "The desktop shell returned an unreadable value.".to_owned())?
+        .map_err(|_| msg!("The desktop shell returned an unreadable value.").to_owned())?
         .into();
     serde_json::from_str(&json).map_err(|e| e.to_string())
 }
@@ -80,7 +81,7 @@ fn error_text(value: &JsValue) -> String {
     value
         .as_string()
         .or_else(|| JSON::stringify(value).ok().map(String::from))
-        .unwrap_or_else(|| "The desktop command failed.".to_owned())
+        .unwrap_or_else(|| msg!("The desktop command failed.").to_owned())
 }
 
 /// Call a Tauri command. Argument names are camelCase, as Tauri expects.
