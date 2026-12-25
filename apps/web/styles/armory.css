@@ -277,6 +277,13 @@ summary.loadout-compare-summary {
   cursor: pointer;
 }
 
+.loadout-compare-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.8rem;
+}
+
 .loadout-compare-rows {
   list-style: none;
   margin: 0.5rem 0 0;

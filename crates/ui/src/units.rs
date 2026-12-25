@@ -11,7 +11,7 @@ use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
-use crate::loadout_checklist::{LoadoutChecklist, LoadoutChecklistEntry, LoadoutChecklistView};
+use crate::loadout_checklist::{LoadoutChecklist, LoadoutChecklistView};
 use crate::loadout_compare::{GameLoadout, LoadoutCompare, UnitLoadoutCompare};
 use crate::tr;
 use crate::viewmodel::{
@@ -268,9 +268,8 @@ pub fn UnitsPanel(
                     view! {
                         <div class="unit-library">
                             {game.map(|game| view! {
-                                <LoadoutCompare game=game loadout=loadout on_select=on_select />
+                                <LoadoutCompare game=game loadout=loadout on_select=on_select checklist=checklist />
                             })}
-                            {checklist.map(|checklist| view! { <LoadoutChecklistEntry checklist=checklist /> })}
                             <input
                                 type="search"
                                 class="unit-search"

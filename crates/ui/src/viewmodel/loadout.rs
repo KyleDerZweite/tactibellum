@@ -83,9 +83,12 @@ pub(crate) fn loadout_changes(wanted: &HangarLoadout, hangar: &LiveHangar) -> Ve
             };
             let locked = add
                 .iter()
+                // Without any unlocked tech the log did not say what is unlocked.
                 .filter(|tech| {
-                    tech.parse()
-                        .is_ok_and(|tech| !hangar.unlocked.contains(&tech))
+                    !hangar.unlocked.is_empty()
+                        && tech
+                            .parse()
+                            .is_ok_and(|tech| !hangar.unlocked.contains(&tech))
                 })
                 .cloned()
                 .collect();

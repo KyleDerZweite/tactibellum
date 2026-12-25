@@ -145,7 +145,7 @@ impl LoadoutChecklist {
     }
 
     /// Focus the heading once if a button of this feature opened the view.
-    fn focus_heading(self) -> NodeRef<leptos::html::H2> {
+    pub(crate) fn focus_heading(self) -> NodeRef<leptos::html::H2> {
         let heading = NodeRef::<leptos::html::H2>::new();
         Effect::new(move |_| {
             if let Some(heading) = heading.get()
@@ -159,58 +159,33 @@ impl LoadoutChecklist {
     }
 }
 
-/// The way into the checklist, shown above the unit library.
+/// The way into the checklist, part of the comparison above the unit library.
 #[component]
 pub(crate) fn LoadoutChecklistEntry(checklist: LoadoutChecklist) -> impl IntoView {
-    let heading = checklist.focus_heading();
     let running = move || checklist.units.with(Option::is_some);
     let pending = Memo::new(move |_| {
         checklist.wanted.with(|wanted| {
             checklist.hangar.with(|hangar| {
                 hangar
                     .as_ref()
-                    .map_or(0, |hangar| loadout_changes(wanted, hangar).len())
+                    .is_some_and(|hangar| !loadout_changes(wanted, hangar).is_empty())
             })
         })
     });
-    let status = move || {
-        if let Some(hint) = checklist.hint() {
-            return hint.to_owned();
-        }
-        if checklist.wanted.with(HangarLoadout::is_empty) {
-            return tr!("Open a unit and equip the techs you want. Then start here.").to_owned();
-        }
-        if let Some(progress) = checklist.items.with(|items| {
+    let progress = move || {
+        checklist.items.with(|items| {
             items
                 .as_ref()
                 .map(|items| tr!("{} of {} units done", done_count(items), items.len()))
-        }) {
-            return progress;
-        }
-        match pending.get() {
-            0 => tr!("Your techs in the game match your loadout.").to_owned(),
-            1 => tr!("1 unit differs from your loadout.").to_owned(),
-            count => tr!("{} units differ from your loadout.", count),
-        }
+        })
     };
     view! {
-        <section class="checklist-entry" aria-labelledby="checklist-entry-heading">
-            <div class="checklist-entry-text">
-                <h2
-                    id="checklist-entry-heading"
-                    class="checklist-title"
-                    tabindex="-1"
-                    node_ref=heading
-                >{tr!("Change techs in the game")}</h2>
-                <p class="checklist-note">{status}</p>
-                {checklist.unreported()}
-            </div>
-            <Show when=move || running() || pending.get() != 0>
-                <button type="button" class="btn-primary" on:click=move |_| checklist.show()>
-                    {move || if running() { tr!("Open checklist") } else { tr!("Start checklist") }}
-                </button>
-            </Show>
-        </section>
+        <Show when=move || running() || pending.get()>
+            <button type="button" class="btn-primary" on:click=move |_| checklist.show()>
+                {move || if running() { tr!("Open checklist") } else { tr!("Start checklist") }}
+            </button>
+            {move || progress().map(|text| view! { <span class="checklist-count mono">{text}</span> })}
+        </Show>
     }
 }
 

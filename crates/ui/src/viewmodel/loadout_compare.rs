@@ -49,11 +49,10 @@ pub(crate) fn compare_loadouts(
             let take_out_count = (used + change.add.len())
                 .saturating_sub(tech_slots(&change.unit_id))
                 .min(change.remove.len());
-            // Without any unlocked tech the log did not say what is unlocked.
             let (unlock, equip) = change
                 .add
                 .into_iter()
-                .partition(|tech| !hangar.unlocked.is_empty() && change.locked.contains(tech));
+                .partition(|tech| change.locked.contains(tech));
             UnitComparisonVM {
                 unit_id: change.unit_id,
                 equip,

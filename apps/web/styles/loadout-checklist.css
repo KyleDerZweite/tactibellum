@@ -1,21 +1,5 @@
 /* Checklist for changing techs in the game (crates/ui/src/loadout_checklist.rs). */
 
-.checklist-entry {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem 1rem;
-  padding: 0.7rem 0.8rem;
-  background: var(--bg-surface);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--metal-bevel);
-}
-
-.checklist-entry-text {
-  flex: 1 1 15rem;
-}
-
 .checklist-title {
   margin: 0;
   font-family: var(--font-display);

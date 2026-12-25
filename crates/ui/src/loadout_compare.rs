@@ -11,6 +11,7 @@ use tb_domain::PatchData;
 use tb_domain::live::LiveHangar;
 
 use crate::components::UnitChip;
+use crate::loadout_checklist::{LoadoutChecklist, LoadoutChecklistEntry};
 use crate::tr;
 use crate::viewmodel::{
     HangarLoadout, LoadoutTakeover, UnitComparisonVM, compare_loadouts, take_over_loadout,
@@ -66,7 +67,11 @@ pub(crate) fn LoadoutCompare(
     game: GameLoadout,
     loadout: RwSignal<HangarLoadout>,
     on_select: Callback<String>,
+    #[prop(optional_no_strip)] checklist: Option<LoadoutChecklist>,
 ) -> impl IntoView {
+    let heading = checklist
+        .map(LoadoutChecklist::focus_heading)
+        .unwrap_or_default();
     let comparison = Memo::new(move |_| {
         game.hangar.with(|hangar| {
             let hangar = hangar.as_ref()?;
@@ -75,7 +80,12 @@ pub(crate) fn LoadoutCompare(
     });
     view! {
         <section class="loadout-compare" aria-labelledby="loadout-compare-heading">
-            <h2 id="loadout-compare-heading" class="section-heading">{tr!("Loadout in the game")}</h2>
+            <h2
+                id="loadout-compare-heading"
+                class="section-heading"
+                tabindex="-1"
+                node_ref=heading
+            >{tr!("Loadout in the game")}</h2>
             {move || match comparison.get() {
                 None => view! { <p class="panel-muted">{game.missing_reason()}</p> }.into_any(),
                 Some(result) => {
@@ -124,7 +134,10 @@ pub(crate) fn LoadoutCompare(
                     }.into_any()
                 }
             }}
-            <TakeOver game=game loadout=loadout />
+            <div class="loadout-compare-actions">
+                {checklist.map(|checklist| view! { <LoadoutChecklistEntry checklist=checklist /> })}
+                <TakeOver game=game loadout=loadout />
+            </div>
             <Show when=move || comparison.with(Option::is_some)>
                 <p class="loadout-compare-note">
                     {tr!("The game can keep several tech pages. Only the first one is compared.")}
