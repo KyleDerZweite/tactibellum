@@ -17,6 +17,7 @@ use tb_domain::{
 
 use crate::components::{Icon, IconKind, MarkerCard};
 use crate::player_names::PlayerNames;
+use crate::tr;
 use crate::viewmodel::{
     BoardMarkerVM, BoardUnitVM, TechBadgeVM, UnitKindKey, normalized_team, tech_short_code,
 };
@@ -53,10 +54,10 @@ pub(super) enum ReplaySeatRelation {
 impl ReplaySeatRelation {
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::Own => "YOU",
-            Self::Ally => "ALLY",
-            Self::Opponent => "OPPONENT",
-            Self::Unknown => "TEAM UNKNOWN",
+            Self::Own => tr!("YOU"),
+            Self::Ally => tr!("ALLY"),
+            Self::Opponent => tr!("OPPONENT"),
+            Self::Unknown => tr!("TEAM UNKNOWN"),
         }
     }
 
@@ -203,7 +204,7 @@ pub(super) fn neutral_ai_entries(
         .iter()
         .filter(|(id, state)| !meta_ids.contains(id.as_str()) && !state.units.is_empty())
         .map(|(id, state)| {
-            let label = format!("Neutral AI ({id})");
+            let label = tr!("Neutral AI ({})", id);
             let vms = state
                 .units
                 .iter()
@@ -254,7 +255,7 @@ fn to_neutral_unit_vm(
         .collect();
 
     let tech_summary = if techs.is_empty() {
-        "No techs".to_owned()
+        tr!("No techs").to_owned()
     } else {
         techs
             .iter()
@@ -360,7 +361,7 @@ pub(super) fn MultiplayerReplayBoard(
                 let spec_name = Catalog::bundled()
                     .lookup(CatalogKind::Specialist, spec_id, None)
                     .name;
-                ("Specialist", spec_name)
+                (tr!("Specialist"), spec_name)
             });
             let picks = state
                 .actions
@@ -368,11 +369,11 @@ pub(super) fn MultiplayerReplayBoard(
                 .filter(|action| action.kind == ActionKind::Reinforcement && !action.undone)
                 .filter_map(|action| action.reference.as_ref())
                 .filter(|reference| reference.id != "0")
-                .map(|reference| ("Pick", reference.name.clone()));
+                .map(|reference| (tr!("Pick"), reference.name.clone()));
             let spells = state
                 .active_spells
                 .iter()
-                .map(|spell| ("Spell", spell.name.clone()));
+                .map(|spell| (tr!("Spell"), spell.name.clone()));
             (
                 state.reactor_hp,
                 specialist.into_iter().chain(picks).chain(spells).collect(),
@@ -398,7 +399,7 @@ pub(super) fn MultiplayerReplayBoard(
         let unpositioned = units.with(|all| unpositioned_unit_count(all, &id));
         let roster = units.with(|all| roster_rows(all, &id, on_inspect_unit));
 
-        let seat_aria = format!("{player_name} board");
+        let seat_aria = tr!("{} board", &player_name);
         Some(view! {
             <section
                 class="board-mp-seat"
@@ -409,15 +410,15 @@ pub(super) fn MultiplayerReplayBoard(
                     <div class="player-bar-identity">
                         <span class="player-role-tag">{role_tag}</span>
                         <strong class="player-bar-name" title=name>{player_name}</strong>
-                        {team_label.map(|t| view! { <span class="mono player-mmr">{format!("Team {t}")}</span> })}
+                        {team_label.map(|t| view! { <span class="mono player-mmr">{tr!("Team {}", t)}</span> })}
                         {player.mmr.map(|mmr| view! { <span class="mono player-mmr">{format!("{mmr} MMR")}</span> })}
                     </div>
-                    <div class="player-bar-hp" aria-label="Commander HP">
+                    <div class="player-bar-hp" aria-label=tr!("Commander HP")>
                         <div class="hp-track" aria-hidden="true">
                             <div class="hp-fill" style=format!("width: {hp_pct:.1}%")></div>
                         </div>
                         <span class="hp-value mono">
-                            {hp.map_or_else(|| "n/a".to_owned(), |v| format!("{v} HP"))}
+                            {hp.map_or_else(|| tr!("n/a").to_owned(), |v| format!("{v} HP"))}
                         </span>
                     </div>
                 </div>
@@ -444,7 +445,7 @@ pub(super) fn MultiplayerReplayBoard(
                         }).collect_view()}
                         {(unpositioned > 0).then(|| view! {
                             <span class="board-roster-tag">
-                                {format!("{unpositioned} unpositioned")}
+                                {tr!("{} unpositioned", unpositioned)}
                             </span>
                         })}
                     </div>
@@ -469,12 +470,12 @@ pub(super) fn MultiplayerReplayBoard(
                     <section
                         class="board-mp-seat board-mp-neutral"
                         style="display: flex; flex-direction: column; gap: 0.45rem; min-width: 0;"
-                        aria-label="Neutral center AI board"
+                        aria-label=tr!("Neutral center AI board")
                     >
                         <div class="board-player-bar is-neutral">
                             <div class="player-bar-identity">
-                                <span class="player-role-tag">"NEUTRAL / AI"</span>
-                                <strong class="player-bar-name">{format!("Center AI ({ai_id})")}</strong>
+                                <span class="player-role-tag">{tr!("NEUTRAL / AI")}</span>
+                                <strong class="player-bar-name">{tr!("Center AI ({})", ai_id)}</strong>
                             </div>
                         </div>
                         <div class="board-svg-wrap">
@@ -494,7 +495,7 @@ pub(super) fn MultiplayerReplayBoard(
                             {(unpositioned > 0).then(|| view! {
                                 <div class="board-roster-tags">
                                     <span class="board-roster-tag">
-                                        {format!("{unpositioned} unpositioned")}
+                                        {tr!("{} unpositioned", unpositioned)}
                                     </span>
                                 </div>
                             })}
@@ -515,8 +516,8 @@ pub(super) fn MultiplayerReplayBoard(
     };
 
     let mode_label = match kind {
-        ReplayMultiplayerKind::TwoVsTwo => "2v2 Replay",
-        ReplayMultiplayerKind::Ffa => "4-Player FFA Replay",
+        ReplayMultiplayerKind::TwoVsTwo => tr!("2v2 Replay"),
+        ReplayMultiplayerKind::Ffa => tr!("4-Player FFA Replay"),
     };
 
     view! {
@@ -530,14 +531,14 @@ pub(super) fn MultiplayerReplayBoard(
                         disabled=move || changed_count.get() == 0
                         aria-pressed=move || changes_active.get().to_string()
                         on:click=move |_| show_changed.update(|value| *value = !*value)
-                    >{move || format!("New this round ({})", changed_count.get())}</button>
+                    >{move || tr!("New this round ({})", changed_count.get())}</button>
                     <button
                         type="button"
                         class="board-control-btn"
-                        title="Flip Board Orientation"
-                        aria-label="Flip Board Orientation"
+                        title=tr!("Flip Board Orientation")
+                        aria-label=tr!("Flip Board Orientation")
                         on:click=move |_| manual_flip.update(|f| *f = !*f)
-                    ><Icon kind=IconKind::Flip /> "Flip"</button>
+                    ><Icon kind=IconKind::Flip /> {tr!("Flip")}</button>
                 </div>
             </div>
 
@@ -565,10 +566,10 @@ pub(super) fn MultiplayerReplayBoard(
                             (layout.top_row, layout.bottom_row)
                         };
                         let (first_heading, second_heading) = match (layout.teams_confirmed, is_flipped) {
-                            (true, false) => ("Opponent team", "Your team"),
-                            (true, true) => ("Your team", "Opponent team"),
-                            (false, false) => ("Other players · team unconfirmed", "Your side · team unconfirmed"),
-                            (false, true) => ("Your side · team unconfirmed", "Other players · team unconfirmed"),
+                            (true, false) => (tr!("Opponent team"), tr!("Your team")),
+                            (true, true) => (tr!("Your team"), tr!("Opponent team")),
+                            (false, false) => (tr!("Other players · team unconfirmed"), tr!("Your side · team unconfirmed")),
+                            (false, true) => (tr!("Your side · team unconfirmed"), tr!("Other players · team unconfirmed")),
                         };
                         let first_cards = first_row
                             .into_iter()

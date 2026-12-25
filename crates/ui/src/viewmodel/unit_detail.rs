@@ -10,6 +10,8 @@ use tb_domain::catalog::UnitReferenceData;
 use tb_domain::{MatchSnapshot, PatchData, PatchUnit, TechNotesData};
 
 use super::players::resolve_own_player_index;
+use crate::i18n::{render, translate};
+use crate::tr;
 
 /// Unit Library role filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,13 +38,13 @@ impl UnitRoleFilter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Chaff => "Chaff",
-            Self::Frontline => "Frontline",
-            Self::Air => "Air",
-            Self::Giant => "Giant",
-            Self::Titan => "Titan",
-            Self::LongRange => "Long Range",
+            Self::All => tr!("All"),
+            Self::Chaff => tr!("Chaff"),
+            Self::Frontline => tr!("Frontline"),
+            Self::Air => tr!("Air"),
+            Self::Giant => tr!("Giant"),
+            Self::Titan => tr!("Titan"),
+            Self::LongRange => tr!("Long Range"),
         }
     }
 
@@ -113,6 +115,16 @@ pub(crate) struct UnitTechDetailVM {
     pub tradeoff: Option<String>,
 }
 
+fn role_tag(role: &str) -> String {
+    match role {
+        "anti-air" => tr!("anti-air"),
+        "missile-interception" => tr!("missile-interception"),
+        "siege" => tr!("siege"),
+        _ => role,
+    }
+    .to_owned()
+}
+
 /// Build a complete `UnitDetailVM` for the Unit Inspector, optionally highlighting active techs.
 pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Option<UnitDetailVM> {
     let patch = PatchData::bundled();
@@ -123,15 +135,15 @@ pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Op
     let active_set: BTreeSet<&str> = active_tech_ids.iter().map(String::as_str).collect();
 
     let class_label = if UnitRoleFilter::Titan.matches(unit) {
-        "Titan"
+        tr!("Titan")
     } else if UnitRoleFilter::Giant.matches(unit) {
-        "Giant"
+        tr!("Giant")
     } else if unit.is_air {
-        "Air"
+        tr!("Air")
     } else if UnitRoleFilter::Chaff.matches(unit) {
-        "Chaff"
+        tr!("Chaff")
     } else {
-        "Ground"
+        tr!("Ground")
     }
     .to_owned();
 
@@ -155,17 +167,20 @@ pub(crate) fn build_unit_detail(unit_id: &str, active_tech_ids: &[String]) -> Op
         .map(|(id, tech)| {
             let effects = tech_effects(unit_ref, id, tech);
             let summary = if effects.is_empty() {
-                "No stat change".to_owned()
+                tr!("No stat change").to_owned()
             } else {
-                effects.join(" · ")
+                effects.iter().map(render).collect::<Vec<_>>().join(" · ")
             };
             let note = TechNotesData::bundled().note(unit_id, id);
             let rec = rec_by_id.get(id.as_str()).copied();
-            let tags = rec.map_or_else(|| tech.added_roles.clone(), |m| m.tags.clone());
+            let tags = rec.map_or_else(
+                || tech.added_roles.iter().map(|role| role_tag(role)).collect(),
+                |m| m.tags.clone(),
+            );
             let counters = rec.map_or_else(Vec::new, |m| m.counters.clone());
             UnitTechDetailVM {
-                best_when: note.map(|n| n.best_when.clone()),
-                tradeoff: note.map(|n| n.tradeoff.clone()),
+                best_when: note.map(|n| translate(&n.best_when).to_owned()),
+                tradeoff: note.map(|n| translate(&n.tradeoff).to_owned()),
                 id: id.clone(),
                 name: tech.name.clone(),
                 cost: tech.cost.map(|c| c.round() as u32),
@@ -305,11 +320,11 @@ fn build_mod_recommendations(unit: &PatchUnit, patch: &PatchData) -> Vec<UnitMod
         if let Some(tech_id) = &note.tech_id {
             seen_techs.insert(tech_id.clone());
         }
-        let mut tags = vec![note.threat_label.to_owned()];
+        let mut tags = vec![translate(note.threat_label).to_owned()];
         let mut counters = Vec::new();
         if let Some(tech) = tech {
             if tech.added_roles.iter().any(|role| role == "anti-air") {
-                tags.push("Anti-Air".to_owned());
+                tags.push(tr!("Anti-Air").to_owned());
                 if let Some(tech_id) = &note.tech_id {
                     counters = air_counters_for(tech_id);
                 }
@@ -320,7 +335,7 @@ fn build_mod_recommendations(unit: &PatchUnit, patch: &PatchData) -> Vec<UnitMod
                 .and_then(|modifier| modifier.armor_per_level)
                 .is_some()
             {
-                tags.push("Armor".to_owned());
+                tags.push(tr!("Armor").to_owned());
             }
         }
         mods.push(UnitModVM {
@@ -346,35 +361,39 @@ fn build_mod_recommendations(unit: &PatchUnit, patch: &PatchData) -> Vec<UnitMod
         let traits: Vec<(&str, &str)> = [
             (
                 is_anti_air,
-                "Anti-Air",
+                tr!("Anti-Air"),
                 "Lets this unit hit air targets it normally cannot reach.",
             ),
             (
                 modifier.is_some_and(|m| m.armor_per_level.is_some()),
-                "Armor",
+                tr!("Armor"),
                 "Flat armor per level blunts multi-hit, low-attack fire.",
             ),
             (
                 modifier
                     .and_then(|m| m.damage_rate)
                     .is_some_and(|rate| rate > 1.0),
-                "Damage",
+                tr!("Damage"),
                 "Raises per-hit damage.",
             ),
             (
                 modifier
                     .and_then(|m| m.hp_rate)
                     .is_some_and(|rate| rate >= 0.3),
-                "Durability",
+                tr!("Durability"),
                 "Raises HP and survivability.",
             ),
-            (stat("range") >= 40.0, "Range", "Extends attack range."),
+            (stat("range") >= 40.0, tr!("Range"), "Extends attack range."),
             (
                 has_role("missile-interception"),
-                "Missile Defense",
+                tr!("Missile Defense"),
                 "Intercepts incoming missiles.",
             ),
-            (stat("speed") >= 3.0, "Speed", "Moves faster into position."),
+            (
+                stat("speed") >= 3.0,
+                tr!("Speed"),
+                "Moves faster into position.",
+            ),
         ]
         .into_iter()
         .filter(|(applies, ..)| *applies)

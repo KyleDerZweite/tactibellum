@@ -3,6 +3,8 @@
 use tb_board::{Side, board_side};
 use tb_domain::{BoardUnit, Catalog, CatalogKind, MatchSnapshot, PatchData, UnitStatus};
 
+use crate::tr;
+
 /// One resolved tech badge for a board unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TechBadgeVM {
@@ -132,7 +134,7 @@ fn to_board_unit_vm(
         .collect();
 
     let tech_summary = if techs.is_empty() {
-        "No techs".to_owned()
+        tr!("No techs").to_owned()
     } else {
         techs
             .iter()

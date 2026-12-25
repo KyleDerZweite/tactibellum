@@ -4,7 +4,7 @@
 //! the origin. The south player deploys below y = -10 and the north player above y = 10.
 
 use serde::{Deserialize, Serialize};
-use tb_domain::{ActionRef, BoardUnit, MatchMode, MatchSnapshot, Position, RoundSnapshot};
+use tb_domain::{ActionRef, BoardUnit, MatchMode, MatchSnapshot, Position, RoundSnapshot, msg};
 
 /// An axis-aligned rectangle; `x` and `y` are the minimum corner.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -56,8 +56,8 @@ pub enum TowerKind {
 impl TowerKind {
     pub fn label(self) -> &'static str {
         match self {
-            Self::EnergyTower => "Energy Tower",
-            Self::ResearchCenter => "Research Center",
+            Self::EnergyTower => msg!("Energy Tower"),
+            Self::ResearchCenter => msg!("Research Center"),
         }
     }
 }

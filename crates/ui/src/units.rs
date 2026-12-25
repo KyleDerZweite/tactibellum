@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
+use crate::tr;
 use crate::viewmodel::{
     HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail,
     compute_unit_tech_history, toggle_loadout_tech,
@@ -76,7 +77,7 @@ pub fn UnitsPanel(
                                     type="button"
                                     class="back-btn"
                                     on:click=move |_| selected_unit_id.set(None)
-                                >"← Back to Library"</button>
+                                >{tr!("← Back to Library")}</button>
 
                                 <div class="unit-detail-header">
                                     {detail.has_art.then(|| view! {
@@ -89,7 +90,7 @@ pub fn UnitsPanel(
                                     <div class="unit-detail-title">
                                         <h3>{detail.name}</h3>
                                         <div class="unit-detail-tags mono">
-                                            <span>{format!("{} Supply", detail.cost)}</span>
+                                            <span>{tr!("{} Supply", detail.cost)}</span>
                                             <span>{detail.class_label}</span>
                                             <span>{detail.footprint_label}</span>
                                         </div>
@@ -98,34 +99,35 @@ pub fn UnitsPanel(
 
                                 <dl class="unit-stats-grid mono">
                                     <div class="stat-cell">
-                                        <dt>"HP"</dt>
-                                        <dd>{detail.hp.map_or_else(|| "n/a".to_owned(), |v| v.to_string())}</dd>
+                                        <dt>{tr!("HP")}</dt>
+                                        <dd>{detail.hp.map_or_else(|| tr!("n/a").to_owned(), |v| v.to_string())}</dd>
                                     </div>
                                     <div class="stat-cell">
-                                        <dt>"ATK"</dt>
-                                        <dd>{detail.attack.map_or_else(|| "n/a".to_owned(), |v| v.to_string())}</dd>
+                                        <dt>{tr!("ATK")}</dt>
+                                        <dd>{detail.attack.map_or_else(|| tr!("n/a").to_owned(), |v| v.to_string())}</dd>
                                     </div>
                                     <div class="stat-cell">
-                                        <dt>"RANGE"</dt>
-                                        <dd>{detail.range.map_or_else(|| "n/a".to_owned(), |v| format!("{v}m"))}</dd>
+                                        <dt>{tr!("RANGE")}</dt>
+                                        <dd>{detail.range.map_or_else(|| tr!("n/a").to_owned(), |v| format!("{v}m"))}</dd>
                                     </div>
                                     <div class="stat-cell">
-                                        <dt>"SPEED"</dt>
-                                        <dd>{detail.speed.map_or_else(|| "n/a".to_owned(), |v| format!("{v}m/s"))}</dd>
+                                        <dt>{tr!("SPEED")}</dt>
+                                        <dd>{detail.speed.map_or_else(|| tr!("n/a").to_owned(), |v| format!("{v}m/s"))}</dd>
                                     </div>
                                 </dl>
 
                                 <section class="unit-detail-section">
                                     <div class="tech-upgrades-head">
-                                        <h4 class="section-heading">"Tech Loadout & Upgrades"</h4>
+                                        <h4 class="section-heading">{tr!("Tech Loadout & Upgrades")}</h4>
                                         <div class="tech-detail-right">
-                                            <span class="tech-record mono">"Personal Record"</span>
+                                            <span class="tech-record mono">{tr!("Personal Record")}</span>
                                             <span class="loadout-count mono">
                                                 {
                                                     let unit_id = unit_id.clone();
-                                                    move || format!(
-                                                        "Equipped ({}/{MAX_EQUIPPED_TECHS})",
+                                                    move || tr!(
+                                                        "Equipped ({}/{})",
                                                         loadout.with(|l| l.get(&unit_id).map_or(0, Vec::len)),
+                                                        MAX_EQUIPPED_TECHS,
                                                     )
                                                 }
                                             </span>
@@ -147,11 +149,11 @@ pub fn UnitsPanel(
                                             };
                                             let in_last_match = last_match_set.contains(&t.id);
                                             let record_text = tech_history.get(&t.id).map_or_else(
-                                                || "n/a".to_owned(),
+                                                || tr!("n/a").to_owned(),
                                                 |&(wins, total)| {
                                                     let losses = total.saturating_sub(wins);
                                                     let pct = (wins * 100).checked_div(total).unwrap_or(0);
-                                                    format!("{wins}W–{losses}L ({pct}%)")
+                                                    tr!("{}W–{}L ({}%)", wins, losses, pct)
                                                 },
                                             );
                                             let (toggle_unit, toggle_tech) = (unit_id.clone(), t.id.clone());
@@ -160,9 +162,9 @@ pub fn UnitsPanel(
                                                 <li class=cls>
                                                     <div class="tech-detail-head">
                                                         <strong>{t.name}</strong>
-                                                        {t.active.then(|| view! { <span class="tech-active-badge">"ACTIVE"</span> })}
-                                                        {t.recommended.then(|| view! { <span class="filter-chip">"Recommended"</span> })}
-                                                        {in_last_match.then(|| view! { <span class="filter-chip">"Used Recently"</span> })}
+                                                        {t.active.then(|| view! { <span class="tech-active-badge">{tr!("ACTIVE")}</span> })}
+                                                        {t.recommended.then(|| view! { <span class="filter-chip">{tr!("Recommended")}</span> })}
+                                                        {in_last_match.then(|| view! { <span class="filter-chip">{tr!("Used Recently")}</span> })}
                                                         {t.cost.map(|c| view! { <span class="tech-cost mono">{format!("{c}")}</span> })}
                                                         <div class="tech-detail-right">
                                                             <span class="tech-record mono">{record_text}</span>
@@ -174,7 +176,7 @@ pub fn UnitsPanel(
                                                                 on:click=move |_| loadout.update(|l| {
                                                                     toggle_loadout_tech(l, &toggle_unit, &toggle_tech);
                                                                 })
-                                                            >{move || if equipped.get() { "Equipped" } else { "Equip" }}</button>
+                                                            >{move || if equipped.get() { tr!("Equipped") } else { tr!("Equip") }}</button>
                                                         </div>
                                                     </div>
                                                     {(!t.tags.is_empty()).then(|| view! {
@@ -185,14 +187,14 @@ pub fn UnitsPanel(
                                                         </div>
                                                     })}
                                                     <span class="tech-detail-summary">{t.summary}</span>
-                                                    {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">"Pick"</span>{b}</p> })}
+                                                    {t.best_when.map(|b| view! { <p class="tech-note"><span class="tech-note-label is-best">{tr!("Pick")}</span>{b}</p> })}
                                                     {(!t.counters.is_empty()).then(|| view! {
                                                         <p class="tech-note">
-                                                            <span class="tech-note-label is-best">"Answers"</span>
+                                                            <span class="tech-note-label is-best">{tr!("Answers")}</span>
                                                             {t.counters.join(", ")}
                                                         </p>
                                                     })}
-                                                    {t.tradeoff.map(|r| view! { <p class="tech-note"><span class="tech-note-label is-tradeoff">"Trade-off"</span>{r}</p> })}
+                                                    {t.tradeoff.map(|r| view! { <p class="tech-note"><span class="tech-note-label is-tradeoff">{tr!("Trade-off")}</span>{r}</p> })}
                                                 </li>
                                             }
                                         }).collect_view()}
@@ -201,7 +203,7 @@ pub fn UnitsPanel(
 
                                 {(!detail.strong_against.is_empty()).then(|| view! {
                                     <section class="unit-detail-section">
-                                        <h4 class="section-heading">"Strong Against"</h4>
+                                        <h4 class="section-heading">{tr!("Strong Against")}</h4>
                                         <div class="matchup-chips">
                                             {detail.strong_against.into_iter().map(|(id, name)| view! {
                                                 <UnitChip
@@ -218,7 +220,7 @@ pub fn UnitsPanel(
 
                                 {(!detail.weak_against.is_empty()).then(|| view! {
                                     <section class="unit-detail-section">
-                                        <h4 class="section-heading">"Weak Against"</h4>
+                                        <h4 class="section-heading">{tr!("Weak Against")}</h4>
                                         <div class="matchup-chips">
                                             {detail.weak_against.into_iter().map(|(id, name)| view! {
                                                 <UnitChip
@@ -240,8 +242,8 @@ pub fn UnitsPanel(
                                     type="button"
                                     class="back-btn"
                                     on:click=move |_| selected_unit_id.set(None)
-                                >"← Back to Library"</button>
-                                <p class="panel-muted">{format!("Unit #{unit_id} is not in the bundled catalog.")}</p>
+                                >{tr!("← Back to Library")}</button>
+                                <p class="panel-muted">{tr!("Unit #{} is not in the bundled catalog.", &unit_id)}</p>
                             </div>
                         }.into_any(),
                     }
@@ -253,13 +255,13 @@ pub fn UnitsPanel(
                             <input
                                 type="search"
                                 class="unit-search"
-                                placeholder="Search units…"
-                                aria-label="Search units"
+                                placeholder=tr!("Search units…")
+                                aria-label=tr!("Search units")
                                 prop:value=move || query.get()
                                 on:input=move |ev| query.set(event_target_value(&ev))
                             />
                             <SegmentedFilter
-                                label="Filter by role"
+                                label=tr!("Filter by role")
                                 options=UnitRoleFilter::ALL.map(|role| (role, role.label()))
                                 selected=role_filter
                             />

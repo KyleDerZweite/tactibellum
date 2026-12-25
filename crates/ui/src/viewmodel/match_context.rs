@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use tb_analysis::analyze_match;
 use tb_domain::{CatalogKind, MatchMode, MatchSnapshot, PatchData};
 
+use crate::i18n::render;
+
 /// Match context summary for the collapsible accordion in Tactics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MatchContextVM {
@@ -47,8 +49,8 @@ pub(crate) fn build_match_context(
         .map(|f| FindingVM {
             round_number: f.round_number,
             player_name: name_of(&f.player_id),
-            summary: f.title,
-            detail: f.message,
+            summary: render(&f.title),
+            detail: render(&f.message),
         })
         .collect();
     let active_round_num = snapshot

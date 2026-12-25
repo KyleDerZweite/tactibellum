@@ -234,13 +234,19 @@ fn reports_low_and_excessive_chaff_in_the_mid_game() {
     );
     let summary: Vec<_> = found
         .iter()
-        .map(|f| (f.player_id.as_str(), f.title.as_str(), ev(f, "chaffShare")))
+        .map(|f| {
+            (
+                f.player_id.as_str(),
+                f.title.to_string(),
+                ev(f, "chaffShare"),
+            )
+        })
         .collect();
     assert_eq!(
         summary,
         [
-            ("enemy", "High chaff share", 1.0),
-            ("own", "Low chaff share", 0.0)
+            ("enemy", "High chaff share".to_owned(), 1.0),
+            ("own", "Low chaff share".to_owned(), 0.0)
         ]
     );
 }
@@ -377,7 +383,10 @@ fn highlights_enemy_flank_units_at_an_exposed_tower() {
     )]);
     let found = run(flank_exposure, &m);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].title, "Energy Tower exposed on the world left");
+    assert_eq!(
+        found[0].title.to_string(),
+        "Energy Tower exposed on the world left"
+    );
     assert_eq!(
         (
             ev(&found[0], "friendlyValue"),
@@ -449,13 +458,13 @@ fn detects_lane_pressure_against_a_stacked_line() {
     );
     let titles: Vec<_> = found
         .iter()
-        .map(|f| (f.player_id.as_str(), f.title.as_str()))
+        .map(|f| (f.player_id.as_str(), f.title.to_string()))
         .collect();
     assert_eq!(
         titles,
         [
-            ("own", "Open world right lane"),
-            ("enemy", "Open world left lane")
+            ("own", "Open world right lane".to_owned()),
+            ("enemy", "Open world left lane".to_owned())
         ]
     );
     assert_eq!(

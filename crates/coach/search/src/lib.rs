@@ -10,7 +10,7 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use tb_actions::{Decision, Play, generate};
-use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot};
+use tb_domain::{PatchData, PlayerRoundState, RoundSnapshot, Text, msg, text};
 mod report;
 pub use report::{Recommendation, Report};
 use tb_inference::priority;
@@ -87,7 +87,8 @@ impl EvalCache {
 
 #[derive(Debug, Clone)]
 struct EnemyScenario {
-    label: String,
+    /// The inferred opponent play. `None` is the board as it stands.
+    play: Option<Text>,
     enemy_state: PlayerRoundState,
 }
 
@@ -306,7 +307,7 @@ pub fn search_with<E: Evaluator + Shop>(
     });
 
     if worker_failed.load(Ordering::Acquire) {
-        return Err("Combat worker failed".into());
+        return Err(msg!("Combat worker failed").into());
     }
     let mut rows = aggregate_and_rank(&candidates, &scenarios, &outcomes);
     for row in &mut rows {
@@ -328,7 +329,7 @@ pub fn search_with<E: Evaluator + Shop>(
 }
 
 // A curated matchup is context for a purchase, not a causal explanation of damage.
-fn matchup(d: &Decision, play: &Play, patch: &PatchData) -> Option<String> {
+fn matchup(d: &Decision, play: &Play, patch: &PatchData) -> Option<Text> {
     let own = &d.round.players[d.own_id()].units;
     let enemy = &d.round.players[d.enemy_id()].units;
     let matrix = tb_analysis::counter_matrix::CounterMatrix::bundled();
@@ -341,11 +342,11 @@ fn matchup(d: &Decision, play: &Play, patch: &PatchData) -> Option<String> {
                 let entry = matrix.counter(&foe.unit_id, &added.unit_id)?;
                 Some((
                     entry.score,
-                    format!(
+                    text!(
                         "{} vs {} · {}",
-                        patch.unit(&added.unit_id)?.name,
-                        patch.unit(&foe.unit_id)?.name,
-                        entry.reason
+                        &patch.unit(&added.unit_id)?.name,
+                        &patch.unit(&foe.unit_id)?.name,
+                        Text::new(&entry.reason, Vec::new())
                     ),
                 ))
             })
@@ -375,7 +376,7 @@ fn shortlist(d: &Decision, plays: Vec<Play>, max_candidates: usize) -> Vec<Play>
     rest.sort_by(|(sa, pa), (sb, pb)| {
         sb.total_cmp(sa)
             .then_with(|| pa.cost.cmp(&pb.cost))
-            .then_with(|| pa.label.cmp(&pb.label))
+            .then_with(|| pa.label.to_string().cmp(&pb.label.to_string()))
     });
 
     let mut out = vec![save_play];
@@ -450,7 +451,7 @@ fn build_enemy_scenarios(
         .clone();
 
     let mut scenarios = vec![EnemyScenario {
-        label: "baseline".to_owned(),
+        play: None,
         enemy_state: baseline_state,
     }];
 
@@ -497,13 +498,13 @@ fn build_enemy_scenarios(
     scored.sort_by(|(sa, pa), (sb, pb)| {
         sb.total_cmp(sa)
             .then_with(|| pa.cost.cmp(&pb.cost))
-            .then_with(|| pa.label.cmp(&pb.label))
+            .then_with(|| pa.label.to_string().cmp(&pb.label.to_string()))
     });
 
     for (_, play) in scored.into_iter().take(max_enemy_purchases) {
         if let Some(enemy_state) = play.round.players.get(enemy_id) {
             scenarios.push(EnemyScenario {
-                label: format!("enemy: {}", play.label),
+                play: Some(play.label),
                 enemy_state: enemy_state.clone(),
             });
         }
@@ -641,14 +642,15 @@ fn aggregate_and_rank(
         }
 
         let (worst_margin, worst_scen_idx) = worst.unwrap_or((0, 0));
-        let scen_label = scenarios
+        let enemy_play = scenarios
             .get(worst_scen_idx)
-            .map(|s| s.label.as_str())
-            .unwrap_or("baseline");
-        let downside = format_downside(scen_label, worst_margin);
+            .and_then(|scenario| scenario.play.as_ref());
+        let downside = format_downside(enemy_play, worst_margin);
 
         rows.push(Recommendation {
             label: play.label.clone(),
+            // `shortlist` keeps the save play first.
+            is_save: cand_idx == 0,
             cost: play.cost,
             gain_vs_save: gain as f64 / f64::from(trials),
             worst_gain_vs_save: worst_gain,
@@ -667,24 +669,19 @@ fn aggregate_and_rank(
             .then_with(|| b.worst_margin.cmp(&a.worst_margin))
             .then_with(|| b.wins.cmp(&a.wins))
             .then_with(|| a.cost.cmp(&b.cost))
-            .then_with(|| a.label.cmp(&b.label))
+            .then_with(|| a.label.to_string().cmp(&b.label.to_string()))
     });
 
     rows
 }
 
-fn format_downside(scenario_label: &str, worst_margin: i32) -> String {
-    let scenario = if scenario_label == "baseline" {
-        "current board"
+fn format_downside(enemy_play: Option<&Text>, worst_margin: i32) -> Text {
+    let scenario =
+        enemy_play.map_or_else(|| text!("current board"), |play| text!("enemy: {}", play));
+    if worst_margin == 0 {
+        text!("{} (draw)", scenario)
     } else {
-        scenario_label
-    };
-    if worst_margin < 0 {
-        format!("{scenario} ({worst_margin} HP)")
-    } else if worst_margin == 0 {
-        format!("{scenario} (draw)")
-    } else {
-        format!("{scenario} (+{worst_margin} HP)")
+        text!("{} ({} HP)", scenario, format!("{worst_margin:+}"))
     }
 }
 
@@ -697,6 +694,10 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use tb_combat::NativeEvaluator;
+
+    fn label(text: &'static str) -> Text {
+        Text::new(text, Vec::new())
+    }
 
     fn empty_player(id: &str, supply: f64) -> PlayerRoundState {
         PlayerRoundState {
@@ -797,7 +798,9 @@ mod tests {
         let plays = generate(&d, patch).unwrap();
         let mut tested = 0;
         for p in &plays {
-            if p.label.starts_with("Deploy ") || p.label.starts_with("Cast ") {
+            if p.label.to_string().starts_with("Deploy ")
+                || p.label.to_string().starts_with("Cast ")
+            {
                 NativeEvaluator
                     .evaluate(&p.round, &d.blue, &d.red, None, &AtomicBool::new(false))
                     .unwrap_or_else(|e| panic!("{}: {e}", p.label));
@@ -806,8 +809,16 @@ mod tests {
         }
         assert_eq!(tested, 4);
         let shortlist = shortlist(&d, plays, 6);
-        assert!(shortlist.iter().any(|p| p.label.starts_with("Deploy ")));
-        assert!(shortlist.iter().any(|p| p.label.starts_with("Cast ")));
+        assert!(
+            shortlist
+                .iter()
+                .any(|p| p.label.to_string().starts_with("Deploy "))
+        );
+        assert!(
+            shortlist
+                .iter()
+                .any(|p| p.label.to_string().starts_with("Cast "))
+        );
     }
 
     #[test]
@@ -822,7 +833,7 @@ mod tests {
         for id in tb_actions::AREA_SKILLS {
             d.availability.ready_skill = Some(id.to_string());
             let cast = generate(&d, patch).unwrap().remove(1);
-            assert!(cast.label.starts_with("Cast "));
+            assert!(cast.label.to_string().starts_with("Cast "));
             if let Err(e) = NativeEvaluator.evaluate(
                 &cast.round,
                 &d.blue,
@@ -865,33 +876,33 @@ mod tests {
         let round = sample_round();
         let candidates = vec![
             Play {
-                label: "risky".to_owned(),
+                label: label("risky"),
                 cost: 200,
                 round: round.clone(),
             },
             Play {
-                label: "steady".to_owned(),
+                label: label("steady"),
                 cost: 200,
                 round: round.clone(),
             },
             Play {
-                label: "best".to_owned(),
+                label: label("best"),
                 cost: 300,
                 round: round.clone(),
             },
             Play {
-                label: "steady_cheap".to_owned(),
+                label: label("steady_cheap"),
                 cost: 100,
                 round,
             },
         ];
         let scenarios = vec![
             EnemyScenario {
-                label: "baseline".to_owned(),
+                play: None,
                 enemy_state: empty_player("red", 400.0),
             },
             EnemyScenario {
-                label: "enemy: flank".to_owned(),
+                play: Some(label("flank")),
                 enemy_state: empty_player("red", 200.0),
             },
         ];
@@ -907,7 +918,7 @@ mod tests {
         ];
 
         let rows = aggregate_and_rank(&candidates, &scenarios, &outcomes);
-        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        let labels: Vec<String> = rows.iter().map(|r| r.label.to_string()).collect();
         assert_eq!(labels, vec!["best", "steady_cheap", "steady", "risky"]);
         assert_eq!(rows[0].mean_margin, 250.0);
         assert_eq!(rows[0].gain_vs_save, 150.0);
@@ -916,7 +927,8 @@ mod tests {
         assert_eq!(rows[0].worst_margin, 100);
         assert_eq!(rows[0].wins, 2);
         assert_eq!(rows[0].trials, 2);
-        assert_eq!(rows[3].downside, "enemy: flank (-200 HP)");
+        assert_eq!(rows[3].downside.to_string(), "enemy: flank (-200 HP)");
+        assert!(rows[3].is_save && rows[..3].iter().all(|row| !row.is_save));
         outcomes[1].lock().unwrap()[1] = None;
         let paired = aggregate_and_rank(&candidates, &scenarios, &outcomes);
         assert!(paired.iter().all(|row| row.trials == 1));
@@ -926,10 +938,11 @@ mod tests {
 
     #[test]
     fn baseline_notes_read_as_the_current_board() {
-        assert_eq!(format_downside("baseline", -120), "current board (-120 HP)");
-        assert_eq!(format_downside("baseline", 0), "current board (draw)");
+        let note = |play: Option<&Text>, margin| format_downside(play, margin).to_string();
+        assert_eq!(note(None, -120), "current board (-120 HP)");
+        assert_eq!(note(None, 0), "current board (draw)");
         assert_eq!(
-            format_downside("enemy: Buy Vulcan", 40),
+            note(Some(&label("Buy Vulcan")), 40),
             "enemy: Buy Vulcan (+40 HP)"
         );
     }

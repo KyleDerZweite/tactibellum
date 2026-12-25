@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use tb_analysis::metrics::unit_value;
 use tb_board::{Side, main_zone};
-use tb_domain::{ActionRef, PatchData, PlayerRoundState, Position};
+use tb_domain::{ActionRef, PatchData, PlayerRoundState, Position, text};
 
 use super::{
     Decision, Play, apply_buy, can_unlock, find_varied_placements, fits, footprint_of, grid,
@@ -106,7 +106,7 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
             .collect::<Vec<_>>()
             .join(" → ");
         plays.push(Play {
-            label: format!("Cast {} @ {path}", entry.name),
+            label: text!("Cast {} @ {}", &entry.name, path),
             cost: 0,
             round,
         });
@@ -127,9 +127,12 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
         s.estimated_army_value = (s.estimated_army_value - unit_value(squad, patch)).max(0.);
         let funds = d.supply.saturating_add(refund);
         s.supply_available = Some(funds.into());
-        let label = format!(
-            "Recover {} ({}, {}) · +{refund} supply",
-            unit.name, squad.x, squad.y
+        let label = text!(
+            "Recover {} ({}, {}) · +{} supply",
+            &unit.name,
+            squad.x,
+            squad.y,
+            refund
         );
         plays.push(Play {
             label: label.clone(),
@@ -156,9 +159,13 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
                     && let Some(next) = apply_buy(&round, d, buy, *pos, price, patch, "replace")
                 {
                     plays.push(Play {
-                        label: format!(
-                            "{label} + Buy {} ({}, {}) · {price} supply",
-                            buy.name, pos.x, pos.y
+                        label: text!(
+                            "{} + Buy {} ({}, {}) · {} supply",
+                            label,
+                            &buy.name,
+                            pos.x,
+                            pos.y,
+                            price
                         ),
                         cost: price.saturating_sub(refund),
                         round: next,
@@ -217,7 +224,7 @@ pub(super) fn special(d: &Decision, patch: &PatchData, plays: &mut Vec<Play>) {
         s.supply_available = Some(f64::from(d.supply) - price);
         s.supply_spent += price;
         plays.push(Play {
-            label: format!("Deploy {} ({}, {})", device.name, pos.x, pos.y),
+            label: text!("Deploy {} ({}, {})", &device.name, pos.x, pos.y),
             cost: price as u32,
             round,
         });
