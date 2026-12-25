@@ -10,14 +10,16 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::{Deserialize, Serialize};
-use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
+use tb_domain::{MatchSnapshot, Text, msg};
+use tb_ui::i18n::translate;
+use tb_ui::tr;
 
 use crate::tauri_bridge::{self as bridge, invoke};
 
 const LIBRARY_LOAD_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const LIBRARY_TIMEOUT_MESSAGE: &str =
-    "Timed out while scanning local replays. Try Rescan.";
+    msg!("Timed out while scanning local replays. Try Rescan.");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LibraryStatus {
@@ -49,7 +51,7 @@ pub(crate) struct Install {
     pub data_dir: String,
     pub replays_dir: Option<String>,
     pub replay_scan_root: String,
-    pub source: String,
+    pub source: Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -112,15 +114,18 @@ pub(crate) enum UpdateState {
 impl UpdateState {
     pub(crate) fn message(&self) -> String {
         match self {
-            Self::Unavailable => "Automatic updates are unavailable in this build.".to_owned(),
-            Self::Idle => "Ready to check for updates.".to_owned(),
-            Self::Checking => "Checking for updates…".to_owned(),
-            Self::Downloading => "Downloading and verifying the update…".to_owned(),
-            Self::UpToDate => "Tactibellum is up to date.".to_owned(),
+            Self::Unavailable => tr!("Automatic updates are unavailable in this build.").to_owned(),
+            Self::Idle => tr!("Ready to check for updates.").to_owned(),
+            Self::Checking => tr!("Checking for updates…").to_owned(),
+            Self::Downloading => tr!("Downloading and verifying the update…").to_owned(),
+            Self::UpToDate => tr!("Tactibellum is up to date.").to_owned(),
             Self::Ready(version) => {
-                format!("Version {version} is ready. Restart Tactibellum to use it.")
+                tr!(
+                    "Version {} is ready. Restart Tactibellum to use it.",
+                    version
+                )
             }
-            Self::Failed(message) | Self::Reopen(message) => message.clone(),
+            Self::Failed(message) | Self::Reopen(message) => translate(message).to_owned(),
         }
     }
 
@@ -228,7 +233,7 @@ impl DesktopRuntime {
                 self.update_status.update(|status| {
                     if let Some(status) = status {
                         status.state = UpdateState::Failed(
-                            "Could not restart. Close and reopen Tactibellum.".to_owned(),
+                            msg!("Could not restart. Close and reopen Tactibellum.").to_owned(),
                         );
                     }
                 });
@@ -260,7 +265,7 @@ impl DesktopRuntime {
                 self.update_status.update(|status| {
                     if let Some(status) = status {
                         status.state = UpdateState::Failed(
-                            "Could not start the update check. Try again.".to_owned(),
+                            msg!("Could not start the update check. Try again.").to_owned(),
                         );
                     }
                 });

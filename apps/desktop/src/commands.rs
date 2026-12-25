@@ -9,8 +9,8 @@ use std::sync::mpsc::Receiver;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tb_domain::MatchSnapshot;
 use tb_domain::live::{LiveSession, MatchRatings};
+use tb_domain::{MatchSnapshot, Text, msg, text};
 use tb_ingest::cache::{LiveSessionCache, RatingsCache};
 use tb_ingest::live_log::LiveLogParser;
 use tb_ingest::store::{AppStore, StoreError};
@@ -28,7 +28,7 @@ pub struct DiscoveredInstallDto {
     pub player_log_exists: bool,
     pub replays_dir: Option<String>,
     pub replay_scan_root: String,
-    pub source: String,
+    pub source: Text,
 }
 
 impl From<&MechabellumPaths> for DiscoveredInstallDto {
@@ -163,15 +163,15 @@ fn display(path: &Path) -> String {
     path.display().to_string()
 }
 
-fn source_label(source: &DiscoverySource) -> String {
+fn source_label(source: &DiscoverySource) -> Text {
     match source {
-        DiscoverySource::Override => "Manual path".to_owned(),
-        DiscoverySource::NativeSteam => "Steam".to_owned(),
-        DiscoverySource::FlatpakSteam => "Flatpak Steam".to_owned(),
+        DiscoverySource::Override => text!("Manual path"),
+        DiscoverySource::NativeSteam => text!("Steam"),
+        DiscoverySource::FlatpakSteam => text!("Flatpak Steam"),
         DiscoverySource::LibraryFolder { root } => {
-            format!("Steam library listed in {}", root.display())
+            text!("Steam library listed in {}", display(root))
         }
-        DiscoverySource::WindowsLocalLow => "Local game data".to_owned(),
+        DiscoverySource::WindowsLocalLow => text!("Local game data"),
     }
 }
 
@@ -473,7 +473,7 @@ pub async fn detailed_fight(
     tauri::async_runtime::spawn_blocking(move || {
         let _permit = GATE
             .try_lock()
-            .map_err(|_| "A detailed fight is already running. Try again shortly.")?;
+            .map_err(|_| msg!("A detailed fight is already running. Try again shortly."))?;
         if blue == red
             || round.players.len() != 2
             || round
@@ -481,7 +481,7 @@ pub async fn detailed_fight(
                 .values()
                 .any(|s| s.units.len() > tb_analysis::live_calc::SIM_SQUADS_PER_SIDE)
         {
-            return Err("Choose a 1v1 round with up to 96 squads per side.".into());
+            return Err(msg!("Choose a 1v1 round with up to 96 squads per side.").into());
         }
         if round
             .players
@@ -489,7 +489,7 @@ pub async fn detailed_fight(
             .flat_map(|p| &p.actions)
             .any(|a| a.kind == tb_domain::ActionKind::Concede)
         {
-            return Err("This round ended in a concession.".into());
+            return Err(msg!("This round ended in a concession.").into());
         }
         let bytes = path
             .as_deref()
@@ -498,7 +498,7 @@ pub async fn detailed_fight(
             .as_deref()
             .and_then(|data| tb_combat::replay(data).ok()?.remove(&round.round_number));
         if matches!(&recorded,Some(Err(reason)) if reason==tb_combat::INCOMPLETE) {
-            return Err("The replay ended before both players finished deploying.".into());
+            return Err(msg!("The replay ended before both players finished deploying.").into());
         }
         let recorded = recorded.and_then(Result::ok);
         let original = recorded.is_some();
@@ -506,9 +506,10 @@ pub async fn detailed_fight(
             Some(layout) => layout,
             None => {
                 if round.players.values().any(|p| p.units.is_empty()) {
-                    return Err(
-                        "Both armies are required. This replay is missing a deployment.".into(),
-                    );
+                    return Err(msg!(
+                        "Both armies are required. This replay is missing a deployment."
+                    )
+                    .into());
                 }
                 let mut layout = tb_combat::from_snapshot(&round, &blue, &red, map_id)?;
                 layout.apply_recorded_seed(bytes.as_deref().and_then(tb_combat::recorded_seed));
@@ -518,7 +519,7 @@ pub async fn detailed_fight(
         tb_combat::fight(layout, &std::sync::atomic::AtomicBool::new(false)).map(|d| (d, original))
     })
     .await
-    .map_err(|_| "The detailed simulation worker stopped.".to_string())?
+    .map_err(|_| msg!("The detailed simulation worker stopped.").to_string())?
 }
 
 #[tauri::command]
@@ -567,7 +568,7 @@ mod tests {
         assert!(!dto.player_log_exists);
         assert_eq!(dto.replays_dir, None);
         assert_eq!(dto.replay_scan_root, "/games/data");
-        assert_eq!(dto.source, "Manual path");
+        assert_eq!(dto.source.to_string(), "Manual path");
     }
 
     #[test]
@@ -578,7 +579,7 @@ mod tests {
         };
         let dto = DiscoveredInstallDto::from(&paths);
         assert_eq!(dto.replay_scan_root, "/r");
-        assert_eq!(dto.source, "Steam library listed in /steam");
+        assert_eq!(dto.source.to_string(), "Steam library listed in /steam");
     }
 
     #[test]

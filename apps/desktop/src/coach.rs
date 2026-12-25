@@ -5,6 +5,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use tb_actions::Decision;
+use tb_domain::msg;
 use tb_search::Report;
 
 #[derive(Default)]
@@ -42,7 +43,7 @@ pub(crate) async fn coach(
             .values()
             .any(|s| s.units.len() > tb_analysis::live_calc::SIM_SQUADS_PER_SIDE)
     {
-        return Err("Choose a 1v1 board with up to 96 squads per side.".into());
+        return Err(msg!("Choose a 1v1 board with up to 96 squads per side.").into());
     }
     decision.round.outcome = None;
     let cancel = Arc::new(AtomicBool::new(false));
@@ -50,10 +51,10 @@ pub(crate) async fn coach(
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = GATE
             .lock()
-            .map_err(|_| "Coach unavailable. Restart the app.")?;
+            .map_err(|_| msg!("Coach unavailable. Restart the app."))?;
         let budget = Duration::from_secs(30).saturating_sub(start.elapsed());
         if cancel.load(Ordering::Acquire) || budget.is_zero() {
-            return Err("Search expired.".into());
+            return Err(msg!("Search expired.").into());
         }
         let mut report = tb_search::search(
             &tb_combat::NativeEvaluator,
@@ -64,7 +65,7 @@ pub(crate) async fn coach(
             budget,
         )?;
         if cancel.load(Ordering::Acquire) {
-            return Err("Search cancelled.".into());
+            return Err(msg!("Search cancelled.").into());
         }
         report.elapsed_ms = start.elapsed().as_millis() as u64;
         Ok(report)

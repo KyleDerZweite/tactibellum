@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 
 use tb_analysis::analyze_match;
-use tb_domain::{CatalogKind, MatchMode, MatchSnapshot, PatchData};
+use tb_domain::{CatalogKind, MatchMode, MatchSnapshot, PatchData, Text};
+
+use crate::i18n::translate;
+use crate::tr;
 
 /// Match context summary for the collapsible accordion in Tactics.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,11 +68,11 @@ pub(crate) fn build_match_context(
             .iter()
             .filter_map(|p| {
                 let s = round.players.get(&p.id)?;
-                Some(format!(
-                    "{}: {} units · {:.0} supply",
+                Some(tr!(
+                    "{}: {} units · {} supply",
                     display_name(&p.name),
                     s.units.len(),
-                    s.supply_spent
+                    format!("{:.0}", s.supply_spent)
                 ))
             })
             .collect::<Vec<_>>()
@@ -79,8 +82,8 @@ pub(crate) fn build_match_context(
     let mode = match snapshot.meta.mode {
         MatchMode::OneVsOne => "1v1",
         MatchMode::TwoVsTwo => "2v2",
-        MatchMode::Ffa => "4 Player",
-        MatchMode::Unknown => "Standard",
+        MatchMode::Ffa => tr!("4 Player"),
+        MatchMode::Unknown => tr!("Standard"),
     }
     .to_owned();
 
@@ -89,7 +92,13 @@ pub(crate) fn build_match_context(
         .problems
         .iter()
         .map(|p| format!("{}: {}", p.code, p.detail))
-        .chain(snapshot.meta.warnings.iter().map(|w| w.message.clone()))
+        .chain(
+            snapshot
+                .meta
+                .warnings
+                .iter()
+                .map(|w| translate(&w.message).to_owned()),
+        )
         .collect();
     let mut earliest_unknown: BTreeMap<(CatalogKind, String), u32> = BTreeMap::new();
     for occ in &snapshot.meta.unknown_ids {
@@ -99,14 +108,19 @@ pub(crate) fn build_match_context(
             .or_insert(occ.round_number);
     }
     for ((kind, id), round_num) in earliest_unknown {
-        diagnostics.push(format!("Unknown {} #{id} (R{round_num})", kind.label()));
+        diagnostics.push(tr!(
+            "Unknown {} #{} (R{})",
+            Text::new(kind.label(), Vec::new()),
+            id,
+            round_num
+        ));
     }
 
     let map_label = snapshot
         .meta
         .map_id
         .as_deref()
-        .map_or_else(|| "Standard".to_owned(), |id| format!("Map {id}"));
+        .map_or_else(|| tr!("Standard").to_owned(), |id| tr!("Map {}", id));
 
     MatchContextVM {
         mode,
@@ -115,7 +129,7 @@ pub(crate) fn build_match_context(
             .meta
             .game_version
             .clone()
-            .unwrap_or_else(|| "unknown".to_owned()),
+            .unwrap_or_else(|| tr!("unknown").to_owned()),
         round_count: snapshot.rounds.len(),
         findings,
         round_supply_summary,

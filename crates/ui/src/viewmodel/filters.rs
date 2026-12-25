@@ -1,6 +1,6 @@
 //! Queue, mode and outcome filters shared by the dashboard and the replay switcher.
 
-use tb_domain::MatchMode;
+use tb_domain::{MatchMode, msg};
 
 use super::match_summary::MatchOutcome;
 
@@ -25,9 +25,9 @@ impl QueueFilter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::All => "All Queues",
-            Self::Ranked => "Ranked",
-            Self::Casual => "Casual",
+            Self::All => msg!("All Queues"),
+            Self::Ranked => msg!("Ranked"),
+            Self::Casual => msg!("Casual"),
         }
     }
 }
@@ -55,10 +55,10 @@ impl ModeFilter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::All => "All Modes",
+            Self::All => msg!("All Modes"),
             Self::OneVsOne => "1v1",
             Self::TwoVsTwo => "2v2",
-            Self::FourPlayer => "4 Player",
+            Self::FourPlayer => msg!("4 Player"),
         }
     }
 }
@@ -86,10 +86,10 @@ impl OutcomeFilter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::All => "All Outcomes",
-            Self::Wins => "Win",
-            Self::Losses => "Loss",
-            Self::Spectated => "Spectate",
+            Self::All => msg!("All Outcomes"),
+            Self::Wins => msg!("Win"),
+            Self::Losses => msg!("Loss"),
+            Self::Spectated => msg!("Spectate"),
         }
     }
 }
