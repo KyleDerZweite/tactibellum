@@ -6,6 +6,8 @@
 )]
 use leptos::prelude::*;
 
+use crate::tr;
+
 #[component]
 pub fn TelemetrySettings(
     enabled: Signal<bool>,
@@ -20,14 +22,14 @@ pub fn TelemetrySettings(
                     prop:checked=move || enabled.get()
                     on:change=move |ev| on_toggle.run(event_target_checked(&ev))
                 />
-                <span>"Share anonymized matches to improve meta stats and models"</span>
+                <span>{tr!("Share anonymized matches to improve meta stats and models")}</span>
             </label>
             <p class="setting-hint">
-                "Sends anonymized match data only, without player names."
+                {tr!("Sends anonymized match data only, without player names.")}
             </p>
             {move || enabled.get().then(|| view! {
                 <p class="setting-field" role="status">
-                    {format!("Matches shared: {}", contributed_matches.get())}
+                    {tr!("Matches shared: {}", contributed_matches.get())}
                 </p>
             })}
         </div>
