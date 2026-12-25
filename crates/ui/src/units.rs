@@ -13,8 +13,8 @@ use tb_domain::{MatchSnapshot, PatchData};
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
 use crate::tr;
 use crate::viewmodel::{
-    HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail,
-    compute_unit_tech_history, toggle_loadout_tech,
+    HangarLoadout, UnitRoleFilter, build_unit_detail, compute_unit_tech_history, tech_slots,
+    toggle_loadout_tech,
 };
 
 #[component]
@@ -127,7 +127,7 @@ pub fn UnitsPanel(
                                                     move || tr!(
                                                         "Equipped ({}/{})",
                                                         loadout.with(|l| l.get(&unit_id).map_or(0, Vec::len)),
-                                                        MAX_EQUIPPED_TECHS,
+                                                        tech_slots(&unit_id),
                                                     )
                                                 }
                                             </span>
@@ -144,7 +144,7 @@ pub fn UnitsPanel(
                                             let full = {
                                                 let unit_id = unit_id.clone();
                                                 Signal::derive(move || loadout.with(|l| {
-                                                    l.get(&unit_id).is_some_and(|v| v.len() >= MAX_EQUIPPED_TECHS)
+                                                    l.get(&unit_id).is_some_and(|v| v.len() >= tech_slots(&unit_id))
                                                 }))
                                             };
                                             let in_last_match = last_match_set.contains(&t.id);

@@ -1,6 +1,6 @@
 //! Structured live match status and ratings shared across desktop IPC.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -45,6 +45,19 @@ pub struct LiveSession {
     /// Center AI board in 4-player FFA when evidenced by non-player operations.
     #[serde(default, skip_serializing_if = "LiveBoard::is_empty")]
     pub center_board: LiveBoard,
+    /// The player's own hangar. Survives the end of a match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangar: Option<LiveHangar>,
+}
+
+/// Tech selection of the logged-in player, as the game reports it at login and as they change it.
+/// Only the first tech page is covered.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LiveHangar {
+    /// Equipped tech IDs by unit ID. Includes units the catalog does not know.
+    pub equipped: BTreeMap<u32, Vec<u32>>,
+    pub unlocked: BTreeSet<u32>,
 }
 
 /// Squads every starter pack places before round 1.

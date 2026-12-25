@@ -3,15 +3,22 @@
 use std::collections::BTreeMap;
 
 use tb_domain::PatchData;
+use tb_domain::live::LiveHangar;
 
-/// Player's Hangar Loadout: `unit_id -> equipped tech_ids` (at most [`MAX_EQUIPPED_TECHS`]).
+/// Player's Hangar Loadout: `unit_id -> equipped tech_ids` (at most [`tech_slots`]).
 pub type HangarLoadout = BTreeMap<String, Vec<String>>;
 
 /// Number of techs a unit can carry into a match.
-pub(crate) const MAX_EQUIPPED_TECHS: usize = 4;
+pub(crate) fn tech_slots(unit_id: &str) -> usize {
+    match unit_id {
+        // War Factory, Abyss, Death Knell and Mountain, as equipped in build 2409.
+        "17" | "29" | "2001" | "2002" => 6,
+        _ => 4,
+    }
+}
 
 /// Toggle `tech_id` on `unit_id`. Returns `true` if the loadout changed.
-/// Adding is ignored once the unit already has [`MAX_EQUIPPED_TECHS`] techs.
+/// Adding is ignored once the unit has no free slot.
 pub(crate) fn toggle_loadout_tech(
     loadout: &mut HangarLoadout,
     unit_id: &str,
@@ -21,7 +28,7 @@ pub(crate) fn toggle_loadout_tech(
     let changed = if let Some(pos) = techs.iter().position(|t| t == tech_id) {
         techs.remove(pos);
         true
-    } else if techs.len() < MAX_EQUIPPED_TECHS {
+    } else if techs.len() < tech_slots(unit_id) {
         techs.push(tech_id.to_owned());
         true
     } else {
@@ -31,6 +38,70 @@ pub(crate) fn toggle_loadout_tech(
         loadout.remove(unit_id);
     }
     changed
+}
+
+/// What has to change in the game so that a unit carries the wanted techs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LoadoutChange {
+    pub unit_id: String,
+    /// Wanted but not equipped.
+    pub add: Vec<String>,
+    /// Equipped but not wanted. Empty while the unit still has room for every tech in `add`.
+    pub remove: Vec<String>,
+    /// The part of `add` that the player has to unlock first.
+    pub locked: Vec<String>,
+}
+
+/// Units of `wanted` whose techs differ from the game, in unit ID order. The order of the techs
+/// does not matter. Units the game did not report are left out.
+pub(crate) fn loadout_changes(wanted: &HangarLoadout, hangar: &LiveHangar) -> Vec<LoadoutChange> {
+    let mut changes: Vec<_> = wanted
+        .iter()
+        .filter_map(|(unit_id, wanted)| {
+            let id = unit_id.parse::<u32>().ok()?;
+            let equipped: Vec<String> = hangar
+                .equipped
+                .get(&id)?
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            let add: Vec<String> = wanted
+                .iter()
+                .filter(|tech| !equipped.contains(tech))
+                .cloned()
+                .collect();
+            if add.is_empty() {
+                return None;
+            }
+            let remove = if equipped.len() + add.len() <= tech_slots(unit_id) {
+                Vec::new()
+            } else {
+                equipped
+                    .into_iter()
+                    .filter(|tech| !wanted.contains(tech))
+                    .collect()
+            };
+            let locked = add
+                .iter()
+                .filter(|tech| {
+                    tech.parse()
+                        .is_ok_and(|tech| !hangar.unlocked.contains(&tech))
+                })
+                .cloned()
+                .collect();
+            Some((
+                id,
+                LoadoutChange {
+                    unit_id: unit_id.clone(),
+                    add,
+                    remove,
+                    locked,
+                },
+            ))
+        })
+        .collect();
+    changes.sort_by_key(|(id, _)| *id);
+    changes.into_iter().map(|(_, change)| change).collect()
 }
 
 /// Whether the tech named `tech_name` may be recommended for `unit_id`.
@@ -55,7 +126,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loadout_toggle_enforces_max_four() {
+    fn loadout_toggle_enforces_the_slots_of_the_unit() {
         let mut loadout = HangarLoadout::new();
         for t in ["a", "b", "c", "d"] {
             assert!(toggle_loadout_tech(&mut loadout, "16", t));
@@ -68,6 +139,10 @@ mod tests {
             assert!(toggle_loadout_tech(&mut loadout, "16", t));
         }
         assert!(!loadout.contains_key("16"));
+        for t in ["a", "b", "c", "d", "e", "f"] {
+            assert!(toggle_loadout_tech(&mut loadout, "17", t));
+        }
+        assert!(!toggle_loadout_tech(&mut loadout, "17", "g"));
     }
 
     #[test]
@@ -90,5 +165,37 @@ mod tests {
         toggle_loadout_tech(&mut loadout, unit_id, equipped_id);
         assert!(is_tech_allowed(&loadout, unit_id, &equipped.name, patch));
         assert!(!is_tech_allowed(&loadout, unit_id, &other.name, patch));
+    }
+
+    #[test]
+    fn changes_list_only_units_with_a_missing_tech() {
+        let techs = |ids: &[&str]| ids.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let hangar = LiveHangar {
+            equipped: BTreeMap::from([(15, vec![1, 2, 3, 4]), (16, vec![5]), (30, vec![8, 9])]),
+            unlocked: [1, 2, 3, 4, 5, 6].into(),
+        };
+        let wanted = HangarLoadout::from([
+            ("15".into(), techs(&["4", "3", "6", "7"])),
+            ("16".into(), techs(&["6"])),
+            ("30".into(), techs(&["9"])),
+            ("99".into(), techs(&["1"])),
+        ]);
+        assert_eq!(
+            loadout_changes(&wanted, &hangar),
+            [
+                LoadoutChange {
+                    unit_id: "15".into(),
+                    add: techs(&["6", "7"]),
+                    remove: techs(&["1", "2"]),
+                    locked: techs(&["7"]),
+                },
+                LoadoutChange {
+                    unit_id: "16".into(),
+                    add: techs(&["6"]),
+                    remove: vec![],
+                    locked: vec![],
+                },
+            ]
+        );
     }
 }
