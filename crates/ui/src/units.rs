@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
+use crate::loadout_checklist::{LoadoutChecklist, LoadoutChecklistEntry, LoadoutChecklistView};
 use crate::loadout_compare::{GameLoadout, LoadoutCompare, UnitLoadoutCompare};
 use crate::tr;
 use crate::viewmodel::{
@@ -29,6 +30,9 @@ pub fn UnitsPanel(
     /// Techs equipped in the game, where a log is available.
     #[prop(optional_no_strip)]
     game: Option<GameLoadout>,
+    /// Only where a game log can confirm changes.
+    #[prop(optional_no_strip)]
+    checklist: Option<LoadoutChecklist>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -256,6 +260,9 @@ pub fn UnitsPanel(
                         }.into_any(),
                     }
                 }
+                None if let Some(checklist) = checklist.filter(|c| c.is_open()) => {
+                    view! { <LoadoutChecklistView checklist=checklist /> }.into_any()
+                }
                 None => {
                     let units = all_units.clone();
                     view! {
@@ -263,6 +270,7 @@ pub fn UnitsPanel(
                             {game.map(|game| view! {
                                 <LoadoutCompare game=game loadout=loadout on_select=on_select />
                             })}
+                            {checklist.map(|checklist| view! { <LoadoutChecklistEntry checklist=checklist /> })}
                             <input
                                 type="search"
                                 class="unit-search"
