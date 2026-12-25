@@ -5438,7 +5438,6 @@ dependencies = [
  "num_cpus",
  "parquet",
  "rayon",
- "regex",
  "serde",
  "serde_json",
  "tar",
@@ -5447,9 +5446,11 @@ dependencies = [
  "tb-combat",
  "tb-domain",
  "tb-grbr",
+ "tb-protocol",
  "tempfile",
  "thiserror 2.0.21",
  "zip",
+ "zstd",
 ]
 
 [[package]]

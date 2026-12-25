@@ -2,6 +2,7 @@
 
 #[cfg(feature = "offline")]
 mod audit;
+mod boards;
 #[cfg(feature = "offline")]
 mod corpus;
 mod decisions;
@@ -23,6 +24,7 @@ mod writer;
 
 #[cfg(feature = "offline")]
 pub use audit::audit;
+pub use boards::MatchBoards;
 #[cfg(feature = "offline")]
 pub use corpus::{Staging, read_table_rows};
 pub use error::{Error, Result};
