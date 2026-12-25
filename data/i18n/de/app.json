@@ -599,7 +599,7 @@
  "The replay ended before both players finished deploying.": "Das Replay endet, bevor beide Spieler fertig aufgestellt haben.",
  "The selected replay is no longer available on disk.": "Das gewählte Replay ist nicht mehr auf dem Datenträger.",
  "This replay contains no deployment rounds.": "Dieses Replay enthält keine Aufstellungsrunden.",
- "This replay is from another build. Names, costs and fight estimates use the current one.": "Dieses Replay stammt aus einem anderen Build. Namen, Kosten und Kampfschätzungen gelten für den aktuellen.",
+ "This replay is from another build. Names, costs and fight estimates use the current one.": "Dieses Replay stammt aus einem anderen Build. Namen, Kosten und Kampfschätzungen nutzen den aktuellen.",
  "This round ended in a concession.": "In dieser Runde wurde aufgegeben.",
  "This round has no usable 1v1 decision. Check the board and supply.": "Diese Runde hat keine nutzbare 1v1-Entscheidung. Prüf Board und Supply.",
  "Tier {}": "Tier {}",
