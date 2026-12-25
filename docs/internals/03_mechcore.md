@@ -13,6 +13,29 @@ There are two ways to a layout:
 
 Three gaps remain in the board projection. A squad moved from one flank to the other carries no travelling state. A squad the player never placed has no position in the last round, and its layout is refused. A random item from Basic Equipment Specialist stays [unresolved](06_grbr.md#equipment-indices) in the last round.
 
+## Boards for the game
+
+`tb_combat::board_replay` writes one board as a replay file, so that a player can open it in the game and take over the replay there. **Whether the game accepts the file, and what a takeover starts with, is untested.** The interface marks the export as experimental until someone has checked it.
+
+The file comes from the engine's layout writer. It covers units, levels, equipment, rotation, techs, officers, tower levels, devices, walls, skill releases and standing shields and oil for both sides. We change two things:
+
+- Every squad stands on the board as the round opens. The engine's writer adds this round's purchases through commands, which a takeover at the start of the round might skip. Fights keep their result: [`board_replay.rs`](../../crates/combat/mechcore/tests/board_replay.rs) checks every 2409 fixture round with recorded damage.
+- Reactor HP, unlocked units and the tech loadout are filled in.
+
+The file differs from a recorded match in these points: earlier rounds are empty, there are no card offers, random states or squad experience, and supply is not the recorded amount. The game probably adds the round's income on top of 0 supply. Boards of older builds follow current rules.
+
+The players are called `blue` and `red` and have the IDs 1 and 2. `ReplayDocument::is_generated` recognizes them and the engine's fixed battle ID. `parse_replay` refuses such files, the replay scan skips them by name, and the upload checks them as well. They never reach statistics, coaching data or an upload.
+
+Other ways to get a board into the game:
+
+| Way | Suited for | Assessment |
+| --- | --- | --- |
+| Original replay, jump to the round | Replay boards | Needs no file of ours if the player has the replay. Keeps card offers and economy. |
+| Recorded replay cut after a round | Replay boards of someone else's match | Parses, but adds nothing over the original and needs anonymizing. Cannot hold a coach board. |
+| Written single-round replay | Coach boards, and replay boards after deployment | Implemented. |
+| Simulated input in Testing Grounds | Any board | [jtk18/mechabellum-rs](https://github.com/jtk18/mechabellum-rs) does it on Windows and macOS. Slow, tied to resolution and patch. Wayland needs the remote desktop portal with libei and the user's consent. |
+| Placement guide with coordinates | Any board | No technical risk, but the player places everything by hand. The fallback if the game refuses the file. |
+
 ## Contributing to [qbisi/mechcore](https://github.com/qbisi/mechcore)
 
 1. Preserve the failing layout, seed and recorded outcome. Compare the first divergent event.

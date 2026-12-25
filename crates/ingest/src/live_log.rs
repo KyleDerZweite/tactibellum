@@ -10,9 +10,11 @@ use tb_domain::live::{
 use tb_domain::{MatchMode, PatchData};
 
 mod board;
+mod hangar;
 mod specialist_draft;
 
 use board::{BoardOps, BoardTracker};
+use hangar::HangarMessage;
 use specialist_draft::SpecialistDraft;
 
 #[derive(Debug, Default)]
@@ -26,6 +28,7 @@ pub struct LiveLogParser {
     awaiting_player_status: bool,
     awaiting_fight_supply: bool,
     awaiting_settlement: bool,
+    awaiting_hangar: Option<HangarMessage>,
     verified_draft_build: bool,
     specialist_draft: Option<SpecialistDraft>,
     boards: BTreeMap<u32, BoardTracker>,
@@ -363,6 +366,13 @@ impl LiveLogParser {
                 draft.select(sender, selection.index);
             }
         }
+        if let Some(message) = self.awaiting_hangar.take()
+            && line.starts_with('[')
+            && message.apply(line, &mut self.session.hangar)
+        {
+            return;
+        }
+        self.awaiting_hangar = HangarMessage::from_header(line);
         let awaiting_operation = std::mem::take(&mut self.awaiting_operation);
         let awaiting_player_status = std::mem::take(&mut self.awaiting_player_status);
         let awaiting_fight_supply = std::mem::take(&mut self.awaiting_fight_supply);
@@ -508,6 +518,10 @@ impl LiveLogParser {
         *self = Self {
             account: self.account.take(),
             verified_draft_build: self.verified_draft_build,
+            session: LiveSession {
+                hangar: self.session.hangar.take(),
+                ..LiveSession::default()
+            },
             ..Self::default()
         };
     }
@@ -582,6 +596,7 @@ impl LiveLogParser {
             _ => None,
         };
         self.session = LiveSession {
+            hangar: self.session.hangar.take(),
             battle_id: Some(battle),
             phase: LivePhase::Starting,
             opponent: opponent
@@ -720,6 +735,7 @@ impl LiveLogParser {
                 LivePhase::Starting
             };
             self.session = LiveSession {
+                hangar: self.session.hangar.take(),
                 battle_id: Some(battle),
                 phase,
                 round: cur_round,

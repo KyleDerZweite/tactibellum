@@ -1,0 +1,180 @@
+/* Checklist for changing techs in the game (crates/ui/src/loadout_checklist.rs). */
+
+.checklist-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.checklist-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.checklist-note.is-done {
+  color: var(--status-ok);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.checklist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+}
+
+.checklist-actions .back-btn {
+  margin-right: auto;
+  align-self: center;
+}
+
+.checklist-actions .equip-toggle {
+  min-height: 2rem;
+  padding-inline: 0.6rem;
+  font-size: 0.74rem;
+}
+
+.checklist-refused {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--accent-ember);
+}
+
+.checklist-refused:empty {
+  display: none;
+}
+
+/* Progress stays visible while the list scrolls. */
+.checklist-head {
+  position: sticky;
+  top: -1.5rem;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  padding: 0.5rem 0.65rem 0.6rem;
+  background: var(--bg-base);
+  border-radius: var(--radius-sm);
+}
+
+.checklist-count {
+  font-size: 0.8rem;
+}
+
+.checklist-progress {
+  flex: 1 0 100%;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+
+.checklist-progress::-webkit-progress-bar {
+  background: var(--bg-elevated);
+}
+
+.checklist-progress::-webkit-progress-value {
+  background: var(--status-ok);
+}
+
+.checklist-progress::-moz-progress-bar {
+  background: var(--status-ok);
+}
+
+.checklist-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr));
+  align-items: start;
+  gap: 0.45rem;
+}
+
+.checklist-item {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
+}
+
+.checklist-item .unit-portrait {
+  width: 40px;
+  height: 40px;
+  background: var(--bg-base);
+}
+
+.checklist-item.is-done {
+  align-items: center;
+  background: var(--bg-surface);
+}
+
+.checklist-item.is-done .unit-portrait {
+  width: 26px;
+  height: 26px;
+}
+
+.checklist-item-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.checklist-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+}
+
+.checklist-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--status-ok);
+}
+
+.checklist-swap {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, max-content) minmax(0, 1fr);
+  gap: 0.1rem 0.6rem;
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+}
+
+.checklist-swap dt {
+  grid-column: 1;
+  color: var(--text-muted);
+}
+
+.checklist-swap dt.is-equip {
+  color: var(--accent-brass);
+}
+
+.checklist-swap dd {
+  grid-column: 2;
+  margin: 0;
+}
+
+.checklist-locked {
+  margin-left: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-ember);
+}

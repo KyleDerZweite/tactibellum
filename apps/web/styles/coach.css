@@ -1,4 +1,4 @@
-/* Coach panel and duel check (crates/ui/src/coach.rs, crates/ui/src/live/duel_check.rs). */
+/* Coach panel, duel check and board export (crates/ui/src/coach.rs, live/duel_check.rs, board_export.rs). */
 
 .coach-field .theme-select {
   min-width: 5.5rem;
@@ -206,4 +206,38 @@
 .coach-field input[type="number"] {
   appearance: textfield;
   -moz-appearance: textfield;
+}
+
+/* Board export, below the board and in coach rows */
+.board-export {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+}
+
+.board-export summary {
+  cursor: pointer;
+}
+
+.board-export summary .coach-flag {
+  margin-left: 0.4rem;
+}
+
+.board-export p {
+  margin: 0.35rem 0;
+}
+
+.center-canvas > .board-export {
+  padding: 0.4rem 0.85rem;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.board-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.board-export-path {
+  overflow-wrap: anywhere;
 }

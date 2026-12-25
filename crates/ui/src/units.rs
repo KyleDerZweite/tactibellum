@@ -11,10 +11,13 @@ use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
+use crate::loadout_checklist::{LoadoutChecklist, LoadoutChecklistView};
+use crate::loadout_compare::{GameLoadout, LoadoutCompare, UnitLoadoutCompare};
+use crate::loadout_share::LoadoutShare;
 use crate::tr;
 use crate::viewmodel::{
-    HangarLoadout, MAX_EQUIPPED_TECHS, UnitRoleFilter, build_unit_detail,
-    compute_unit_tech_history, toggle_loadout_tech,
+    HangarLoadout, UnitRoleFilter, build_unit_detail, compute_unit_tech_history, tech_slots,
+    toggle_loadout_tech,
 };
 
 #[component]
@@ -25,6 +28,15 @@ pub fn UnitsPanel(
     #[prop(optional)] last_match_equipped: Option<Signal<BTreeMap<String, Vec<String>>>>,
     #[prop(optional)] snapshots: Option<Signal<Vec<Arc<MatchSnapshot>>>>,
     #[prop(optional)] preferred_player: Option<Signal<String>>,
+    /// Techs equipped in the game, where a log is available.
+    #[prop(optional_no_strip)]
+    game: Option<GameLoadout>,
+    /// Only where a game log can confirm changes.
+    #[prop(optional_no_strip)]
+    checklist: Option<LoadoutChecklist>,
+    /// Text in the paste field for shared loadouts. Without it, sharing is hidden.
+    #[prop(optional)]
+    shared_loadout: Option<RwSignal<String>>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -116,6 +128,10 @@ pub fn UnitsPanel(
                                     </div>
                                 </dl>
 
+                                {game.map(|game| view! {
+                                    <UnitLoadoutCompare unit_id=unit_id.clone() game=game loadout=loadout />
+                                })}
+
                                 <section class="unit-detail-section">
                                     <div class="tech-upgrades-head">
                                         <h4 class="section-heading">{tr!("Tech Loadout & Upgrades")}</h4>
@@ -127,7 +143,7 @@ pub fn UnitsPanel(
                                                     move || tr!(
                                                         "Equipped ({}/{})",
                                                         loadout.with(|l| l.get(&unit_id).map_or(0, Vec::len)),
-                                                        MAX_EQUIPPED_TECHS,
+                                                        tech_slots(&unit_id),
                                                     )
                                                 }
                                             </span>
@@ -144,7 +160,7 @@ pub fn UnitsPanel(
                                             let full = {
                                                 let unit_id = unit_id.clone();
                                                 Signal::derive(move || loadout.with(|l| {
-                                                    l.get(&unit_id).is_some_and(|v| v.len() >= MAX_EQUIPPED_TECHS)
+                                                    l.get(&unit_id).is_some_and(|v| v.len() >= tech_slots(&unit_id))
                                                 }))
                                             };
                                             let in_last_match = last_match_set.contains(&t.id);
@@ -248,10 +264,19 @@ pub fn UnitsPanel(
                         }.into_any(),
                     }
                 }
+                None if let Some(checklist) = checklist.filter(|c| c.is_open()) => {
+                    view! { <LoadoutChecklistView checklist=checklist /> }.into_any()
+                }
                 None => {
                     let units = all_units.clone();
                     view! {
                         <div class="unit-library">
+                            {game.map(|game| view! {
+                                <LoadoutCompare game=game loadout=loadout on_select=on_select checklist=checklist />
+                            })}
+                            {shared_loadout.map(|shared| view! {
+                                <LoadoutShare loadout=loadout shared=shared />
+                            })}
                             <input
                                 type="search"
                                 class="unit-search"

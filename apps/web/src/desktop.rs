@@ -375,6 +375,33 @@ impl DesktopRuntime {
         .await
     }
 
+    /// Write `board` as a new file, to Downloads unless a folder is given.
+    pub(crate) async fn export_board(
+        board: &tb_ui::board_export::ExportBoard,
+        replays_dir: Option<String>,
+    ) -> Result<String, String> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ExportArgs<'a> {
+            round: &'a tb_domain::RoundSnapshot,
+            blue: &'a str,
+            red: &'a str,
+            map_id: Option<i32>,
+            replays_dir: Option<String>,
+        }
+        invoke(
+            "export_board",
+            &ExportArgs {
+                round: &board.round,
+                blue: &board.blue,
+                red: &board.red,
+                map_id: board.map_id,
+                replays_dir,
+            },
+        )
+        .await
+    }
+
     pub(crate) async fn coach(
         decision: &tb_actions::Decision,
     ) -> Result<tb_search::Report, String> {

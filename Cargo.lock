@@ -5316,6 +5316,7 @@ dependencies = [
  "tb-combat-api",
  "tb-domain",
  "tb-grbr",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5497,6 +5498,7 @@ dependencies = [
  "tb-grbr",
  "tb-search",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

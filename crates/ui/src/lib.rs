@@ -3,12 +3,16 @@
 mod activity;
 pub mod analytics;
 mod board;
+pub mod board_export;
 pub mod coach;
 mod components;
 pub mod counter;
 pub mod dashboard;
 pub mod i18n;
 pub mod live;
+pub mod loadout_checklist;
+pub mod loadout_compare;
+mod loadout_share;
 pub mod player_names;
 mod replay_workspace;
 mod tactics;

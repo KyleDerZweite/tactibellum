@@ -5,7 +5,7 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 ## Scope
 
 - **Web client:** unit reference, counter tools and replay analysis (no fight engine). Replays stay on the device. Local snapshots contain player names and IDs. Opt-in contributions use the [TMF upload projection](tmf.md). Local corpus archives can contain the entire original file and must stay private.
-- **Desktop client:** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam, Proton, Flatpak and Windows registry path discovery, live match status, a live board, Mechcore combat simulation and coaching, and a local replay cache.
+- **Desktop client:** everything in the web client, plus read-only replay and `Player.log` watching, manual **Rescan** of local replay folders, automatic Steam, Proton, Flatpak and Windows registry path discovery, live match status, a live board, Mechcore combat simulation and coaching, a local replay cache, and an experimental [board export](03_mechcore.md#boards-for-the-game) that creates new replay files on request.
 
 ### Combat simulation and coaching
 
@@ -118,6 +118,8 @@ The local `Player.log` and `Player-prev.log` examined on 2026-12-06 covered thre
 
 The desktop client keeps MMR and queue type per battle and player from `Player.log` and `Player-prev.log` in `match-ratings.json`, so ranked and casual labels survive log rotation and restarts. Replays without a known queue appear only under the All queue filter and stay out of the ranked and casual win rates.
 
+The Armory compares the saved loadout with the techs equipped in the game (`LiveSession.hangar`). The watcher reads the current `Player.log` from the start, so this data returns after an app restart. It is empty between a game start and the next login. The saved loadout changes only when the player edits it or takes the game's selection over.
+
 `Player.log` parsing also records:
 
 - Your squads per completed round from fight reports, with board position, level, XP, buy cost and facing.
@@ -125,6 +127,12 @@ The desktop client keeps MMR and queue type per battle and player from `Player.l
 - Opponent equipped techs from `ResponseEnterStage`, commander skill releases with their target positions, and opening and remaining supply per round.
 
 The logs contained no complete opponent starting board. The game saved the `.grbr` replay after the match.
+
+### Loadout checklist
+
+On desktop, the Armory opens a checklist of the units whose techs in the game differ from the saved loadout. The player makes the changes in the game, and a unit is ticked off when `LiveSession.hangar` contains every wanted tech. The game log records the change request, not a server reply.
+
+A running checklist follows the saved loadout. Units that differ later are added, and units removed from the loadout disappear. Progress survives a tab change but not an app restart. **Keep on top** asks the window manager to keep the window above others. Windows and X11 support this, and the AppImage runs through XWayland. Native Wayland has no such request, so the app reports that the window did not stay on top. The setting ends when the checklist view closes.
 
 ## Board and augmentation
 

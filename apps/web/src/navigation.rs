@@ -5,6 +5,8 @@
     expect(clippy::wildcard_imports, reason = "framework prelude (leptos)")
 )]
 use leptos::prelude::*;
+use tb_ui::viewmodel::loadout_from_fragment;
+use wasm_bindgen::JsValue;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ActiveView {
@@ -55,4 +57,17 @@ impl Navigation {
         self.load_seq.update(|s| *s += 1);
         self.active_view.set(ActiveView::Armory);
     }
+}
+
+/// The shared loadout in the page address. Removes it there, so a reload does not open it again.
+pub(crate) fn take_shared_loadout() -> Option<String> {
+    let location = window().location();
+    let fragment = location.hash().ok()?;
+    let text = loadout_from_fragment(&fragment)?.to_owned();
+    if let (Ok(path), Ok(query), Ok(history)) =
+        (location.pathname(), location.search(), window().history())
+    {
+        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&format!("{path}{query}")));
+    }
+    Some(text)
 }

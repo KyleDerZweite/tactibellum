@@ -13,10 +13,13 @@ use tb_analysis::live_calc::ReplayMatchupIndex;
 use tb_domain::live::LivePhase;
 use tb_grbr::{MAX_REPLAY_BYTES, ReplayError};
 use tb_ui::analytics::AnalyticsView;
+use tb_ui::board_export::{BoardExportCallbacks, BoardExportRequest};
 use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
+use tb_ui::loadout_checklist::{KeepOnTopRequest, LoadoutChecklist};
+use tb_ui::loadout_compare::GameLoadout;
 use tb_ui::player_names::PlayerNames;
 use tb_ui::telemetry_settings::ContributionPrompt;
 use tb_ui::units::UnitsPanel;
@@ -25,7 +28,7 @@ use tb_ui::{EmptyState, Icon, IconKind, ReplayWorkspace, RightDrawerMode, tr};
 
 use crate::desktop::{DesktopRuntime, LibraryStatus};
 use crate::errors::{STORAGE_ERROR, sanitize_error};
-use crate::navigation::{ActiveView, Navigation};
+use crate::navigation::{ActiveView, Navigation, take_shared_loadout};
 use crate::replay_store::{DEMO_KEY, ReplayStore};
 use crate::settings::{Preferences, SettingsModal};
 use crate::storage::{
@@ -206,6 +209,24 @@ pub(crate) fn App() -> impl IntoView {
         }),
     });
 
+    let export_callbacks = is_desktop.then(|| BoardExportCallbacks {
+        on_export: Callback::new(move |req: BoardExportRequest| {
+            let folder = req
+                .to_game
+                .then(|| runtime.install.get_untracked()?.replays_dir)
+                .flatten();
+            spawn_local(async move {
+                let result = DesktopRuntime::export_board(&req.board, folder).await;
+                let _ = req.on_complete.try_run(result);
+            });
+        }),
+        has_game_folder: Signal::derive(move || {
+            runtime
+                .install
+                .with(|install| install.as_ref().is_some_and(|i| i.replays_dir.is_some()))
+        }),
+    });
+
     let load_demo = Callback::new(move |()| {
         load_error.set(None);
         load_seq.update(|s| *s += 1);
@@ -284,7 +305,7 @@ pub(crate) fn App() -> impl IntoView {
                 )
             })
     });
-    let last_match_equipped = Signal::derive(move || {
+    let last_match_equipped = Memo::new(move |_| {
         if is_desktop {
             let from_live = runtime.live_session.with(|session| {
                 let Some(local) = session.players.iter().find(|player| player.is_local) else {
@@ -326,6 +347,31 @@ pub(crate) fn App() -> impl IntoView {
             }
         });
     }
+    let checklist = is_desktop.then(|| {
+        LoadoutChecklist::new(
+            loadout.read_only(),
+            runtime.live_session.into(),
+            runtime.watching.into(),
+            Callback::new(move |req: KeepOnTopRequest| {
+                spawn_local(async move {
+                    let is_on = tauri_bridge::set_always_on_top(req.on).await;
+                    let _ = req.on_complete.try_run(is_on.unwrap_or(false));
+                });
+            }),
+        )
+    });
+    let shared_loadout = RwSignal::new(String::new());
+    if !is_desktop {
+        let open_shared_link = move || {
+            if let Some(text) = take_shared_loadout() {
+                shared_loadout.set(text);
+                navigation.open(ActiveView::Armory);
+            }
+        };
+        open_shared_link();
+        // A link pasted into the address bar of the open app does not reload the page.
+        window_event_listener(leptos::ev::hashchange, move |_| open_shared_link());
+    }
     let replay_matchups = Memo::new(move |_| {
         snapshots
             .with(|map| ReplayMatchupIndex::from_snapshots(map.values().map(|(_, s)| s.as_ref())))
@@ -343,6 +389,11 @@ pub(crate) fn App() -> impl IntoView {
             loadout.read_only(),
             replay_matchups,
         )
+    });
+    let game_hangar = Memo::new(move |_| runtime.live_session.with(|s| s.hangar.clone()));
+    let game_loadout = is_desktop.then(|| GameLoadout {
+        hangar: game_hangar.into(),
+        watching: runtime.watching.into(),
     });
     let peak_hp = is_desktop.then(|| reactor_hp_peaks(runtime.live_session.into()));
     Effect::new(move |_| {
@@ -460,6 +511,7 @@ pub(crate) fn App() -> impl IntoView {
                             Some(snap) => view! {
                                 <ReplayWorkspace
                                     on_coach=coach_callbacks
+                                    on_export=export_callbacks
                                     snapshot=snap
                                     matches=matches.into()
                                     active_match_key=active_key.read_only().into()
@@ -492,9 +544,12 @@ pub(crate) fn App() -> impl IntoView {
                                         selected_unit_id=inspected_unit_id
                                         active_tech_ids=empty_techs
                                         loadout=loadout
-                                        last_match_equipped=last_match_equipped
+                                        last_match_equipped=last_match_equipped.into()
                                         snapshots=loaded_snapshots.into()
                                         preferred_player=effective_player.into()
+                                        game=game_loadout
+                                        checklist=checklist
+                                        shared_loadout=shared_loadout
                                     />
                                 </div>
                             </section>
