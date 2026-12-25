@@ -149,10 +149,6 @@ fn error_message(error: LoadoutCodeError) -> &'static str {
 }
 
 #[component]
-#[expect(
-    unreachable_pub,
-    reason = "leptos #[component] expands to pub; the item is private to this module"
-)]
 fn ManualCopy(text: String) -> impl IntoView {
     let field = NodeRef::<leptos::html::Input>::new();
     field.on_load(|field| {
@@ -168,10 +164,6 @@ fn ManualCopy(text: String) -> impl IntoView {
 }
 
 #[component]
-#[expect(
-    unreachable_pub,
-    reason = "leptos #[component] expands to pub; the item is private to this module"
-)]
 fn Preview(
     preview: SharedLoadoutPreview,
     on_apply: Callback<HangarLoadout>,
