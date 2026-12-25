@@ -131,6 +131,15 @@ fn main() -> ExitCode {
         matches.push(finished);
     }
 
+    match &parser.session().hangar {
+        Some(hangar) => println!(
+            "hangar: units={} equipped={:?} unlocked={}",
+            hangar.equipped.len(),
+            hangar.equipped,
+            hangar.unlocked.len()
+        ),
+        None => println!("hangar: none"),
+    }
     println!("matches: {}", matches.len());
     for (idx, summary) in matches.iter().enumerate() {
         let mode = summary
