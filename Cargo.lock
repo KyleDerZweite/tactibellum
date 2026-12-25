@@ -5496,6 +5496,7 @@ dependencies = [
  "tb-grbr",
  "tb-search",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

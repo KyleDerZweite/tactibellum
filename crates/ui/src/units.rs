@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use tb_domain::{MatchSnapshot, PatchData};
 
 use crate::components::{PortraitSize, SegmentedFilter, UnitChip, UnitPortrait};
+use crate::loadout_share::LoadoutShare;
 use crate::tr;
 use crate::viewmodel::{
     HangarLoadout, UnitRoleFilter, build_unit_detail, compute_unit_tech_history, tech_slots,
@@ -25,6 +26,9 @@ pub fn UnitsPanel(
     #[prop(optional)] last_match_equipped: Option<Signal<BTreeMap<String, Vec<String>>>>,
     #[prop(optional)] snapshots: Option<Signal<Vec<Arc<MatchSnapshot>>>>,
     #[prop(optional)] preferred_player: Option<Signal<String>>,
+    /// Text in the paste field for shared loadouts. Without it, sharing is hidden.
+    #[prop(optional)]
+    shared_loadout: Option<RwSignal<String>>,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let role_filter = RwSignal::new(UnitRoleFilter::All);
@@ -252,6 +256,9 @@ pub fn UnitsPanel(
                     let units = all_units.clone();
                     view! {
                         <div class="unit-library">
+                            {shared_loadout.map(|shared| view! {
+                                <LoadoutShare loadout=loadout shared=shared />
+                            })}
                             <input
                                 type="search"
                                 class="unit-search"

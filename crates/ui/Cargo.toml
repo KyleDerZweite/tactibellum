@@ -18,7 +18,8 @@ tb-board.workspace = true
 tb-domain.workspace = true
 tb-search.workspace = true
 wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["DomRect", "Element", "Performance", "ResizeObserver", "Storage", "Window"] }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Clipboard", "DomRect", "Element", "Navigator", "Performance", "ResizeObserver", "Storage", "Window"] }
 
 [dev-dependencies]
 tb-grbr.workspace = true
