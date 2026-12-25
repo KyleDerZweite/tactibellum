@@ -13,6 +13,7 @@ pub enum IconKind {
     Minimize,
     Maximize,
     Close,
+    Check,
     Flip,
     ChevronLeft,
     ChevronRight,
@@ -34,6 +35,7 @@ pub fn Icon(kind: IconKind) -> impl IntoView {
             "M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"
         }
         IconKind::Close => "M18 6 6 18 M6 6l12 12",
+        IconKind::Check => "M20 6 9 17l-5-5",
         IconKind::Flip => "m3 16 4 4 4-4 M7 20V4 M21 8l-4-4-4 4 M17 4v16",
         IconKind::ChevronLeft => "m15 18-6-6 6-6",
         IconKind::ChevronRight => "m9 18 6-6-6-6",

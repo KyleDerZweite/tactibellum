@@ -126,6 +126,12 @@ The desktop client keeps MMR and queue type per battle and player from `Player.l
 
 The logs contained no complete opponent starting board. The game saved the `.grbr` replay after the match.
 
+### Loadout checklist
+
+On desktop, the Armory opens a checklist of the units whose techs in the game differ from the saved loadout. The player makes the changes in the game, and a unit is ticked off when `LiveSession.hangar` contains every wanted tech. The game log records the change request, not a server reply.
+
+A running checklist follows the saved loadout. Units that differ later are added, and units removed from the loadout disappear. Progress survives a tab change but not an app restart. **Keep on top** asks the window manager to keep the window above others. Windows and X11 support this, and the AppImage runs through XWayland. Native Wayland has no such request, so the app reports that the window did not stay on top. The setting ends when the checklist view closes.
+
 ## Board and augmentation
 
 Coordinates are replay metres with the origin at the board centre, x to the east and y to the north. The four towers are point-symmetric. Swapping players is therefore a 180° rotation, which keeps every tower kind in place. Mirroring east and west swaps each side's Energy Tower and Research Center, so mirrored samples are flagged with `map_faithful() == false` and can be excluded from training.

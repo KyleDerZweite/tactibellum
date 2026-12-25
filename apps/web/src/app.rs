@@ -17,6 +17,7 @@ use tb_ui::coach::{CoachCallbacks, CoachRequest};
 use tb_ui::counter::{CounterCalculator, CounterView};
 use tb_ui::dashboard::{DashboardLibraryState, DashboardView};
 use tb_ui::live::{DetailedFightRequest, LiveView, reactor_hp_peaks};
+use tb_ui::loadout_checklist::{KeepOnTopRequest, LoadoutChecklist};
 use tb_ui::player_names::PlayerNames;
 use tb_ui::units::UnitsPanel;
 use tb_ui::viewmodel::{HangarLoadout, compute_dashboard_kpis, format_matchup_title};
@@ -325,6 +326,19 @@ pub(crate) fn App() -> impl IntoView {
             }
         });
     }
+    let checklist = is_desktop.then(|| {
+        LoadoutChecklist::new(
+            loadout.read_only(),
+            runtime.live_session.into(),
+            runtime.watching.into(),
+            Callback::new(move |req: KeepOnTopRequest| {
+                spawn_local(async move {
+                    let is_on = tauri_bridge::set_always_on_top(req.on).await;
+                    let _ = req.on_complete.try_run(is_on.unwrap_or(false));
+                });
+            }),
+        )
+    });
     let replay_matchups = Memo::new(move |_| {
         snapshots
             .with(|map| ReplayMatchupIndex::from_snapshots(map.values().map(|(_, s)| s.as_ref())))
@@ -486,6 +500,7 @@ pub(crate) fn App() -> impl IntoView {
                                         last_match_equipped=last_match_equipped
                                         snapshots=loaded_snapshots.into()
                                         preferred_player=effective_player.into()
+                                        checklist=checklist
                                     />
                                 </div>
                             </section>

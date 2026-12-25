@@ -50,7 +50,24 @@ pub(crate) async fn close_window() -> Result<(), String> {
     call_window_method("close").await
 }
 
+/// Keep the window above others, or stop doing so. Returns whether it is above them afterwards:
+/// Wayland has no such request, and an X11 window manager answers it later.
+pub(crate) async fn set_always_on_top(on: bool) -> Result<bool, String> {
+    call_window("setAlwaysOnTop", &[on.into()]).await?;
+    let settled = Promise::new(&mut |resolve, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 300);
+        }
+    });
+    let _ = JsFuture::from(settled).await;
+    Ok(call_window("isAlwaysOnTop", &[]).await?.is_truthy())
+}
+
 async fn call_window_method(name: &str) -> Result<(), String> {
+    call_window(name, &[]).await.map(drop)
+}
+
+async fn call_window(name: &str, args: &[JsValue]) -> Result<JsValue, String> {
     let get_current_window = tauri_function("window", "getCurrentWindow")?;
     let window = get_current_window
         .call0(&JsValue::NULL)
@@ -58,11 +75,12 @@ async fn call_window_method(name: &str) -> Result<(), String> {
     let method = Reflect::get(&window, &JsValue::from_str(name))
         .and_then(|value| value.dyn_into::<Function>())
         .map_err(|e| error_text(&e))?;
-    let promise = method.call0(&window).map_err(|e| error_text(&e))?;
+    let promise = method
+        .apply(&window, &args.iter().collect())
+        .map_err(|e| error_text(&e))?;
     JsFuture::from(Promise::from(promise))
         .await
-        .map_err(|e| error_text(&e))?;
-    Ok(())
+        .map_err(|e| error_text(&e))
 }
 
 fn to_js<A: Serialize>(value: &A) -> Result<JsValue, String> {
