@@ -1,10 +1,8 @@
 //! Counter recommendations for the replay drawer.
 
-use std::collections::BTreeSet;
-
 use tb_analysis::live_calc::{CounterContext, CounterRanking, rank_counters};
 use tb_analysis::{CounterAction, TechCounterReport, TechThreatTag, analyze_matchup_tech};
-use tb_domain::{MatchMode, MatchSnapshot, PatchData, RoundSnapshot};
+use tb_domain::{MatchMode, MatchSnapshot, PatchData, RoundSnapshot, Text, text};
 
 use super::loadout::{HangarLoadout, is_tech_allowed};
 use super::players::opposing_players;
@@ -15,14 +13,14 @@ pub(crate) struct TacticsVM {
     pub opponent_name: String,
     pub threats: Vec<ThreatChipVM>,
     pub counters: Vec<CounterCardVM>,
-    pub pivot_risks: Vec<String>,
-    pub suppressed_notes: Vec<String>,
+    pub pivot_risks: Vec<Text>,
+    pub suppressed_notes: Vec<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ThreatChipVM {
-    pub label: String,
-    pub summary: String,
+    pub label: &'static str,
+    pub summary: &'static str,
     pub severity: &'static str,
 }
 
@@ -32,7 +30,7 @@ pub(crate) struct CounterCardVM {
     pub unit_name: String,
     pub suggested_tech: Option<String>,
     pub action: CounterAction,
-    pub reason: String,
+    pub reason: Text,
 }
 
 /// Build the 3-stage deduplicated `TacticsVM` for one round.
@@ -105,8 +103,8 @@ fn from_counter_report(
         .threats
         .into_iter()
         .map(|tag| ThreatChipVM {
-            label: tag.label().to_owned(),
-            summary: tag.summary().to_owned(),
+            label: tag.label(),
+            summary: tag.summary(),
             severity: match tag {
                 TechThreatTag::HiddenAntiAir | TechThreatTag::DebuffHeavy => "ember",
                 TechThreatTag::AntiChaffSplash | TechThreatTag::ArmorOrRegen => "oxide",
@@ -116,13 +114,12 @@ fn from_counter_report(
         .collect();
 
     // Deduplicate pivot warnings into Section 3 instead of repeating on every card.
-    let mut seen_risks = BTreeSet::new();
     let mut pivot_risks = Vec::new();
     let mut counters = Vec::new();
 
     for rec in report.recommendations {
         if let Some(warning) = rec.pivot_warning
-            && seen_risks.insert(warning.clone())
+            && !pivot_risks.contains(&warning)
         {
             pivot_risks.push(warning);
         }
@@ -151,12 +148,12 @@ fn from_counter_report(
             unit_name: counter.unit_name,
             suggested_tech: None,
             action: CounterAction::Buy,
-            reason: format!("Best into {}: {}", counter.target_name, counter.reason),
+            reason: text!("Best into {}: {}", counter.target_name, counter.reason),
         });
     }
     for tech in ranking.enemy_techs.into_iter().filter(|tech| tech.bought) {
         let note = tech.note();
-        if seen_risks.insert(note.clone()) {
+        if !pivot_risks.contains(&note) {
             pivot_risks.push(note);
         }
     }
@@ -192,15 +189,15 @@ mod tests {
                     suggested_tech: None,
                     action: CounterAction::Buy,
                     tags: vec![TechThreatTag::HiddenAntiAir],
-                    reason: "One line.".to_owned(),
-                    pivot_warning: Some("Same AA warning".to_owned()),
+                    reason: Text::new("One line.", vec![]),
+                    pivot_warning: Some(Text::new("Same AA warning", vec![])),
                     threat_units: vec![],
                 })
                 .collect(),
         };
         let vm = from_counter_report("Enemy", report, CounterRanking::default());
         assert_eq!(vm.counters.len(), 4);
-        assert_eq!(vm.pivot_risks, vec!["Same AA warning"]);
+        assert_eq!(vm.pivot_risks, vec![Text::new("Same AA warning", vec![])]);
     }
 
     #[test]
@@ -222,7 +219,7 @@ mod tests {
                 placement: None,
                 timing: None,
                 target_name: "Fortress".to_owned(),
-                reason: "Ramping beam melts Giants".to_owned(),
+                reason: Text::new("Ramping beam melts Giants", vec![]),
                 answers: vec![],
                 punishers: vec![],
                 gap_discount_pts: 0.0,
@@ -242,11 +239,14 @@ mod tests {
         };
         let vm = from_counter_report("Enemy", report, ranking);
         assert_eq!(
-            vm.counters[0].reason,
+            vm.counters[0].reason.to_string(),
             "Best into Fortress: Ramping beam melts Giants"
         );
         assert_eq!(
-            vm.pivot_risks,
+            vm.pivot_risks
+                .iter()
+                .map(Text::to_string)
+                .collect::<Vec<_>>(),
             ["Enemy Mustang bought Aerial Specialization"]
         );
     }
