@@ -16,10 +16,10 @@ use std::fmt::Write as _;
 
 use mechcore_document::economy::Economy;
 use mechcore_document::layout_replay::layout_replay;
-use mechcore_document::{Layout, Side, UnitSource, compile_layout, game_build};
+use mechcore_document::{Layout, Side, UnitSource, compile_layout};
 use tb_domain::{PlayerRoundState, RoundSnapshot};
 
-use crate::{Deployment, adapter};
+use crate::{Deployment, adapter, catalog};
 
 /// Why a board has no replay file.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -45,9 +45,11 @@ pub fn board_replay(
     if blue_state.units.is_empty() || red_state.units.is_empty() {
         return Err(BoardReplayError::MissingArmy);
     }
-    let layout = settled_layout(round, blue, red, map_id).map_err(BoardReplayError::Unsupported)?;
-    let plan = compile_layout(layout).map_err(BoardReplayError::Unsupported)?;
-    let file = layout_replay(&plan, game_build()).map_err(BoardReplayError::Unsupported)?;
+    let file = settled_layout(round, blue, red, map_id)
+        .and_then(|layout| {
+            catalog::scope(|| layout_replay(&compile_layout(layout)?, catalog::game_build()))
+        })
+        .map_err(BoardReplayError::Unsupported)?;
     continue_from(&file, [blue_state, red_state])
         .ok_or_else(|| BoardReplayError::Unsupported("unexpected replay layout".to_owned()))
 }
@@ -65,7 +67,7 @@ fn settled_layout(
         .find_map(|id| round.players.get(*id)?.checkpoint.system_seed)
         .and_then(|seed| i32::try_from(seed).ok());
     layout.seed = seed.or(layout.seed);
-    let economy = Economy::embedded()?;
+    let economy = catalog::economy();
     for side in [&mut layout.blue, &mut layout.red] {
         settle(side, economy, layout.round);
     }
@@ -81,7 +83,7 @@ fn settle(side: &mut Side, economy: &Economy, round: i32) {
             .filter(|_| row.active_round.contains(&round))
     });
     let delivered = delivery.and_then(|squad| {
-        let (name, _) = mechcore_document::unit_type_from_id(squad.unit)?;
+        let (name, _) = catalog::unit_type_from_id(squad.unit)?;
         side.units.iter().position(|unit| {
             unit.source == UnitSource::Joined
                 && unit.type_name == name
@@ -143,7 +145,7 @@ fn continue_player(record: &str, player: &PlayerRoundState) -> Option<String> {
         .unlocked_units
         .iter()
         .filter_map(|id| id.parse::<i32>().ok())
-        .filter(|id| mechcore_document::unit_type_from_id(*id).is_some())
+        .filter(|id| catalog::unit_type_from_id(*id).is_some())
         .map(|id| format!("<int>{id}</int>"))
         .collect();
     if !unlocked.is_empty() {
@@ -187,7 +189,7 @@ fn loadout(player: &PlayerRoundState) -> String {
     let mut xml = String::from("<unitDatas>");
     for (unit, techs) in &mut rows {
         // Recordings of older builds can name units and techs that no longer exist.
-        techs.retain(|tech| mechcore_document::names::technology_owner(*tech) == Some(*unit));
+        techs.retain(|tech| catalog::technology_owner(*tech) == Some(*unit));
         let mut seen = std::collections::BTreeSet::new();
         techs.retain(|tech| seen.insert(*tech));
         if techs.is_empty() {
@@ -217,8 +219,10 @@ pub fn read_board_replay(file: &[u8]) -> Result<Deployment, String> {
         plain.push_str("<PlayerRecord>");
         plain.push_str(&fight_only(record).ok_or("unexpected replay layout")?);
     }
-    let round = mechcore_document::record::select_round(plain.as_bytes(), None)?.round;
-    mechcore_document::layout_replay::read(plain.as_bytes(), round).map(Deployment)
+    catalog::scope(|| {
+        let round = mechcore_document::record::select_round(plain.as_bytes(), None)?.round;
+        mechcore_document::layout_replay::read(plain.as_bytes(), round).map(Deployment)
+    })
 }
 
 /// The inner part of the last or first element called `name`.

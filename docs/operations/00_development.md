@@ -194,7 +194,7 @@ Set `REPLAY_DIR` to a directory of native replay files. The exporter reads direc
 
 ### Recovering from a simulator regression
 
-The replay viewer remains available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml`, refresh the lockfile and rebuild. Run `cargo test -p tb-combat`, which settles recorded 2409 fights, and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
+The replay viewer remains available when a detailed run fails. Keep the failing row and its recorded label together. Use the previous known-good engine revision in both dependencies in `crates/combat/mechcore/Cargo.toml` together with its [rule pack](../internals/03_mechcore.md#rule-pack), refresh the lockfile and rebuild. Run `cargo test -p tb-combat`, which settles recorded 2409 fights, and compare the same archives before distributing another desktop build. If the target game version changed, regenerate layouts from the original private sources. The evaluator rejects mismatched simulator versions. This rollback procedure has not been exercised on an installed release.
 
 ## Offline Mechcore surrogate experiments
 

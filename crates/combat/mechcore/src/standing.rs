@@ -6,12 +6,11 @@
 
 use std::collections::BTreeMap;
 
-use mechcore_document::{
-    OilArea, Position as LayoutPosition, SHIELD_AIRDROP_SKILL, Standing, rotate_oil_grid_rows,
-};
+use mechcore_document::{OilArea, Position as LayoutPosition, Standing, rotate_oil_grid_rows};
 use tb_domain::StandingZone;
 
-const STICKY_OIL_SKILL: i32 = 400_002;
+use crate::catalog;
+
 /// An oil line expands into this many circles.
 const OIL_POINTS: usize = 7;
 /// Each circle is masked by a square grid with this many cells per side.
@@ -24,16 +23,19 @@ pub(crate) fn standing(
     positions: Vec<LayoutPosition>,
     is_red: bool,
 ) -> Result<Option<Standing>, String> {
-    match zone.skill_id {
-        SHIELD_AIRDROP_SKILL => match positions[..] {
+    let id = zone.skill_id;
+    if id == catalog::shield_airdrop_skill() {
+        match positions[..] {
             [position] => Ok(Some(Standing::Shield { position })),
             _ => Err(format!(
                 "standing shield has {} centres, expected one",
                 positions.len()
             )),
-        },
-        STICKY_OIL_SKILL => oil_area(zone, positions, is_red).map(|area| area.map(Standing::Oil)),
-        id => Err(format!("standing battle skill {id} is not supported")),
+        }
+    } else if id == catalog::sticky_oil_skill() {
+        oil_area(zone, positions, is_red).map(|area| area.map(Standing::Oil))
+    } else {
+        Err(format!("standing battle skill {id} is not supported"))
     }
 }
 
@@ -144,7 +146,7 @@ mod tests {
 
     #[test]
     fn whole_oil_area_needs_no_grid() {
-        let whole = zone(STICKY_OIL_SKILL, 0b1111_1111, vec![0; 7]);
+        let whole = zone(catalog::sticky_oil_skill(), 0b1111_1111, vec![0; 7]);
         let Some(Standing::Oil(area)) = standing(&whole, LINE.to_vec(), true).unwrap() else {
             panic!("expected oil");
         };
@@ -158,7 +160,7 @@ mod tests {
         let mut words = vec![5, 1 << 30 | 1 << 29];
         words.extend([1 << 30; 3]);
         words.push(1 << 24);
-        let partial = zone(STICKY_OIL_SKILL, 0b1000_0001, words);
+        let partial = zone(catalog::sticky_oil_skill(), 0b1000_0001, words);
         let rows = |is_red| match standing(&partial, LINE.to_vec(), is_red).unwrap() {
             Some(Standing::Oil(area)) => area.grid_rows,
             other => panic!("expected oil, got {other:?}"),
@@ -172,12 +174,12 @@ mod tests {
 
     #[test]
     fn unreadable_zones_are_refused() {
-        let shield = zone(SHIELD_AIRDROP_SKILL, 3, vec![0]);
+        let shield = zone(catalog::shield_airdrop_skill(), 3, vec![0]);
         assert!(standing(&shield, LINE.to_vec(), false).is_err());
         assert!(standing(&zone(700_001, 3, vec![0]), LINE.to_vec(), false).is_err());
-        let short = zone(STICKY_OIL_SKILL, 0b1111_1111, vec![0; 6]);
+        let short = zone(catalog::sticky_oil_skill(), 0b1111_1111, vec![0; 6]);
         assert!(standing(&short, LINE.to_vec(), false).is_err());
-        let truncated = zone(STICKY_OIL_SKILL, 0b1000_0001, vec![5, 1]);
+        let truncated = zone(catalog::sticky_oil_skill(), 0b1000_0001, vec![5, 1]);
         assert!(standing(&truncated, LINE.to_vec(), false).is_err());
     }
 }

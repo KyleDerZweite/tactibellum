@@ -12,7 +12,7 @@ Entry point for repository documentation. Start here after reading [AGENTS.md](.
 - [Glossary](internals/00_glossary.md): domain terms, replay formats, and coaching vocabulary.
 - [Architecture](internals/01_architecture.md): scope, roadmap, next slices, replay pipeline, and live monitoring.
 - [Coaching](internals/02_coaching.md): Mechcore counter previews, play search, evaluation, and phase 7–8 gates.
-- [Mechcore](internals/03_mechcore.md): pinned combat engine revision, build-2409 dependency, and upstream workflow.
+- [Mechcore](internals/03_mechcore.md): pinned combat engine revision, bundled build-2409 rule pack, and upstream workflow.
 - [Engine spec](internals/04_engine_spec.md): combat behavior and acceptance cases.
 - [Boundaries](internals/05_boundaries.md): public vs. private repo boundaries, runtime artifacts, and reference formats.
 - [GRBR coverage](internals/06_grbr.md): replay wrapper, field registry, and fixture evidence.

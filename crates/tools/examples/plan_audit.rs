@@ -173,78 +173,76 @@ fn build_state(row: &StateRow, previous: Option<(i32, i32)>) -> Result<(SideStat
     if obj.get("techs").is_some_and(Value::is_null) {
         obj.remove("techs");
     }
-    if let Ok(aliases) = tb_combat::planning::CompiledCatalog::aliases() {
-        fn rename_strings(value: &mut Value, map: impl Fn(&str) -> String) {
-            if let Some(items) = value.as_array_mut() {
-                for item in items {
-                    if let Some(name) = item.as_str() {
-                        *item = json!(map(name));
-                    }
+    let aliases = planning::aliases();
+    fn rename_strings(value: &mut Value, map: impl Fn(&str) -> String) {
+        if let Some(items) = value.as_array_mut() {
+            for item in items {
+                if let Some(name) = item.as_str() {
+                    *item = json!(map(name));
                 }
             }
         }
-        if let Some(value) = obj.get_mut("officers") {
-            rename_strings(value, |name| aliases.officer(name).to_owned());
-        }
-        if let Some(value) = obj.get_mut("equipments") {
-            rename_strings(value, |name| aliases.equipment(name).to_owned());
-        }
-        if let Some(value) = obj.get_mut("unlocked_units") {
-            rename_strings(value, |name| aliases.unit(name).to_owned());
-        }
-        if let Some(value) = obj.get_mut("blueprints") {
-            rename_strings(value, |name| aliases.blueprint(name).to_owned());
-        }
-        if let Some(value) = obj.get_mut("energy_tower_skills") {
-            rename_strings(value, |name| aliases.energy_tower_skill(name).to_owned());
-        }
-        for key in ["units", "constructions", "contraptions", "battle_skills"] {
-            if let Some(items) = obj.get_mut(key).and_then(Value::as_array_mut) {
-                for item in items {
-                    if let Some(name) = item.get("name").and_then(Value::as_str).map(str::to_owned)
-                    {
-                        let mapped = match key {
-                            "units" => aliases.unit(&name).to_owned(),
-                            "constructions" => aliases.construction(&name).to_owned(),
-                            "contraptions" => aliases.contraption(&name).to_owned(),
-                            _ => aliases.commander_skill(&name).to_owned(),
-                        };
-                        if let Some(slot) = item.get_mut("name") {
-                            *slot = json!(mapped);
-                        }
+    }
+    if let Some(value) = obj.get_mut("officers") {
+        rename_strings(value, |name| aliases.officer(name).to_owned());
+    }
+    if let Some(value) = obj.get_mut("equipments") {
+        rename_strings(value, |name| aliases.equipment(name).to_owned());
+    }
+    if let Some(value) = obj.get_mut("unlocked_units") {
+        rename_strings(value, |name| aliases.unit(name).to_owned());
+    }
+    if let Some(value) = obj.get_mut("blueprints") {
+        rename_strings(value, |name| aliases.blueprint(name).to_owned());
+    }
+    if let Some(value) = obj.get_mut("energy_tower_skills") {
+        rename_strings(value, |name| aliases.energy_tower_skill(name).to_owned());
+    }
+    for key in ["units", "constructions", "contraptions", "battle_skills"] {
+        if let Some(items) = obj.get_mut(key).and_then(Value::as_array_mut) {
+            for item in items {
+                if let Some(name) = item.get("name").and_then(Value::as_str).map(str::to_owned) {
+                    let mapped = match key {
+                        "units" => aliases.unit(&name).to_owned(),
+                        "constructions" => aliases.construction(&name).to_owned(),
+                        "contraptions" => aliases.contraption(&name).to_owned(),
+                        _ => aliases.commander_skill(&name).to_owned(),
+                    };
+                    if let Some(slot) = item.get_mut("name") {
+                        *slot = json!(mapped);
                     }
-                    if key == "units"
-                        && let Some(equipments) = item.get_mut("equipments")
-                    {
-                        rename_strings(equipments, |name| aliases.equipment(name).to_owned());
-                    }
+                }
+                if key == "units"
+                    && let Some(equipments) = item.get_mut("equipments")
+                {
+                    rename_strings(equipments, |name| aliases.equipment(name).to_owned());
                 }
             }
         }
-        if let Some(techs) = obj.get_mut("techs").and_then(Value::as_object_mut) {
-            let entries: Vec<(String, Value)> = techs
-                .iter()
-                .map(|(unit, list)| (unit.clone(), list.clone()))
-                .collect();
-            techs.clear();
-            for (unit, list) in entries {
-                let mapped_unit = aliases.unit(&unit).to_owned();
-                let mapped_list: Vec<Value> = list
-                    .as_array()
-                    .map(|items| {
-                        items
-                            .iter()
-                            .map(|item| {
-                                item.as_str().map_or_else(
-                                    || item.clone(),
-                                    |tech| json!(aliases.technology(&mapped_unit, tech).to_owned()),
-                                )
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                techs.insert(mapped_unit, json!(mapped_list));
-            }
+    }
+    if let Some(techs) = obj.get_mut("techs").and_then(Value::as_object_mut) {
+        let entries: Vec<(String, Value)> = techs
+            .iter()
+            .map(|(unit, list)| (unit.clone(), list.clone()))
+            .collect();
+        techs.clear();
+        for (unit, list) in entries {
+            let mapped_unit = aliases.unit(&unit).to_owned();
+            let mapped_list: Vec<Value> = list
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|item| {
+                            item.as_str().map_or_else(
+                                || item.clone(),
+                                |tech| json!(aliases.technology(&mapped_unit, tech).to_owned()),
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            techs.insert(mapped_unit, json!(mapped_list));
         }
     }
     let max_index = |key: &str| -> i32 {
@@ -843,6 +841,11 @@ fn build_dirs(root: &Path) -> Result<BTreeMap<String, Vec<PathBuf>>> {
 }
 
 fn main() -> Result<()> {
+    // States and commands parse through the active rule catalog.
+    tb_combat::scope(run)
+}
+
+fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let root = args.next().ok_or("usage: plan_audit <root>")?;
     let root = PathBuf::from(root);
