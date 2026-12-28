@@ -2780,8 +2780,9 @@ dependencies = [
 [[package]]
 name = "mechcore-document"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
+source = "git+https://github.com/qbisi/mechcore?rev=30eaeb0b3092767bd58626e00ab7d4fa079ef0de#30eaeb0b3092767bd58626e00ab7d4fa079ef0de"
 dependencies = [
+ "blake3",
  "quick-xml",
  "serde",
  "serde_json",
@@ -2791,7 +2792,7 @@ dependencies = [
 [[package]]
 name = "mechcore-engine"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
+source = "git+https://github.com/qbisi/mechcore?rev=30eaeb0b3092767bd58626e00ab7d4fa079ef0de#30eaeb0b3092767bd58626e00ab7d4fa079ef0de"
 dependencies = [
  "mechcore-document",
  "mechcore-mcfr",
@@ -2804,7 +2805,7 @@ dependencies = [
 [[package]]
 name = "mechcore-mcfr"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
+source = "git+https://github.com/qbisi/mechcore?rev=30eaeb0b3092767bd58626e00ab7d4fa079ef0de#30eaeb0b3092767bd58626e00ab7d4fa079ef0de"
 dependencies = [
  "blake3",
  "mechcore-document",
@@ -2815,7 +2816,7 @@ dependencies = [
 [[package]]
 name = "mechcore-simulation"
 version = "0.1.0"
-source = "git+https://github.com/qbisi/mechcore?rev=6856f6bd98e4649cb3f8210d33de6f3c5a46e129#6856f6bd98e4649cb3f8210d33de6f3c5a46e129"
+source = "git+https://github.com/qbisi/mechcore?rev=30eaeb0b3092767bd58626e00ab7d4fa079ef0de#30eaeb0b3092767bd58626e00ab7d4fa079ef0de"
 dependencies = [
  "blake3",
  "mechcore-document",
@@ -5088,16 +5089,19 @@ dependencies = [
 name = "tb-combat"
 version = "0.1.5"
 dependencies = [
+ "hex",
  "mechcore-document",
  "mechcore-engine",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tb-actions",
  "tb-analysis",
  "tb-combat-api",
  "tb-domain",
  "tb-grbr",
  "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]
@@ -6651,6 +6655,7 @@ checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",

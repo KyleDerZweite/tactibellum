@@ -45,10 +45,11 @@ pub fn board_replay(
     if blue_state.units.is_empty() || red_state.units.is_empty() {
         return Err(BoardReplayError::MissingArmy);
     }
-    let layout = settled_layout(round, blue, red, map_id).map_err(BoardReplayError::Unsupported)?;
-    let plan = compile_layout(layout).map_err(BoardReplayError::Unsupported)?;
-    let file =
-        layout_replay(&plan, catalog::game_build()).map_err(BoardReplayError::Unsupported)?;
+    let file = settled_layout(round, blue, red, map_id)
+        .and_then(|layout| {
+            catalog::scope(|| layout_replay(&compile_layout(layout)?, catalog::game_build()))
+        })
+        .map_err(BoardReplayError::Unsupported)?;
     continue_from(&file, [blue_state, red_state])
         .ok_or_else(|| BoardReplayError::Unsupported("unexpected replay layout".to_owned()))
 }
@@ -66,7 +67,7 @@ fn settled_layout(
         .find_map(|id| round.players.get(*id)?.checkpoint.system_seed)
         .and_then(|seed| i32::try_from(seed).ok());
     layout.seed = seed.or(layout.seed);
-    let economy = catalog::economy()?;
+    let economy = catalog::economy();
     for side in [&mut layout.blue, &mut layout.red] {
         settle(side, economy, layout.round);
     }
@@ -218,8 +219,10 @@ pub fn read_board_replay(file: &[u8]) -> Result<Deployment, String> {
         plain.push_str("<PlayerRecord>");
         plain.push_str(&fight_only(record).ok_or("unexpected replay layout")?);
     }
-    let round = mechcore_document::record::select_round(plain.as_bytes(), None)?.round;
-    mechcore_document::layout_replay::read(plain.as_bytes(), round).map(Deployment)
+    catalog::scope(|| {
+        let round = mechcore_document::record::select_round(plain.as_bytes(), None)?.round;
+        mechcore_document::layout_replay::read(plain.as_bytes(), round).map(Deployment)
+    })
 }
 
 /// The inner part of the last or first element called `name`.

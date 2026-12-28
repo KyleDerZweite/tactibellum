@@ -3,7 +3,7 @@ use tb_actions::{Decision, ShopPrice};
 use tb_domain::PatchData;
 
 pub fn resolve(d: &mut Decision, patch: &PatchData) -> Result<(), String> {
-    let economy = crate::catalog::economy()?;
+    let economy = crate::catalog::economy();
     let side = d.round.players.get(d.own_id()).ok_or("Missing shop seat")?;
     let ids = side
         .active_officer_ids

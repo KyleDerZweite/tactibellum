@@ -6,23 +6,45 @@ mod adapter;
 mod board_replay;
 mod catalog;
 mod engine;
+mod pack;
 pub mod planning;
 pub mod shop;
 mod standing;
 pub use board_replay::{BoardReplayError, board_replay, read_board_replay};
 
 /// Provenance of offline reference fights.
-pub const REVISION: &str = "6856f6bd98e4649cb3f8210d33de6f3c5a46e129";
+pub const REVISION: &str = "30eaeb0b3092767bd58626e00ab7d4fa079ef0de";
 
 /// Full version string of the game build whose rules the simulator applies.
 pub fn game_build() -> &'static str {
     catalog::game_build()
 }
 
+/// Runs `f` with the rule catalog active on the current thread.
+///
+/// Functions of this crate and [`Deployment`]'s serialization do this themselves. Callers need
+/// it to serialize, parse or query the engine types that [`planning`] re-exports. Without it
+/// their serialization fails and lookups such as `StateUnit::movable` panic. A new thread
+/// starts without a scope.
+pub fn scope<R>(f: impl FnOnce() -> R) -> R {
+    catalog::scope(f)
+}
+
 /// Lossless deployment for recorded fights. Preserve archive v1 on the wire.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone)]
 pub struct Deployment(mechcore_document::Layout);
+
+impl serde::Serialize for Deployment {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        scope(|| self.0.serialize(serializer))
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Deployment {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        scope(|| mechcore_document::Layout::deserialize(deserializer)).map(Self)
+    }
+}
 
 impl Deployment {
     /// Tick-zero observation after the engine initializes modifiers and formations.
@@ -125,7 +147,7 @@ fn project(turns: &[Turn], map: i32, seed: i32) -> Result<Deployments, String> {
 /// Upgrading a historical deployment can adjust costs and supply. Preserve the
 /// original observation separately and report cross-build results separately.
 pub fn tournament(bytes: &[u8]) -> Result<Deployments, String> {
-    let game = mechcore_document::upgrade::upgrade_match_stated_all_rounds(bytes)?;
+    let game = scope(|| mechcore_document::migrate::adapt_match_all_rounds(bytes))?;
     project(&game.turns, game.map_id, game.seed)
 }
 
@@ -151,7 +173,7 @@ pub fn simulator_build() -> u64 {
 pub const INCOMPLETE: &str = "incomplete deployment";
 
 pub fn replay(bytes: &[u8]) -> Result<Deployments, String> {
-    let convert = mechcore_document::convert::match_from_grbr;
+    let convert = |bytes: &[u8]| scope(|| mechcore_document::convert::match_from_grbr(bytes));
     match convert(bytes) {
         Ok(game) => project(&game.turns, game.map_id, game.seed),
         Err(error) => {
@@ -208,10 +230,11 @@ impl Evaluator for NativeEvaluator {
 /// Replay one archived deployment with the more expensive expanded recording.
 pub fn research_labels(layout: &Deployment) -> Result<serde_json::Value, String> {
     let (result, fight) = engine::recorded_fight(&layout.0)?;
+    let outcome = scope(|| serde_json::to_value(&fight.outcome)).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({
         "duration_ms":result.simulated_duration_milliseconds,
         "survivors":result.teams.iter().filter(|team|team.alive).collect::<Vec<_>>(),
-        "outcome":fight.outcome,
+        "outcome":outcome,
     }))
 }
 
@@ -223,6 +246,20 @@ mod tests {
     fn reference_revision_matches_both_pins() {
         let manifest = include_str!("../Cargo.toml");
         assert_eq!(manifest.matches(REVISION).count(), 2);
+    }
+
+    #[test]
+    fn deployments_serialize_on_a_thread_without_a_scope() {
+        let text = include_str!("../../../../fixtures/fight-2409.json");
+        std::thread::spawn(move || {
+            let layout: Deployment = serde_json::from_str(text).unwrap();
+            let written = serde_json::to_string(&layout).unwrap();
+            let read: Deployment = serde_json::from_str(&written).unwrap();
+            assert_eq!(read.0, layout.0);
+            assert!(read.preview().is_ok());
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]

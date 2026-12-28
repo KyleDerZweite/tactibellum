@@ -255,7 +255,7 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         }
     }
 
-    let economy = catalog::economy()?;
+    let economy = catalog::economy();
     for predecessor in blueprints
         .iter()
         .filter_map(|&id| economy.blueprint_predecessor(id))
@@ -344,9 +344,8 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
             exp: None,
             rotated,
             equipments,
-            travelling: (source == UnitSource::Joined
-                && mechcore_document::Region::of(position).is_flank())
-            .then_some(true),
+            travelling: (source == UnitSource::Joined && catalog::region_of(position).is_flank())
+                .then_some(true),
             source,
         });
     }
@@ -425,7 +424,7 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         let skill_id = parse_i32_id(&spell.id, "battle skill")?;
         // Intensive Training fills the experience bar during deployment.
         // Any subsequent level-up is already reflected in BoardUnit.level.
-        if skill_id == catalog::INTENSIVE_TRAINING_SKILL {
+        if catalog::current_catalog().is_training_skill(skill_id) {
             continue;
         }
         let type_name = catalog::battle_skill_type_from_id(skill_id)
@@ -461,7 +460,7 @@ fn player_from_side(
     player_id: &str,
     is_red: bool,
 ) -> Result<PlayerRoundState, String> {
-    let economy = catalog::economy()?;
+    let economy = catalog::economy();
 
     // Officers (including chain officers implied by blueprints).
     let mut active_officer_ids: Vec<String> =
@@ -660,7 +659,10 @@ fn player_from_side(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{MOVEMENT_ENHANCEMENT_SKILL, RANGE_ENHANCEMENT_SKILL};
+
+    // The pack lists fight-visible Energy Tower skills without naming them.
+    const RANGE_ENHANCEMENT_SKILL: i32 = 5;
+    const MOVEMENT_ENHANCEMENT_SKILL: i32 = 6;
 
     fn empty_player(id: &str) -> PlayerRoundState {
         PlayerRoundState {

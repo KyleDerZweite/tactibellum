@@ -1,49 +1,61 @@
 //! The only access to the engine's static catalog, economy, build string and skill IDs.
 //!
-//! The pinned engine embeds one catalog. Later revisions load it from a `ModPack` instead, so
-//! the rest of this crate goes through here. See `docs/internals/03_mechcore.md`.
+//! All of them come from the bundled rule pack, see `pack.rs`.
 
-use mechcore_document::CompiledCatalog;
+use std::sync::OnceLock;
+
 use mechcore_document::build_catalog::AliasesCatalog;
 use mechcore_document::economy::Economy;
 use mechcore_document::territory::{self, Territory};
+use mechcore_document::{CompiledCatalog, Position, Region};
+
+use crate::pack;
+
+/// Runs `f` with the catalog active on this thread. Document parsing, serialization, replay
+/// conversion and deployment transitions read the active catalog and fail or panic without it.
+pub(crate) fn scope<R>(f: impl FnOnce() -> R) -> R {
+    pack::engine().scope(f)
+}
 
 /// Commander skill whose shield stands until it is destroyed.
-pub(crate) const SHIELD_AIRDROP_SKILL: i32 = mechcore_document::SHIELD_AIRDROP_SKILL;
-/// Commander skill whose oil area burns out cell by cell. The engine keeps its constant private.
-pub(crate) const STICKY_OIL_SKILL: i32 = 400_002;
-/// Commander skill that fills a squad's experience bar during deployment.
-pub(crate) const INTENSIVE_TRAINING_SKILL: i32 = 1_100_001;
-/// Energy Tower skill that raises movement speed.
-#[cfg(test)]
-pub(crate) const MOVEMENT_ENHANCEMENT_SKILL: i32 = mechcore_document::MOVEMENT_ENHANCEMENT_SKILL;
-/// Energy Tower skill that widens ranged attack range.
-#[cfg(test)]
-pub(crate) const RANGE_ENHANCEMENT_SKILL: i32 = mechcore_document::RANGE_ENHANCEMENT_SKILL;
+pub(crate) fn shield_airdrop_skill() -> i32 {
+    current_catalog().bindings.standing_shield_skill
+}
+
+/// Commander skill whose oil area burns out cell by cell.
+pub(crate) fn sticky_oil_skill() -> i32 {
+    current_catalog().bindings.standing_oil_skill
+}
 
 /// Full version string of the game build whose rules apply.
 pub(crate) fn game_build() -> &'static str {
-    mechcore_document::game_build()
+    pack::engine().game_build()
 }
 
-/// The catalog in effect. Panics if the embedded data is invalid.
+/// The compiled catalog of the bundled pack.
 pub(crate) fn current_catalog() -> &'static CompiledCatalog {
-    CompiledCatalog::current()
+    pack::engine().catalog()
 }
 
-/// Prices, officers and reinforcements of the catalog in effect.
-pub(crate) fn economy() -> Result<&'static Economy, String> {
-    Economy::embedded()
+/// Prices, officers and reinforcements.
+pub(crate) fn economy() -> &'static Economy {
+    &current_catalog().economy
 }
 
 /// Names that older builds used for current catalog entries.
-pub(crate) fn aliases() -> Result<&'static AliasesCatalog, String> {
-    CompiledCatalog::aliases()
+pub(crate) fn aliases() -> &'static AliasesCatalog {
+    &current_catalog().aliases
 }
 
 /// Deployment regions in a side's own frame, and the map's bound.
-pub(crate) fn territory() -> Territory {
-    territory::territory()
+pub(crate) fn territory() -> &'static Territory {
+    static TERRITORY: OnceLock<Territory> = OnceLock::new();
+    TERRITORY.get_or_init(|| scope(territory::territory))
+}
+
+/// Deployment region that holds a position in the side's own frame.
+pub(crate) fn region_of(position: Position) -> Region {
+    current_catalog().region_of(position)
 }
 
 /// Document name and footprint of a unit type.
@@ -86,5 +98,5 @@ pub(crate) fn chain_blueprint(officer: i32) -> Option<i32> {
 
 /// Unit type that a technology belongs to.
 pub(crate) fn technology_owner(technology: i32) -> Option<i32> {
-    mechcore_document::names::technology_owner(technology)
+    current_catalog().technology_owner(technology)
 }

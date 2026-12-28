@@ -2,7 +2,7 @@
 
 Desktop and CLI call the engine pinned in `crates/combat/mechcore/Cargo.toml`. Each fight starts from its own checkpoint and actions. If the last turn is incomplete, retry the complete prefix. For a snapshot fallback, rotate red coordinates by 180 degrees and flag the result as reconstructed.
 
-The pin `6856f6bd` simulates game build 2409 (`2.2.0.0.2409`). It is the first upstream state that both carries the 2409 rules and reads the build's equipment commands. Desktop simulation and coaching always apply these rules, also to older replays.
+The engine contains no game data. Its rules come from the bundled [rule pack](#rule-pack) for game build 2409 (`2.2.0.0.2409`). Desktop simulation and coaching always apply these rules, also to older replays.
 
 There are two ways to a layout:
 
@@ -36,39 +36,44 @@ Other ways to get a board into the game:
 | Simulated input in Testing Grounds | Any board | [jtk18/mechabellum-rs](https://github.com/jtk18/mechabellum-rs) does it on Windows and macOS. Slow, tied to resolution and patch. Wayland needs the remote desktop portal with libei and the user's consent. |
 | Placement guide with coordinates | Any board | No technical risk, but the player places everything by hand. The fallback if the game refuses the file. |
 
-## Moving to ModPacks
+## Rule pack
 
-Upstream `334c6b1b` no longer embeds a catalog. It loads the rules from a `ModPack` directory (`packs/mechabellum/`) into a `MechEngine`. We stay on `6856f6bd` for now. Two private modules in `crates/combat/mechcore/src/` prepare the move:
+| Part | Version |
+| --- | --- |
+| Engine | [`qbisi/mechcore`](https://github.com/qbisi/mechcore) `30eaeb0b3092767bd58626e00ab7d4fa079ef0de` |
+| Rules | [`qbisi/mechpacks`](https://github.com/qbisi/mechpacks) release [`mechabellum-v2.2.0.0.2409`](https://github.com/qbisi/mechpacks/releases/tag/mechabellum-v2.2.0.0.2409) |
+| Archive SHA-256 | `ef9552cf96c396c9fd6168d24c1bae5bf842c09ad6dae3d4348decab477a91a7` |
+| Rule fingerprint (BLAKE3) | `dc8310e4c1bad7947a693c417c21c9a723382a4c2cb7e733074cf106f15f154d` |
 
-- `catalog.rs` owns access to the current catalog, economy, territory, build string, ID lookups, aliases and skill IDs.
-- `engine.rs` owns every call into `mechcore-engine`.
+The unmodified archive is in [`crates/combat/mechcore/packs/`](../../crates/combat/mechcore/packs/README.md) and compiled into `tb-combat`, so the app needs no pack file at runtime. Three private modules own the access:
 
-Add new uses there, not in the other modules. Upstream changes, checked at `334c6b1b`:
+- `pack.rs` builds one `MechEngine` per process from the archive and refuses it if the fingerprint differs from the published one.
+- `catalog.rs` reads the catalog, economy, territory, build string, ID lookups, aliases and the skill IDs in `catalog.bindings`. It also provides the catalog scope.
+- `engine.rs` calls the `MechEngine` methods.
 
-| Pinned `6856f6bd` | `334c6b1b` and later | Changes in |
-| --- | --- | --- |
-| `CompiledCatalog::embedded()`, `current()` | One `MechEngine::load_pack` or `from_pack` per process, then `engine.catalog()` | `catalog.rs` |
-| `Economy::embedded()` | `engine.catalog().economy` | `catalog.rs` |
-| `CompiledCatalog::aliases()` | `engine.catalog().aliases` | `catalog.rs` |
-| `mechcore_document::game_build()` | `engine.game_build()` | `catalog.rs` |
-| `SHIELD_AIRDROP_SKILL`, our `STICKY_OIL_SKILL` | `catalog.bindings.standing_shield_skill`, `standing_oil_skill` | `catalog.rs`, `standing.rs` |
-| Our `INTENSIVE_TRAINING_SKILL` | `catalog.bindings.training_skills` | `catalog.rs`, `adapter.rs` |
-| `RANGE_ENHANCEMENT_SKILL`, `MOVEMENT_ENHANCEMENT_SKILL` (tests only) | Listed without names in `catalog.bindings.fight_visible_energy_tower_skills` | `catalog.rs`, tests |
-| Free functions `preview_layout`, `project_match`, `fight_outcome`, `simulate_recording` | `MechEngine` methods of the same name. `project_match` no longer takes an economy | `engine.rs` |
-| `outcome::read_expanded` | `MechEngine::read_outcome_expanded` | `engine.rs` |
-| `upgrade::upgrade_match_stated_all_rounds` | `mechcore_document::migrate::adapt_match_all_rounds` | `lib.rs`, `planning.rs` |
+### Why not the latest engine
 
-Three points need work beyond these replacements:
+The pin is the commit in `MECHCORE_REV` of `mechpacks`, the engine that repository checks its published pack against. We checked `334c6b1b` and did not use it:
 
-- **Scope.** Document code reads a catalog that is active only on the current thread. Replay conversion, migration, layout parsing and serialization, `territory()` and the remaining free lookups need `CompiledCatalog::scope` or `MechEngine::scope` around them. This includes serde on `Deployment` and every worker thread.
-- **Pack delivery.** The pack has to ship with the desktop app and CLI. Embedding it through `MechEngine::from_pack_json_with_behaviors` avoids a runtime path. A missing or invalid pack becomes a load error that the app has to report.
-- **Results.** Upstream also changed simulation code. Follow the pin update steps below and compare fights before switching.
+- It requires a `data/skills.json` shard that the released archive does not have, so the archive does not load.
+- Since `8720484c`, upstream has been moving mechanics such as Reactive Armor, cloaking and siege mode from engine code into `behaviors` files. The released pack has none. Engines between that commit and the new shard can load the archive but would be missing those rules.
+- The matching pack exists only inside the `mechcore` repository, without a release, checksum or published fingerprint.
+
+`30eaeb0b` predates `ModPack::load_mpack_bytes` and reads `.mpack` files from disk only. `pack.rs` therefore assembles the shards, aliases and retired cards in memory and passes them to `MechEngine::from_pack_json`. Once `mechpacks` releases a pack with `behaviors`, update the engine and the pack together and replace this code with `ModPack::load_mpack_bytes`.
+
+### Catalog scope
+
+Document code reads a catalog that is active only on the current thread. Replay conversion, migration, deployment transitions, parsing and serialization fail or panic without it. `tb-combat` functions and the serialization of `Deployment` open the scope themselves, on any thread. Code that serializes, parses or queries engine types re-exported by `tb_combat::planning` must run inside `tb_combat::scope`. The TMF decision export and `plan_audit` do this.
+
+### Results after the update
+
+A sample of 500 rounds from the [round archive](../../data/corpus/README.md) (every 4th local and every 80th tournament row) gives the same status and damage as the previous pin `6856f6bd`. The full archive was not simulated again, and its rows still name `6856f6bd` as their `revision`.
 
 ## Contributing to [qbisi/mechcore](https://github.com/qbisi/mechcore)
 
 1. Preserve the failing layout, seed and recorded outcome. Compare the first divergent event.
 2. Fix projection errors in Tactibellum. For combat rules or performance, contribute a minimal anonymized regression case and fix upstream. Use the [acceptance cases](04_engine_spec.md) to check behavior.
-3. Update both pinned dependencies and the reference revision constant together. Rerun the same layouts and compare coverage, winners, damage and latency.
+3. Update both pinned dependencies, the reference revision constant and the [rule pack](#rule-pack) together. Rerun the same layouts and compare coverage, winners, damage and latency.
 
 The engine still refuses a few tournament layouts. Keep refusals in coverage counts and recheck them when the engine changes.
 

@@ -60,9 +60,16 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 
 - [T3 Code](https://github.com/pingdotgg/t3code) for the local diagnostics and issue triage workflow
 - [Mechabellum Wiki](https://wiki.mbxmas.com/)
-- [mechcore](https://github.com/qbisi/mechcore) by qbisi, detailed combat engine
-- [mechcore-replay](https://github.com/qbisi/mechcore-replay) by qbisi, tournament archive
 - [mechabellum-rs](https://github.com/jtk18/mechabellum-rs): replay parser and mechanics insights
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
 - [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum): analytics and win-probability modeling ideas
 - `mechabellum-companion`: community ecosystem work and inspiration
+
+### qbisi's Mechcore Ecosystem
+
+Tactibellum's combat simulation and tournament data build on qbisi's public Mechabellum projects:
+
+- [mechcore](https://github.com/qbisi/mechcore): deterministic combat engine, recording toolkit and battle player
+- [mechpacks](https://github.com/qbisi/mechpacks): standalone ModPack rule-pack registry and `.mpack` distribution
+- [mechcore-replay](https://github.com/qbisi/mechcore-replay): collected Mechabellum match documents and tournament archive
+- [mechbench](https://github.com/qbisi/mechbench): interactive battle workbench and MCP app for `mechcore`

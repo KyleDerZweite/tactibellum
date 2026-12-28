@@ -131,6 +131,17 @@ pub(crate) fn append(
     turn: &Turn,
     original: Option<&V>,
 ) -> Result<()> {
+    // States and commands serialize through the active rule catalog.
+    tb_combat::scope(|| append_scoped(t, id, game, turn, original))
+}
+
+fn append_scoped(
+    t: &mut Tables,
+    id: &str,
+    game: &Decisions,
+    turn: &Turn,
+    original: Option<&V>,
+) -> Result<()> {
     let round = turn.round;
     let offers = turn.state.reinforce_offers.as_ref();
     for (side, (own, enemy, actions)) in [
@@ -257,8 +268,8 @@ fn serialized_steps_replay_to_the_same_afterstate() -> Result<()> {
                     }
                     break;
                 }
-                let action =
-                    Action::read_in_round(payload, turn.round).map_err(|e| e.to_string())?;
+                let action = tb_combat::scope(|| Action::read_in_round(payload, turn.round))
+                    .map_err(|e| e.to_string())?;
                 p = p.after(&Step::Act(action))?;
             }
             assert_eq!(p.state, planning::reference(turn, seat == 1)?);

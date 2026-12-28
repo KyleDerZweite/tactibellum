@@ -1,0 +1,15 @@
+mechpacks — Community ModPack Registry & Distribution Repository
+
+This repository distributes standalone, data-only ModPack rule definitions and
+static source indexes (`index.json`) compatible with `mechcore`.
+
+Unofficial Data Disclaimer:
+- This project is an independent, unofficial, non-commercial community effort
+  and is not affiliated with, endorsed by, or sponsored by any game developer
+  or publisher.
+- All game titles, unit names, and trademarks remain the property of their
+  respective owners.
+- No copyrighted game binaries, client artwork, icons, 3D meshes, fonts, audio,
+  or original localization copy are distributed in this repository. Users who
+  want visual or localized HUD overlays should generate local asset-only
+  overlays from their own licensed installation.

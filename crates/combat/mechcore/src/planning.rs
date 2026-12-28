@@ -112,7 +112,7 @@ fn occupants(catalog: &CompiledCatalog, state: &SideState) -> Vec<Occupant> {
         let Some(position) = formation.position else {
             continue;
         };
-        let region = Region::of(position);
+        let region = catalog::region_of(position);
         if let Some(footprint) = unit_footprint(catalog, &formation.type_name) {
             placed.push(Occupant {
                 region,
@@ -127,7 +127,7 @@ fn occupants(catalog: &CompiledCatalog, state: &SideState) -> Vec<Occupant> {
     for construction in &state.constructions {
         if let Some(footprint) = construction_footprint(catalog, &construction.type_name) {
             placed.push(Occupant {
-                region: Region::of(construction.position),
+                region: catalog::region_of(construction.position),
                 rect: GridRect::around(local(construction.position), footprint),
                 unit: None,
             });
@@ -146,7 +146,7 @@ fn occupants(catalog: &CompiledCatalog, state: &SideState) -> Vec<Occupant> {
         }
         if let Some(footprint) = contraption_footprint(catalog, &contraption.type_name) {
             placed.push(Occupant {
-                region: Region::of(contraption.position),
+                region: catalog::region_of(contraption.position),
                 rect: GridRect::around(local(contraption.position), footprint),
                 unit: None,
             });
@@ -179,7 +179,7 @@ impl<'a> Geometry<'a> {
         position: Position,
         rotated: bool,
     ) -> bool {
-        let region = Region::of(position);
+        let region = catalog::region_of(position);
         let size = formation_size(footprint, rotated, region);
         let rect = GridRect::around(local(position), size);
         rect.within(region_bounds(region))
@@ -196,7 +196,7 @@ impl<'a> Geometry<'a> {
         rotated: bool,
         ignore: Option<i32>,
     ) -> bool {
-        let region = Region::of(position);
+        let region = catalog::region_of(position);
         let rect = GridRect::around(local(position), formation_size(footprint, rotated, region));
         Self::region_open(round, region)
             && rect.grid_aligned()
@@ -255,7 +255,7 @@ impl<'a> Geometry<'a> {
         let Some(footprint) = contraption_footprint(self.catalog, type_name) else {
             return false;
         };
-        let region = Region::of(position);
+        let region = catalog::region_of(position);
         let rect = GridRect::around(local(position), footprint);
         rect.within(region_bounds(region))
             && !self
@@ -283,7 +283,7 @@ impl<'a> Geometry<'a> {
                 let Some(footprint) = contraption_footprint(self.catalog, type_name) else {
                     return false;
                 };
-                let region = Region::of(position);
+                let region = catalog::region_of(position);
                 let rect = GridRect::around(local(position), footprint);
                 Self::region_open(round, region)
                     && rect.grid_aligned()
@@ -604,7 +604,7 @@ pub fn battle_skill_area_legal(id: i32, area: &[Position]) -> bool {
 /// The position a match opens from before its round-zero choice.
 #[must_use]
 pub fn before_opening(reactor_core: i32, constructions: Vec<StaticPlacement>) -> SideState {
-    transition::before_opening(reactor_core, constructions)
+    catalog::scope(|| transition::before_opening(reactor_core, constructions))
 }
 
 #[derive(Clone, Debug)]
@@ -625,7 +625,7 @@ impl<'a> Plan<'a> {
         offers: Option<&'a Offers>,
         loadout: &'a BTreeMap<i32, Vec<i32>>,
     ) -> Self {
-        transition::open_allowances(&mut state);
+        catalog::scope(|| transition::open_allowances(&mut state));
         if offers.is_some() && state.reinforce_choice.is_none() {
             state.reinforce_choice = Some(Offers::UNANSWERED);
         }
@@ -665,7 +665,7 @@ impl<'a> Plan<'a> {
         let Some(formation) = self.state.active_units().find(|u| u.index == index) else {
             return Vec::new();
         };
-        if !formation.movable(&self.state) {
+        if !catalog::scope(|| formation.movable(&self.state)) {
             return Vec::new();
         }
         let Some(footprint) = unit_footprint(catalog, &formation.type_name) else {
@@ -714,7 +714,7 @@ impl<'a> Plan<'a> {
         let Some(formation) = self.state.active_units().find(|u| u.index == index) else {
             return false;
         };
-        if !formation.movable(&self.state) {
+        if !catalog::scope(|| formation.movable(&self.state)) {
             return false;
         }
         let Some(footprint) = unit_footprint(catalog, &formation.type_name) else {
@@ -754,6 +754,13 @@ impl<'a> Plan<'a> {
 impl DeploymentPlan for Plan<'_> {
     type Action = Action;
     fn after(&self, step: &Step<Action>) -> Result<Self, String> {
+        catalog::scope(|| self.advanced(step))
+    }
+}
+
+impl Plan<'_> {
+    /// [`DeploymentPlan::after`] inside a catalog scope.
+    fn advanced(&self, step: &Step<Action>) -> Result<Self, String> {
         if self.ended {
             return Err("deployment has ended".into());
         }
@@ -776,7 +783,7 @@ impl DeploymentPlan for Plan<'_> {
                     return Err("opening does not match dealt offer".into());
                 }
                 next.state = transition::deployed(
-                    &catalog::current_catalog().economy,
+                    catalog::economy(),
                     &self.state,
                     std::slice::from_ref(match step {
                         Step::Act(action) => action,
@@ -884,6 +891,16 @@ impl Plan<'_> {
     /// Generate one-step continuations for a batch of local grid points and
     /// spell paths. The caller can iterate spatial batches independently.
     pub fn choices(
+        &self,
+        round: u32,
+        points: &[Position],
+        areas: &[Vec<Position>],
+    ) -> Vec<Step<Action>> {
+        catalog::scope(|| self.legal_choices(round, points, areas))
+    }
+
+    /// [`Self::choices`] inside a catalog scope.
+    fn legal_choices(
         &self,
         round: u32,
         points: &[Position],
@@ -1073,7 +1090,7 @@ pub struct Decisions {
 }
 
 pub fn historical(bytes: &[u8]) -> Result<Decisions, String> {
-    let game = mechcore_document::upgrade::upgrade_match_stated_all_rounds(bytes)?;
+    let game = catalog::scope(|| mechcore_document::migrate::adapt_match_all_rounds(bytes))?;
     Ok(Decisions {
         seats: [game.blue, game.red].map(|s| Seat {
             name: s.name,
@@ -1090,7 +1107,8 @@ pub fn historical(bytes: &[u8]) -> Result<Decisions, String> {
 }
 
 pub fn recorded(bytes: &[u8]) -> Result<Decisions, String> {
-    let convert = mechcore_document::convert::match_from_grbr;
+    let convert =
+        |bytes: &[u8]| catalog::scope(|| mechcore_document::convert::match_from_grbr(bytes));
     let game = convert(bytes).or_else(|error| {
         let (prefix, _) = tb_grbr::envelope::before_incomplete_turn(bytes).ok_or(error)?;
         convert(prefix.as_bytes())
@@ -1111,12 +1129,12 @@ pub fn recorded(bytes: &[u8]) -> Result<Decisions, String> {
 }
 
 /// Names that older builds used for current catalog entries.
-pub fn aliases() -> Result<&'static AliasesCatalog, String> {
+pub fn aliases() -> &'static AliasesCatalog {
     catalog::aliases()
 }
 
 pub fn offer(id: i32) -> (bool, Option<i32>) {
-    let economy = &catalog::current_catalog().economy;
+    let economy = catalog::economy();
     (economy.unit_reinforcement(id).is_some(), economy.card(id))
 }
 
@@ -1128,17 +1146,19 @@ pub fn reference(turn: &Turn, red: bool) -> Result<SideState, String> {
         (&turn.state.blue, &turn.actions.blue)
     };
     let mut state = state.clone();
-    transition::open_allowances(&mut state);
+    catalog::scope(|| transition::open_allowances(&mut state));
     if turn.state.reinforce_offers.is_some() && state.reinforce_choice.is_none() {
         state.reinforce_choice = Some(Offers::UNANSWERED);
     }
-    transition::deployed(
-        &catalog::current_catalog().economy,
-        &state,
-        actions,
-        red,
-        turn.state.reinforce_offers.as_ref(),
-    )
+    catalog::scope(|| {
+        transition::deployed(
+            catalog::economy(),
+            &state,
+            actions,
+            red,
+            turn.state.reinforce_offers.as_ref(),
+        )
+    })
     .map_err(|e| e.to_string())
 }
 
@@ -1234,7 +1254,7 @@ mod tests {
         let game = fixture();
         let seat = &game.seats[0];
         assert!(!seat.offers.is_empty());
-        let before = transition::before_opening(
+        let before = before_opening(
             seat.reactor_core.expect("fixture reactor core"),
             seat.constructions.clone(),
         );
@@ -1263,7 +1283,7 @@ mod tests {
             assert_eq!(after.state.officers, vec![offer.specialist]);
             assert_eq!(
                 after.state.reactor_core,
-                plan.state.reactor_core + offer.core_modify().unwrap()
+                plan.state.reactor_core + catalog::scope(|| offer.core_modify()).unwrap()
             );
             assert_eq!(after.choices(0, &[], &[]), vec![Step::EndTurn]);
             let ended = after.after(&Step::EndTurn).unwrap();
@@ -1272,7 +1292,7 @@ mod tests {
         }
         let chosen = seat.chosen.expect("fixture opening choice");
         let recorded = Plan::new(
-            transition::before_opening(seat.reactor_core.unwrap(), seat.constructions.clone()),
+            before_opening(seat.reactor_core.unwrap(), seat.constructions.clone()),
             false,
             None,
             &seat.loadout,
@@ -1375,7 +1395,7 @@ mod tests {
         assert!(
             main_positions
                 .iter()
-                .all(|&position| !Region::of(position).is_flank())
+                .all(|&position| !catalog::region_of(position).is_flank())
         );
         for &position in &main_positions {
             let rect = GridRect::around(local(position), footprint);
@@ -1391,7 +1411,11 @@ mod tests {
             );
         }
         let all_positions = plan.buy_positions(2, unit, false);
-        assert!(all_positions.iter().any(|&p| Region::of(p).is_flank()));
+        assert!(
+            all_positions
+                .iter()
+                .any(|&p| catalog::region_of(p).is_flank())
+        );
         assert!(
             plan.buy_positions(1, unit, true)
                 .iter()
