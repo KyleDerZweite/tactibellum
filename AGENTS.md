@@ -9,6 +9,11 @@ Fresh session entry path: `AGENTS.md` → [docs/README.md](docs/README.md).
 ### Repository boundaries
 - **`tactibellum` (this public repo):** Tauri desktop app (`apps/desktop`), public WASM web client (`apps/web`), framework-free core/combat/coach crates (`crates/`), and checked-in runtime `models/`.
 - **`tactibellum-cloud` (private repo):** Backend APIs/telemetry, ML training and offline experiments (`ml/`), and the separate public website/guides (see [docs/internals/05_boundaries.md](docs/internals/05_boundaries.md)).
+- **`qbisi`'s upstream repos (contribute upstream rather than working around here):**
+  - `qbisi/mechcore`: combat simulation rules, fidelity fixes, engine performance, ModPack/document loader APIs, and replay conversion.
+  - `qbisi/mechpacks`: Mechabellum ModPack rule shards, game-build data updates, aliases, retired cards, and conformance fixtures.
+  - `qbisi/mechcore-replay`: shared tournament/spectator match YAML archives.
+  - When a bug or missing capability belongs in one of these repos, prefer opening an upstream issue or PR (with a minimal anonymous reproduction) instead of duplicating or patching around it in `tactibellum`.
 - **Local `tactibellum-cloud` lookup:** If a local checkout of `tactibellum-cloud` is present (check `~/code/k4-garden/plots/plot/tactibellum-cloud` or sibling `../tactibellum-cloud`), inspect it when cross-repo context is needed. If neither directory exists locally, skip it silently—do not notify or ask the user about it.
 
 - **No version-number zoo.** Update versions only for an explicit release commit, and avoid multiplying parallel v1/v2/v3 names when one canonical contract suffices.

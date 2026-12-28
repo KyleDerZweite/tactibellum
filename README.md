@@ -67,7 +67,7 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 
 ### qbisi's Mechcore Ecosystem
 
-Tactibellum's combat simulation and tournament data build on qbisi's public Mechabellum projects:
+Special thanks to [qbisi](https://github.com/qbisi) for allowing Tactibellum to use and build on his public Mechabellum projects — full credit for the combat engine, rule packs, and tournament archive goes to him:
 
 - [mechcore](https://github.com/qbisi/mechcore): deterministic combat engine, recording toolkit and battle player
 - [mechpacks](https://github.com/qbisi/mechpacks): standalone ModPack rule-pack registry and `.mpack` distribution
