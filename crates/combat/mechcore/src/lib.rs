@@ -1,20 +1,23 @@
 //! Detailed native combat. Each deployment starts from its recorded checkpoint.
 
-use mechcore_document::{
-    CompiledCatalog,
-    r#match::{Action, Turn},
-};
+use mechcore_document::r#match::{Action, Turn};
 use std::{collections::BTreeMap, sync::atomic::AtomicBool};
 mod adapter;
 mod board_replay;
+mod catalog;
+mod engine;
 pub mod planning;
 pub mod shop;
 mod standing;
 pub use board_replay::{BoardReplayError, board_replay, read_board_replay};
-pub use mechcore_document::game_build;
 
 /// Provenance of offline reference fights.
 pub const REVISION: &str = "6856f6bd98e4649cb3f8210d33de6f3c5a46e129";
+
+/// Full version string of the game build whose rules the simulator applies.
+pub fn game_build() -> &'static str {
+    catalog::game_build()
+}
 
 /// Lossless deployment for recorded fights. Preserve archive v1 on the wire.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -24,8 +27,7 @@ pub struct Deployment(mechcore_document::Layout);
 impl Deployment {
     /// Tick-zero observation after the engine initializes modifiers and formations.
     pub fn preview(&self) -> Result<serde_json::Value, String> {
-        mechcore_engine::preview_layout(self.0.clone(), &AtomicBool::new(false))
-            .map_err(|e| e.reason().to_string())
+        engine::preview_layout(self.0.clone())
     }
 
     pub fn round(&self) -> i32 {
@@ -44,18 +46,18 @@ impl Deployment {
 
 /// Native placement ID and optional occupied width and depth in metres.
 pub fn placement_geometry(name: &str, construction: bool) -> Option<(i32, Option<(i64, i64)>)> {
-    CompiledCatalog::with_current(|c| {
-        if construction {
-            c.constructions.get(name).map(|d| (d.id, d.footprint))
-        } else {
-            c.contraptions.get(name).map(|d| (d.id, d.footprint))
-        }
-    })
+    let catalog = catalog::current_catalog();
+    if construction {
+        catalog.constructions.get(name).map(|d| (d.id, d.footprint))
+    } else {
+        catalog.contraptions.get(name).map(|d| (d.id, d.footprint))
+    }
 }
 
 /// Resolves a document unit type name (for example `"fang"`) to its catalog ID.
 pub fn unit_type_id(type_name: &str) -> Option<String> {
-    mechcore_document::CompiledCatalog::with_current(|catalog| catalog.unit_id_from_type(type_name))
+    catalog::current_catalog()
+        .unit_id_from_type(type_name)
         .map(|id| id.to_string())
 }
 
@@ -101,7 +103,6 @@ pub fn recorded_round(
 pub type Deployments = BTreeMap<u32, Result<Deployment, String>>;
 
 fn project(turns: &[Turn], map: i32, seed: i32) -> Result<Deployments, String> {
-    let rules = &CompiledCatalog::embedded()?.economy;
     let mut layouts = BTreeMap::new();
     for turn in turns {
         let n = u32::try_from(turn.round).map_err(|_| "negative round")?;
@@ -114,9 +115,7 @@ fn project(turns: &[Turn], map: i32, seed: i32) -> Result<Deployments, String> {
         let layout = if conceded {
             Err("concession".into())
         } else {
-            mechcore_engine::project_match(rules, &turn.state, &turn.actions, turn.round, map, seed)
-                .map(|deployment| Deployment(deployment.layout))
-                .map_err(|e| e.reason().to_string())
+            engine::project_match(turn, map, seed).map(Deployment)
         };
         layouts.insert(n, layout);
     }
@@ -169,8 +168,7 @@ pub fn replay(bytes: &[u8]) -> Result<Deployments, String> {
 
 /// Reactor damage taken in blue, red order. Only settled fights produce scores.
 pub fn fight(layout: Deployment, cancel: &AtomicBool) -> Result<[i32; 2], String> {
-    let fight =
-        mechcore_engine::fight_outcome(layout.0, cancel).map_err(|e| e.reason().to_string())?;
+    let fight = engine::fight_outcome(layout.0, cancel)?;
     Ok([
         fight.outcome.blue.core_damage,
         fight.outcome.red.core_damage,
@@ -209,16 +207,7 @@ impl Evaluator for NativeEvaluator {
 
 /// Replay one archived deployment with the more expensive expanded recording.
 pub fn research_labels(layout: &Deployment) -> Result<serde_json::Value, String> {
-    let (result, recording) = mechcore_engine::simulate_recording(
-        &layout.0,
-        None,
-        Default::default(),
-        &AtomicBool::new(false),
-    )
-    .map_err(|e| e.reason().to_string())?;
-    let fight = mechcore_engine::outcome::read_expanded(&recording)
-        .and_then(|reading| reading.fight_expanded())
-        .map_err(|e| e.reason().to_string())?;
+    let (result, fight) = engine::recorded_fight(&layout.0)?;
     Ok(serde_json::json!({
         "duration_ms":result.simulated_duration_milliseconds,
         "survivors":result.teams.iter().filter(|team|team.alive).collect::<Vec<_>>(),

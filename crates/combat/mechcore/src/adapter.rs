@@ -57,15 +57,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mechcore_document::economy::Economy;
 use mechcore_document::{
-    BattleSkillEntry, BattleSkillRelease, CompiledCatalog, ContraptionPlacement, DocumentKind,
-    Layout, MAX_TOWER_STRENGTHEN_LEVEL, Position as LayoutPosition, Side, StaticPlacement,
-    TOWER_COUNT, UnitPlacement, UnitSource,
+    BattleSkillEntry, BattleSkillRelease, ContraptionPlacement, DocumentKind, Layout,
+    MAX_TOWER_STRENGTHEN_LEVEL, Position as LayoutPosition, Side, StaticPlacement, TOWER_COUNT,
+    UnitPlacement, UnitSource,
 };
 use tb_domain::{
     ActionRef, BoardUnit, PlayerRoundState, Position as DomainPosition, RoundSnapshot, UnitStatus,
 };
+
+use crate::catalog;
 
 /// Adapts a reconstructed [`tb_domain::RoundSnapshot`] into a pinned
 /// `mechcore-document` [`Layout`] for detailed 1v1 combat simulation.
@@ -102,7 +103,7 @@ pub(crate) fn from_snapshot(
 
     Ok(Layout {
         kind: DocumentKind::Layout,
-        game_build: mechcore_document::game_build().to_owned(),
+        game_build: catalog::game_build().to_owned(),
         map_id,
         // Standalone snapshots lack RNG state. Callers with a replay override this seed.
         seed: Some(1),
@@ -204,7 +205,7 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
     let mut officers: Vec<i32> = Vec::new();
     let mut blueprints: BTreeSet<i32> = BTreeSet::new();
     for officer_id in raw_officers {
-        if let Some(bp_id) = mechcore_document::chain_blueprint(officer_id) {
+        if let Some(bp_id) = catalog::chain_blueprint(officer_id) {
             blueprints.insert(bp_id);
         } else {
             officers.push(officer_id);
@@ -244,17 +245,17 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
                     .blueprints
                     .get(&upgrade.id)
                     .is_some_and(|entry| entry.name == upgrade.name);
-            if blueprint && mechcore_document::chain_officer(id).is_some() {
+            if blueprint && catalog::chain_officer(id).is_some() {
                 blueprints.insert(id);
             } else if !blueprint
-                && CompiledCatalog::with_current(|c| c.is_fight_visible_energy_tower_skill(id))
+                && catalog::current_catalog().is_fight_visible_energy_tower_skill(id)
             {
                 energy_tower_skills.insert(id);
             }
         }
     }
 
-    let economy = Economy::embedded()?;
+    let economy = catalog::economy()?;
     for predecessor in blueprints
         .iter()
         .filter_map(|&id| economy.blueprint_predecessor(id))
@@ -286,7 +287,7 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
             ));
         }
         let unit_id = parse_i32_id(&unit.unit_id, "unit")?;
-        let (type_name, _) = mechcore_document::unit_type_from_id(unit_id).ok_or_else(|| {
+        let (type_name, _) = catalog::unit_type_from_id(unit_id).ok_or_else(|| {
             format!(
                 "side {side_name}: unknown unit ID {unit_id} (instance {})",
                 unit.instance_id
@@ -376,14 +377,13 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         let placement_index = i32::try_from(idx)
             .map_err(|_| format!("side {side_name}: device index {idx} out of i32 range"))?;
         let device_id = parse_i32_id(&device.id, "device")?;
-        if let Some(type_name) = mechcore_document::contraption_type_from_id(device_id) {
+        if let Some(type_name) = catalog::contraption_type_from_id(device_id) {
             contraptions.push(ContraptionPlacement {
                 type_name,
                 index: placement_index,
                 position: local_pos,
             });
-        } else if let Some((type_name, _)) = mechcore_document::construction_type_from_id(device_id)
-        {
+        } else if let Some((type_name, _)) = catalog::construction_type_from_id(device_id) {
             constructions.push(StaticPlacement {
                 type_name,
                 index: placement_index,
@@ -395,8 +395,8 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
     }
 
     for construction in player.standing_constructions() {
-        let (type_name, _) = mechcore_document::construction_type_from_id(construction.id)
-            .ok_or_else(|| {
+        let (type_name, _) =
+            catalog::construction_type_from_id(construction.id).ok_or_else(|| {
                 format!(
                     "side {side_name}: unknown construction ID {}",
                     construction.id
@@ -425,10 +425,10 @@ fn side_from_player(player: &PlayerRoundState, is_red: bool) -> Result<Side, Str
         let skill_id = parse_i32_id(&spell.id, "battle skill")?;
         // Intensive Training fills the experience bar during deployment.
         // Any subsequent level-up is already reflected in BoardUnit.level.
-        if skill_id == 1_100_001 {
+        if skill_id == catalog::INTENSIVE_TRAINING_SKILL {
             continue;
         }
-        let type_name = mechcore_document::battle_skill_type_from_id(skill_id)
+        let type_name = catalog::battle_skill_type_from_id(skill_id)
             .ok_or_else(|| format!("side {side_name}: unknown battle skill ID {skill_id}"))?;
         let positions = spell
             .position
@@ -461,13 +461,13 @@ fn player_from_side(
     player_id: &str,
     is_red: bool,
 ) -> Result<PlayerRoundState, String> {
-    let economy = Economy::embedded()?;
+    let economy = catalog::economy()?;
 
     // Officers (including chain officers implied by blueprints).
     let mut active_officer_ids: Vec<String> =
         side.officers.iter().map(|id| id.to_string()).collect();
     for &bp_id in &side.blueprints {
-        if let Some(officer_id) = mechcore_document::chain_officer(bp_id) {
+        if let Some(officer_id) = catalog::chain_officer(bp_id) {
             let officer_str = officer_id.to_string();
             if !active_officer_ids.contains(&officer_str) {
                 active_officer_ids.push(officer_str);
@@ -490,7 +490,8 @@ fn player_from_side(
     // Units.
     let mut units: Vec<BoardUnit> = Vec::with_capacity(side.units.len());
     for u in &side.units {
-        let unit_id = CompiledCatalog::with_current(|c| c.unit_id_from_type(&u.type_name))
+        let unit_id = catalog::current_catalog()
+            .unit_id_from_type(&u.type_name)
             .ok_or_else(|| format!("side {player_id}: unknown unit type {:?}", u.type_name))?;
         let level_i32 = u.level.unwrap_or(1);
         let level = u8::try_from(level_i32).map_err(|_| {
@@ -581,12 +582,10 @@ fn player_from_side(
             additional_positions: Vec::new(),
         };
     for contraption in &side.contraptions {
-        let id = CompiledCatalog::with_current(|catalog| {
-            catalog
-                .contraptions
-                .get(&contraption.type_name)
-                .map(|entry| entry.id)
-        });
+        let id = catalog::current_catalog()
+            .contraptions
+            .get(&contraption.type_name)
+            .map(|entry| entry.id);
         devices.push(device_ref(
             &contraption.type_name,
             id,
@@ -595,12 +594,10 @@ fn player_from_side(
         ));
     }
     for construction in &side.constructions {
-        let id = CompiledCatalog::with_current(|catalog| {
-            catalog
-                .constructions
-                .get(&construction.type_name)
-                .map(|entry| entry.id)
-        });
+        let id = catalog::current_catalog()
+            .constructions
+            .get(&construction.type_name)
+            .map(|entry| entry.id);
         devices.push(device_ref(
             &construction.type_name,
             id,
@@ -617,7 +614,7 @@ fn player_from_side(
         let BattleSkillEntry::Release(release) = entry else {
             continue;
         };
-        let skill_id = CompiledCatalog::with_current(|c| c.battle_skill_id(&release.type_name));
+        let skill_id = catalog::current_catalog().battle_skill_id(&release.type_name);
         let id = skill_id
             .map(|v| v.to_string())
             .unwrap_or_else(|| release.type_name.clone());
@@ -663,7 +660,7 @@ fn player_from_side(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mechcore_document::{MOVEMENT_ENHANCEMENT_SKILL, RANGE_ENHANCEMENT_SKILL};
+    use crate::catalog::{MOVEMENT_ENHANCEMENT_SKILL, RANGE_ENHANCEMENT_SKILL};
 
     fn empty_player(id: &str) -> PlayerRoundState {
         PlayerRoundState {
@@ -688,7 +685,8 @@ mod tests {
     }
 
     fn marksman_id() -> i32 {
-        CompiledCatalog::with_current(|c| c.unit_id_from_type("marksman"))
+        catalog::current_catalog()
+            .unit_id_from_type("marksman")
             .expect("marksman must exist in pinned catalog")
     }
 
@@ -718,7 +716,7 @@ mod tests {
     #[test]
     fn officer_tables_match_the_engine_economy() {
         use tb_domain::catalog::{RANDOM_EQUIPMENT_OFFICER, officer_equipment, recruit_level};
-        let catalog = CompiledCatalog::embedded().unwrap();
+        let catalog = catalog::current_catalog();
         for id in 1..100_000 {
             let Some(officer) = catalog.economy.officer(id) else {
                 continue;

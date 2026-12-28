@@ -173,7 +173,7 @@ fn build_state(row: &StateRow, previous: Option<(i32, i32)>) -> Result<(SideStat
     if obj.get("techs").is_some_and(Value::is_null) {
         obj.remove("techs");
     }
-    if let Ok(aliases) = tb_combat::planning::CompiledCatalog::aliases() {
+    if let Ok(aliases) = planning::aliases() {
         fn rename_strings(value: &mut Value, map: impl Fn(&str) -> String) {
             if let Some(items) = value.as_array_mut() {
                 for item in items {

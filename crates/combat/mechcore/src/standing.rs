@@ -6,12 +6,11 @@
 
 use std::collections::BTreeMap;
 
-use mechcore_document::{
-    OilArea, Position as LayoutPosition, SHIELD_AIRDROP_SKILL, Standing, rotate_oil_grid_rows,
-};
+use mechcore_document::{OilArea, Position as LayoutPosition, Standing, rotate_oil_grid_rows};
 use tb_domain::StandingZone;
 
-const STICKY_OIL_SKILL: i32 = 400_002;
+use crate::catalog::{SHIELD_AIRDROP_SKILL, STICKY_OIL_SKILL};
+
 /// An oil line expands into this many circles.
 const OIL_POINTS: usize = 7;
 /// Each circle is masked by a square grid with this many cells per side.

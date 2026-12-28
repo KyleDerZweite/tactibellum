@@ -36,6 +36,34 @@ Other ways to get a board into the game:
 | Simulated input in Testing Grounds | Any board | [jtk18/mechabellum-rs](https://github.com/jtk18/mechabellum-rs) does it on Windows and macOS. Slow, tied to resolution and patch. Wayland needs the remote desktop portal with libei and the user's consent. |
 | Placement guide with coordinates | Any board | No technical risk, but the player places everything by hand. The fallback if the game refuses the file. |
 
+## Moving to ModPacks
+
+Upstream `334c6b1b` no longer embeds a catalog. It loads the rules from a `ModPack` directory (`packs/mechabellum/`) into a `MechEngine`. We stay on `6856f6bd` for now. Two private modules in `crates/combat/mechcore/src/` prepare the move:
+
+- `catalog.rs` owns access to the current catalog, economy, territory, build string, ID lookups, aliases and skill IDs.
+- `engine.rs` owns every call into `mechcore-engine`.
+
+Add new uses there, not in the other modules. Upstream changes, checked at `334c6b1b`:
+
+| Pinned `6856f6bd` | `334c6b1b` and later | Changes in |
+| --- | --- | --- |
+| `CompiledCatalog::embedded()`, `current()` | One `MechEngine::load_pack` or `from_pack` per process, then `engine.catalog()` | `catalog.rs` |
+| `Economy::embedded()` | `engine.catalog().economy` | `catalog.rs` |
+| `CompiledCatalog::aliases()` | `engine.catalog().aliases` | `catalog.rs` |
+| `mechcore_document::game_build()` | `engine.game_build()` | `catalog.rs` |
+| `SHIELD_AIRDROP_SKILL`, our `STICKY_OIL_SKILL` | `catalog.bindings.standing_shield_skill`, `standing_oil_skill` | `catalog.rs`, `standing.rs` |
+| Our `INTENSIVE_TRAINING_SKILL` | `catalog.bindings.training_skills` | `catalog.rs`, `adapter.rs` |
+| `RANGE_ENHANCEMENT_SKILL`, `MOVEMENT_ENHANCEMENT_SKILL` (tests only) | Listed without names in `catalog.bindings.fight_visible_energy_tower_skills` | `catalog.rs`, tests |
+| Free functions `preview_layout`, `project_match`, `fight_outcome`, `simulate_recording` | `MechEngine` methods of the same name. `project_match` no longer takes an economy | `engine.rs` |
+| `outcome::read_expanded` | `MechEngine::read_outcome_expanded` | `engine.rs` |
+| `upgrade::upgrade_match_stated_all_rounds` | `mechcore_document::migrate::adapt_match_all_rounds` | `lib.rs`, `planning.rs` |
+
+Three points need work beyond these replacements:
+
+- **Scope.** Document code reads a catalog that is active only on the current thread. Replay conversion, migration, layout parsing and serialization, `territory()` and the remaining free lookups need `CompiledCatalog::scope` or `MechEngine::scope` around them. This includes serde on `Deployment` and every worker thread.
+- **Pack delivery.** The pack has to ship with the desktop app and CLI. Embedding it through `MechEngine::from_pack_json_with_behaviors` avoids a runtime path. A missing or invalid pack becomes a load error that the app has to report.
+- **Results.** Upstream also changed simulation code. Follow the pin update steps below and compare fights before switching.
+
 ## Contributing to [qbisi/mechcore](https://github.com/qbisi/mechcore)
 
 1. Preserve the failing layout, seed and recorded outcome. Compare the first divergent event.
