@@ -68,10 +68,13 @@ These are the target conventions. Existing deviations migrate in follow-up slice
 
 Run `just check-all` (or the equivalent commands in [docs/operations/00_development.md](docs/operations/00_development.md)):
 
-1. `(cd apps/web && trunk build --release)` (must run first, since `tb-desktop` embeds `apps/web/dist`).
-2. `cargo fmt --all -- --check`
-3. `cargo clippy --workspace --all-targets -- -D warnings`
-4. `cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings`
-5. `cargo test --workspace`
+1. Dependency boundary: `just check-boundaries` (fails if `cargo tree --locked -p tb-web -p tb-search` lists a `mechcore-` crate).
+2. `(cd apps/web && trunk build --release --locked)` (build before the Rust checks, since `tb-desktop` embeds `apps/web/dist`).
+3. `cargo fmt --all -- --check`
+4. `cargo clippy --locked --workspace --all-targets -- -D warnings`
+5. `cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings`
+6. `cargo test --locked --workspace`
+
+The same gate runs automatically on every pull request in `.github/workflows/ci.yml`; the AppImage release calls that workflow too. Its separate `scripts` job tests `.github/scripts/`; run `just check-scripts` when you change release or triage automation.
 
 `tb-desktop` requires WebKitGTK 4.1, GTK 3, and librsvg development packages on Linux. Verify changed desktop flows with keyboard input. Check browser layouts when specifically requested.

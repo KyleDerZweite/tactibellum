@@ -24,7 +24,8 @@ briefly explain why no issue is needed. -->
 <!-- Document the exact commands, focused tests, or manual checks you ran and their
 observed results. State anything you could not check. -->
 
-- [ ] `just check-all` (or equivalent `trunk build --release`, `cargo fmt`, `cargo clippy` native + wasm32, `cargo test --workspace`)
+- [ ] `just check-all` (or equivalent dependency-boundary check, `trunk build --release --locked`, `cargo fmt`, `cargo clippy --locked` native + wasm32, `cargo test --locked --workspace`)
+- [ ] `just check-scripts` if I changed `.github/scripts/` release or triage automation
 - [ ] Changed desktop workflows verified with keyboard input (if applicable)
 
 ## Notes

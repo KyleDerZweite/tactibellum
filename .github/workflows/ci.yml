@@ -1,6 +1,9 @@
 name: CI
 
 on:
+  # Run the full gate on every pull request. The AppImage release calls this
+  # same workflow through workflow_call, so both paths execute identical checks.
+  pull_request:
   workflow_dispatch:
   workflow_call:
 
@@ -47,8 +50,23 @@ jobs:
           done
           tar -xzf "$RUNNER_TEMP/trunk-x86_64-unknown-linux-gnu.tar.gz" -C /usr/local/bin trunk
           trunk --version
-      - run: trunk build --release
+      - run: trunk build --release --locked
         working-directory: apps/web
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --locked --workspace
+
+  # The release planner and issue triage helper are plain Python/Node scripts.
+  # Run their tests on PRs too, so a broken release automation script is caught
+  # before the nightly release job exercises it.
+  scripts:
+    name: Workflow script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Release planner unit tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+      - name: Issue triage script tests
+        run: node --test .github/scripts/triage.test.cjs
