@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 WORKDIR /app
 COPY . .
 # rustup installs the pinned toolchain and the wasm32 target from rust-toolchain.toml.
-RUN rustup show active-toolchain && cd apps/web && trunk build --release
+RUN rustup show active-toolchain && cd apps/web && trunk build --release --locked
 
 FROM nginx:alpine
 COPY --from=build /app/apps/web/dist/ /usr/share/nginx/html/

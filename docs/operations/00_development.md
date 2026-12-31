@@ -40,24 +40,35 @@ just dev-desktop
 
 ## Quality gates
 
-Always build the web frontend before running workspace checks, because `tb-desktop` embeds `apps/web/dist` at compile time.
+Always build the web frontend before running the Rust workspace checks, because `tb-desktop` embeds `apps/web/dist` at compile time. The dependency-boundary and formatting checks do not need the bundle.
 
 ```sh
 # Fast local check
 just check-changed
 
-# Full CI-parity check (trunk build --release, fmt, clippy native + wasm32, test)
+# Full CI-parity check (dependency boundary, trunk build --release --locked,
+# fmt, clippy native + wasm32, test)
 just check-all
 ```
+
+The `CI` workflow in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs the same gate on every pull request and on manual dispatch, and the AppImage release workflow calls it as its verification job. A separate `scripts` job runs the release-planner and triage-helper tests; run them locally with `just check-scripts` after changing `.github/scripts/`.
 
 Without `just`, run the CI sequence directly:
 
 ```sh
-(cd apps/web && trunk build --release)
+(cd apps/web && trunk build --release --locked)
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
-cargo test --workspace
+
+# Keep the web client and search crate independent of the native Mechcore backend.
+runtime_tree="$(cargo tree --locked -p tb-web -p tb-search --edges normal,build --prefix none)"
+if printf '%s\n' "$runtime_tree" | grep '^mechcore-'; then
+  echo 'Select the native backend at the desktop or CLI entry point.' >&2
+  exit 1
+fi
+
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
+cargo test --locked --workspace
 ```
 
 Print a replay summary from the CLI:

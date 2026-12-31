@@ -31,20 +31,36 @@ dev-desktop:
 
 # Build the web frontend bundle (required before tb-desktop checks)
 build-web:
-    cd apps/web && trunk build --release
+    cd apps/web && trunk build --release --locked
 
-# Fast local check (formatting, non-desktop compile, and library unit tests; skips integration tests, doctests, and tb-desktop)
-check-changed:
-    cargo fmt --all -- --check
-    cargo check --workspace --exclude tb-desktop
-    cargo test --workspace --exclude tb-desktop --lib
+# Keep the production web client and search crate free of the native Mechcore backend.
+# Mirrors the dependency-boundary step in .github/workflows/ci.yml.
+check-boundaries:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    runtime_tree="$(cargo tree --locked -p tb-web -p tb-search --edges normal,build --prefix none)"
+    if printf '%s\n' "$runtime_tree" | grep '^mechcore-'; then
+        echo "Select the native backend at the desktop or CLI entry point." >&2
+        exit 1
+    fi
 
-# Full CI-parity check (matches .github/workflows/ci.yml)
-check-all: build-web
+# Fast local check (formatting, dependency boundaries, non-desktop compile, and library unit tests; skips integration tests, doctests, and tb-desktop)
+check-changed: check-boundaries
     cargo fmt --all -- --check
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo clippy --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
-    cargo test --workspace
+    cargo check --locked --workspace --exclude tb-desktop
+    cargo test --locked --workspace --exclude tb-desktop --lib
+
+# Full CI-parity check (matches the rust job in .github/workflows/ci.yml)
+check-all: check-boundaries build-web
+    cargo fmt --all -- --check
+    cargo clippy --locked --workspace --all-targets -- -D warnings
+    cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
+    cargo test --locked --workspace
+
+# Run the release planner and issue triage script tests (matches the scripts job in ci.yml)
+check-scripts:
+    python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+    node --test .github/scripts/triage.test.cjs
 
 # Print a local desktop diagnostic draft without opening a window
 triage: build-web
