@@ -25,11 +25,11 @@ Core domain terms used across Tactibellum's crates, UI, and documentation.
 
 | Term | Meaning |
 | --- | --- |
-| **Round win probability** | Current estimate that a side wins a decided 1v1 fight given the supplied board. Draws and mutual wins are excluded from training. |
+| **Round win probability** | Estimate that a side wins a decided 1v1 fight given the supplied board. The app does not show one; calibration is open work in `tactibellum-cloud`. Draws and mutual wins are excluded from training. |
 | **Match / Round / Fight / Combat** | **Match** = `MatchSnapshot` (whole replay); **Round** = `RoundSnapshot` (planning phase plus its fight); **Fight** = one round's combat outcome (`FightResult`, `RoundOutcome`); **Combat** = simulation engines (`tb-combat`/Mechcore). `Battle*` stays only for raw replay fields such as `BattleInfo`/`battle_id`. |
 | **Decision / Play / Recommendation** | **Decision** = `tb-actions::Decision` input state; **Play** = one legal candidate board; **Recommendation** = a ranked result (`tb-search::Recommendation` or `CounterRecommendation`). |
 | **Side** | Board geometry uses `Side::{South, North}`; `blue`/`red` appears only at serialization and evaluator boundaries. |
-| **Army value** | Live Insights compares catalog values when no model estimate is available. |
+| **Army value** | Total catalog value of an army. Live Insights compares both sides. |
 | **Surrogate** | Private research model in `tactibellum-cloud` that estimates the outcome of one fight. The client does not run it. |
 | **Calibration** | Agreement between probabilities and observed frequencies. Among comparable rounds assigned 70%, about seven in ten should be wins. |
 | **Brier score** | Mean squared difference between a probability and a binary outcome. Lower is better. A constant 50% prediction scores 0.25. |
