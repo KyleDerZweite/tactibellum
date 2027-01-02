@@ -63,7 +63,7 @@ Tactibellum is an unofficial fan project with no affiliation with or endorsement
 - [mechabellum-rs](https://github.com/jtk18/mechabellum-rs): replay parser and mechanics insights
 - [mechabellum_replay_parser](https://github.com/ShotgunCrocodile/mechabellum_replay_parser)
 - [FogMoe/Mechabellum](https://github.com/FogMoe/Mechabellum): analytics and win-probability modeling ideas
-- `mechabellum-companion`: community ecosystem work and inspiration
+- [mechabellum-companion](https://mechabellum-companion.netlify.app/): community ecosystem work and inspiration
 
 ### qbisi's Mechcore Ecosystem
 
