@@ -24,7 +24,8 @@ briefly explain why no issue is needed. -->
 <!-- Document the exact commands, focused tests, or manual checks you ran and their
 observed results. State anything you could not check. -->
 
-- [ ] `just check-all` (or equivalent dependency-boundary check, `trunk build --release --locked`, `cargo fmt`, `cargo clippy --locked` native + wasm32, `cargo test --locked --workspace`)
+- [ ] `just check-changed` and focused tests for the change (CI runs the full gate)
+- [ ] Agent check from `AGENTS.md`, with its result
 - [ ] `just check-scripts` if I changed `.github/scripts/` release or triage automation
 - [ ] Changed desktop workflows verified with keyboard input (if applicable)
 

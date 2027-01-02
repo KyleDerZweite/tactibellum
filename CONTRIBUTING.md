@@ -18,10 +18,12 @@ If your project needs a feature that would also help Tactibellum users, consider
 
 ## Quality gates
 
-Run the full local check suite before opening a pull request:
+Run the fast local check before opening a pull request:
 
 ```sh
-just check-all
+just check-changed
 ```
+
+`just check-all` runs everything CI does.
 
 Every pull request runs the CI gate in [`.github/workflows/ci.yml`](.github/workflows/ci.yml); the workflow also supports manual dispatch and runs as the AppImage release verification job. Backend services, ML training and the separate website live in private `tactibellum-cloud`. The app checks cover the `tb-web`/`tb-search` Mechcore dependency boundary, `trunk build --release --locked` in `apps/web`, `cargo fmt --all -- --check`, native and `wasm32` Clippy with `--locked` and warnings denied, and `cargo test --locked --workspace`.
