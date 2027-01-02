@@ -68,6 +68,10 @@ jobs:
   verify:
     needs: plan
     if: needs.plan.outputs.channel == 'nightly'
+    # The called workflow cannot request more than this job grants.
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/ci.yml
 
   # The stable-release environment requires the maintainer's approval.
