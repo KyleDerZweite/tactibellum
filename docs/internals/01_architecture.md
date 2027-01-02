@@ -11,7 +11,7 @@ Tactibellum is a desktop-first, local Mechabellum replay analyzer. See the [prod
 
 Live tracks the match and lets the player test counters. Replay Coach compares alternative plays on recorded 1v1 deployments. Replay search has a 30-second budget and can be cancelled.
 
-Desktop runs the [pinned Mechcore engine](03_mechcore.md) through `tb-combat`. The browser has no fight engine. See [coaching](02_coaching.md) for the distinction between a simulated outcome and a model estimate.
+Desktop runs the [pinned Mechcore engine](03_mechcore.md) through `tb-combat`. The browser has no fight engine. See [coaching](02_coaching.md) for what a projected duel and a play search cover.
 
 ## Roadmap
 
@@ -104,7 +104,7 @@ Outcomes are the primary label source for datasets.
 
 ## Counter ranking and live simulation
 
-Counter ranking uses army composition, coverage, position, known techs, unlocks and remaining supply. Desktop users can place a suggested squad to run a projected duel. Full play search is available under Replay → Counters. Live Insights shows an optional round model estimate or army values alone.
+Counter ranking uses army composition, coverage, position, known techs, unlocks and remaining supply. Desktop users can place a suggested squad to run a projected duel. Full play search is available under Replay → Counters. Live Insights compares army values, squads, techs and reactor HP and gives no win probability.
 
 ## Live monitoring
 

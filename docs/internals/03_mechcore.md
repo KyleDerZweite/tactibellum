@@ -57,7 +57,7 @@ The pin is the commit in `MECHCORE_REV` of `mechpacks`, the engine that reposito
 
 - It requires a `data/skills.json` shard that the released archive does not have, so the archive does not load.
 - Since `8720484c`, upstream has been moving mechanics such as Reactive Armor, cloaking and siege mode from engine code into `behaviors` files. The released pack has none. Engines between that commit and the new shard can load the archive but would be missing those rules.
-- The matching pack exists only inside the `mechcore` repository, without a release, checksum or published fingerprint.
+- No released pack matches it. The `mechpacks` default branch has carried a restructured pack with `behaviors` since 2027-01-01, but its `MECHCORE_REV` still names `30eaeb0b` and the only release is the archive above.
 
 `30eaeb0b` predates `ModPack::load_mpack_bytes` and reads `.mpack` files from disk only. `pack.rs` therefore assembles the shards, aliases and retired cards in memory and passes them to `MechEngine::from_pack_json`. Once `mechpacks` releases a pack with `behaviors`, update the engine and the pack together and replace this code with `ModPack::load_mpack_bytes`.
 
