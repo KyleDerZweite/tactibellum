@@ -72,7 +72,7 @@ Iterate fast and let CI run the full gate:
 2. Do the agent check below.
 3. Push. Every pull request runs `.github/workflows/ci.yml`; its `gate` job must be green before merge. Run `just check-all` locally only to reproduce a CI failure or when CI is unavailable.
 
-CI skips the build for changes that touch only `docs/` or top-level Markdown. The AppImage release calls the same workflow with every job before it builds.
+CI skips the build for changes that touch only `docs/` or top-level Markdown. The AppImage release calls the same workflow with every job before it builds, including the optimized web bundle that pull requests skip.
 
 ### Agent check
 

@@ -100,7 +100,12 @@ jobs:
           done
           tar -xzf "$RUNNER_TEMP/trunk-x86_64-unknown-linux-gnu.tar.gz" -C /usr/local/bin trunk
           trunk --version
-      - run: trunk build --release --locked
+      - run: trunk build --locked
+        working-directory: apps/web
+      # The optimized build takes over a minute and finds the same compile errors.
+      # Releases and manual runs still prove it.
+      - if: github.event_name != 'pull_request'
+        run: trunk build --release --locked
         working-directory: apps/web
       - run: cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
 
