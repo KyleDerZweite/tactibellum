@@ -50,7 +50,7 @@ check-changed: check-boundaries
     cargo check --locked --workspace --exclude tb-desktop
     cargo test --locked --workspace --exclude tb-desktop --lib
 
-# Full CI-parity check (matches the rust job in .github/workflows/ci.yml)
+# Full CI-parity check (matches the native, web and test jobs in .github/workflows/ci.yml)
 check-all: check-boundaries build-web
     cargo fmt --all -- --check
     cargo clippy --locked --workspace --all-targets -- -D warnings

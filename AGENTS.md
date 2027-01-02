@@ -66,15 +66,23 @@ These are the target conventions. Existing deviations migrate in follow-up slice
 
 ## Verification before handoff
 
-Run `just check-all` (or the equivalent commands in [docs/operations/00_development.md](docs/operations/00_development.md)):
+Iterate fast and let CI run the full gate:
 
-1. Dependency boundary: `just check-boundaries` (fails if `cargo tree --locked -p tb-web -p tb-search` lists a `mechcore-` crate).
-2. `(cd apps/web && trunk build --release --locked)` (build before the Rust checks, since `tb-desktop` embeds `apps/web/dist`).
-3. `cargo fmt --all -- --check`
-4. `cargo clippy --locked --workspace --all-targets -- -D warnings`
-5. `cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings`
-6. `cargo test --locked --workspace`
+1. Run `just check-changed` and the focused tests for your change. Add `just check-scripts` for `.github/scripts/`. For `apps/desktop` changes also run `cargo test --locked -p tb-desktop`, which needs `just build-web` first.
+2. Do the agent check below.
+3. Push. Every pull request runs `.github/workflows/ci.yml`; its `gate` job must be green before merge. Run `just check-all` locally only to reproduce a CI failure or when CI is unavailable.
 
-The same gate runs automatically on every pull request in `.github/workflows/ci.yml`; the AppImage release calls that workflow too. Its separate `scripts` job tests `.github/scripts/`; run `just check-scripts` when you change release or triage automation.
+CI skips the build for changes that touch only `docs/` or top-level Markdown. The AppImage release calls the same workflow with every job before it builds, including the optimized web bundle that pull requests skip.
+
+### Agent check
+
+CI catches what does not compile, lint or pass a test. Check the rest yourself against the final diff, and name the result in the pull request:
+
+- **Behavior:** a changed behavior has a test that fails without the change. A green suite that never exercises it proves nothing.
+- **Boundaries:** framework-free crates stay free of Leptos, Tauri and browser APIs, and rule fixes that belong upstream are not patched here.
+- **Data:** no real player names or IDs in fixtures, logs or snapshots. No new path sends replay data off the device.
+- **Docs:** pages that describe the changed behavior still match it.
+
+Use a separate read-only reviewer agent when the diff touches the replay parser, combat projection, uploads, updater, signing, release workflows or stored data. Give it the diff and ask for concrete failures with a trigger and impact. Skip it for docs, styles and dependency bumps with a green gate. The check never replaces a failing or skipped gate.
 
 `tb-desktop` requires WebKitGTK 4.1, GTK 3, and librsvg development packages on Linux. Verify changed desktop flows with keyboard input. Check browser layouts when specifically requested.

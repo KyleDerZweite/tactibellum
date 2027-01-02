@@ -51,7 +51,11 @@ just check-changed
 just check-all
 ```
 
-The `CI` workflow in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs the same gate on every pull request and on manual dispatch, and the AppImage release workflow calls it as its verification job. A separate `scripts` job runs the release-planner and triage-helper tests; run them locally with `just check-scripts` after changing `.github/scripts/`.
+The `CI` workflow in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs the same checks on every pull request and on manual dispatch, and the AppImage release workflow calls it as its verification job. Three jobs run in parallel: `native` (fmt, dependency boundary, Clippy, `tb-desktop` tests), `web` (web bundle, wasm32 Clippy) and `test` (all other tests). Pull requests that change only `docs/` or top-level Markdown skip them. The `scripts` job tests the release planner and triage helper when `.github/` automation changes; run it locally with `just check-scripts`. `gate` summarizes the result and is the check to require for merging.
+
+Pull requests build the web bundle without optimization. Releases and manual runs also build the release bundle.
+
+Only `main` and manual runs save the Rust cache. After a large dependency change, start `CI` by hand on `main` to refresh it.
 
 Without `just`, run the CI sequence directly:
 

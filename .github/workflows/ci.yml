@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  # Run the full gate on every pull request. The AppImage release calls this
-  # same workflow through workflow_call, so both paths execute identical checks.
+  # Every pull request runs this gate. The AppImage release calls the same workflow
+  # before it builds, so both paths execute identical checks.
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -14,19 +14,52 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  # Debug info doubles the cache and slows linking. Panics still report file and line.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
-  rust:
+  # Skip jobs a pull request cannot affect. Other events always run everything.
+  changes:
     runs-on: ubuntu-latest
-    env:
-      CARGO_TERM_COLOR: always
-      TRUNK_VERSION: v0.22.2
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      scripts: ${{ steps.filter.outputs.scripts }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true scripts=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+            # The web bundle ships NOTICES.md, so it counts as code.
+            grep -qvE '^(docs/.*|[^/]+\.md|\.github/.*\.md)$|^$' <<< "${files//NOTICES.md/NOTICES}" || code=false
+            grep -qE '^\.github/(scripts|workflows|ISSUE_TEMPLATE)/' <<< "$files" || scripts=false
+          fi
+          printf '%s\n' "code=$code" "scripts=$scripts" | tee -a "$GITHUB_OUTPUT"
+
+  # Formatting, boundaries, native lints and the desktop shell.
+  native:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       # rustup installs the toolchain, components and targets from rust-toolchain.toml.
       - run: rustup show active-toolchain
+      - run: cargo fmt --all -- --check
       - uses: Swatinem/rust-cache@v2
+        with: &cache
+          # Pull requests read these caches. Saving one per branch evicts the shared ones.
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
       - name: Keep the production search and browser independent of Mechcore
         run: |
           cargo tree --locked -p tb-web -p tb-search --edges normal,build --prefix none > "$RUNNER_TEMP/runtime-tree"
@@ -34,12 +67,29 @@ jobs:
             echo "Select the native backend at the desktop or CLI entry point."
             exit 1
           fi
-      - run: cargo fmt --all -- --check
       - name: Install Tauri system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf
-      # tb-desktop embeds apps/web/dist at compile time, so build the frontend first.
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      # tb-desktop embeds apps/web/dist at compile time. The web job builds the real bundle.
+      - name: Stub the web bundle
+        run: mkdir -p apps/web/dist && echo '<!doctype html>' > apps/web/dist/index.html
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked -p tb-desktop
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TRUNK_VERSION: v0.22.2
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with: *cache
       - name: Install Trunk
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,23 +100,50 @@ jobs:
           done
           tar -xzf "$RUNNER_TEMP/trunk-x86_64-unknown-linux-gnu.tar.gz" -C /usr/local/bin trunk
           trunk --version
-      - run: trunk build --release --locked
+      - run: trunk build --locked
         working-directory: apps/web
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The optimized build takes over a minute and finds the same compile errors.
+      # Releases and manual runs still prove it.
+      - if: github.event_name != 'pull_request'
+        run: trunk build --release --locked
+        working-directory: apps/web
       - run: cargo clippy --locked --workspace --exclude tb-tools --exclude tb-ingest --exclude tb-desktop --target wasm32-unknown-unknown -- -D warnings
-      - run: cargo test --locked --workspace
 
-  # The release planner and issue triage helper are plain Python/Node scripts.
-  # Run their tests on PRs too, so a broken release automation script is caught
-  # before the nightly release job exercises it.
-  scripts:
-    name: Workflow script tests
+  test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Release planner unit tests
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
-      - name: Issue triage script tests
-        run: node --test .github/scripts/triage.test.cjs
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with: *cache
+      # The native job tests tb-desktop, which needs the Tauri system libraries.
+      - run: cargo test --locked --workspace --exclude tb-desktop
+
+  # Release planner and issue triage helper tests.
+  scripts:
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+      - run: node --test .github/scripts/triage.test.cjs
+
+  # One stable check for branch protection. Skipped jobs pass, failed ones do not.
+  gate:
+    needs: [changes, native, web, test, scripts]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "$RESULTS"
+          [[ "$CHANGES" == success && ! "$RESULTS" =~ failure|cancelled ]]

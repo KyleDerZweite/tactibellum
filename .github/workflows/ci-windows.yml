@@ -39,10 +39,10 @@ jobs:
           & (Join-Path $bin 'trunk.exe') --version
       - name: Build the web frontend
         working-directory: apps/web
-        run: trunk build --release
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+        run: trunk build --release --locked
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # Report every platform difference in one run.
-      - run: cargo test --workspace --no-fail-fast
+      - run: cargo test --locked --workspace --no-fail-fast
 
   installer:
     if: inputs.bundle
